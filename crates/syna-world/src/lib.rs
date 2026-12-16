@@ -1,6 +1,7 @@
 //! World-local entity identity and lifetime.
 
 mod entity;
+mod hierarchy;
 mod registry;
 mod storage;
 
@@ -10,6 +11,8 @@ use std::{
 };
 
 pub use entity::Entity;
+use hierarchy::{Forest, TraversalCache};
+pub use hierarchy::{HierarchyChange, HierarchyError, Traversal, Visit};
 use registry::Registry;
 use storage::{ErasedStore, Store};
 
@@ -32,6 +35,8 @@ pub trait Component: 'static {
 #[derive(Default)]
 pub struct World {
     registry: Registry,
+    forest: Forest,
+    traversal: TraversalCache,
     stores: HashMap<TypeId, Box<dyn ErasedStore>>,
 }
 
@@ -40,13 +45,16 @@ impl World {
         Self::default()
     }
 
-    /// Create an empty entity.
+    /// Create an empty entity at the end of the root list.
     ///
     /// # Panics
     ///
     /// Panics if all 32-bit slot indices are occupied or retired.
     pub fn spawn(&mut self) -> Entity {
-        self.registry.spawn()
+        let entity = self.registry.spawn();
+        self.forest.add_root(entity);
+        self.traversal.invalidate();
+        entity
     }
 
     /// Check whether a handle issued by this world is still live.
@@ -54,15 +62,29 @@ impl World {
         self.registry.contains(entity)
     }
 
-    /// Destroy a live entity. Returns false for a stale handle.
+    /// Destroy a logical subtree, children first. Returns false for a stale handle.
     pub fn despawn(&mut self, entity: Entity) -> bool {
-        let Some(components) = self.registry.components_mut(entity) else {
+        if !self.contains(entity) {
             return false;
-        };
-        while let Some(component) = components.pop() {
-            self.stores.get_mut(&component).unwrap().detach(entity);
         }
-        self.registry.despawn(entity)
+        self.traversal.invalidate();
+        let mut current = entity;
+        loop {
+            while let Some(child) = self.forest.first_child(current) {
+                current = child;
+            }
+            let components = self.registry.components_mut(current).unwrap();
+            while let Some(component) = components.pop() {
+                self.stores.get_mut(&component).unwrap().detach(current);
+            }
+            let parent = self.forest.parent(current);
+            self.forest.unlink(current);
+            self.registry.despawn(current);
+            if current == entity {
+                return true;
+            }
+            current = parent.unwrap();
+        }
     }
 
     fn store<T: Component>(&self) -> Option<&Store<T>> {

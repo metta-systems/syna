@@ -1,6 +1,8 @@
 //! Platform-independent state for Syna's retained UI.
 
-pub use syna_world::{Component, Entity, Storage, World};
+pub use syna_world::{
+    Component, Entity, HierarchyChange, HierarchyError, Storage, Traversal, Visit, World,
+};
 
 /// Text retained between updates of a label.
 #[derive(Debug)]
