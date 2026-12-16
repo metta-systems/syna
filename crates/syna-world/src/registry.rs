@@ -1,10 +1,11 @@
-use std::num::NonZeroU32;
+use std::{any::TypeId, num::NonZeroU32};
 
 use crate::Entity;
 
 struct Slot {
     generation: NonZeroU32,
     occupied: bool,
+    components: Vec<TypeId>,
 }
 
 #[derive(Default)]
@@ -20,6 +21,7 @@ impl Registry {
             self.slots.push(Slot {
                 generation: NonZeroU32::MIN,
                 occupied: false,
+                components: Vec::new(),
             });
             index
         });
@@ -35,6 +37,19 @@ impl Registry {
         self.slots
             .get(entity.index as usize)
             .is_some_and(|slot| slot.occupied && slot.generation == entity.generation)
+    }
+
+    pub(super) fn live_at(&self, index: usize) -> Option<Entity> {
+        let slot = self.slots.get(index)?;
+        slot.occupied.then_some(Entity {
+            index: index as u32,
+            generation: slot.generation,
+        })
+    }
+
+    pub(super) fn components_mut(&mut self, entity: Entity) -> Option<&mut Vec<TypeId>> {
+        let slot = self.slots.get_mut(entity.index as usize)?;
+        (slot.occupied && slot.generation == entity.generation).then_some(&mut slot.components)
     }
 
     pub(super) fn despawn(&mut self, entity: Entity) -> bool {

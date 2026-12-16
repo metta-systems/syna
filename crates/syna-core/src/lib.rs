@@ -1,12 +1,14 @@
 //! Platform-independent state for Syna's retained UI.
 
-pub use syna_world::{Entity, World};
+pub use syna_world::{Component, Entity, Storage, World};
 
 /// Text retained between updates of a label.
 #[derive(Debug)]
 pub struct Label {
     text: String,
 }
+
+impl Component for Label {}
 
 impl Label {
     pub fn new(text: impl Into<String>) -> Self {

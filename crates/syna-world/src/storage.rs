@@ -1,7 +1,7 @@
 //! Private component stores. The world validates handles before mutation and
 //! removes every attached component before returning a slot to the registry.
 
-use crate::{Entity, registry::Registry};
+use crate::{Component, Entity, Storage, registry::Registry};
 
 const ABSENT: u32 = u32::MAX;
 
@@ -45,14 +45,14 @@ impl Positions {
     }
 }
 
-pub(super) struct SparseSet<T> {
+struct SparseSet<T> {
     positions: Positions,
     entities: Vec<Entity>,
     values: Vec<T>,
 }
 
 impl<T> SparseSet<T> {
-    pub(super) fn flat() -> Self {
+    fn flat() -> Self {
         Self {
             positions: Positions::Flat(Vec::new()),
             entities: Vec::new(),
@@ -60,7 +60,7 @@ impl<T> SparseSet<T> {
         }
     }
 
-    pub(super) fn paged(page_size: usize) -> Self {
+    fn paged(page_size: usize) -> Self {
         assert!(page_size > 0);
         Self {
             positions: Positions::Paged {
@@ -76,19 +76,11 @@ impl<T> SparseSet<T> {
         (self.entities[position] == entity).then_some(position)
     }
 
-    pub(super) fn get(&self, entity: Entity) -> Option<&T> {
+    fn get(&self, entity: Entity) -> Option<&T> {
         self.position(entity).map(|position| &self.values[position])
     }
 
-    pub(super) fn insert(
-        &mut self,
-        registry: &Registry,
-        entity: Entity,
-        value: T,
-    ) -> Result<Option<T>, T> {
-        if !registry.contains(entity) {
-            return Err(value);
-        }
+    fn insert(&mut self, entity: Entity, value: T) -> Option<T> {
         let entry = self.positions.entry(entity.index as usize);
         if *entry != ABSENT {
             let position = *entry as usize;
@@ -96,7 +88,7 @@ impl<T> SparseSet<T> {
                 self.entities[position], entity,
                 "occupied by another generation"
             );
-            return Ok(Some(std::mem::replace(&mut self.values[position], value)));
+            return Some(std::mem::replace(&mut self.values[position], value));
         }
         assert!(
             self.entities.len() < ABSENT as usize,
@@ -105,10 +97,10 @@ impl<T> SparseSet<T> {
         *entry = self.entities.len() as u32;
         self.entities.push(entity);
         self.values.push(value);
-        Ok(None)
+        None
     }
 
-    pub(super) fn remove(&mut self, entity: Entity) -> Option<T> {
+    fn remove(&mut self, entity: Entity) -> Option<T> {
         let position = self.position(entity)?;
         *self.positions.entry(entity.index as usize) = ABSENT;
         self.entities.swap_remove(position);
@@ -118,14 +110,14 @@ impl<T> SparseSet<T> {
         Some(self.values.swap_remove(position))
     }
 
-    pub(super) fn iter(&self) -> impl ExactSizeIterator<Item = (Entity, &T)> {
+    fn iter(&self) -> impl ExactSizeIterator<Item = (Entity, &T)> {
         self.entities.iter().copied().zip(&self.values)
     }
 }
 
 /// One bit per slot. The registry supplies the generation check.
 #[derive(Default)]
-pub(super) struct Markers {
+struct Markers {
     words: Vec<u64>,
 }
 
@@ -135,18 +127,12 @@ impl Markers {
         (index / 64, 1 << (index % 64))
     }
 
-    pub(super) fn contains(&self, registry: &Registry, entity: Entity) -> bool {
-        if !registry.contains(entity) {
-            return false;
-        }
+    fn contains(&self, entity: Entity) -> bool {
         let (word, mask) = Self::bit(entity);
         self.words.get(word).is_some_and(|bits| bits & mask != 0)
     }
 
-    pub(super) fn insert(&mut self, registry: &Registry, entity: Entity) -> bool {
-        if !registry.contains(entity) {
-            return false;
-        }
+    fn insert(&mut self, entity: Entity) -> bool {
         let (word, mask) = Self::bit(entity);
         if word >= self.words.len() {
             self.words.resize(word + 1, 0);
@@ -156,10 +142,7 @@ impl Markers {
         added
     }
 
-    pub(super) fn remove(&mut self, registry: &Registry, entity: Entity) -> bool {
-        if !registry.contains(entity) {
-            return false;
-        }
+    fn remove(&mut self, entity: Entity) -> bool {
         let (word, mask) = Self::bit(entity);
         let Some(bits) = self.words.get_mut(word) else {
             return false;
@@ -167,5 +150,102 @@ impl Markers {
         let removed = *bits & mask != 0;
         *bits &= !mask;
         removed
+    }
+
+    fn indices(&self) -> impl Iterator<Item = usize> + '_ {
+        self.words.iter().enumerate().flat_map(|(word, &bits)| {
+            let mut remaining = bits;
+            std::iter::from_fn(move || {
+                if remaining == 0 {
+                    return None;
+                }
+                let offset = remaining.trailing_zeros() as usize;
+                remaining &= remaining - 1;
+                Some(word * 64 + offset)
+            })
+        })
+    }
+}
+
+pub(super) trait ErasedStore: std::any::Any {
+    fn detach(&mut self, entity: Entity);
+}
+
+pub(super) struct Store<T>(Backing<T>);
+
+enum Backing<T> {
+    Sparse(SparseSet<T>),
+    // A Vec of zero-sized values tracks ownership and count without allocating.
+    Markers(Markers, Vec<T>),
+}
+
+impl<T: Component> ErasedStore for Store<T> {
+    fn detach(&mut self, entity: Entity) {
+        self.remove(entity);
+    }
+}
+
+impl<T: Component> Store<T> {
+    pub(super) fn new() -> Self {
+        Self(match T::STORAGE {
+            Storage::Sparse => Backing::Sparse(SparseSet::flat()),
+            Storage::Paged { page_size } => Backing::Sparse(SparseSet::paged(page_size)),
+            Storage::Marker => {
+                assert_eq!(size_of::<T>(), 0, "marker components must be zero-sized");
+                Backing::Markers(Markers::default(), Vec::new())
+            }
+        })
+    }
+
+    pub(super) fn len(&self) -> usize {
+        match &self.0 {
+            Backing::Sparse(set) => set.values.len(),
+            Backing::Markers(_, values) => values.len(),
+        }
+    }
+
+    pub(super) fn get(&self, entity: Entity) -> Option<&T> {
+        match &self.0 {
+            Backing::Sparse(set) => set.get(entity),
+            Backing::Markers(bits, values) => bits.contains(entity).then(|| &values[0]),
+        }
+    }
+
+    pub(super) fn insert(&mut self, entity: Entity, value: T) -> Option<T> {
+        match &mut self.0 {
+            Backing::Sparse(set) => set.insert(entity, value),
+            Backing::Markers(bits, values) => {
+                if bits.insert(entity) {
+                    values.push(value);
+                    None
+                } else {
+                    Some(std::mem::replace(&mut values[0], value))
+                }
+            }
+        }
+    }
+
+    pub(super) fn remove(&mut self, entity: Entity) -> Option<T> {
+        match &mut self.0 {
+            Backing::Sparse(set) => set.remove(entity),
+            Backing::Markers(bits, values) => bits.remove(entity).then(|| values.pop().unwrap()),
+        }
+    }
+
+    pub(super) fn iter<'a>(
+        &'a self,
+        registry: &'a Registry,
+    ) -> impl Iterator<Item = (Entity, &'a T)> {
+        let (sparse, markers) = match &self.0 {
+            Backing::Sparse(set) => (Some(set), None),
+            Backing::Markers(bits, values) => (None, Some((bits, values))),
+        };
+        sparse
+            .into_iter()
+            .flat_map(SparseSet::iter)
+            .chain(markers.into_iter().flat_map(move |(bits, values)| {
+                bits.indices()
+                    .map(move |index| (registry.live_at(index).unwrap(), &values[0]))
+            }))
     }
 }
