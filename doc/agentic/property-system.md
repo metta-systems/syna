@@ -24,8 +24,6 @@ world.set(label, TextStyle::SIZE, 18.0);
 
 Descriptors carry type identity, defaults, inheritance, validation, equality policy and invalidation rules. Group related fields for locality rather than allocate a component per property. Register IDs at runtime; do not use process-local IDs as wire or persistence schema. Component insertion/removal also changes property availability and must invalidate readers. Whole-component edits need tracked guards or conservative field invalidation. Define equality for floats, NaNs and resources.
 
-![Property resolution](illustrations/properties.svg)
-
 ```mermaid
 flowchart TD
   T[Theme default] --> R[Resolve effective value]

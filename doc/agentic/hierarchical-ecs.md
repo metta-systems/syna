@@ -2,8 +2,6 @@
 
 ECS is the database, hierarchy is an index, reactivity is an incremental query engine. Component membership, hierarchy and dependencies share identity but use specialised storage.
 
-![Storage architecture](illustrations/storage.svg)
-
 ```mermaid
 flowchart TD
   E[Generational entity registry] --> S[Typed component stores]
@@ -38,8 +36,6 @@ Use nonzero encoding and retire slots on generation wrap (or define another safe
 ## Hybrid storage
 
 Dense direct-indexed hot fields for hierarchy and dirty flags; sparse sets for text and animation; paged sparse sets for rare metadata; bitsets for markers. At 100k entities and 200 types, flat u32 sparse indexes cost 80 MB (~76 MiB). Benchmark pages of 256/512/1024 entries; page fragmentation can still be costly when rare attributes are scattered. Archetypes are worth comparing for homogeneous render objects; sparse storage is a hypothesis, not a measured win.
-
-![Sparse set](illustrations/sparse-set.svg)
 
 ```mermaid
 flowchart LR

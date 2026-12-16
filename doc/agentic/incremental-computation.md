@@ -2,8 +2,6 @@
 
 Three dependency mechanisms: structural (hierarchy), static (property/type invalidation rules), dynamic (explicit reactive graph). Do not materialise every layout, transform or inheritance edge in a graph. Use explicit graph edges for application bindings and genuinely dynamic dependencies.
 
-![Dependencies](illustrations/dependencies.svg)
-
 ```mermaid
 flowchart TD
   T[Text] --> S[Shape text]
@@ -15,7 +13,11 @@ flowchart TD
 ```
 
 ```rust
-struct DependencyGraph { nodes: Arena<DependencyNode>, edges: Arena<DependencyEdge> }
+struct DependencyGraph {
+    nodes: Arena<DependencyNode>, 
+    edges: Arena<DependencyEdge> 
+}
+
 struct DependencyNode {
     kind: NodeKind,
     revision: u64,
@@ -23,7 +25,12 @@ struct DependencyNode {
     inputs: EdgeList,
     subscribers: EdgeList,
 }
-enum NodeKind { Source(PropertyKey), Signal(SignalId), Computation(ComputationId) }
+
+enum NodeKind { 
+    Source(PropertyKey), 
+    Signal(SignalId), 
+    Computation(ComputationId) 
+}
 ```
 
 Use compact edge handles and small adjacency lists. Reads during binding evaluation record dependencies; replace subscriptions after successful evaluation, including conditional branches. On deletion remove both directions and invalidate dependent readers. Define missing-source behavior. Push potential staleness, pull computation when needed; validate upstream before reading downstream. Compare outputs and suppress unchanged notifications. Eagerly demand observable sinks (layout, visible properties, semantics) so lazy evaluation does not leave visible state stale. Batch writes, prevent intermediate publication; detect cycles using evaluating state, report path. Pure bindings should not mutate the world. Avoid fixed-point semantics initially.
@@ -69,6 +76,7 @@ struct LayoutCache {
     bounds: Rect,
     revision: u64,
 }
+
 fn measure(cx: &mut LayoutContext, e: Entity, constraints: Constraints) -> Size {
     if let Some(size) = cx.cached_measure(e, constraints) { return size; }
     let size = cx.measure_node(e, constraints);
@@ -78,8 +86,6 @@ fn measure(cx: &mut LayoutContext, e: Entity, constraints: Constraints) -> Size 
 ```
 
 Cache by constraints and relevant input revisions. A parent can request multiple child measurements. Parent sizing depends on child results, so layout is specialised recursive processing, not a flat query or merely reverse preorder. Explicit layout boundaries isolate fixed external dimensions; ensure baseline/intrinsic-size dependencies do not escape the boundary. Reuse unchanged child measurements; unchanged output size can suppress further propagation where safe. Virtualise lists rather than create all rows.
-
-![Scheduler](illustrations/scheduler.svg)
 
 ```mermaid
 flowchart TD

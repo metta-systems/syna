@@ -22,7 +22,11 @@ sequenceDiagram
 ```
 
 ```rust
-struct SceneDelta { epoch: u64, changes: Vec<RenderOp> }
+struct SceneDelta {
+    epoch: u64, 
+    changes: Vec<RenderOp> 
+}
+
 enum RenderOp {
     Create(VisualId), Destroy(VisualId),
     Reparent(VisualId, Option<VisualId>),
