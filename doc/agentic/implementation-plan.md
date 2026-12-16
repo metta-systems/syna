@@ -34,7 +34,7 @@ Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and dir
 ## Open decisions
 
 - Storage policy, component granularity, hierarchy cache rebuild cost.
-- Property precedence, dynamic type registration, equality and binding failure semantics.
+- Binding failure semantics and equality policies for future resource types. See [ADR 0007](adr/0007-typed-properties.md) for field resolution.
 - Layout constraints, boundary contract, scheduler convergence and parallelism.
 - Visual identity mapping, transaction recovery, resource lifetime and backpressure.
 

@@ -91,6 +91,9 @@ impl World {
             self.forest.unlink(entity);
             self.forest.link(entity, parent, before);
             self.traversal.invalidate();
+            if old_parent != parent {
+                self.inheritance_changed(entity, old_parent, parent);
+            }
         }
         Ok(change)
     }

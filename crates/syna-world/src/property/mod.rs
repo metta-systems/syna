@@ -1,0 +1,142 @@
+mod descriptor;
+mod registry;
+mod resolution;
+
+use crate::{Component, Entity, World};
+pub use descriptor::*;
+pub(crate) use registry::Properties;
+pub use registry::PropertyRegistry;
+use registry::Registered;
+use resolution::Field;
+
+#[derive(Default)]
+pub(crate) struct Changes {
+    events: Vec<PropertyChange>,
+    pending: Vec<Entity>,
+    visited: usize,
+}
+
+impl World {
+    /// Resolve a live entity's field, retaining the origin of inherited values.
+    pub fn resolve<C: Component, T: Clone + 'static>(
+        &self,
+        entity: Entity,
+        property: &'static Property<C, T>,
+    ) -> Option<Resolved<T>> {
+        if !self.contains(entity) {
+            return None;
+        }
+        let fallback = Field {
+            descriptor: property,
+            theme: None,
+        };
+        let field = self.properties.field(property).unwrap_or(&fallback);
+        field.resolve(self, entity, self.get(entity))
+    }
+
+    /// Commit a whole-component edit only if every registered field validates.
+    pub fn edit<C: Component + Clone>(
+        &mut self,
+        entity: Entity,
+        edit: impl FnOnce(&mut C),
+    ) -> Result<(), PropertyError> {
+        if !self.contains(entity) {
+            return Err(PropertyError::Stale);
+        }
+        let mut component = self
+            .get::<C>(entity)
+            .ok_or(PropertyError::MissingComponent)?
+            .clone();
+        edit(&mut component);
+        self.insert(entity, component)
+            .map(|_| ())
+            .map_err(|_| PropertyError::InvalidValue)
+    }
+
+    fn write_local<C: Component + Default + Clone, T: 'static>(
+        &mut self,
+        entity: Entity,
+        property: &'static Property<C, T>,
+        local: Local<T>,
+    ) -> Result<(), PropertyError> {
+        if !self.contains(entity) {
+            return Err(PropertyError::Stale);
+        }
+        self.properties.register::<C>();
+        self.properties.field(property)?;
+        let current = self.get::<C>(entity);
+        if current.is_none() && matches!(local, Local::Inherit) {
+            return Ok(());
+        }
+        let mut component = current.cloned().unwrap_or_default();
+        *(property.write)(&mut component) = local;
+        self.insert(entity, component)
+            .map(|_| ())
+            .map_err(|_| PropertyError::InvalidValue)
+    }
+
+    pub fn set<C: Component + Default + Clone, T: 'static>(
+        &mut self,
+        entity: Entity,
+        property: &'static Property<C, T>,
+        value: T,
+    ) -> Result<(), PropertyError> {
+        self.write_local(entity, property, Local::Value(value))
+    }
+
+    /// Bypass inheritance and follow the theme or descriptor default.
+    pub fn reset<C: Component + Default + Clone, T: 'static>(
+        &mut self,
+        entity: Entity,
+        property: &'static Property<C, T>,
+    ) -> Result<(), PropertyError> {
+        self.write_local(entity, property, Local::Reset)
+    }
+
+    /// Remove a literal or reset and resume normal resolution.
+    pub fn clear<C: Component + Default + Clone, T: 'static>(
+        &mut self,
+        entity: Entity,
+        property: &'static Property<C, T>,
+    ) -> Result<(), PropertyError> {
+        self.write_local(entity, property, Local::Inherit)
+    }
+
+    /// Set a theme override, or remove it with None. Returns propagation visits.
+    pub fn set_theme<C: Component, T: Clone + 'static>(
+        &mut self,
+        property: &'static Property<C, T>,
+        theme: Option<T>,
+    ) -> Result<usize, PropertyError> {
+        if theme
+            .as_ref()
+            .is_some_and(|value| !(property.validate)(value))
+        {
+            return Err(PropertyError::InvalidValue);
+        }
+        self.properties.register::<C>();
+        let current = self.properties.field(property)?;
+        match (&current.theme, &theme) {
+            (None, None) => return Ok(0),
+            (Some(old), Some(new)) if (property.equal)(old, new) => return Ok(0),
+            _ => {}
+        }
+        let next = Field {
+            descriptor: property,
+            theme,
+        };
+        let mut changes = std::mem::take(&mut self.changes);
+        changes.visited = 0;
+        current.theme_changes(self, &next, &mut changes);
+        let visits = changes.visited;
+        self.changes = changes;
+        self.properties.replace(next);
+        Ok(visits)
+    }
+
+    /// Drain committed transitions, including source-only changes. A queued
+    /// entity may have despawned since the write. Check liveness before use.
+    pub fn drain_property_changes(&mut self) -> impl Iterator<Item = PropertyChange> + '_ {
+        self.changes.events.drain(..)
+    }
+}

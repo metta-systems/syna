@@ -2,6 +2,7 @@
 
 mod entity;
 mod hierarchy;
+mod property;
 mod registry;
 mod storage;
 
@@ -13,6 +14,9 @@ use std::{
 pub use entity::Entity;
 use hierarchy::{Forest, TraversalCache};
 pub use hierarchy::{HierarchyChange, HierarchyError, Traversal, Visit};
+pub use property::{
+    Local, Property, PropertyChange, PropertyError, PropertyId, PropertyRegistry, Resolved, Source,
+};
 use registry::Registry;
 use storage::{ErasedStore, Store};
 
@@ -29,6 +33,11 @@ pub enum Storage {
 /// Opt a type into world storage. The first insertion creates its store.
 pub trait Component: 'static {
     const STORAGE: Storage = Storage::Sparse;
+    fn register_properties(_registry: &mut PropertyRegistry<Self>)
+    where
+        Self: Sized,
+    {
+    }
 }
 
 /// Owns the entities in one independent world.
@@ -38,6 +47,8 @@ pub struct World {
     forest: Forest,
     traversal: TraversalCache,
     stores: HashMap<TypeId, Box<dyn ErasedStore>>,
+    properties: property::Properties,
+    changes: property::Changes,
 }
 
 impl World {
@@ -93,7 +104,7 @@ impl World {
     }
 
     /// Attach a component or return the value it replaced.
-    /// A stale handle returns the supplied value as an error.
+    /// A stale handle or invalid field returns the supplied value as an error.
     ///
     /// # Panics
     ///
@@ -102,6 +113,10 @@ impl World {
         let Some(components) = self.registry.components_mut(entity) else {
             return Err(value);
         };
+        self.properties.register::<T>();
+        if !self.properties.valid(&value) {
+            return Err(value);
+        }
         let component = TypeId::of::<T>();
         let store = self
             .stores
@@ -114,6 +129,7 @@ impl World {
         if previous.is_none() {
             components.push(component);
         }
+        self.component_changed(entity, previous.as_ref());
         Ok(previous)
     }
 
@@ -136,6 +152,7 @@ impl World {
         let value = store.remove(entity)?;
         let position = components.iter().position(|id| *id == component).unwrap();
         components.swap_remove(position);
+        self.component_changed(entity, Some(&value));
         Some(value)
     }
 

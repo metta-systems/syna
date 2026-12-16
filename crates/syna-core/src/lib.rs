@@ -1,7 +1,12 @@
 //! Platform-independent state for Syna's retained UI.
 
+mod style;
+pub use style::{TextStyle, Tooltip, passes};
+
 pub use syna_world::{
-    Component, Entity, HierarchyChange, HierarchyError, Storage, Traversal, Visit, World,
+    Component, Entity, HierarchyChange, HierarchyError, Local, Property, PropertyChange,
+    PropertyError, PropertyId, PropertyRegistry, Resolved, Source, Storage, Traversal, Visit,
+    World,
 };
 
 /// Text retained between updates of a label.

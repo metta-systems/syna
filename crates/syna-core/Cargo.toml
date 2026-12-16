@@ -6,3 +6,7 @@ publish.workspace = true
 
 [dependencies]
 syna-world.workspace = true
+
+[[bench]]
+name = "properties"
+harness = false

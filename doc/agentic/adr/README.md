@@ -8,6 +8,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0004 — World-local entity handles](0004-entity-lifetime.md) — Accepted. Retire slots before generation wrap.
 - [0005 — Explicit components and storage policy](0005-component-storage.md) — Accepted. Each component chooses its storage through the trait.
 - [0006 — Logical ownership and traversal](0006-logical-forest.md) — Accepted. Logical parents own their children and `World` caches traversal.
+- [0007 — Typed properties and tracked mutation](0007-typed-properties.md) — Accepted. Resolve fields independently through the logical hierarchy.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
