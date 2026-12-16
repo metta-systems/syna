@@ -1,0 +1,11 @@
+[package]
+name = "syna-wgpu"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+pollster = "1.0.1"
+syna-render.workspace = true
+syna-scene.workspace = true
+vello = "0.12.1"

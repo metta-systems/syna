@@ -1,0 +1,261 @@
+//! Vello rendering into a persistent RGBA8 image with optional window output.
+use syna_render::{Retirement, color, font_data, rectangle};
+use syna_scene::{Paint, Rect, Scene};
+use vello::{
+    AaConfig, RenderParams, Renderer,
+    kurbo::Affine,
+    peniko::Fill,
+    util::{RenderContext, RenderSurface},
+    wgpu::*,
+};
+
+fn encode(scene: &Scene) -> vello::Scene {
+    let mut output = vello::Scene::new();
+    for item in scene.items() {
+        let Some(clip) = item.bounds.intersect(item.clip) else {
+            continue;
+        };
+        output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &rectangle(clip));
+        let brush = color(item.visual.color);
+        match &item.visual.paint {
+            Paint::Solid => output.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                brush,
+                None,
+                &rectangle(item.bounds),
+            ),
+            Paint::Glyphs { font, size, glyphs } => {
+                let font = font_data(scene.font(*font));
+                output
+                    .draw_glyphs(&font)
+                    .font_size(*size)
+                    .brush(brush)
+                    .draw(
+                        Fill::NonZero,
+                        glyphs.iter().map(|glyph| vello::Glyph {
+                            id: glyph.id,
+                            x: glyph.x + item.bounds.x,
+                            y: glyph.y + item.bounds.y,
+                        }),
+                    );
+            }
+        }
+        output.pop_layer();
+    }
+    output
+}
+
+pub struct Gpu {
+    context: RenderContext,
+    surface: Option<RenderSurface<'static>>,
+    renderer: Renderer,
+    image: Texture,
+    scratch: Texture,
+    frames: Retirement<Scene>,
+    first: bool,
+}
+fn texture(device: &Device, width: u32, height: u32) -> Texture {
+    device.create_texture(&TextureDescriptor {
+        label: Some("syna retained target"),
+        size: Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8Unorm,
+        usage: TextureUsages::STORAGE_BINDING
+            | TextureUsages::TEXTURE_BINDING
+            | TextureUsages::COPY_SRC
+            | TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+fn message(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+impl Gpu {
+    pub fn offscreen(width: u32, height: u32) -> Result<Self, String> {
+        let mut context = RenderContext::new();
+        pollster::block_on(context.device(None)).ok_or("no compatible wgpu adapter")?;
+        Self::new(context, None, width, height)
+    }
+    pub fn window(
+        window: impl Into<SurfaceTarget<'static>>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, String> {
+        let mut context = RenderContext::new();
+        let surface = pollster::block_on(context.create_surface(
+            window,
+            width,
+            height,
+            PresentMode::AutoVsync,
+        ))
+        .map_err(message)?;
+        Self::new(context, Some(surface), width, height)
+    }
+    fn new(
+        context: RenderContext,
+        surface: Option<RenderSurface<'static>>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, String> {
+        let device = &context.devices[0].device;
+        let renderer = Renderer::new(device, Default::default()).map_err(message)?;
+        Ok(Self {
+            image: texture(device, width, height),
+            scratch: texture(device, width, height),
+            renderer,
+            context,
+            surface,
+            frames: Retirement::default(),
+            first: true,
+        })
+    }
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if let Some(surface) = &mut self.surface {
+            self.context.resize_surface(surface, width, height)
+        }
+        let device = &self.context.devices[0].device;
+        self.image = texture(device, width, height);
+        self.scratch = texture(device, width, height);
+        self.first = true;
+    }
+    /// Vello rasterizes a full scratch frame. Only damaged pixels replace
+    /// the retained image. None forces an independent full redraw.
+    pub fn draw(&mut self, scene: &Scene, damage: Option<&[Rect]>) -> Result<(), String> {
+        let handle = &self.context.devices[0];
+        let (device, queue) = (&handle.device, &handle.queue);
+        let (width, height) = (self.image.width(), self.image.height());
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let damage = damage.filter(|_| !self.first);
+        if damage.is_none_or(|areas| !areas.is_empty()) {
+            let target = if damage.is_some() {
+                &self.scratch
+            } else {
+                &self.image
+            };
+            self.renderer
+                .render_to_texture(
+                    device,
+                    queue,
+                    &encode(scene),
+                    &target.create_view(&Default::default()),
+                    &RenderParams {
+                        base_color: color(0),
+                        width,
+                        height,
+                        antialiasing_method: AaConfig::Area,
+                    },
+                )
+                .map_err(message)?;
+            for rect in damage.unwrap_or_default() {
+                let x = rect.x.floor() as u32;
+                let y = rect.y.floor() as u32;
+                let right = ((rect.x + rect.size.width).ceil() as u32).min(width);
+                let bottom = ((rect.y + rect.size.height).ceil() as u32).min(height);
+                if right <= x || bottom <= y {
+                    continue;
+                }
+                let origin = Origin3d { x, y, z: 0 };
+                encoder.copy_texture_to_texture(
+                    TexelCopyTextureInfo {
+                        origin,
+                        ..self.scratch.as_image_copy()
+                    },
+                    TexelCopyTextureInfo {
+                        origin,
+                        ..self.image.as_image_copy()
+                    },
+                    Extent3d {
+                        width: right - x,
+                        height: bottom - y,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+            self.first = false;
+        }
+        let mut frame = None;
+        if let Some(surface) = &self.surface {
+            let mut acquired = surface.surface.get_current_texture();
+            if matches!(acquired, CurrentSurfaceTexture::Outdated) {
+                self.context.configure_surface(surface);
+                acquired = surface.surface.get_current_texture();
+            }
+            match acquired {
+                CurrentSurfaceTexture::Success(output)
+                | CurrentSurfaceTexture::Suboptimal(output) => {
+                    surface.blitter.copy(
+                        device,
+                        &mut encoder,
+                        &self.image.create_view(&Default::default()),
+                        &output.texture.create_view(&Default::default()),
+                    );
+                    frame = Some(output);
+                }
+                CurrentSurfaceTexture::Occluded | CurrentSurfaceTexture::Timeout => {}
+                _ => return Err("surface acquisition failed".into()),
+            }
+        }
+        let epoch = self.frames.submitted + 1;
+        self.frames.submit(epoch, scene.clone());
+        queue.submit([encoder.finish()]);
+        if let Some(frame) = frame {
+            queue.present(frame);
+            self.frames.present(epoch);
+        }
+        device
+            .poll(PollType::wait_indefinitely())
+            .map_err(message)?;
+        self.frames.gpu_done(epoch);
+        // wgpu owns swapchain lifetimes. Simulate a separate release one frame late.
+        self.frames.release(epoch - 1);
+        self.frames.retired().for_each(drop);
+        Ok(())
+    }
+
+    pub fn readback(&self) -> Result<Vec<u8>, String> {
+        let handle = &self.context.devices[0];
+        let device = &handle.device;
+        let row = self.image.width() * 4;
+        let stride = row.next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: u64::from(stride) * u64::from(self.image.height()),
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            self.image.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(stride),
+                    rows_per_image: None,
+                },
+            },
+            self.image.size(),
+        );
+        handle.queue.submit([encoder.finish()]);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        buffer.slice(..).map_async(MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        device
+            .poll(PollType::wait_indefinitely())
+            .map_err(message)?;
+        receiver.recv().map_err(message)?.map_err(message)?;
+        let mapped = buffer.slice(..).get_mapped_range().map_err(message)?;
+        Ok(mapped
+            .chunks_exact(stride as usize)
+            .flat_map(|line| line[..row as usize].iter().copied())
+            .collect())
+    }
+}

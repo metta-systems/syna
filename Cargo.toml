@@ -1,5 +1,15 @@
 [workspace]
-members = ["crates/syna-core", "crates/syna-layout", "crates/syna-reactive", "crates/syna-world", "examples/counter"]
+members = [
+    "crates/syna-core",
+    "crates/syna-layout",
+    "crates/syna-reactive",
+    "crates/syna-render",
+    "crates/syna-scene",
+    "crates/syna-wgpu",
+    "crates/syna-world",
+    "examples/counter",
+    "examples/counter-window",
+]
 resolver = "3"
 
 [workspace.package]
@@ -12,3 +22,6 @@ syna-core = { path = "crates/syna-core" }
 syna-layout = { path = "crates/syna-layout" }
 syna-reactive = { path = "crates/syna-reactive" }
 syna-world = { path = "crates/syna-world" }
+syna-scene = { path = "crates/syna-scene" }
+syna-render = { path = "crates/syna-render" }
+syna-wgpu = { path = "crates/syna-wgpu" }

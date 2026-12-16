@@ -1,0 +1,15 @@
+[package]
+name = "counter-window"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-core.workspace = true
+syna-scene.workspace = true
+syna-render.workspace = true
+syna-wgpu.workspace = true
+winit = "0.30.13"
+
+[dev-dependencies]
+vello_cpu = "0.1.0"

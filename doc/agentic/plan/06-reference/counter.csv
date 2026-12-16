@@ -1,0 +1,4 @@
+width,height,count,epoch,label_x,label_y,label_width,label_height,frame
+640,360,0,1,198,163,72,18,counter-1.png
+640,360,1,2,198,163,64,16,counter-2.png
+640,360,1,2,198,163,64,16,counter-2.png

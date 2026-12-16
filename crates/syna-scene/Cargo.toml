@@ -1,0 +1,9 @@
+[package]
+name = "syna-scene"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-layout.workspace = true
+ttf-parser = "0.25.1"
