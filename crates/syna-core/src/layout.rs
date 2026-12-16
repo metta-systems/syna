@@ -57,6 +57,12 @@ struct State {
     branches: Vec<Entity>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum UpdateError {
+    Binding(crate::BindingError),
+    Schedule(NonConvergent),
+}
+
 /// One layout driver per world. The caller supplies bounds and monotonic time.
 #[derive(Default)]
 pub struct Layout {
@@ -110,7 +116,7 @@ impl Layout {
         world: &mut World,
         bounds: Rect,
         now: Duration,
-    ) -> Result<FrameStats, NonConvergent> {
+    ) -> Result<FrameStats, UpdateError> {
         self.update_observed(world, bounds, now, |_| {})
     }
 
@@ -121,7 +127,8 @@ impl Layout {
         bounds: Rect,
         now: Duration,
         mut begin_pass: impl FnMut(u32),
-    ) -> Result<FrameStats, NonConvergent> {
+    ) -> Result<FrameStats, UpdateError> {
+        world.commit().map_err(UpdateError::Binding)?;
         let mut previous_pass = 0;
         let mut stats = FrameStats::default();
         let state = &mut self.state;
@@ -161,45 +168,50 @@ impl Layout {
                 stats.metadata.push(change);
             }
         }
-        stats.next_deadline = scheduler.run(world, now, |entity, pass, work| {
-            let Some(visits) = stats.passes.get_mut(pass.trailing_zeros() as usize) else {
-                return;
-            };
-            if previous_pass != pass {
-                begin_pass(pass);
-                previous_pass = pass;
-            }
-            *visits += 1;
-            match pass {
-                TEXT => work.invalidate(entity, MEASURE),
-                MEASURE => {
-                    state.invalidate_path(world, entity);
-                    work.invalidate(entity, ARRANGE);
+        stats.next_deadline = scheduler
+            .run(world, now, |entity, pass, work| {
+                if pass == TEXT && world.get::<Label>(entity).is_none() {
+                    return;
                 }
-                ARRANGE => state.arrange_dirty(world, bounds, work, &mut stats),
-                HIT_TEST | PAINT | SEMANTICS => {
-                    if let Some(output) = state.labels.get_mut(&entity) {
-                        match pass {
-                            HIT_TEST => output.hit = output.bounds.intersect(output.clip),
-                            PAINT => {
-                                output.color =
-                                    world.resolve(entity, TextStyle::COLOR).unwrap().value
-                            }
-                            SEMANTICS => {
-                                output.accessible_name = world
-                                    .resolve(entity, Label::TEXT)
-                                    .map(|text| text.value)
-                                    .unwrap_or_default()
-                            }
-                            _ => unreachable!(),
-                        }
-                        work.invalidate(entity, EXTRACT);
+                let Some(visits) = stats.passes.get_mut(pass.trailing_zeros() as usize) else {
+                    return;
+                };
+                if previous_pass != pass {
+                    begin_pass(pass);
+                    previous_pass = pass;
+                }
+                *visits += 1;
+                match pass {
+                    TEXT => work.invalidate(entity, MEASURE),
+                    MEASURE => {
+                        state.invalidate_path(world, entity);
+                        work.invalidate(entity, ARRANGE);
                     }
+                    ARRANGE => state.arrange_dirty(world, bounds, work, &mut stats),
+                    HIT_TEST | PAINT | SEMANTICS => {
+                        if let Some(output) = state.labels.get_mut(&entity) {
+                            match pass {
+                                HIT_TEST => output.hit = output.bounds.intersect(output.clip),
+                                PAINT => {
+                                    output.color =
+                                        world.resolve(entity, TextStyle::COLOR).unwrap().value
+                                }
+                                SEMANTICS => {
+                                    output.accessible_name = world
+                                        .resolve(entity, Label::TEXT)
+                                        .map(|text| text.value)
+                                        .unwrap_or_default()
+                                }
+                                _ => unreachable!(),
+                            }
+                            work.invalidate(entity, EXTRACT);
+                        }
+                    }
+                    EXTRACT => stats.changed.push(entity),
+                    _ => {}
                 }
-                EXTRACT => stats.changed.push(entity),
-                _ => {}
-            }
-        })?;
+            })
+            .map_err(UpdateError::Schedule)?;
         Ok(stats)
     }
 }

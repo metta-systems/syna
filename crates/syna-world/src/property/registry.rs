@@ -98,6 +98,7 @@ impl World {
             return;
         }
         let mut changes = std::mem::take(&mut self.changes);
+        let start = changes.events.len();
         for field in fields {
             field.edited(
                 self,
@@ -106,6 +107,7 @@ impl World {
                 &mut changes,
             );
         }
+        self.bindings.changed(&changes.events[start..]);
         self.changes = changes;
     }
 
@@ -116,9 +118,12 @@ impl World {
         new: Option<Entity>,
     ) {
         let mut changes = std::mem::take(&mut self.changes);
+        let start = changes.events.len();
+        self.bindings.moved(entity);
         for field in self.properties.0.values().flatten() {
             field.moved(self, entity, old, new, &mut changes);
         }
+        self.bindings.changed(&changes.events[start..]);
         self.changes = changes;
     }
 }

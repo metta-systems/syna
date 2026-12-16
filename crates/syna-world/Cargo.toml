@@ -11,3 +11,6 @@ harness = false
 [[bench]]
 name = "hierarchy"
 harness = false
+
+[dependencies]
+syna-reactive.workspace = true

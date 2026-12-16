@@ -15,11 +15,13 @@ use std::{
 pub use entity::Entity;
 use hierarchy::{Forest, TraversalCache};
 pub use hierarchy::{HierarchyChange, HierarchyError, Traversal, Visit};
+pub use property::{BindingError, ReadContext, Target};
 pub use property::{
     Local, Property, PropertyChange, PropertyError, PropertyId, PropertyRegistry, Resolved, Source,
 };
 use registry::Registry;
 use storage::{ErasedStore, Store};
+pub use syna_reactive::{Links, Node, Signal, Stats as BindingStats};
 
 /// Storage chosen once per component type.
 pub enum Storage {
@@ -50,6 +52,7 @@ pub struct World {
     stores: HashMap<TypeId, Box<dyn ErasedStore>>,
     properties: property::Properties,
     changes: property::Changes,
+    bindings: property::Bindings,
     tree_edits: Option<Vec<TreeEdit>>,
 }
 
@@ -109,6 +112,7 @@ impl World {
             while let Some(child) = self.forest.first_child(current) {
                 current = child;
             }
+            self.bindings.remove(current, None);
             let components = self.registry.components_mut(current).unwrap();
             while let Some(component) = components.pop() {
                 self.stores.get_mut(&component).unwrap().detach(current);
@@ -141,6 +145,12 @@ impl World {
     ///
     /// Panics for a zero page size, a nonzero-sized marker or a full store.
     pub fn insert<T: Component>(&mut self, entity: Entity, value: T) -> Result<Option<T>, T> {
+        let previous = self.insert_component(entity, value)?;
+        self.bindings.replace_component(entity, TypeId::of::<T>());
+        Ok(previous)
+    }
+
+    fn insert_component<T: Component>(&mut self, entity: Entity, value: T) -> Result<Option<T>, T> {
         let Some(components) = self.registry.components_mut(entity) else {
             return Err(value);
         };
@@ -183,6 +193,7 @@ impl World {
         let value = store.remove(entity)?;
         let position = components.iter().position(|id| *id == component).unwrap();
         components.swap_remove(position);
+        self.bindings.remove(entity, Some(component));
         self.component_changed(entity, Some(&value));
         Some(value)
     }

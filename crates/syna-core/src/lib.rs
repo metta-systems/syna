@@ -1,16 +1,16 @@
 //! Platform-independent state for Syna's retained UI.
 
 mod layout;
-pub use layout::{FrameStats, LabelOutput, Layout, VirtualList};
+pub use layout::{FrameStats, LabelOutput, Layout, UpdateError, VirtualList};
 pub use syna_layout::{Constraints, Measurement, Rect, Size};
 pub use syna_world::schedule::{NonConvergent, Scheduler};
 mod style;
 pub use style::{TextStyle, Tooltip, passes};
 
 pub use syna_world::{
-    Component, Entity, HierarchyChange, HierarchyError, Local, Property, PropertyChange,
-    PropertyError, PropertyId, PropertyRegistry, Resolved, Source, Storage, Traversal, Visit,
-    World,
+    BindingError, BindingStats, Component, Entity, HierarchyChange, HierarchyError, Links, Local,
+    Node, Property, PropertyChange, PropertyError, PropertyId, PropertyRegistry, ReadContext,
+    Resolved, Signal, Source, Storage, Target, Traversal, Visit, World,
 };
 
 /// Text retained between updates of a label.

@@ -1,3 +1,5 @@
+mod bindings;
+pub use bindings::*;
 mod descriptor;
 mod registry;
 mod resolution;
@@ -48,9 +50,15 @@ impl World {
             .ok_or(PropertyError::MissingComponent)?
             .clone();
         edit(&mut component);
-        self.insert(entity, component)
-            .map(|_| ())
-            .map_err(|_| PropertyError::InvalidValue)
+        let start = self.changes.events.len();
+        self.insert_component(entity, component)
+            .map_err(|_| PropertyError::InvalidValue)?;
+        for event in &self.changes.events[start..] {
+            if event.entity == entity {
+                self.bindings.replace((entity, event.property));
+            }
+        }
+        Ok(())
     }
 
     fn write_local<C: Component + Default + Clone, T: 'static>(
@@ -66,13 +74,15 @@ impl World {
         self.properties.field(property)?;
         let current = self.get::<C>(entity);
         if current.is_none() && matches!(local, Local::Inherit) {
+            self.bindings.replace((entity, property.id()));
             return Ok(());
         }
         let mut component = current.cloned().unwrap_or_default();
         *(property.write)(&mut component) = local;
-        self.insert(entity, component)
-            .map(|_| ())
-            .map_err(|_| PropertyError::InvalidValue)
+        self.insert_component(entity, component)
+            .map_err(|_| PropertyError::InvalidValue)?;
+        self.bindings.replace((entity, property.id()));
+        Ok(())
     }
 
     pub fn set<C: Component + Default + Clone, T: 'static>(
@@ -126,9 +136,11 @@ impl World {
             theme,
         };
         let mut changes = std::mem::take(&mut self.changes);
+        let start = changes.events.len();
         changes.visited = 0;
         current.theme_changes(self, &next, &mut changes);
         let visits = changes.visited;
+        self.bindings.changed(&changes.events[start..]);
         self.changes = changes;
         self.properties.replace(next);
         Ok(visits)

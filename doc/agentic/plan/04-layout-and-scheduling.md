@@ -4,7 +4,7 @@
 
 **Goal** — Update a label inside a viewport, reuse unaffected measurements and suspend processing when work runs out.
 
-See [ADR 0008](../adr/0008-layout-and-scheduling.md) for the crate boundaries, retry policy and host clock contract. Run the [counter](../../../examples/counter/src/main.rs) with `cargo run -p counter`. It submits the same text twice and prints only changed labels.
+See [ADR 0008](../adr/0008-layout-and-scheduling.md) for the crate boundaries, retry policy and host clock contract. Run the [counter](../../../examples/counter/src/main.rs) with `cargo run -p counter`. It submits the same text twice and reports the idle frame alongside the changed frames.
 
 ## Implementation steps
 

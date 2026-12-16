@@ -22,5 +22,12 @@ name = "syna-layout"
 version = "0.1.0"
 
 [[package]]
+name = "syna-reactive"
+version = "0.1.0"
+
+[[package]]
 name = "syna-world"
 version = "0.1.0"
+dependencies = [
+ "syna-reactive",
+]

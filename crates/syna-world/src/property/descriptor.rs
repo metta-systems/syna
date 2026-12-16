@@ -11,9 +11,9 @@ pub enum Local<T> {
 }
 
 /// Identity is local to this process. Field names are unique within a component.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PropertyId {
-    component: TypeId,
+    pub(super) component: TypeId,
     pub name: &'static str,
 }
 
