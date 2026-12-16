@@ -1,0 +1,13 @@
+use std::num::NonZeroU32;
+
+/// A compact handle local to the world that created it.
+///
+/// Different worlds can issue identical handles. Always use an entity with
+/// its originating world, including when comparing or hashing handles.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct Entity {
+    pub(crate) index: u32,
+    pub(crate) generation: NonZeroU32,
+}
+
+const _: () = assert!(size_of::<Entity>() == 8);

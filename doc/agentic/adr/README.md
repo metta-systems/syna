@@ -4,7 +4,9 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 
 - [0001 — Native Vesper graphics API](0001-vesper-graphics-api.md) — Accepted. The wgpu compatibility shim remains tentative.
 - [0002 — Keep the core independent of the OS](0002-portable-core.md) — Accepted. Start with a proposed headless host prototype.
+- [0003 — Cargo workspace](0003-cargo-workspace.md) — Accepted. Organise Syna as a multi-crate project from phase 1.
+- [0004 — World-local entity handles](0004-entity-lifetime.md) — Accepted. Retire slots before generation wrap.
 
-Use one Markdown file per decision, for example `0003-entity-lifetime.md`. Link it from each affected phase and link back to those phases.
+Use one Markdown file per decision, for example `0005-component-storage.md`. Link it from each affected phase and link back to those phases.
 
 Include the decision date and status, the user’s choice, the constraints and alternatives considered, and the consequences for implementation and acceptance checks. Cite relevant code or measurements where available. Keep proposals clearly marked until the user decides. If a later decision replaces an earlier one, link both records.

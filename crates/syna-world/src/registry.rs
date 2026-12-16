@@ -1,0 +1,54 @@
+use std::num::NonZeroU32;
+
+use crate::Entity;
+
+struct Slot {
+    generation: NonZeroU32,
+    occupied: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Registry {
+    slots: Vec<Slot>,
+    free: Vec<u32>,
+}
+
+impl Registry {
+    pub(super) fn spawn(&mut self) -> Entity {
+        let index = self.free.pop().unwrap_or_else(|| {
+            let index = u32::try_from(self.slots.len()).expect("entity indices exhausted");
+            self.slots.push(Slot {
+                generation: NonZeroU32::MIN,
+                occupied: false,
+            });
+            index
+        });
+        let slot = &mut self.slots[index as usize];
+        slot.occupied = true;
+        Entity {
+            index,
+            generation: slot.generation,
+        }
+    }
+
+    pub(super) fn contains(&self, entity: Entity) -> bool {
+        self.slots
+            .get(entity.index as usize)
+            .is_some_and(|slot| slot.occupied && slot.generation == entity.generation)
+    }
+
+    pub(super) fn despawn(&mut self, entity: Entity) -> bool {
+        if !self.contains(entity) {
+            return false;
+        }
+
+        let slot = &mut self.slots[entity.index as usize];
+        slot.occupied = false;
+        // Leave exhausted slots vacant forever to prevent stale handles reviving.
+        if let Some(next) = slot.generation.checked_add(1) {
+            slot.generation = next;
+            self.free.push(entity.index);
+        }
+        true
+    }
+}

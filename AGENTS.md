@@ -2,15 +2,16 @@
 
 ## Project Structure
 
-This checkout currently has no source files or project manifest. As the project grows, keep Rust application code under `src/`, integration tests under `tests/`, and checked-in fixtures or other assets in clearly named directories. Put unit tests beside the code they cover.
+The root is a virtual Cargo workspace. Keep library packages under `crates/` and standalone host examples under `examples/`. Put unit tests beside the code they cover and integration tests in the relevant package’s `tests/` directory.
 
 ## Build, Test, and Development
 
-This repository does not yet define build or test commands. Once a `Cargo.toml` is added, use the commands defined by the project; the standard Rust checks are:
+Run Cargo from the repository root.
 
-- `cargo build` to compile the project.
-- `cargo test` to run unit and integration tests.
-- `cargo clippy` to identify common correctness and style issues.
+- `cargo build --workspace` to compile all members.
+- `cargo run -p counter` to run the headless label example.
+- `cargo test --workspace` to run the workspace tests.
+- `cargo clippy --workspace --all-targets` to check all members and examples.
 
 If a `justfile` is introduced, document and prefer its equivalent recipes (for example, `just build` and `just clippy`).
 
@@ -31,5 +32,7 @@ No project history or contribution workflow is present yet. Write commit subject
 Keep secrets out of the repository. Provide safe example configuration with placeholders and document required environment variables when adding configuration.
 
 # Actual project work
+
+Check existing ADRs before making architectural choices. Ask the user when an unresolved choice affects crate boundaries, public APIs or the direction of later phases. Record the decision in `doc/agentic/adr/`.
 
 Before designing or modifying Syna's retained-mode UI framework, consult `doc/agentic/README.md`, the relevant research and the decisions in `doc/agentic/adr/`. Treat research as exploratory. Inspect existing Syna code and follow `doc/agentic/plan/README.md`. Keep the core independent of the OS and exercise it on the host. Inspect Vesper interfaces and benchmark on target hardware during platform integration. Document significant deviations and their rationale. Prefer incremental milestones, correctness invariants and focused tests. Do not implement the entire proposed architecture without an agreed plan.

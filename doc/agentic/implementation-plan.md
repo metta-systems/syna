@@ -33,7 +33,6 @@ Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and dir
 
 ## Open decisions
 
-- Entity generation wrap and registry ownership/destruction policy.
 - Storage policy, component granularity, hierarchy cache rebuild cost.
 - Property precedence, dynamic type registration, equality and binding failure semantics.
 - Layout constraints, boundary contract, scheduler convergence and parallelism.

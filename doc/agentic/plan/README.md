@@ -25,6 +25,6 @@ Each phase lists open questions. Capture the user's choices in [ADR records](../
 ## Validation across phases
 
 - Keep reproducible mutation traces with seeds, expected state and the first divergent operation. Extend the reference model each phase. Recompute from authoritative inputs without consulting incremental caches.
-- Once a Rust project exists, run the focused checks, build, test and run Clippy using repository recipes or `cargo build`, `cargo test` and `cargo clippy`.
+- Use `-p <package>` for focused Cargo checks. Validate the workspace with `cargo build --workspace`, `cargo test --workspace` and `cargo clippy --workspace --all-targets`.
 - Compare the same workloads at 1k, 10k and 100k entities. Vary component density and dirty fraction independently. Record revision, hardware, build profile, workload, repetitions and unavailable counters. Start on the host. Repeat on Raspberry Pi in phase 7 where possible.
 - Report bytes per entity, peak memory, allocations, cache misses where available, mutation time and traversal time. Add the phase-specific measurements below as the relevant code becomes available. Keep simulated and target results separate.
