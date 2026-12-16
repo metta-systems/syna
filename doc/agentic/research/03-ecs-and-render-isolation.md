@@ -1,6 +1,4 @@
-# Original ECS discussion (text export)
-
-Chat-specific illustrations omitted; see the standalone diagrams in the other documents.
+# 03 — ECS and render isolation
 
 Yes. In fact, I think ECS could be a particularly good fit for Metta's retained-mode UI framework, especially if we distinguish **ECS as a storage and processing architecture** from ECS as an application programming model.
 
@@ -11,11 +9,79 @@ Bevy is a very interesting reference here because it addresses both of your ques
 
 There is also a third benefit: ECS gives us a natural way to implement the pass-oriented architecture we discussed in Masonry, without requiring every widget to implement a large common interface.
 
-## 1. What a UI entity could look like
+## **1. What a UI entity could look like**
 
 Instead of defining a universal `WidgetNode` containing all possible attributes, we could represent UI objects as entities with different sets of components.
 
-          **{e.name}**
+**Button**
+
+Entity 42
+
+Parent
+
+Children
+
+Layout
+
+Bounds
+
+Interaction
+
+Focusable
+
+Command
+
+Background
+
+**Label**
+
+Entity 43
+
+Parent
+
+Layout
+
+Bounds
+
+Text
+
+Font
+
+Foreground
+
+**Scroll container**
+
+Entity 44
+
+Parent
+
+Children
+
+Layout
+
+Bounds
+
+ScrollOffset
+
+Clip
+
+Interaction
+
+**Visual decoration**
+
+Entity 45
+
+Parent
+
+Transform
+
+Geometry
+
+Material
+
+Opacity
+
+Each entity contains only the components relevant to its behaviour and appearance.
 
 A visual decoration does not need focus handling. A layout container does not necessarily need drawable geometry. A keyboard shortcut handler might not even need bounds.
 
@@ -36,7 +102,7 @@ The `Button` component could simply be a marker identifying entities that partic
 
 There is no requirement for every entity to implement a `Widget` trait.
 
-## 2. Bevy's dual-world rendering architecture
+## **2. Bevy's dual-world rendering architecture**
 
 Bevy does something considerably more interesting than simply running rendering systems on another thread.
 
@@ -47,20 +113,71 @@ It maintains two independent ECS worlds:
 
 Entities in the render world can have different components from their corresponding entities in the main world. Some entities exist exclusively in the render world.
 
+![](../illustrations/3-1.svg)
 
-Bevy explicitly synchronises entity identities and then extracts selected components and resources through its `ExtractSchedule`. Its pipelined renderer allows the next application update to overlap with rendering the previous frame. <Cite refs={["turn839411search0","turn839411search1","turn839411search4"]}/>
+> Only rendering-relevant information crosses the extraction boundary. GPU-specific state belongs exclusively to the render world.
 
-### Pipelined execution
+Bevy explicitly synchronises entity identities and then extracts selected components and resources through its `ExtractSchedule`. Its pipelined renderer allows the next application update to overlap with rendering the previous frame.
 
+### **Pipelined execution**
+
+![](../illustrations/3-2.svg)
 
 There is an important limitation: Bevy's pipelining does not eliminate synchronisation. Its render world must be returned before the next extraction can take place.
 
 For a desktop UI, I would investigate a variation that keeps the render world permanently owned by the render thread.
 
-## 3. Three worlds for Metta
+## **3. Three worlds for Metta**
 
 Given your OS architecture, we could extend Bevy's approach to three independent worlds.
 
+### **UI World**
+
+Application-owned
+
+Widget behaviour
+
+Layout constraints
+
+Reactive properties
+
+Focus and input
+
+Accessibility
+
+↓ Incremental scene transaction
+
+### **Render World**
+
+Renderer-owned
+
+Visual primitives
+
+Spatial relationships
+
+Clip regions
+
+GPU resources
+
+Render batches
+
+↓ Surface + composition transaction (IPC)
+
+### **Composition World**
+
+System compositor-owned
+
+Surface handles
+
+Window placement
+
+Layer animations
+
+Display assignment
+
+Presentation fences
+
+---
 
 Each world has its own entity namespace, ownership rules, components and systems.
 
@@ -68,7 +185,7 @@ Crucially, they need not all use the same ECS implementation. The UI world might
 
 The protocol between them is more important than their internal representation.
 
-## 4. ECS as an extensible property system
+## **4. ECS as an extensible property system**
 
 This is where ECS becomes particularly elegant.
 
@@ -122,20 +239,20 @@ fn tooltip_system(
 
 This gives us a natural plugin architecture. A third-party library can introduce new attributes and behaviour without modifying the framework's fundamental widget types.
 
-### But components are not quite properties
+### **But components are not quite properties**
 
 There is a distinction worth preserving.
 
-| Feature | ECS component | UI property |
-|---|---|---|
-| Typed storage | Yes | Yes |
-| Optional presence | Yes | Yes |
-| Change tracking | Usually | Yes |
-| Inherited values | Custom system | Often |
-| Theme defaults | Custom system | Often |
-| Reactive binding | Custom system | Often |
-| Animation precedence | Custom system | Often |
-| Validation | Custom logic | Often |
+| Feature              | ECS component | UI property |
+| -------------------- | ------------- | ----------- |
+| Typed storage        | Yes           | Yes         |
+| Optional presence    | Yes           | Yes         |
+| Change tracking      | Usually       | Yes         |
+| Inherited values     | Custom system | Often       |
+| Theme defaults       | Custom system | Often       |
+| Reactive binding     | Custom system | Often       |
+| Animation precedence | Custom system | Often       |
+| Validation           | Custom logic  | Often       |
 
 ECS provides the storage mechanism, but not the complete property semantics.
 
@@ -154,10 +271,11 @@ struct Resolved<T>(T);
 
 The renderer consumes resolved values, without needing to understand where they originated.
 
+![](../illustrations/3-3.svg)
 
 This combines WPF's property model with ECS's extensibility.
 
-## 5. Systems instead of widget virtual methods
+## **5. Systems instead of widget virtual methods**
 
 A traditional widget engine uses dynamic dispatch:
 
@@ -193,19 +311,19 @@ The benefit is that systems can operate across unrelated widget types.
 
 A focus system does not care whether an entity is a button, text editor, slider or custom control. It only cares whether it has the appropriate focus-related components.
 
-| System | Relevant components |
-|---|---|
-| Focus | `Focusable`, `FocusState` |
-| Scrolling | `ScrollOffset`, `Viewport` |
-| Text shaping | `Text`, `Font`, `ShapedText` |
-| Hit testing | `Bounds`, `Transform`, `HitRegion` |
-| Animation | `Animation`, target property |
-| Accessibility | `Role`, `Label`, `AccessibleState` |
-| Rendering | `Geometry`, `Material`, `Transform` |
+| System        | Relevant components                 |
+| ------------- | ----------------------------------- |
+| Focus         | `Focusable`, `FocusState`           |
+| Scrolling     | `ScrollOffset`, `Viewport`          |
+| Text shaping  | `Text`, `Font`, `ShapedText`        |
+| Hit testing   | `Bounds`, `Transform`, `HitRegion`  |
+| Animation     | `Animation`, target property        |
+| Accessibility | `Role`, `Label`, `AccessibleState`  |
+| Rendering     | `Geometry`, `Material`, `Transform` |
 
 However, I would retain an escape hatch for complex custom widgets. A code editor's internal behaviour is not necessarily improved by decomposing every aspect of it into separate systems.
 
-## 6. The major problem: ECS is flat, UI is hierarchical
+## **6. The major problem: ECS is flat, UI is hierarchical**
 
 This is probably the biggest architectural tension.
 
@@ -213,6 +331,7 @@ ECS is particularly efficient at processing large numbers of entities with simil
 
 For example:
 
+![](../illustrations/3-4.svg)
 
 You cannot simply query all `Layout` components and calculate their sizes in arbitrary order.
 
@@ -232,52 +351,110 @@ struct Hierarchy {
 
 Potentially with a separately cached traversal order.
 
-| Operation | Execution strategy |
-|---|---|
-| Text shaping | Parallel ECS query |
-| Animation sampling | Parallel ECS query |
-| Layout | Recursive tree traversal |
-| Transform propagation | Parent-first traversal |
-| Inherited properties | Parent-first traversal |
-| Event bubbling | Ancestor traversal |
-| GPU batching | ECS query followed by sorting |
-| Damage calculation | Dirty entity traversal |
+| Operation             | Execution strategy            |
+| --------------------- | ----------------------------- |
+| Text shaping          | Parallel ECS query            |
+| Animation sampling    | Parallel ECS query            |
+| Layout                | Recursive tree traversal      |
+| Transform propagation | Parent-first traversal        |
+| Inherited properties  | Parent-first traversal        |
+| Event bubbling        | Ancestor traversal            |
+| GPU batching          | ECS query followed by sorting |
+| Damage calculation    | Dirty entity traversal        |
 
 **ECS should complement the tree, not replace it.**
 
-## 7. Archetypes versus sparse sets
+## **7. Archetypes versus sparse sets**
 
 For UI specifically, I would seriously consider a sparse-set ECS rather than a purely archetype-based one.
 
-### Archetype storage
+### **Archetype storage**
 
 Entities with identical component sets are grouped together.
 
+Archetype A — Button entities
+
+| Entity | Layout | Button | Background |
+| ------ | ------ | ------ | ---------- |
+| 1      |        |        |            |
+| 4      |        |        |            |
+| 8      |        |        |            |
+
+Archetype B — Buttons with tooltips
+
+| Entity | Layout | Button | Background | Tooltip |
+| ------ | ------ | ------ | ---------- | ------- |
+| 6      |        |        |            |         |
+
+Adding an attribute changes an entity's archetype and can require moving its table-stored components.
 
 This works extremely well for thousands of homogeneous objects, such as particles, sprites or game characters.
 
 But UI entities can have highly heterogeneous combinations of custom attributes.
 
-### Sparse-set storage
+### **Sparse-set storage**
 
 Each component type has an independent storage.
 
+Layout
 
-Bevy itself supports both table and sparse-set component storage. Tables favour iteration, while sparse sets favour insertion and removal. 
+1
+
+2
+
+3
+
+4
+
+6
+
+8
+
+Button
+
+1
+
+4
+
+6
+
+8
+
+Tooltip
+
+2
+
+6
+
+Focusable
+
+1
+
+3
+
+4
+
+6
+
+8
+
+> Adding a tooltip only modifies the tooltip component storage.
+
+Bevy itself supports both table and sparse-set component storage. Tables favour iteration, while sparse sets favour insertion and removal.
 
 My initial choice would be:
 
-| World | Storage |
-|---|---|
-| UI World | Sparse-set or hybrid ECS |
-| Render World | Archetype ECS or specialised SoA storage |
+| World             | Storage                                  |
+| ----------------- | ---------------------------------------- |
+| UI World          | Sparse-set or hybrid ECS                 |
+| Render World      | Archetype ECS or specialised SoA storage |
 | Composition World | Indexed hierarchy with component storage |
 
 The UI world benefits from extensibility. The render world benefits from homogeneous, cache-friendly processing.
 
 This is a workload hypothesis, not a benchmark result.
 
-## 8. Change detection is not sufficient for retained UI
+## **8. Change detection is not sufficient for retained UI**
 
 Bevy supports queries such as:
 
@@ -291,7 +468,7 @@ Imagine a window containing 100,000 entities, of which one changes.
 
 Ideally, the framework should process that one entity and its affected dependencies, rather than scan the entire matching component population looking for changes.
 
-Bevy's change detection is based on component mutation tracking; mutable access can mark a component changed even if its value remains identical. 
+Bevy's change detection is based on component mutation tracking; mutable access can mark a component changed even if its value remains identical.
 
 I would supplement ECS change detection with explicit dirty queues.
 
@@ -322,7 +499,7 @@ The key difference from a game engine is that **the UI world should be able to g
 
 Systems run because something changed, not because another frame has begun.
 
-## 9. Incremental extraction rather than copying the world
+## **9. Incremental extraction rather than copying the world**
 
 I would adapt Bevy's extraction mechanism into a journal-based protocol.
 
@@ -345,6 +522,7 @@ enum SceneChange {
 
 The UI world generates a transaction from its dirty entities. The render world consumes it independently.
 
+![](../illustrations/3-5.svg)
 
 Advantages include no shared mutable world, no need to return ownership of the render world, independent frame scheduling, explicit resource lifetimes and a protocol that could eventually cross process boundaries.
 
@@ -352,18 +530,18 @@ You could also record and replay scene transactions for debugging.
 
 The difficult part is handling backpressure. Intermediate property updates can sometimes be coalesced, but structural changes and resource lifetime operations must preserve their ordering. A bounded transaction queue and acknowledged epochs would help here.
 
-## 10. Animation becomes particularly elegant
+## **10. Animation becomes particularly elegant**
 
 Combining ECS with the Core Animation model gives us three possible animation execution locations.
 
-| Animation | Execution world |
-|---|---|
-| Changing layout dimensions | UI |
-| Changing a button's background | Render |
-| Scrolling cached graphical content | Render |
-| Moving a window | Composition |
-| Window fade | Composition |
-| Desktop workspace transition | Composition |
+| Animation                          | Execution world |
+| ---------------------------------- | --------------- |
+| Changing layout dimensions         | UI              |
+| Changing a button's background     | Render          |
+| Scrolling cached graphical content | Render          |
+| Moving a window                    | Composition     |
+| Window fade                        | Composition     |
+| Desktop workspace transition       | Composition     |
 
 An animation itself can be an entity.
 
@@ -388,27 +566,49 @@ A window-opening animation could continue even if the application's UI thread is
 
 This is where ECS and retained-mode graphics complement each other particularly well.
 
-## 11. Which existing Rust ECS to investigate?
+## **11. Which existing Rust ECS to investigate?**
 
-| ECS | Why investigate it |
-|---|---|
-| [bevy_ecs](https://crates.io/crates/bevy_ecs) | Scheduling, change detection, relationships, hybrid storage |
-| [hecs](https://github.com/Ralith/hecs) | Lightweight archetype-based storage |
-| [Shipyard](https://github.com/leudz/shipyard) | Sparse-set architecture and component tracking |
-| [Flecs](https://github.com/SanderMertens/flecs) | Relationships, hierarchy and expressive queries; C core |
-| [Fjall / custom sparse sets] | A custom implementation could be tailored to UI workloads |
+| ECS                                              | Why investigate it                                         |
+| ------------------------------------------------ | ---------------------------------------------------------- |
+| [bevy_ecs](https://crates.io/crates/bevy_ecs)    | Scheduling, change detection, relationships, hybrid storage |
+| [hecs](https://github.com/Ralith/hecs)           | Lightweight archetype-based storage                        |
+| [Shipyard](https://github.com/leudz/shipyard)    | Sparse-set architecture and component tracking             |
+| [Flecs](https://github.com/SanderMertens/flecs)  | Relationships, hierarchy and expressive queries; C core    |
+| Custom sparse sets                               | A custom implementation could be tailored to UI workloads  |
 
 For an initial prototype, `bevy_ecs` is attractive because it is independently usable without the Bevy game engine. Shipyard would be particularly interesting for comparing sparse-set behaviour.
 
 For a native Vesper implementation, their platform dependencies and runtime assumptions would need investigation.
 
-## 12. What I would actually build
+## **12. What I would actually build**
 
 I would explore an architecture I would call a **reactive hierarchical ECS**.
 
 It would consist of six fundamental mechanisms:
 
-        **{item.n}**
+**Entity storage**
+
+Stable generational identities and typed component stores.
+
+**Relationship graph**
+
+Ordered hierarchy, visual relationships and dependency edges.
+
+**Property engine**
+
+Inheritance, defaults, bindings and effective values.
+
+**Invalidation engine**
+
+Dirty queues and dependency propagation.
+
+**System scheduler**
+
+Dependency-ordered passes, parallel where possible.
+
+**Extraction engine**
+
+Incremental transactions between independently owned worlds.
 
 The interesting consequence is that a widget no longer has to be a fundamental framework object. It can be a **bundle of components, relationships and registered behaviour**.
 
