@@ -3,3 +3,7 @@ name = "syna-world"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[[bench]]
+name = "storage"
+harness = false

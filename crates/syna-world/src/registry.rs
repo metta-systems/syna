@@ -67,3 +67,20 @@ impl Registry {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exhausted_slot_is_never_reused() {
+        let mut registry = Registry::default();
+        let original = registry.spawn();
+        registry.slots[original.index as usize].generation = NonZeroU32::MAX;
+        let last = registry.live_at(original.index as usize).unwrap();
+        assert!(registry.despawn(last));
+        assert!(!registry.contains(last));
+        assert_ne!(registry.spawn().index, original.index);
+        assert!(!registry.contains(original));
+    }
+}
