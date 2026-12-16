@@ -2,6 +2,7 @@
 
 mod entity;
 mod registry;
+mod storage;
 
 pub use entity::Entity;
 use registry::Registry;
