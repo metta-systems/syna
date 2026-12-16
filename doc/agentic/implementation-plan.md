@@ -1,5 +1,7 @@
 # Implementation plan and validation
 
+See the [per-phase implementation steps](plan/README.md) and [architecture decision records](adr/README.md).
+
 Before implementation, inspect Syna/Metta/Vesper existing code, allocator, platform/runtime assumptions, graphics/surface APIs and capability lifetimes. No codebase compatibility has been established by this research.
 
 | Phase | Deliverable | Acceptance tests |
@@ -9,8 +11,8 @@ Before implementation, inspect Syna/Metta/Vesper existing code, allocator, platf
 | 3 | Property descriptors and tracked mutation | Field-specific invalidation; insert/remove; inheritance overrides; custom metadata; unchanged writes |
 | 4 | Dirty worklists, deterministic passes and cached layout | No idle work; repeated invalidation; boundary isolation; compare incremental output with full rebuild |
 | 5 | Reactive graph | Conditional subscription replacement; diamonds; cycle diagnostics; deletion; batched writes; unchanged outputs |
-| 6 | Retained scene and render thread | Atomic deltas; replay vs snapshot; queue saturation; resource retirement; stalled renderer |
-| 7 | Surface/compositor integration | Multiple independent clients, resize, embedding, fences, animation, input/presentation consistency |
+| 6 | Retained scene and render thread with proposed wgpu host target | Offscreen and windowed replay, atomic deltas, replay vs snapshot, queue saturation, resource retirement, stalled renderer |
+| 7 | Surface/compositor integration | Multiple independent clients, placement via `window_placement_v1`, resize rejection and negotiated swap, embedding, fences, animation, input/presentation consistency |
 
 Suggested modules: entity, registry, storage/{sparse_set,paged_array,dense,bitset}, hierarchy/{forest,traversal}, property/{descriptor,registry,resolution}, reactive/{graph,signal,binding}, invalidation/{dirty,worklist}, schedule/{system,scheduler}, transaction. Keep standalone world library a possibility, not a mandatory abstraction before a working UI.
 
@@ -25,6 +27,7 @@ Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and dir
 - Property precedence, dynamic type registration, equality and binding failure semantics.
 - Layout constraints, boundary contract, scheduler convergence and parallelism.
 - Visual identity mapping, transaction recovery, resource lifetime and backpressure.
+- Scope of wgpu on the host and feasibility of sharing the backend with Vesper.
 - Presentation-state input routing and compositor animation ownership.
 - Vesper surface/capability protocol and GPU service integration.
 

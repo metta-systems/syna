@@ -1,0 +1,32 @@
+# Phase 7 — Vesper surfaces, input and composition
+
+[Plan](README.md) · [Render isolation](06-render-isolation.md) · [Architecture](../architecture.md)
+
+**Goal** — Present the counter alongside an independent client, then demonstrate safe embedding, resize and input during animation.
+
+## First client on the existing interface
+
+1. Recheck Vesper’s `interfaces/compositor/compositor_v1.if`, `userspace/libs/compositor-core/src/surface.rs` and `userspace/gui/compositor/src/`. Trace the client badge, key table, Frame mappings, input buffers and cleanup paths. Check the target allocator, thread support and GPU service before porting the worker.
+2. Create a window and map its compositor-owned 2 MiB Frames. Respect the reported pixel order, premultiplied alpha and row pitch. Handle partial Frame installation. Rasterise the phase 6 scene into mapped pixels and call `commit` with the damaged rectangle. Window destruction currently leaves surface memory unrecycled.
+3. Post input buffers and group records by window through `Sync`. On `Dropped`, recover state with `snapshot`. Route window-local input through hit testing, capture, target and bubble. Update focus and pointer capture on transitions.
+4. Launch a second client that draws directly into its own surface. Check independent redraw, focus transfer and rejection of cross-client `commit` and `destroy`. Placement has separate authority and can address other clients’ windows.
+
+## Resize through window placement
+
+5. Follow the separate placement import in `userspace/wood/vesper/interfaces/imports.if` and include `set_size`. Vesper declares `window_placement_v1.set_size(window, width, height)` in `interfaces/compositor/window_placement_v1.if` (UI-COMPOSITOR-14). The handler in `userspace/gui/compositor/src/windows.rs` returns `NoWindow` for an unknown window and `NotImplemented` for a live one. On either error, discard the pending request. Never apply the requested dimensions to the old mapping.
+6. Track Vesper’s `doc/agentic/ui-compositor-implementation-plan.md` for the proposed `ResizeOffer`, replacement surface and swap. Exercise negotiation with a host double until available. Keep rendering at the confirmed size while an offer is pending. Prepare the replacement mapping and layout together, then publish the new bounds, hit regions and full repaint on successful swap. Preserve the old surface on failure and retire it only when safe.
+
+## Protocol work for full acceptance
+
+7. Check whether a wgpu backend can run under Vesper’s runtime, submit through the GPU service and share completed images with the compositor. Measure any copy or readback cost against direct rasterisation. Record missing backend support and the target choice in [ADRs](../adr/README.md).
+8. Trace embedding, acquire/release fences and presentation feedback across the available services. Implement the agreed lifecycle and simulate missing operations separately. Exercise client exit and failed attachment.
+9. Assign animation ownership and correlate input with displayed transforms. Move a window while its label animates. Pause UI processing and verify that independent animations continue and resumed input targets the visible control.
+
+## Acceptance and measurements
+
+- [ ] Verify both current `set_size` errors. A live window must remain drawable at its original size after rejection. Separately exercise repeated offers, failed allocation and successful swap under load.
+- [ ] Verify two clients, dropped input recovery, embedding and teardown. Check that delayed fences prevent early reads or reuse.
+- [ ] Compare hit targets with displayed positions during motion, interruption and cancellation. Report simulated checks separately from Vesper results. Keep unsupported cases open.
+- [ ] On Raspberry Pi where possible, record CPU/GPU time, idle wakeups and p50/p95/p99 input-to-present latency under bursts, resize and independent animations. Without presentation timestamps, report input-to-commit separately.
+
+**Open decisions for [ADRs](../adr/README.md)** — Which capabilities and GPU service operations support these lifetimes? Who owns each animation and how does input recover the displayed transform?
