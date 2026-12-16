@@ -18,15 +18,17 @@
 
 ## Protocol work for full acceptance
 
-7. Check whether a wgpu backend can run under Vesper’s runtime, submit through the GPU service and share completed images with the compositor. Measure any copy or readback cost against direct rasterisation. Record missing backend support and the target choice in [ADRs](../adr/README.md).
+7. Map the phase 6 renderer’s operations to [Vesper’s native graphics API](../adr/0001-vesper-graphics-api.md) as it becomes available. Trace resource creation, GPU submission, completion and compositor handoff. If a wgpu compatibility shim becomes available, replay the same scenes through it and compare with direct native calls.
 8. Trace embedding, acquire/release fences and presentation feedback across the available services. Implement the agreed lifecycle and simulate missing operations separately. Exercise client exit and failed attachment.
 9. Assign animation ownership and correlate input with displayed transforms. Move a window while its label animates. Pause UI processing and verify that independent animations continue and resumed input targets the visible control.
 
 ## Acceptance and measurements
+
+- [ ] Compare native output with the host reference and mapped pixel baseline. Measure copies, readback and latency. If the shim is available, check the same output and lifetime guarantees through it.
 
 - [ ] Verify both current `set_size` errors. A live window must remain drawable at its original size after rejection. Separately exercise repeated offers, failed allocation and successful swap under load.
 - [ ] Verify two clients, dropped input recovery, embedding and teardown. Check that delayed fences prevent early reads or reuse.
 - [ ] Compare hit targets with displayed positions during motion, interruption and cancellation. Report simulated checks separately from Vesper results. Keep unsupported cases open.
 - [ ] On Raspberry Pi where possible, record CPU/GPU time, idle wakeups and p50/p95/p99 input-to-present latency under bursts, resize and independent animations. Without presentation timestamps, report input-to-commit separately.
 
-**Open decisions for [ADRs](../adr/README.md)** — Which capabilities and GPU service operations support these lifetimes? Who owns each animation and how does input recover the displayed transform?
+**Open decisions for [ADRs](../adr/README.md)** — Should Syna use the native API directly or through a future wgpu shim? Which capabilities and GPU service operations support these lifetimes? Who owns each animation and how does input recover the displayed transform?

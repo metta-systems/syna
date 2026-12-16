@@ -18,7 +18,7 @@
 1. Keep the scene, journal and layout independent of platform types. Put wgpu device, queue, pipelines, textures and submission tracking in the host renderer. Use the same scene traces on the host and Vesper.
 2. Render the counter into a persistent offscreen texture. Draw the background, clipped glyphs and overlapping translucent rectangles. Read back selected frames for comparison with a fresh full redraw. Keep readback outside the timed presentation path.
 3. Add a windowed host example using winit and wgpu. Forward input and size changes to the UI owner. Present the retained image on redraw, skip zero-sized windows and rebuild size-dependent targets on restore. Force a full repaint after recreation.
-4. Compare the host GPU path with the mapped pixel path in [phase 7](07-vesper-integration.md). Share scene preparation and damage tracking. Evaluate wgpu on Vesper separately against its runtime, GPU submission and surface interoperability requirements.
+4. Share scene preparation and damage tracking with [phase 7](07-vesper-integration.md). List the wgpu operations the host renderer uses so they can be mapped to Vesper’s native API or checked against a future compatibility shim. See [ADR 0001](../adr/0001-vesper-graphics-api.md).
 
 ## Acceptance and measurements
 
@@ -29,4 +29,4 @@
 - [ ] Destroy a visual with outstanding GPU and compositor references. Release them in either order and check that reclamation occurs once, after both complete.
 - [ ] Record emitted bytes, queue depth, peak pending memory, recovery time and CPU/GPU time where available. Separate host submission timing from display latency.
 
-**Open decisions for [ADRs](../adr/README.md)** — Should wgpu serve the host alone or also Vesper? Which renderer code can both targets share? How are visual IDs allocated and retired? Which recovery and credit policies bound memory? What guarantees protect resource lifetimes and animation commands?
+**Open decisions for [ADRs](../adr/README.md)** — Which GPU operations can both targets share? How are visual IDs allocated and retired? Which recovery and credit policies bound memory? What guarantees protect resource lifetimes and animation commands?

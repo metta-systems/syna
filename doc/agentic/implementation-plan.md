@@ -20,6 +20,10 @@ Suggested modules: entity, registry, storage/{sparse_set,paged_array,dense,bitse
 
 Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and direct indexed hot fields. Measure bytes/entity, peak memory, cache misses where available, allocations, mutation and traversal time. Use 1k/10k/100k entities; vary component density and dirty fraction. Workloads: static tree, one changing label, inherited theme change with overrides, virtual list scrolling, repeated reparenting, bursty input, stalled render thread, window resize, independent animations. Measure p50/p95/p99 input-to-present latency, visited entities, graph nodes/edges, emitted bytes, queue depth, CPU/GPU time and idle wakeups. Compare incremental output against a full recomputation oracle. Run on host and target Raspberry Pi when possible.
 
+## Graphics API direction
+
+[ADR 0001](adr/0001-vesper-graphics-api.md) establishes Vesper’s native graphics API, modelled on wgpu. The host prototype can use wgpu directly. A compatibility shim on Vesper is likely but remains tentative.
+
 ## Open decisions
 
 - Entity generation wrap and registry ownership/destruction policy.
@@ -27,7 +31,7 @@ Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and dir
 - Property precedence, dynamic type registration, equality and binding failure semantics.
 - Layout constraints, boundary contract, scheduler convergence and parallelism.
 - Visual identity mapping, transaction recovery, resource lifetime and backpressure.
-- Scope of wgpu on the host and feasibility of sharing the backend with Vesper.
+- Whether Syna should call Vesper directly or use a future wgpu compatibility shim.
 - Presentation-state input routing and compositor animation ownership.
 - Vesper surface/capability protocol and GPU service integration.
 
