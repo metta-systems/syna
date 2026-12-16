@@ -37,7 +37,11 @@ The particularly elegant relationship is that `BWindow` inherits from `BLooper`,
 
 A window is not merely a graphical object. It is an independently executing message-processing entity.
 
+<figure>
+![](../illustrations/2-1.svg)
+
 Each window has its own execution context and dispatch queue.
+</figure>
 
 If one window is performing expensive work, another window can continue processing its own messages, provided they are not contending for shared resources.
 
@@ -49,7 +53,7 @@ A messenger represents a destination without requiring the sender to hold a poin
 
 Conceptually, a Rust equivalent could look like:
 
-```
+```rust
 pub struct Messenger<M> {
     endpoint: Endpoint,
     _message: PhantomData<M>,
@@ -84,7 +88,9 @@ AppKit also asks: *Which object is currently responsible for this operation?*
 
 `NSResponder` provides a common abstraction for views, windows, controllers and applications that can respond to events and actions.
 
-Illustrative responder chain. The actual chain depends on the window and controller hierarchy.
+![](../illustrations/2-2.svg)
+
+> Illustrative responder chain. The actual chain depends on the window and controller hierarchy.
 
 Suppose the user invokes Copy. The menu does not need to know whether the current document contains text, images, files or graphical objects.
 
@@ -148,15 +154,21 @@ Its fundamental insight is that an application should not need to redraw its int
 
 **Model tree**
 
-Application's intended final state
+![](../illustrations/2-3.svg)
+
+> Application's intended final state
 
 **Presentation tree**
 
-Currently interpolated animation state
+![](../illustrations/2-4.svg)
+
+> Currently interpolated animation state
 
 **Render tree**
 
-Private rendering representation
+![](../illustrations/2-5.svg)
+
+> Private rendering representation
 
 When an application changes a layer's position, its model state can immediately contain the destination position. Meanwhile, the presentation state reflects the position currently visible during the animation.
 
@@ -164,11 +176,7 @@ The rendering machinery maintains its own internal representation.
 
 This separation means animation does not have to mutate the application's logical state sixty times per second.
 
-### **Interactive animation example**
-
-Animation progress
-
-**35%**
+### **Animation example**
 
 The model remains at its destination while the presentation state changes independently.
 
@@ -184,7 +192,7 @@ Core Animation supports both automatic animations triggered by property changes 
 
 For Metta, I would prefer explicit animation at the low-level protocol, with optional implicit animation policies in the toolkit.
 
-```
+```rust
 transaction
     .set(layer, Property::Position, destination)
     .animate(layer, Property::Position, Animation {
@@ -210,13 +218,11 @@ Flutter is frequently described as an immediate or declarative UI framework, but
 
 It distinguishes three principal trees.
 
-A `Widget` is an immutable configuration. An `Element` preserves the identity of a particular instance in the hierarchy. A `RenderObject` implements layout and graphical behaviour. Not every element needs a render object.&#x20;
+![](../illustrations/2-6.svg)
 
-[image](https://www.google.com/s2/favicons?domain=https://docs.flutter.dev\&sz=32)
+A `Widget` is an immutable configuration. An `Element` preserves the identity of a particular instance in the hierarchy. A `RenderObject` implements layout and graphical behaviour. Not every element needs a render object.
 
-Flutter
-
-
+[image](https://www.google.com/s2/favicons?domain=https://docs.flutter.dev\&sz=32)Flutter
 
 This is effectively a mechanism for compiling declarative UI descriptions into persistent objects.
 
@@ -248,7 +254,7 @@ WPF's most interesting innovation is not XAML. It is the dependency property sys
 
 In a conventional framework, a property is simply a field:
 
-```
+```rust
 struct Button {
     background: Color,
     width: f32,
@@ -297,15 +303,11 @@ Parent context
 
 Fallback value
 
-Simplified WPF property precedence, highest priority first.
+> Simplified WPF property precedence, highest priority first.
 
 The framework determines the effective value from the applicable sources. The actual precedence rules are considerably more detailed.&#x20;
 
-[image](https://www.google.com/s2/favicons?domain=https://learn.microsoft.com\&sz=32)
-
-Microsoft Learn+1
-
-
+[image](https://www.google.com/s2/favicons?domain=https://learn.microsoft.com\&sz=32)Microsoft Learn+1
 
 This enables an application to override a theme property without destroying the theme itself. Removing the override restores the underlying value.
 
@@ -315,7 +317,7 @@ Properties can also describe their effects on the framework.
 
 A Rust-inspired equivalent might be:
 
-```
+```rust
 pub const FONT_SIZE: Property<f32> =
     Property::new("font-size", 14.0)
         .inheritable()
@@ -391,6 +393,8 @@ The text property depends on `count`. Changing `count` invalidates that binding.
 
 ### **Dependency graph**
 
+![](../illustrations/2-7.svg)
+
 This is closer to a spreadsheet's computational model than React's component model.
 
 A binding can be marked dirty when one of its dependencies changes and evaluated when its value is subsequently needed.
@@ -435,7 +439,9 @@ Of all the widget frameworks here, Masonry is probably the closest to what I wou
 
 It separates the retained widget engine from the application programming model.
 
-Masonry provides the mechanism; higher-level frameworks provide the programming model.
+![](../illustrations/2-8.svg)
+
+> Masonry provides the mechanism; higher-level frameworks provide the programming model.
 
 ### **Masonry: the retained foundation**
 
@@ -443,11 +449,7 @@ Masonry deliberately avoids embedding reconciliation or reactive dataflow into i
 
 Its interesting design elements include controlled widget mutation through `WidgetMut`, tree-oriented storage, typed properties, and a centrally managed sequence of processing passes.&#x20;
 
-[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
-
-GitHub
-
-
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)GitHub
 
 The controlled mutation model is especially important in Rust.
 
@@ -455,7 +457,7 @@ Rather than letting arbitrary application code hold mutable references to widget
 
 Conceptually:
 
-```
+```rust
 ui.edit_widget(label_id, |mut label| {
     label.set_text("Updated");
 });
@@ -467,15 +469,11 @@ Xilem creates lightweight Rust view descriptions and uses them to update retaine
 
 Its architecture supports memoisation and type erasure where needed.&#x20;
 
-[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
-
-GitHub
-
-
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)GitHub
 
 A simplified version of the underlying idea:
 
-```
+```rust
 trait View<State> {
     type Element;
     type ViewState;
@@ -533,25 +531,21 @@ It is also written primarily in Rust.
 
 WebRender distinguishes between constructing a graphical scene and producing a particular frame from that scene.
 
+![](../illustrations/2-9.svg)
+
 This distinction allows scrolling and certain animations to produce new frames without rebuilding the entire scene. Scene construction, frame construction and GPU execution can also overlap.&#x20;
 
-[image](https://www.google.com/s2/favicons?domain=https://wiki.mozilla.org\&sz=32)
-
-MozillaWiki
-
-
+[image](https://www.google.com/s2/favicons?domain=https://wiki.mozilla.org\&sz=32)MozillaWiki
 
 ### **Separate spatial, picture and clip trees**
 
 This is one of WebRender's most interesting internal decisions.
 
-Rather than attaching every transform and clipping operation directly to a drawable object, WebRender maintains independent structures that describe these relationships.&#x20;
+![](../illustrations/2-10.svg)
 
-[image](https://www.google.com/s2/favicons?domain=https://source.firefox.dev\&sz=32)
+Rather than attaching every transform and clipping operation directly to a drawable object, WebRender maintains independent structures that describe these relationships.
 
-Firefox Source Docs documentation
-
-
+[image](https://www.google.com/s2/favicons?domain=https://source.firefox.dev\&sz=32)Firefox Source Docs documentation
 
 This allows multiple graphical primitives to share coordinate systems and clipping information.
 
@@ -561,15 +555,18 @@ For example, scrolling a document could require updating a single spatial node r
 
 WebRender can cache portions of rendered content in tiles.
 
-Cached tile
+![](../illustrations/2-11.svg)
 
-Invalidated tile
+> Green - Cached tile
+> Orange - Invalidated tile
 
 Only invalidated regions need to be regenerated. The remaining tiles can be reused.
 
 ### **Render task graph**
 
 Effects introduce dependencies between rendering operations. A blurred shadow, for example, requires intermediate rendering passes.
+
+![](../illustrations/2-12.svg)
 
 Instead of executing effects recursively as drawing calls, the renderer can construct a dependency graph, schedule work and manage temporary render targets.
 
@@ -606,15 +603,13 @@ Its graphical objects are represented by `QQuickItem`, while the renderer operat
 
 Qt Quick's threaded render loop is particularly interesting because it establishes a controlled synchronisation phase between application state and rendering state.
 
-Simplified Qt Quick threaded rendering lifecycle.
+![](../illustrations/2-13.svg)
+
+> Simplified Qt Quick threaded rendering lifecycle.
 
 During synchronisation, the GUI thread is temporarily blocked while the render thread updates its scene representation. Afterwards, the GUI can continue handling events while rendering proceeds.&#x20;
 
-[image](https://www.google.com/s2/favicons?domain=https://doc.qt.io\&sz=32)
-
-Qt 6.12.0
-
-
+[image](https://www.google.com/s2/favicons?domain=https://doc.qt.io\&sz=32)Qt 6.12.0
 
 This avoids arbitrary concurrent mutation of scene objects.
 
@@ -628,7 +623,7 @@ Its renderer can also combine compatible geometry into batches, reducing the num
 
 Instead of blocking the UI thread during scene synchronisation, Metta could use immutable scene snapshots or incremental transactions.
 
-```
+```rust
 struct SceneTransaction {
     epoch: u64,
     changes: Vec<SceneChange>,
@@ -672,13 +667,11 @@ Flatland separates two fundamental object types.
 
 A transform can have children and attached content. Its descendants inherit the relevant spatial attributes.
 
-The important part is that the global composition graph can be assembled from independently authored graphs belonging to different processes.&#x20;
+The important part is that the global composition graph can be assembled from independently authored graphs belonging to different processes.
 
-[image](https://www.google.com/s2/favicons?domain=https://fuchsia.dev\&sz=32)
+[image](https://www.google.com/s2/favicons?domain=https://fuchsia.dev\&sz=32)Fuchsia+1
 
-Fuchsia+1
-
-
+![](../illustrations/2-14.svg)
 
 The shell controls where the application appears. The application controls its own graphical content.
 
@@ -692,7 +685,7 @@ This maps extremely well onto a capability-based operating system.
 
 An illustrative Vesper API might be:
 
-```
+```rust
 let (host, guest) = ViewLink::create();
 
 desktop.attach(window_transform, host);
@@ -711,11 +704,9 @@ Flatland queues modifications and applies them through `Present()`.
 
 The protocol also includes presentation scheduling, synchronisation fences, presentation credits and feedback about when submitted content became visible.&#x20;
 
-[image](https://www.google.com/s2/favicons?domain=https://fuchsia.dev\&sz=32)
+[image](https://www.google.com/s2/favicons?domain=https://fuchsia.dev\&sz=32)Fuchsia
 
-Fuchsia
-
-
+![](../illustrations/2-15.svg)
 
 Presentation credits are particularly elegant. A client cannot submit unlimited frames and overwhelm the compositor. The compositor explicitly communicates submission capacity.
 
@@ -745,6 +736,8 @@ I would keep vector rendering outside this protocol. The compositor should under
 ## **11. How I would combine these ideas for Metta**
 
 These frameworks are not necessarily competing approaches. Most of their best ideas operate at different levels of abstraction.
+
+![](../illustrations/2-16.svg)
 
 ### **The most valuable individual ideas**
 

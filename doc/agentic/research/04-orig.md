@@ -12,9 +12,11 @@ Let's call this architecture a **Hierarchical Reactive ECS (HRECS)** for now.
 
 ## **1. The fundamental data model**
 
+![](../illustrations/4-1.svg)
+
 The world becomes a collection of cooperating indexes over the same entities.
 
-```
+```rust
 pub struct World {
     entities: EntityRegistry,
     components: ComponentRegistry,
@@ -33,17 +35,19 @@ Importantly, none of these structures needs to know about buttons, sliders, wind
 
 I would use a compact 64-bit generational entity identifier.
 
-```
+```rust
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(transparent)]
 pub struct Entity(NonZeroU64);
 ```
 
+![](../illustrations/4-2.svg)
+
 This allows an `Option<Entity>` to occupy eight bytes while supporting efficient lookup into index-based structures.
 
 The entity registry could contain relatively little information:
 
-```
+```rust
 struct EntitySlot {
     generation: u32,
     flags: EntityFlags,
@@ -61,7 +65,7 @@ Entities should be world-local. A UI entity identifier should never automaticall
 
 The basic storage structure is straightforward:
 
-```
+```rust
 struct SparseSet<T> {
     sparse: Vec<u32>,
     entities: Vec<Entity>,
@@ -70,14 +74,6 @@ struct SparseSet<T> {
 ```
 
 The sparse array maps an entity index to a position in the dense arrays.
-
-### **Interactive sparse-set example**
-
-Select an entity to see how its component is located.
-
-Entity 2Entity 7Entity 4Entity 9
-
-`sparse[{selected}] = {dense}` → `values[{dense}]` = Blue
 
 The main advantage is that inserting a custom attribute does not move any unrelated component data.
 
@@ -100,7 +96,9 @@ That is unacceptable on smaller Raspberry Pi systems.
 
 Instead, use paged sparse arrays:
 
-```
+![](../illustrations/4-3.svg)
+
+```rust
 struct PagedSparseSet<T> {
     sparse: PagedArray<u32>,
     entities: Vec<Entity>,
@@ -133,7 +131,7 @@ I would go slightly further and make ordered hierarchy a native operation of the
 
 The reason is that hierarchy is not just data. It has structural invariants, traversal semantics and invalidation consequences.
 
-```
+```rust
 struct HierarchyNode {
     parent: Option<Entity>,
     first_child: Option<Entity>,
@@ -142,6 +140,8 @@ struct HierarchyNode {
     next_sibling: Option<Entity>,
 }
 ```
+
+![](../illustrations/4-4.svg)
 
 This gives constant-time structural splicing when the relevant entities are already known, excluding cycle validation and secondary index maintenance.
 
@@ -153,9 +153,13 @@ Maintain a mutable hierarchy and a derived, flattened traversal index.
 
 **Mutable hierarchy**
 
+![](../illustrations/4-5.svg)
+
 **Flattened preorder index**
 
-```
+![](../illustrations/4-6.svg)
+
+```rust
 struct TraversalEntry {
     entity: Entity,
     depth: u32,
@@ -190,25 +194,33 @@ There is another reason to keep hierarchy independent of component storage: a UI
 
 **Logical hierarchy**
 
-Ownership and events
+![](../illustrations/4-7.svg)
+
+> Ownership and events
 
 **Visual hierarchy**
 
-Drawing and transforms
+![](../illustrations/4-8.svg)
+
+> Drawing and transforms
 
 **Layout hierarchy**
 
-Constraints and sizing
+![](../illustrations/4-9.svg)
+
+> Constraints and sizing
 
 **Semantic hierarchy**
 
-Accessibility
+![](../illustrations/4-10.svg)
+
+> Accessibility
 
 A tooltip, for example, might logically belong to a button but visually belong to a window-wide overlay.
 
 We could support typed hierarchy kinds:
 
-```
+```rust
 pub struct Logical;
 pub struct Visual;
 pub struct Layout;
@@ -239,7 +251,7 @@ Not necessarily a component either. A component might contain multiple independe
 
 I would introduce a typed property identity and an addressable property instance.
 
-```
+```rust
 pub struct PropertyId(u32);
 
 pub struct PropertyKey {
@@ -250,7 +262,7 @@ pub struct PropertyKey {
 
 A property key identifies a particular value on a particular entity.
 
-```
+```rust
 PropertyKey {
     entity: button,
     property: BACKGROUND.id(),
@@ -259,11 +271,13 @@ PropertyKey {
 
 A computation can depend on multiple property instances.
 
+![](../illustrations/4-11.svg)
+
 A change to `FontSize` should invalidate the text shaping computation, not blindly mark the entire entity as changed.
 
 ### **Graph representation**
 
-```
+```rust
 struct DependencyGraph {
     nodes: Arena<DependencyNode>,
     edges: Arena<DependencyEdge>,
@@ -330,7 +344,7 @@ This is probably the most important optimisation in the whole design. The dynami
 
 I would make a clear distinction between components, properties and signals.
 
-```
+```rust
 struct TextStyle {
     font: FontId,
     size: f32,
@@ -345,7 +359,7 @@ struct TextStyle {
 
 A signal is an independently observable value that might not belong to an entity at all.
 
-```
+```rust
 pub struct Property<C, T> {
     id: PropertyId,
     read: fn(&C) -> &T,
@@ -356,7 +370,7 @@ pub struct Property<C, T> {
 
 For example:
 
-```
+```rust
 pub const FONT_SIZE: Property<TextStyle, f32> =
     Property::new(
         |style| &style.size,
@@ -367,7 +381,7 @@ pub const FONT_SIZE: Property<TextStyle, f32> =
 
 The actual implementation could generate these descriptors using a derive macro.
 
-```
+```rust
 #[derive(Component, Properties)]
 struct TextStyle {
     #[property(inherit, affects(TEXT, LAYOUT, PAINT))]
@@ -385,7 +399,7 @@ This avoids allocating an individual ECS component for every single property whi
 
 Application code could then use:
 
-```
+```rust
 world.set(label, TextStyle::SIZE, 18.0);
 world.set(label, TextStyle::COLOR, Color::WHITE);
 ```
@@ -406,7 +420,7 @@ I would choose the third approach.
 
 For dynamic dependencies, I would use automatic dependency discovery.
 
-```
+```rust
 world.bind(label, Text::VALUE, move |cx| {
     format!("Count: {}", cx.read(counter))
 });
@@ -414,7 +428,7 @@ world.bind(label, Text::VALUE, move |cx| {
 
 During evaluation, `cx.read()` records the dependency.
 
-```
+```rust
 world.bind(button, Enabled::VALUE, move |cx| {
     cx.read(document_dirty) &&
     !cx.read(document_readonly)
@@ -437,9 +451,15 @@ world.bind(label, Text::VALUE, move |cx| {
 
 **Show details**
 
-FalseTrue
+False
 
-Only the currently selected branch is subscribed to. Changing the inactive text does not invalidate this binding.
+![](../illustrations/4-12.svg)
+
+True
+
+![](../illustrations/4-13.svg)
+
+> Only the currently selected branch is subscribed to. Changing the inactive text does not invalidate this binding.
 
 When the binding reevaluates, its dependency edges are updated to match the new reads.
 
@@ -465,6 +485,8 @@ For example, updating the text, font and font size in one transaction should cau
 
 Consider a diamond dependency:
 
+![](../illustrations/4-14.svg)
+
 If A changes, D must not observe a new B combined with an old C.
 
 The runtime should resolve dirty upstream dependencies before evaluating a downstream computation. Transaction boundaries prevent intermediate inconsistent values from becoming visible.
@@ -477,7 +499,7 @@ We now have enough machinery to implement efficient invalidation.
 
 The key is to separate **detecting a change** from **processing a change**.
 
-```
+```rust
 bitflags! {
     struct Dirty: u16 {
         const STYLE      = 1 << 0;
@@ -526,61 +548,7 @@ fn invalidate(&mut self, entity: Entity, flags: Dirty) {
 
 The important property is that repeatedly invalidating the same entity does not repeatedly enqueue it.
 
-### **Interactive invalidation example**
-
-Select a property to see which stages require work.
-
-Changed property
-
-Font size
-
-Background colour
-
-Label text
-
-Visual translation
-
-Tooltip metadata
-
-Layer opacity
-
-Style resolution
-
-Skipped
-
-Text shaping
-
-Skipped
-
-Measure
-
-Skipped
-
-Arrange
-
-Skipped
-
-Transform
-
-Skipped
-
-Paint
-
-Skipped
-
-Hit testing
-
-Skipped
-
-Accessibility
-
-Skipped
-
-Render extraction
-
-Scheduled
-
-Illustrative invalidation rules. Later passes can still be skipped if their input values remain unchanged.
+Later passes can still be skipped if their input values remain unchanged.
 
 The distinction between invalidated and actually changed is important. A new text value may produce the same measured size. In that case, parent layout need not change.
 
@@ -590,11 +558,15 @@ Some changes propagate upwards. Others propagate downwards.
 
 **Upward**
 
-Intrinsic size changes propagate towards ancestors.
+![](../illustrations/4-15.svg)
+
+> Intrinsic size changes propagate towards ancestors.
 
 **Downward**
 
-Transforms and inherited properties propagate towards descendants.
+![](../illustrations/4-16.svg)
+
+> Transforms and inherited properties propagate towards descendants.
 
 ### **Upward propagation**
 
@@ -665,7 +637,9 @@ This is similar to memoised recursive computation.
 
 Consider a window with three major regions.
 
-Editing a line of text should not require measuring the toolbar and sidebar again.
+![](../illustrations/4-17.svg)
+
+> Editing a line of text should not require measuring the toolbar and sidebar again.
 
 A layout boundary isolates a subtree whose internal size changes cannot affect its ancestors, for example because its external dimensions are constrained.
 
@@ -678,6 +652,8 @@ I would make boundaries an explicit part of the layout protocol, not an incident
 A game ECS generally runs a schedule every frame. Our ECS should run a schedule only when work exists.
 
 The processing pipeline might look like this:
+
+![](../illustrations/4-18.svg)
 
 Systems declare their dependencies and access requirements.
 
@@ -725,7 +701,7 @@ The dependency graph, hierarchy and ECS now give us a natural extraction mechani
 
 Only resolved graphical changes are journalled.
 
-```
+```rust
 enum RenderOp {
     Create(VisualId),
     Destroy(VisualId),
@@ -737,6 +713,8 @@ enum RenderOp {
 }
 ```
 
+![](../illustrations/4-19.svg)
+
 This is where our architecture differs most significantly from Bevy.
 
 The render world never needs access to the UI world. It receives a sequence of committed state changes.
@@ -747,7 +725,7 @@ The render world can use a completely different storage architecture.
 
 For example, its drawable objects could be grouped into specialised dense arrays:
 
-```
+```rust
 struct RenderWorld {
     rectangles: RectStore,
     glyph_runs: GlyphRunStore,
@@ -765,7 +743,7 @@ There is no requirement that it use a generic ECS at all.
 
 If the UI produces three consecutive updates:
 
-```
+```rust
 SetOpacity(node, 0.3)
 SetOpacity(node, 0.6)
 SetOpacity(node, 0.9)
@@ -783,11 +761,11 @@ The goal is for processing cost to depend primarily on the affected part of the 
 
 Let:
 
-- \\(N\\) = total entities.
-- \\(K\\) = affected entities.
-- \\(D\\) = hierarchy depth.
-- \\(S\\) = affected subtree size.
-- \\(E_a\\) = affected dependency edges.
+- $N$ = total entities.
+- $K$ = affected entities.
+- $D$ = hierarchy depth.
+- $S$ = affected subtree size.
+- $E_a$ = affected dependency edges.
 
 | Operation                             | Target complexity         |
 | ------------------------------------- | ------------------------- |
@@ -797,34 +775,10 @@ Let:
 | Upward invalidation                   | O(D)                      |
 | Mark dirty subtree                    | Amortised O(1)            |
 | Process dirty subtree                 | O(S)                      |
-| Reactive invalidation                 | O(\\(E_a\\))              |
+| Reactive invalidation                 | O($E_a$)                  |
 | Extract changed visuals               | O(K + emitted operations) |
 | Rebuild traversal index               | O(N)                      |
 | Idle UI processing                    | No scheduled work         |
-
-The following illustrates the difference between scanning all entities and processing an explicit dirty worklist.
-
-Total entities
-
-1,00010,000100,000
-
-Dirty entities
-
-**1%**
-
-Entities visited by the initial change-processing pass
-
-Full scan
-
-100,000
-
-Dirty worklist
-
-1,000
-
-# **100×**
-
-Fewer initial entity visits. This is a theoretical operation-count comparison, not a measured performance improvement. Dependency propagation and layout may expand the affected set.
 
 A full traversal is still perfectly appropriate when most entities are dirty. We could dynamically switch between dirty worklists and dense scans when the affected population exceeds some threshold.
 

@@ -1,3 +1,5 @@
+# 01 — Retained-mode UI design
+
 For Metta, I would design a retained-mode UI framework as a native OS subsystem rather than simply porting the conventional widget toolkit architecture.
 
 This gives you the opportunity to design window management, rendering, input routing, animation and inter-process surface composition as coherent parts of the system, without inheriting the historical baggage of Win32, GTK or Qt.
@@ -5,6 +7,8 @@ This gives you the opportunity to design window management, rendering, input rou
 I'd aim for something combining the architectural simplicity of BeOS, the composition model of Core Animation, and the rendering efficiency of modern GPU-driven UI frameworks.
 
 ## **1. High-level architecture**
+
+![](../illustrations/1-1.svg)
 
 The most important architectural decision is to **separate the widget hierarchy, visual hierarchy and system composition hierarchy**. They serve different purposes and should not be forced into a single universal tree.
 
@@ -26,6 +30,8 @@ The most important architectural decision is to **separate the widget hierarchy,
 I would particularly study **Masonry, Core Animation and Flatland** before settling on the architecture.
 
 ## **3. Three independent trees**
+
+![](../illustrations/1-2.svg)
 
 ### **Widget tree**
 
@@ -75,7 +81,7 @@ pub struct WidgetNode {
 
 The framework owns the tree. Widgets receive temporary, restricted contexts through which they interact with it.
 
-```
+```rust
 pub trait Widget {
     fn event(
         &mut self,
@@ -109,9 +115,11 @@ The `paint()` method updates retained visual content rather than immediately iss
 
 A retained-mode framework should perform work in response to changes, rather than continuously rebuilding everything.
 
+![](../illustrations/1-3.svg)
+
 Each node has independent invalidation flags.
 
-```
+```rust
 bitflags! {
     pub struct DirtyFlags: u8 {
         const LAYOUT    = 1 << 0;
@@ -211,6 +219,8 @@ I would start with analytic GPU primitives, glyph atlases and cached textures, a
 
 Use a routed event model with three phases.
 
+![](../illustrations/1-4.svg)
+
 The compositor determines which window receives input. The application performs its own hit testing against the visual tree and routes the resulting event through the widget hierarchy.
 
 First-class concepts should include pointer capture, focus scopes, modal scopes, keyboard shortcuts, gesture recognition, drag and drop, and IME integration.
@@ -251,9 +261,11 @@ I would keep reactive properties optional at the core level. They are a convenie
 
 This is where designing the OS and UI framework together becomes particularly valuable.
 
+![](../illustrations/1-5.svg)
+
 For Vesper's capability-based architecture, surfaces could themselves be capability-backed objects with independently delegatable rights.
 
-```
+```rust
 SurfaceRights::PRESENT
 SurfaceRights::EMBED
 SurfaceRights::TRANSFORM
@@ -299,13 +311,19 @@ The composition decision is particularly significant. There are three possible m
 
 **A. Surface-based**
 
+![](../illustrations/1-6.svg)
+
 Applications render complete surfaces; compositor combines them.
 
 **B. Server-side scene graph**
 
+![](../illustrations/1-7.svg)
+
 Applications submit graphical primitives to a system rendering service.
 
 **C. Hybrid**
+
+![](../illustrations/1-8.svg)
 
 Applications render their content but expose independently composable layers.
 

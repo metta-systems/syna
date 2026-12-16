@@ -85,7 +85,7 @@ A visual decoration does not need focus handling. A layout container does not ne
 
 This is considerably more flexible than a conventional widget inheritance hierarchy.
 
-```
+```rust
 let button = world.spawn((
     Button,
     Layout::default(),
@@ -111,17 +111,17 @@ It maintains two independent ECS worlds:
 
 Entities in the render world can have different components from their corresponding entities in the main world. Some entities exist exclusively in the render world.
 
-Only rendering-relevant information crosses the extraction boundary. GPU-specific state belongs exclusively to the render world.
+![](../illustrations/3-1.svg)
+
+> Only rendering-relevant information crosses the extraction boundary. GPU-specific state belongs exclusively to the render world.
 
 Bevy explicitly synchronises entity identities and then extracts selected components and resources through its `ExtractSchedule`. Its pipelined renderer allows the next application update to overlap with rendering the previous frame.&#x20;
 
-[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
-
-GitHub+2
-
-
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)GitHub+2
 
 ### **Pipelined execution**
+
+![](../illustrations/3-2.svg)
 
 There is an important limitation: Bevy's pipelining does not eliminate synchronisation. Its render world must be returned before the next extraction can take place.
 
@@ -145,7 +145,7 @@ Focus and input
 
 Accessibility
 
-Incremental scene transaction
+↓ Incremental scene transaction
 
 ### **Render World**
 
@@ -161,7 +161,7 @@ GPU resources
 
 Render batches
 
-Surface + composition transaction (IPC)
+↓ Surface + composition transaction (IPC)
 
 ### **Composition World**
 
@@ -177,6 +177,8 @@ Display assignment
 
 Presentation fences
 
+---
+
 Each world has its own entity namespace, ownership rules, components and systems.
 
 Crucially, they need not all use the same ECS implementation. The UI world might use sparse-set storage, the render world archetype storage, and the compositor a specialised graph implementation.
@@ -189,7 +191,7 @@ This is where ECS becomes particularly elegant.
 
 Consider WPF's attached properties. In an ECS, they are simply components.
 
-```
+```rust
 #[derive(Component)]
 struct GridPlacement {
     row: u16,
@@ -210,7 +212,7 @@ struct AutomationId(String);
 
 Any entity can acquire these attributes:
 
-```
+```rust
 world.entity_mut(button).insert((
     GridPlacement {
         row: 1,
@@ -227,7 +229,7 @@ The button implementation knows nothing about grids, tooltips or drag-and-drop.
 
 Independent systems interpret those components.
 
-```
+```rust
 fn tooltip_system(
     query: Query<(&Tooltip, &Interaction, &Bounds)>,
 ) {
@@ -258,7 +260,7 @@ I would build a small property-resolution layer on top of it.
 
 For example:
 
-```
+```rust
 struct Property<T> {
     local: Option<T>,
     binding: Option<BindingId>,
@@ -269,13 +271,15 @@ struct Resolved<T>(T);
 
 The renderer consumes resolved values, without needing to understand where they originated.
 
+![](../illustrations/3-3.svg)
+
 This combines WPF's property model with ECS's extensibility.
 
 ## **5. Systems instead of widget virtual methods**
 
 A traditional widget engine uses dynamic dispatch:
 
-```
+```rust
 widget.layout(context);
 widget.paint(context);
 widget.event(context, event);
@@ -283,7 +287,7 @@ widget.event(context, event);
 
 An ECS architecture can express many of these operations as systems.
 
-```
+```rust
 fn button_interaction(
     mut buttons: Query<
         (&Interaction, &mut ButtonState),
@@ -327,13 +331,15 @@ ECS is particularly efficient at processing large numbers of entities with simil
 
 For example:
 
+![](../illustrations/3-4.svg)
+
 You cannot simply query all `Layout` components and calculate their sizes in arbitrary order.
 
 Parents supply constraints to children, and children return their measured sizes. Sibling order also matters for rendering and navigation.
 
 I would therefore make hierarchy a first-class indexed structure within the ECS.
 
-```
+```rust
 struct Hierarchy {
     parent: Option<Entity>,
     first_child: Option<Entity>,
@@ -432,7 +438,7 @@ Focusable
 
 8
 
-Adding a tooltip only modifies the tooltip component storage.
+> Adding a tooltip only modifies the tooltip component storage.
 
 Bevy itself supports both table and sparse-set component storage. Tables favour iteration, while sparse sets favour insertion and removal.&#x20;
 
@@ -478,7 +484,7 @@ GitHub
 
 I would supplement ECS change detection with explicit dirty queues.
 
-```
+```rust
 struct Invalidation {
     layout: DirtyQueue<Entity>,
     paint: DirtyQueue<Entity>,
@@ -509,7 +515,8 @@ Systems run because something changed, not because another frame has begun.
 
 I would adapt Bevy's extraction mechanism into a journal-based protocol.
 
-```
+
+```rust
 struct SceneDelta {
     epoch: u64,
     changes: Vec<SceneChange>,
@@ -527,6 +534,8 @@ enum SceneChange {
 ```
 
 The UI world generates a transaction from its dirty entities. The render world consumes it independently.
+
+![](../illustrations/3-5.svg)
 
 Advantages include no shared mutable world, no need to return ownership of the render world, independent frame scheduling, explicit resource lifetimes and a protocol that could eventually cross process boundaries.
 
@@ -549,7 +558,7 @@ Combining ECS with the Core Animation model gives us three possible animation ex
 
 An animation itself can be an entity.
 
-```
+```rust
 struct Animation {
     target: VisualId,
     property: PropertyId,
