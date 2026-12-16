@@ -2,7 +2,7 @@
 
 Bevy's main/render world split and extraction schedule inspire this design. Unlike a synchronisation phase that temporarily accesses both worlds, keep render state permanently owned by the render thread. UI sends immutable incremental transactions. Renderer may use specialised SoA stores rather than ECS. Composition is another independent owner, across IPC.
 
-![Transaction pipeline](illustrations/transactions.svg)
+![Transaction pipeline](image/transactions.svg)
 
 ```mermaid
 sequenceDiagram

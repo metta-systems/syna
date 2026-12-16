@@ -40,7 +40,7 @@ The particularly elegant relationship is that `BWindow` inherits from `BLooper`,
 A window is not merely a graphical object. It is an independently executing message-processing entity.
 
 <figure>
-![](../illustrations/2-1.svg)
+![](image/2-1.svg)
 
 Each window has its own execution context and dispatch queue.
 </figure>
@@ -92,7 +92,7 @@ AppKit also asks: *Which object is currently responsible for this operation?*
 
 `NSResponder` provides a common abstraction for views, windows, controllers and applications that can respond to events and actions.
 
-![](../illustrations/2-2.svg)
+![](image/2-2.svg)
 
 > Illustrative responder chain. The actual chain depends on the window and controller hierarchy.
 
@@ -160,19 +160,19 @@ Its fundamental insight is that an application should not need to redraw its int
 
 **Model tree**
 
-![](../illustrations/2-3.svg)
+![](image/2-3.svg)
 
 > Application's intended final state
 
 **Presentation tree**
 
-![](../illustrations/2-4.svg)
+![](image/2-4.svg)
 
 > Currently interpolated animation state
 
 **Render tree**
 
-![](../illustrations/2-5.svg)
+![](image/2-5.svg)
 
 > Private rendering representation
 
@@ -228,7 +228,7 @@ Flutter is frequently described as an immediate or declarative UI framework, but
 
 It distinguishes three principal trees.
 
-![](../illustrations/2-6.svg)
+![](image/2-6.svg)
 
 A `Widget` is an immutable configuration. An `Element` preserves the identity of a particular instance in the hierarchy. A `RenderObject` implements layout and graphical behaviour. Not every element needs a render object.
 
@@ -294,7 +294,7 @@ Validation determines whether a proposed value is acceptable. The framework reso
 
 This enables an application to override a theme property without destroying the theme itself. Removing the override restores the underlying value.
 
-![Property sources feed resolution, which notifies observers only when the effective value changes](../illustrations/properties.svg)
+![Property sources feed resolution, which notifies observers only when the effective value changes](image/properties.svg)
 
 ### **Property metadata**
 
@@ -378,7 +378,7 @@ The text property depends on `count`. Changing `count` invalidates that binding.
 
 ### **Dependency graph**
 
-![](../illustrations/2-7.svg)
+![](image/2-7.svg)
 
 This is closer to a spreadsheet's computational model than React's component model.
 
@@ -426,7 +426,7 @@ Of all the widget frameworks here, Masonry is probably the closest to what I wou
 
 It separates the retained widget engine from the application programming model.
 
-![](../illustrations/2-8.svg)
+![](image/2-8.svg)
 
 > Masonry provides the mechanism; higher-level frameworks provide the programming model.
 
@@ -518,7 +518,7 @@ It is also written primarily in Rust.
 
 WebRender distinguishes between constructing a graphical scene and producing a particular frame from that scene.
 
-![](../illustrations/2-9.svg)
+![](image/2-9.svg)
 
 This distinction allows scrolling and certain animations to produce new frames without rebuilding the entire scene. Scene construction, frame construction and GPU execution can also overlap.&#x20;
 
@@ -528,7 +528,7 @@ This distinction allows scrolling and certain animations to produce new frames w
 
 This is one of WebRender's most interesting internal decisions.
 
-![](../illustrations/2-10.svg)
+![](image/2-10.svg)
 
 Rather than attaching every transform and clipping operation directly to a drawable object, WebRender maintains independent structures that describe these relationships.
 
@@ -542,7 +542,7 @@ For example, scrolling a document could require updating a single spatial node r
 
 WebRender can cache portions of rendered content in tiles.
 
-![](../illustrations/2-11.svg)
+![](image/2-11.svg)
 
 > Green - Cached tile
 > Orange - Invalidated tile
@@ -553,7 +553,7 @@ Only invalidated regions need to be regenerated. The remaining tiles can be reus
 
 Effects introduce dependencies between rendering operations. A blurred shadow, for example, requires intermediate rendering passes.
 
-![](../illustrations/2-12.svg)
+![](image/2-12.svg)
 
 Instead of executing effects recursively as drawing calls, the renderer can construct a dependency graph, schedule work and manage temporary render targets.
 
@@ -594,7 +594,7 @@ Its graphical objects are represented by `QQuickItem`, while the renderer operat
 
 Qt Quick's threaded render loop is particularly interesting because it establishes a controlled synchronisation phase between application state and rendering state.
 
-![](../illustrations/2-13.svg)
+![](image/2-13.svg)
 
 > Simplified Qt Quick threaded rendering lifecycle.
 
@@ -665,7 +665,7 @@ The important part is that the global composition graph can be assembled from in
 
 [image](https://www.google.com/s2/favicons?domain=https://fuchsia.dev\&sz=32)Fuchsia+1
 
-![](../illustrations/2-14.svg)
+![](image/2-14.svg)
 
 The shell controls where the application appears. The application controls its own graphical content.
 
@@ -700,7 +700,7 @@ The protocol also includes presentation scheduling, synchronisation fences, pres
 
 [image](https://www.google.com/s2/favicons?domain=https://fuchsia.dev\&sz=32)Fuchsia
 
-![](../illustrations/2-15.svg)
+![](image/2-15.svg)
 
 Presentation credits are particularly elegant. A client cannot submit unlimited frames and overwhelm the compositor. The compositor explicitly communicates submission capacity.
 
@@ -733,7 +733,7 @@ I would keep vector rendering outside this protocol. The compositor should under
 
 These frameworks are not necessarily competing approaches. Most of their best ideas operate at different levels of abstraction.
 
-![](../illustrations/2-16.svg)
+![](image/2-16.svg)
 
 ### **The most valuable individual ideas**
 

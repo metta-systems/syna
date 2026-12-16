@@ -14,7 +14,7 @@ Let's call this architecture a **Hierarchical Reactive ECS (HRECS)** for now.
 
 ## **1. The fundamental data model**
 
-![](../illustrations/4-1.svg)
+![](image/4-1.svg)
 
 The world becomes a collection of cooperating indexes over the same entities.
 
@@ -55,7 +55,7 @@ I would use a compact 64-bit generational entity identifier.
 pub struct Entity(NonZeroU64);
 ```
 
-![](../illustrations/4-2.svg)
+![](image/4-2.svg)
 
 This allows an `Option<Entity>` to occupy eight bytes while supporting efficient lookup into index-based structures.
 
@@ -93,7 +93,7 @@ The sparse array maps an entity index to a position in the dense arrays.
 
 Use a sentinel for an absent entry. For a populated slot, compare the dense entity with the full handle before returning its value. On swap-removal, clear the removed entity's slot and repair the sparse index of any entity moved into the gap. Keep handles across structural edits and reacquire component references afterwards.
 
-![Sparse lookup from entity index to dense value](../illustrations/sparse-set.svg)
+![Sparse lookup from entity index to dense value](image/sparse-set.svg)
 
 The main advantage is that inserting a custom attribute does not move any unrelated component data.
 
@@ -116,7 +116,7 @@ That is unacceptable on smaller Raspberry Pi systems.
 
 Instead, use paged sparse arrays:
 
-![](../illustrations/4-3.svg)
+![](image/4-3.svg)
 
 ```rust
 struct PagedSparseSet<T> {
@@ -163,7 +163,7 @@ struct HierarchyNode {
 }
 ```
 
-![](../illustrations/4-4.svg)
+![](image/4-4.svg)
 
 This gives constant-time structural splicing when the relevant entities are already known, excluding cycle validation and secondary index maintenance.
 
@@ -179,11 +179,11 @@ Maintain a mutable hierarchy and a derived, flattened traversal index.
 
 **Mutable hierarchy**
 
-![](../illustrations/4-5.svg)
+![](image/4-5.svg)
 
 **Flattened preorder index**
 
-![](../illustrations/4-6.svg)
+![](image/4-6.svg)
 
 ```rust
 struct TraversalEntry {
@@ -224,25 +224,25 @@ There is another reason to keep hierarchy independent of component storage: a UI
 
 **Logical hierarchy**
 
-![](../illustrations/4-7.svg)
+![](image/4-7.svg)
 
 > Ownership and events
 
 **Visual hierarchy**
 
-![](../illustrations/4-8.svg)
+![](image/4-8.svg)
 
 > Drawing and transforms
 
 **Layout hierarchy**
 
-![](../illustrations/4-9.svg)
+![](image/4-9.svg)
 
 > Constraints and sizing
 
 **Semantic hierarchy**
 
-![](../illustrations/4-10.svg)
+![](image/4-10.svg)
 
 > Accessibility
 
@@ -303,7 +303,7 @@ PropertyKey {
 
 A computation can depend on multiple property instances.
 
-![](../illustrations/4-11.svg)
+![](image/4-11.svg)
 
 A change to `FontSize` should invalidate the text shaping computation, not blindly mark the entire entity as changed.
 
@@ -453,7 +453,7 @@ I would choose the third approach.
 
 Register descriptors at runtime with type information, defaults, inheritance rules, validation, equality and invalidation flags. Use stable schema identifiers for persistence and IPC. Runtime property IDs are local to the process.
 
-![Property resolution and change notification](../illustrations/properties.svg)
+![Property resolution and change notification](image/properties.svg)
 
 For the first prototype, I would give a local literal or binding highest priority. Setting either replaces the other. An absent local value inherits from the logical parent if the descriptor allows it, then falls back to the theme or descriptor default. An explicit reset selects that default directly. Clearing the reset restores normal inheritance.
 
@@ -500,11 +500,11 @@ world.bind(label, Text::VALUE, move |cx| {
 
 False
 
-![](../illustrations/4-12.svg)
+![](image/4-12.svg)
 
 True
 
-![](../illustrations/4-13.svg)
+![](image/4-13.svg)
 
 > Only the currently selected branch is subscribed to. Changing the inactive text does not invalidate this binding.
 
@@ -536,7 +536,7 @@ For example, updating the text, font and font size in one transaction should cau
 
 Consider a diamond dependency:
 
-![](../illustrations/4-14.svg)
+![](image/4-14.svg)
 
 If A changes, D must not observe a new B combined with an old C.
 
@@ -628,13 +628,13 @@ Some changes propagate upwards. Others propagate downwards.
 
 **Upward**
 
-![](../illustrations/4-15.svg)
+![](image/4-15.svg)
 
 > Intrinsic size changes propagate towards ancestors.
 
 **Downward**
 
-![](../illustrations/4-16.svg)
+![](image/4-16.svg)
 
 > Transforms and inherited properties propagate towards descendants.
 
@@ -709,7 +709,7 @@ This is similar to memoised recursive computation.
 
 Consider a window with three major regions.
 
-![](../illustrations/4-17.svg)
+![](image/4-17.svg)
 
 > Editing a line of text should not require measuring the toolbar and sidebar again.
 
@@ -727,7 +727,7 @@ A game ECS generally runs a schedule every frame. Our ECS should run a schedule 
 
 The processing pipeline might look like this:
 
-![](../illustrations/4-18.svg)
+![](image/4-18.svg)
 
 Systems declare their dependencies and access requirements.
 
@@ -796,7 +796,7 @@ enum RenderOp {
 }
 ```
 
-![](../illustrations/4-19.svg)
+![](image/4-19.svg)
 
 This is where our architecture differs most significantly from Bevy.
 

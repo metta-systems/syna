@@ -2,7 +2,7 @@
 
 Syna should be a native retained-mode toolkit, not the system compositor. Three independently usable APIs: widget engine, graphical scene, composition. The proposed internal foundation is a hierarchical reactive ECS (HRECS); application code uses typed handles/builders and optional bindings rather than unrestricted ECS mutation.
 
-![Three worlds](illustrations/worlds.svg)
+![Three worlds](image/worlds.svg)
 
 ```mermaid
 flowchart TD

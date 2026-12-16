@@ -8,7 +8,7 @@ I'd aim for something combining the architectural simplicity of BeOS, the compos
 
 ## **1. High-level architecture**
 
-![](../illustrations/1-1.svg)
+![](image/1-1.svg)
 
 The most important architectural decision is to **separate the widget hierarchy, visual hierarchy and system composition hierarchy**. They serve different purposes and should not be forced into a single universal tree.
 
@@ -42,7 +42,7 @@ I would particularly study **Masonry, Core Animation and Flatland** before settl
 
 ## **3. Three independent trees**
 
-![](../illustrations/1-2.svg)
+![](image/1-2.svg)
 
 ### **Widget tree**
 
@@ -126,7 +126,7 @@ The `paint()` method updates retained visual content rather than immediately iss
 
 A retained-mode framework should perform work in response to changes, rather than continuously rebuilding everything.
 
-![](../illustrations/1-3.svg)
+![](image/1-3.svg)
 
 Each node has independent invalidation flags.
 
@@ -232,7 +232,7 @@ I would start with analytic GPU primitives, glyph atlases and cached textures, a
 
 Use a routed event model with three phases.
 
-![](../illustrations/1-4.svg)
+![](image/1-4.svg)
 
 The compositor determines which window receives input. The application performs its own hit testing against the visual tree and routes the resulting event through the widget hierarchy.
 
@@ -278,7 +278,7 @@ Prefer persistent widget objects with optional reactive properties over mandator
 
 This is where designing the OS and UI framework together becomes particularly valuable.
 
-![](../illustrations/1-5.svg)
+![](image/1-5.svg)
 
 For Vesper's capability-based architecture, surfaces could themselves be capability-backed objects with independently delegatable rights.
 
@@ -338,19 +338,19 @@ The composition decision is particularly significant. There are three possible m
 
 **A. Surface-based**
 
-![](../illustrations/1-6.svg)
+![](image/1-6.svg)
 
 Applications render complete surfaces; compositor combines them.
 
 **B. Server-side scene graph**
 
-![](../illustrations/1-7.svg)
+![](image/1-7.svg)
 
 Applications submit graphical primitives to a system rendering service.
 
 **C. Hybrid**
 
-![](../illustrations/1-8.svg)
+![](image/1-8.svg)
 
 Applications render their content but expose independently composable layers.
 

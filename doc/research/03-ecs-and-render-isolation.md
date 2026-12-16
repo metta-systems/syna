@@ -113,7 +113,7 @@ It maintains two independent ECS worlds:
 
 Entities in the render world can have different components from their corresponding entities in the main world. Some entities exist exclusively in the render world.
 
-![](../illustrations/3-1.svg)
+![](image/3-1.svg)
 
 > Only rendering-relevant information crosses the extraction boundary. GPU-specific state belongs exclusively to the render world.
 
@@ -121,7 +121,7 @@ Bevy explicitly synchronises entity identities and then extracts selected compon
 
 ### **Pipelined execution**
 
-![](../illustrations/3-2.svg)
+![](image/3-2.svg)
 
 There is an important limitation: Bevy's pipelining does not eliminate synchronisation. Its render world must be returned before the next extraction can take place.
 
@@ -271,7 +271,7 @@ struct Resolved<T>(T);
 
 The renderer consumes resolved values, without needing to understand where they originated.
 
-![](../illustrations/3-3.svg)
+![](image/3-3.svg)
 
 This combines WPF's property model with ECS's extensibility.
 
@@ -331,7 +331,7 @@ ECS is particularly efficient at processing large numbers of entities with simil
 
 For example:
 
-![](../illustrations/3-4.svg)
+![](image/3-4.svg)
 
 You cannot simply query all `Layout` components and calculate their sizes in arbitrary order.
 
@@ -522,7 +522,7 @@ enum SceneChange {
 
 The UI world generates a transaction from its dirty entities. The render world consumes it independently.
 
-![](../illustrations/3-5.svg)
+![](image/3-5.svg)
 
 Advantages include no shared mutable world, no need to return ownership of the render world, independent frame scheduling, explicit resource lifetimes and a protocol that could eventually cross process boundaries.
 

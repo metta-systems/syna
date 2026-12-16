@@ -67,7 +67,7 @@ struct TraversalIndex {
 
 Native attach/detach/reparent/reorder operations preserve reciprocal links, sibling order, unique parent and acyclicity. Splicing O(1) with known neighbours, excluding validation and index updates; cycle check O(depth). Define destruction policy explicitly (recursive ownership vs detach for non-owning trees). Reparent invalidates old/new layout ancestors, inherited style, transforms, clipping, hit testing and extraction as appropriate.
 
-![Hierarchy and preorder](illustrations/hierarchy.svg)
+## Hierarchy and preorder
 
 ```mermaid
 flowchart TD
