@@ -12,6 +12,17 @@ I'd aim for something combining the architectural simplicity of BeOS, the compos
 
 The most important architectural decision is to **separate the widget hierarchy, visual hierarchy and system composition hierarchy**. They serve different purposes and should not be forced into a single universal tree.
 
+Keep the render scene distinct as well: the visual tree describes graphical structure and relationships, while the render scene contains backend-facing paths, glyphs, images and materials. Applications should render independently into capability-backed surfaces; the compositor should compose those surfaces and layers rather than act as a central widget renderer.
+
+```mermaid
+flowchart TD
+ W[Widget tree] --> V[Visual tree]
+ V --> R[Render scene]
+ R --> S[Surface and fence]
+ S --> C[System compositor]
+ C --> D[GPU or display controller]
+```
+
 ## **2. Existing frameworks worth studying**
 
 | Framework            | Particularly interesting aspect                    |
@@ -79,7 +90,7 @@ pub struct WidgetNode {
 }
 ```
 
-The framework owns the tree. Widgets receive temporary, restricted contexts through which they interact with it.
+The framework owns the tree. Widgets receive temporary, restricted contexts through which they interact with it. This arena sketch is an initial model; the later hierarchical reactive ECS investigation refines it and may supersede parts of the widget-node representation.
 
 ```rust
 pub trait Widget {
@@ -195,13 +206,15 @@ pub enum Primitive {
 pub struct VisualNode {
     transform: Affine2D,
     opacity: f32,
-    clip: Option<Clip>,
+    clip: Option<ClipId>,
     content: Vec<Primitive>,
     children: Vec<VisualId>,
 }
 ```
 
 The renderer traverses the scene, resolves transformations and clipping, determines visibility, batches compatible primitives and submits GPU work.
+
+Keep the graphical scene useful independently of widgets. Retained primitives and display lists can coexist, and accessibility may need its own representation rather than being derived solely from visual nodes.
 
 There are several interesting approaches:
 
@@ -226,6 +239,8 @@ The compositor determines which window receives input. The application performs 
 First-class concepts should include pointer capture, focus scopes, modal scopes, keyboard shortcuts, gesture recognition, drag and drop, and IME integration.
 
 Commands should be distinct from raw input events. A `Copy` command, for example, can originate from a keyboard shortcut, menu item or accessibility action without the receiving widget needing to know which.
+
+Hit testing and dispatch happen in the client after the compositor routes input to a window. Route events through capture, target and bubble phases. Support focus, pointer capture, gestures and IME as first-class concepts.
 
 ## **9. Native Rust application API**
 
@@ -257,6 +272,8 @@ Unlike React-style reconciliation, the widget objects can remain stable. Reactiv
 
 I would keep reactive properties optional at the core level. They are a convenient application programming abstraction, not a requirement for implementing widgets.
 
+Prefer persistent widget objects with optional reactive properties over mandatory reconstruction every frame. Typed properties and themes should be available without requiring a declarative DSL.
+
 ## **10. Process and threading model**
 
 This is where designing the OS and UI framework together becomes particularly valuable.
@@ -274,7 +291,17 @@ SurfaceRights::READBACK
 
 That would enable secure cross-process embedding of UI content without granting the embedding application unrestricted access to the embedded application's memory or pixels.
 
-I'd also make scene updates transactional, so multiple changes can become visible atomically.
+Illustrative rights include `PRESENT`, `EMBED`, `TRANSFORM` and `READBACK`; these names are proposals, not verified Vesper rights. I'd also make scene updates transactional, so multiple changes can become visible atomically. A useful threading split is for the UI thread to own behavior, events, layout and scene updates; a render worker to own scene processing and GPU submission; and the compositor to manage surfaces and desktop composition. Surface submission should include a readiness fence, with presentation feedback returned asynchronously.
+
+```mermaid
+sequenceDiagram
+ participant U as UI thread
+ participant R as Render worker
+ participant C as Compositor
+ U->>R: Committed scene update
+ R->>C: Surface + readiness fence
+ C-->>R: Presentation feedback
+```
 
 ## **11. Suggested crate organisation**
 
@@ -329,6 +356,8 @@ Applications render their content but expose independently composable layers.
 
 I'd choose **C**, allowing the compositor to animate, transform and compose application layers independently, while keeping widget behaviour and most rendering inside the application.
 
-All of the APIs above are preliminary sketches, not yet validated against Vesper's actual object model.
+This hybrid model lets clients expose independently composable layers without making the compositor a widget renderer. The compositor protocol should remain independent of the toolkit.
+
+All APIs above are preliminary sketches, not yet validated against Vesper's actual object model; in particular, the proposed surface rights are illustrative only.
 
 I think the best starting point for our design discussion is the **retained visual tree and composition protocol**, rather than widgets. Once we establish what a visual object is, how it is owned, how it changes and how it is presented, we can build a widget framework on top without prematurely coupling the two.
