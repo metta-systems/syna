@@ -1,0 +1,31 @@
+# Implementation plan and validation
+
+Before implementation, inspect Syna/Metta/Vesper existing code, allocator, platform/runtime assumptions, graphics/surface APIs and capability lifetimes. No codebase compatibility has been established by this research.
+
+| Phase | Deliverable | Acceptance tests |
+|---|---|---|
+| 1 | Generational registry, sparse/paged stores, typed access | Random insert/remove/despawn against reference map; stale IDs; swap repair; marker stores |
+| 2 | Ordered forest and traversal cache | Random attach/detach/reparent; cycle rejection; sibling order; subtree ranges vs reference DFS |
+| 3 | Property descriptors and tracked mutation | Field-specific invalidation; insert/remove; inheritance overrides; custom metadata; unchanged writes |
+| 4 | Dirty worklists, deterministic passes and cached layout | No idle work; repeated invalidation; boundary isolation; compare incremental output with full rebuild |
+| 5 | Reactive graph | Conditional subscription replacement; diamonds; cycle diagnostics; deletion; batched writes; unchanged outputs |
+| 6 | Retained scene and render thread | Atomic deltas; replay vs snapshot; queue saturation; resource retirement; stalled renderer |
+| 7 | Surface/compositor integration | Multiple independent clients, resize, embedding, fences, animation, input/presentation consistency |
+
+Suggested modules: entity, registry, storage/{sparse_set,paged_array,dense,bitset}, hierarchy/{forest,traversal}, property/{descriptor,registry,resolution}, reactive/{graph,signal,binding}, invalidation/{dirty,worklist}, schedule/{system,scheduler}, transaction. Keep standalone world library a possibility, not a mandatory abstraction before a working UI.
+
+## Benchmarks
+
+Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and direct indexed hot fields. Measure bytes/entity, peak memory, cache misses where available, allocations, mutation and traversal time. Use 1k/10k/100k entities; vary component density and dirty fraction. Workloads: static tree, one changing label, inherited theme change with overrides, virtual list scrolling, repeated reparenting, bursty input, stalled render thread, window resize, independent animations. Measure p50/p95/p99 input-to-present latency, visited entities, graph nodes/edges, emitted bytes, queue depth, CPU/GPU time and idle wakeups. Compare incremental output against a full recomputation oracle. Run on host and target Raspberry Pi when possible.
+
+## Open decisions
+
+- Entity generation wrap and registry ownership/destruction policy.
+- Storage policy, component granularity, hierarchy cache rebuild cost.
+- Property precedence, dynamic type registration, equality and binding failure semantics.
+- Layout constraints, boundary contract, scheduler convergence and parallelism.
+- Visual identity mapping, transaction recovery, resource lifetime and backpressure.
+- Presentation-state input routing and compositor animation ownership.
+- Vesper surface/capability protocol and GPU service integration.
+
+All API sketches and complexity targets are hypotheses. Do not treat them as benchmark results or approved requirements. Record decisions and alternatives in ADRs after inspecting actual code.

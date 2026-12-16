@@ -1,0 +1,586 @@
+Yes. In fact, I think ECS could be a particularly good fit for Metta's retained-mode UI framework, especially if we distinguish **ECS as a storage and processing architecture** from ECS as an application programming model.
+
+Bevy is a very interesting reference here because it addresses both of your questions:
+
+- Arbitrary, typed, extensible attributes attached to persistent entities.
+- An independently owned render world, synchronised with the application world.
+
+There is also a third benefit: ECS gives us a natural way to implement the pass-oriented architecture we discussed in Masonry, without requiring every widget to implement a large common interface.
+
+## 1. What a UI entity could look like
+
+Instead of defining a universal `WidgetNode` containing all possible attributes, we could represent UI objects as entities with different sets of components.
+
+<box border radius="lg" padding={3} gap={3}>
+  <grid columns={2} gap={3}>
+    {#each [{name:"Button",id:42,components:["Parent","Children","Layout","Bounds","Interaction","Focusable","Command","Background"]},{name:"Label",id:43,components:["Parent","Layout","Bounds","Text","Font","Foreground"]},{name:"Scroll container",id:44,components:["Parent","Children","Layout","Bounds","ScrollOffset","Clip","Interaction"]},{name:"Visual decoration",id:45,components:["Parent","Transform","Geometry","Material","Opacity"]}] as e}
+      <grid-item>
+        <box border radius="md" padding={2} gap={1}>
+          **{e.name}**
+          <caption>Entity {e.id}</caption>
+          {#each e.components as c}
+            <box background={["Parent","Children","Layout","Bounds"].includes(c)?"surface-tertiary":"surface-secondary"} radius="sm" padding={1}>
+              <text size="xs">{c}</text>
+            </box>
+          {/each}
+        </box>
+      </grid-item>
+    {/each}
+  </grid>
+  <caption>Each entity contains only the components relevant to its behaviour and appearance.</caption>
+</box>
+
+A visual decoration does not need focus handling. A layout container does not necessarily need drawable geometry. A keyboard shortcut handler might not even need bounds.
+
+This is considerably more flexible than a conventional widget inheritance hierarchy.
+
+```rust
+let button = world.spawn((
+    Button,
+    Layout::default(),
+    Background(Color::BLUE),
+    Focusable,
+    Interaction::default(),
+    Command::new(SaveDocument),
+));
+```
+
+The `Button` component could simply be a marker identifying entities that participate in button-specific behaviour.
+
+There is no requirement for every entity to implement a `Widget` trait.
+
+## 2. Bevy's dual-world rendering architecture
+
+Bevy does something considerably more interesting than simply running rendering systems on another thread.
+
+It maintains two independent ECS worlds:
+
+- **Main World:** authoritative application and simulation state.
+- **Render World:** rendering-specific representation of that state.
+
+Entities in the render world can have different components from their corresponding entities in the main world. Some entities exist exclusively in the render world.
+
+<box border radius="xl" padding={3} gap={2}>
+  <svg viewBox="0 0 340 350" width="100%">
+    <rect x="4" y="5" width="148" height="284" rx="8" fill="#3979b9" fillOpacity=".06" stroke="#3979b9" strokeOpacity=".7"/>
+    <rect x="188" y="5" width="148" height="284" rx="8" fill="#16877b" fillOpacity=".06" stroke="#16877b" strokeOpacity=".7"/>
+    <text x="78" y="24" textAnchor="middle" fontSize="12" fontWeight="600" fill="#3979b9">Main World</text>
+    <text x="262" y="24" textAnchor="middle" fontSize="12" fontWeight="600" fill="#16877b">Render World</text>
+    {#each ["Entity #42","Interaction","Layout","Computed bounds","Background","Command","Accessibility"] as t,i}
+      <rect x="14" y={38+i*33} width="128" height="27" rx="4" fill="#3979b9" fillOpacity={i===0?.2:.07} stroke="#3979b9" strokeOpacity=".4"/>
+      <text x="78" y={55+i*33} textAnchor="middle" fontSize="10" fontWeight={i===0?600:400} fill="currentColor">{t}</text>
+    {/each}
+    {#each ["Render entity #17","Transform","Quad geometry","Material","GPU buffer","Pipeline ID","Batch index"] as t,i}
+      <rect x="198" y={38+i*33} width="128" height="27" rx="4" fill="#16877b" fillOpacity={i===0?.2:.07} stroke="#16877b" strokeOpacity=".4"/>
+      <text x="262" y={55+i*33} textAnchor="middle" fontSize="10" fontWeight={i===0?600:400} fill="currentColor">{t}</text>
+    {/each}
+    <path d="M142 51 H198 M142 150 L198 84 M142 183 L198 150" stroke="currentColor" strokeOpacity=".6" strokeDasharray="3 3" fill="none"/>
+    <rect x="139" y="102" width="62" height="22" rx="5" fill="#64748b"/>
+    <text x="170" y="116" fontSize="9" textAnchor="middle" fill="#ffffff">Extract</text>
+    <path d="M78 289 V307 M262 289 V307" stroke="currentColor" opacity=".5"/>
+    <text x="78" y="323" textAnchor="middle" fontSize="10" fill="currentColor">Application thread</text>
+    <text x="262" y="323" textAnchor="middle" fontSize="10" fill="currentColor">Render thread</text>
+  </svg>
+  <caption>Only rendering-relevant information crosses the extraction boundary. GPU-specific state belongs exclusively to the render world.</caption>
+</box>
+
+Bevy explicitly synchronises entity identities and then extracts selected components and resources through its `ExtractSchedule`. Its pipelined renderer allows the next application update to overlap with rendering the previous frame. <Cite refs={["turn839411search0","turn839411search1","turn839411search4"]}/>
+
+### Pipelined execution
+
+<box border radius="lg" padding={3}>
+  <svg viewBox="0 0 340 170" width="100%">
+    <text x="5" y="16" fontSize="10" fill="currentColor">Time</text>
+    <path d="M38 12 H330 l-5 -3 m5 3 l-5 3" stroke="currentColor" opacity=".5"/>
+    <text x="5" y="49" fontSize="10" fill="currentColor">UI</text>
+    <text x="5" y="98" fontSize="10" fill="currentColor">Render</text>
+    {#each [0,1,2] as i}
+      <rect x={50+i*94} y="30" width="76" height="30" rx="4" fill="#3979b9" fillOpacity=".17" stroke="#3979b9"/>
+      <text x={88+i*94} y="49" fontSize="10" textAnchor="middle" fill="currentColor">Update {i+1}</text>
+      <rect x={126+i*94} y="30" width="18" height="30" fill="#d97706" fillOpacity=".4"/>
+      {#if i<2}
+        <rect x={144+i*94} y="78" width="76" height="30" rx="4" fill="#16877b" fillOpacity=".17" stroke="#16877b"/>
+        <text x={182+i*94} y="97" fontSize="10" textAnchor="middle" fill="currentColor">Render {i+1}</text>
+      {/if}
+    {/each}
+    <rect x="51" y="132" width="12" height="12" rx="2" fill="#d97706" fillOpacity=".4"/>
+    <text x="70" y="142" fontSize="10" fill="currentColor">Extraction / synchronisation</text>
+  </svg>
+</box>
+
+There is an important limitation: Bevy's pipelining does not eliminate synchronisation. Its render world must be returned before the next extraction can take place.
+
+For a desktop UI, I would investigate a variation that keeps the render world permanently owned by the render thread.
+
+## 3. Three worlds for Metta
+
+Given your OS architecture, we could extend Bevy's approach to three independent worlds.
+
+<box border radius="xl" padding={3} gap={1}>
+  {#each [{name:"UI World",sub:"Application-owned",c:"#3979b9",items:["Widget behaviour","Layout constraints","Reactive properties","Focus and input","Accessibility"]},{name:"Render World",sub:"Renderer-owned",c:"#16877b",items:["Visual primitives","Spatial relationships","Clip regions","GPU resources","Render batches"]},{name:"Composition World",sub:"System compositor-owned",c:"#9163b6",items:["Surface handles","Window placement","Layer animations","Display assignment","Presentation fences"]}] as w,i}
+    <box border={{size:1,color:w.c}} radius="md" padding={3} gap={2}>
+      <row align="center">
+        <title size="md" color={w.c}>{w.name}</title>
+        <spacer/>
+        <caption>{w.sub}</caption>
+      </row>
+      <grid columns={2} gap={1}>
+        {#each w.items as item}
+          <grid-item>
+            <box background="surface-secondary" padding={1} radius="sm"><text size="xs">{item}</text></box>
+          </grid-item>
+        {/each}
+      </grid>
+    </box>
+    {#if i<2}
+      <row justify="center" align="center" gap={2}>
+        <icon name="arrow-down" color="secondary" size="lg"/>
+        <caption>{i===0?"Incremental scene transaction":"Surface + composition transaction (IPC)"}</caption>
+      </row>
+    {/if}
+  {/each}
+</box>
+
+Each world has its own entity namespace, ownership rules, components and systems.
+
+Crucially, they need not all use the same ECS implementation. The UI world might use sparse-set storage, the render world archetype storage, and the compositor a specialised graph implementation.
+
+The protocol between them is more important than their internal representation.
+
+## 4. ECS as an extensible property system
+
+This is where ECS becomes particularly elegant.
+
+Consider WPF's attached properties. In an ECS, they are simply components.
+
+```rust
+#[derive(Component)]
+struct GridPlacement {
+    row: u16,
+    column: u16,
+    row_span: u16,
+    column_span: u16,
+}
+
+#[derive(Component)]
+struct Tooltip(String);
+
+#[derive(Component)]
+struct Draggable;
+
+#[derive(Component)]
+struct AutomationId(String);
+```
+
+Any entity can acquire these attributes:
+
+```rust
+world.entity_mut(button).insert((
+    GridPlacement {
+        row: 1,
+        column: 2,
+        row_span: 1,
+        column_span: 1,
+    },
+    Tooltip("Save document".into()),
+    Draggable,
+));
+```
+
+The button implementation knows nothing about grids, tooltips or drag-and-drop.
+
+Independent systems interpret those components.
+
+```rust
+fn tooltip_system(
+    query: Query<(&Tooltip, &Interaction, &Bounds)>,
+) {
+    // Process hovered entities with tooltips.
+}
+```
+
+This gives us a natural plugin architecture. A third-party library can introduce new attributes and behaviour without modifying the framework's fundamental widget types.
+
+### But components are not quite properties
+
+There is a distinction worth preserving.
+
+| Feature | ECS component | UI property |
+|---|---|---|
+| Typed storage | Yes | Yes |
+| Optional presence | Yes | Yes |
+| Change tracking | Usually | Yes |
+| Inherited values | Custom system | Often |
+| Theme defaults | Custom system | Often |
+| Reactive binding | Custom system | Often |
+| Animation precedence | Custom system | Often |
+| Validation | Custom logic | Often |
+
+ECS provides the storage mechanism, but not the complete property semantics.
+
+I would build a small property-resolution layer on top of it.
+
+For example:
+
+```rust
+struct Property<T> {
+    local: Option<T>,
+    binding: Option<BindingId>,
+}
+
+struct Resolved<T>(T);
+```
+
+The renderer consumes resolved values, without needing to understand where they originated.
+
+<svg viewBox="0 0 340 175" width="100%">
+  {#each ["Theme","Inherited","Local","Binding"] as t,i}
+    <rect x={3+i*85} y="5" width="79" height="30" rx="5" stroke="#64748b" fill="#64748b" fillOpacity=".1"/>
+    <text x={42+i*85} y="24" fontSize="10" textAnchor="middle" fill="currentColor">{t}</text>
+    <path d={`M${42+i*85} 35 V50 H170 V65`} stroke="currentColor" opacity=".4" fill="none"/>
+  {/each}
+  <rect x="80" y="65" width="180" height="35" rx="5" fill="#3979b9" fillOpacity=".1" stroke="#3979b9"/>
+  <text x="170" y="87" fontSize="11" textAnchor="middle" fill="currentColor">Property resolution system</text>
+  <path d="M170 100 V123" stroke="currentColor" opacity=".6"/>
+  <rect x="80" y="123" width="180" height="35" rx="5" fill="#16877b" fillOpacity=".1" stroke="#16877b"/>
+  <text x="170" y="145" fontSize="11" textAnchor="middle" fill="currentColor">Resolved&lt;Background&gt;</text>
+</svg>
+
+This combines WPF's property model with ECS's extensibility.
+
+## 5. Systems instead of widget virtual methods
+
+A traditional widget engine uses dynamic dispatch:
+
+```rust
+widget.layout(context);
+widget.paint(context);
+widget.event(context, event);
+```
+
+An ECS architecture can express many of these operations as systems.
+
+```rust
+fn button_interaction(
+    mut buttons: Query<
+        (&Interaction, &mut ButtonState),
+        With<Button>,
+    >,
+) {
+    // Update button state.
+}
+
+fn button_appearance(
+    mut buttons: Query<
+        (&ButtonState, &mut Background),
+        Changed<ButtonState>,
+    >,
+) {
+    // Resolve visual appearance.
+}
+```
+
+The benefit is that systems can operate across unrelated widget types.
+
+A focus system does not care whether an entity is a button, text editor, slider or custom control. It only cares whether it has the appropriate focus-related components.
+
+| System | Relevant components |
+|---|---|
+| Focus | `Focusable`, `FocusState` |
+| Scrolling | `ScrollOffset`, `Viewport` |
+| Text shaping | `Text`, `Font`, `ShapedText` |
+| Hit testing | `Bounds`, `Transform`, `HitRegion` |
+| Animation | `Animation`, target property |
+| Accessibility | `Role`, `Label`, `AccessibleState` |
+| Rendering | `Geometry`, `Material`, `Transform` |
+
+However, I would retain an escape hatch for complex custom widgets. A code editor's internal behaviour is not necessarily improved by decomposing every aspect of it into separate systems.
+
+## 6. The major problem: ECS is flat, UI is hierarchical
+
+This is probably the biggest architectural tension.
+
+ECS is particularly efficient at processing large numbers of entities with similar components. UI layout, clipping, event routing and inherited properties depend heavily on ordered tree traversal.
+
+For example:
+
+<svg viewBox="0 0 340 195" width="100%">
+  <path d="M170 38 V54 H85 V72 M170 54 H255 V72 M85 104 V120 H42 V137 M85 120 H128 V137 M255 104 V137" stroke="currentColor" fill="none" opacity=".5"/>
+  {#each [{x:125,y:5,t:"Window"},{x:40,y:72,t:"Column"},{x:210,y:72,t:"Sidebar"},{x:0,y:137,t:"Label"},{x:85,y:137,t:"Button"},{x:210,y:137,t:"List"}] as n}
+    <rect x={n.x} y={n.y} width="90" height="32" rx="5" fill="#3979b9" fillOpacity=".1" stroke="#3979b9" strokeOpacity=".7"/>
+    <text x={n.x+45} y={n.y+20} fontSize="10" textAnchor="middle" fill="currentColor">{n.t}</text>
+  {/each}
+</svg>
+
+You cannot simply query all `Layout` components and calculate their sizes in arbitrary order.
+
+Parents supply constraints to children, and children return their measured sizes. Sibling order also matters for rendering and navigation.
+
+I would therefore make hierarchy a first-class indexed structure within the ECS.
+
+```rust
+struct Hierarchy {
+    parent: Option<Entity>,
+    first_child: Option<Entity>,
+    last_child: Option<Entity>,
+    next_sibling: Option<Entity>,
+    prev_sibling: Option<Entity>,
+}
+```
+
+Potentially with a separately cached traversal order.
+
+| Operation | Execution strategy |
+|---|---|
+| Text shaping | Parallel ECS query |
+| Animation sampling | Parallel ECS query |
+| Layout | Recursive tree traversal |
+| Transform propagation | Parent-first traversal |
+| Inherited properties | Parent-first traversal |
+| Event bubbling | Ancestor traversal |
+| GPU batching | ECS query followed by sorting |
+| Damage calculation | Dirty entity traversal |
+
+**ECS should complement the tree, not replace it.**
+
+## 7. Archetypes versus sparse sets
+
+For UI specifically, I would seriously consider a sparse-set ECS rather than a purely archetype-based one.
+
+### Archetype storage
+
+Entities with identical component sets are grouped together.
+
+<box border radius="lg" padding={3} gap={2}>
+  <caption>Archetype A — Button entities</caption>
+  <table>
+    <table-row>
+      {#each ["Entity","Layout","Button","Background"] as t}<table-cell><text weight="medium" size="xs">{t}</text></table-cell>{/each}
+    </table-row>
+    {#each [1,4,8] as n}
+      <table-row>
+        <table-cell>{n}</table-cell>
+        {#each [0,1,2] as j}<table-cell><box height="13px" background="#3979b9" radius="sm"/></table-cell>{/each}
+      </table-row>
+    {/each}
+  </table>
+  <caption>Archetype B — Buttons with tooltips</caption>
+  <table>
+    <table-row>
+      {#each ["Entity","Layout","Button","Background","Tooltip"] as t}<table-cell><text weight="medium" size="xs">{t}</text></table-cell>{/each}
+    </table-row>
+    <table-row>
+      <table-cell>6</table-cell>
+      {#each [0,1,2,3] as j}<table-cell><box height="13px" background="#16877b" radius="sm"/></table-cell>{/each}
+    </table-row>
+  </table>
+  <caption>Adding an attribute changes an entity's archetype and can require moving its table-stored components.</caption>
+</box>
+
+This works extremely well for thousands of homogeneous objects, such as particles, sprites or game characters.
+
+But UI entities can have highly heterogeneous combinations of custom attributes.
+
+### Sparse-set storage
+
+Each component type has an independent storage.
+
+<box border radius="lg" padding={3} gap={2}>
+  {#each [{name:"Layout",ids:[1,2,3,4,6,8]},{name:"Button",ids:[1,4,6,8]},{name:"Tooltip",ids:[2,6]},{name:"Focusable",ids:[1,3,4,6,8]}] as c}
+    <text weight="medium" size="sm">{c.name}</text>
+    <row gap={1}>
+      {#each c.ids as id}
+        <box flex={1} background="surface-secondary" radius="sm" padding={2} align="center">
+          <text size="sm">{id}</text>
+        </box>
+      {/each}
+      {#each Array.from({length:6-c.ids.length}) as _}
+        <box flex={1}/>
+      {/each}
+    </row>
+  {/each}
+  <caption>Adding a tooltip only modifies the tooltip component storage.</caption>
+</box>
+
+Bevy itself supports both table and sparse-set component storage. Tables favour iteration, while sparse sets favour insertion and removal. <Cite ref="turn839411search12"/>
+
+My initial choice would be:
+
+| World | Storage |
+|---|---|
+| UI World | Sparse-set or hybrid ECS |
+| Render World | Archetype ECS or specialised SoA storage |
+| Composition World | Indexed hierarchy with component storage |
+
+The UI world benefits from extensibility. The render world benefits from homogeneous, cache-friendly processing.
+
+This is a workload hypothesis, not a benchmark result.
+
+## 8. Change detection is not sufficient for retained UI
+
+Bevy supports queries such as:
+
+```rust
+Query<&Text, Changed<Text>>
+```
+
+This is useful, but a desktop UI has different performance requirements from a game.
+
+Imagine a window containing 100,000 entities, of which one changes.
+
+Ideally, the framework should process that one entity and its affected dependencies, rather than scan the entire matching component population looking for changes.
+
+Bevy's change detection is based on component mutation tracking; mutable access can mark a component changed even if its value remains identical. <Cite ref="turn839411search14"/>
+
+I would supplement ECS change detection with explicit dirty queues.
+
+```rust
+struct Invalidation {
+    layout: DirtyQueue<Entity>,
+    paint: DirtyQueue<Entity>,
+    transform: DirtyQueue<Entity>,
+    semantics: DirtyQueue<Entity>,
+    extraction: DirtyQueue<Entity>,
+}
+```
+
+When a property changes, the relevant systems are scheduled and affected entities enqueued.
+
+For example:
+
+```text
+FontSize changed
+    → Text shaping invalidated
+    → Layout invalidated
+    → Parent layout potentially invalidated
+    → Visual content invalidated
+    → Render extraction required
+```
+
+The key difference from a game engine is that **the UI world should be able to go completely to sleep**.
+
+Systems run because something changed, not because another frame has begun.
+
+## 9. Incremental extraction rather than copying the world
+
+I would adapt Bevy's extraction mechanism into a journal-based protocol.
+
+```rust
+struct SceneDelta {
+    epoch: u64,
+    changes: Vec<SceneChange>,
+}
+
+enum SceneChange {
+    Spawn(VisualId),
+    Despawn(VisualId),
+    SetTransform(VisualId, Transform),
+    SetGeometry(VisualId, GeometryId),
+    SetMaterial(VisualId, MaterialId),
+    SetClip(VisualId, ClipId),
+    Reparent(VisualId, Option<VisualId>),
+}
+```
+
+The UI world generates a transaction from its dirty entities. The render world consumes it independently.
+
+<box border radius="lg" padding={3}>
+  <svg viewBox="0 0 340 200" width="100%">
+    <rect x="5" y="5" width="145" height="55" rx="6" stroke="#3979b9" fill="#3979b9" fillOpacity=".1"/>
+    <text x="77" y="27" textAnchor="middle" fontSize="12" fontWeight="600" fill="currentColor">UI World</text>
+    <text x="77" y="43" textAnchor="middle" fontSize="9" fill="currentColor">Produces changes</text>
+    <rect x="190" y="140" width="145" height="55" rx="6" stroke="#16877b" fill="#16877b" fillOpacity=".1"/>
+    <text x="262" y="162" textAnchor="middle" fontSize="12" fontWeight="600" fill="currentColor">Render World</text>
+    <text x="262" y="178" textAnchor="middle" fontSize="9" fill="currentColor">Applies transactions</text>
+    <path d="M77 60 V92 H108 M232 92 H262 V140" stroke="currentColor" fill="none" opacity=".6"/>
+    {#each [0,1,2] as i}
+      <rect x={108+i*42} y="76" width="39" height="33" rx="4" stroke="#64748b" fill="#64748b" fillOpacity=".13"/>
+      <text x={127+i*42} y="96" textAnchor="middle" fontSize="10" fill="currentColor">Δ {i+1}</text>
+    {/each}
+    <text x="170" y="66" textAnchor="middle" fontSize="9" fill="currentColor">Bounded queue</text>
+    <path d="M190 180 H77 V66 m-4 4 l4 -4 4 4" stroke="#16877b" strokeDasharray="4 4" fill="none"/>
+    <text x="87" y="164" fontSize="9" fill="#16877b">Acknowledgement</text>
+  </svg>
+</box>
+
+Advantages include no shared mutable world, no need to return ownership of the render world, independent frame scheduling, explicit resource lifetimes and a protocol that could eventually cross process boundaries.
+
+You could also record and replay scene transactions for debugging.
+
+The difficult part is handling backpressure. Intermediate property updates can sometimes be coalesced, but structural changes and resource lifetime operations must preserve their ordering. A bounded transaction queue and acknowledged epochs would help here.
+
+## 10. Animation becomes particularly elegant
+
+Combining ECS with the Core Animation model gives us three possible animation execution locations.
+
+| Animation | Execution world |
+|---|---|
+| Changing layout dimensions | UI |
+| Changing a button's background | Render |
+| Scrolling cached graphical content | Render |
+| Moving a window | Composition |
+| Window fade | Composition |
+| Desktop workspace transition | Composition |
+
+An animation itself can be an entity.
+
+```rust
+struct Animation {
+    target: VisualId,
+    property: PropertyId,
+    start: Instant,
+    duration: Duration,
+    curve: Easing,
+}
+
+struct Animate<T> {
+    from: T,
+    to: T,
+}
+```
+
+The relevant world samples its animations independently.
+
+A window-opening animation could continue even if the application's UI thread is blocked, because the animation belongs to the composition world.
+
+This is where ECS and retained-mode graphics complement each other particularly well.
+
+## 11. Which existing Rust ECS to investigate?
+
+| ECS | Why investigate it |
+|---|---|
+| [bevy_ecs](https://crates.io/crates/bevy_ecs) | Scheduling, change detection, relationships, hybrid storage |
+| [hecs](https://github.com/Ralith/hecs) | Lightweight archetype-based storage |
+| [Shipyard](https://github.com/leudz/shipyard) | Sparse-set architecture and component tracking |
+| [Flecs](https://github.com/SanderMertens/flecs) | Relationships, hierarchy and expressive queries; C core |
+| [Fjall / custom sparse sets] | A custom implementation could be tailored to UI workloads |
+
+For an initial prototype, `bevy_ecs` is attractive because it is independently usable without the Bevy game engine. Shipyard would be particularly interesting for comparing sparse-set behaviour.
+
+For a native Vesper implementation, their platform dependencies and runtime assumptions would need investigation.
+
+## 12. What I would actually build
+
+I would explore an architecture I would call a **reactive hierarchical ECS**.
+
+It would consist of six fundamental mechanisms:
+
+<box border radius="lg" padding={3} gap={2}>
+  {#each [{n:"Entity storage",d:"Stable generational identities and typed component stores.",ic:"database"},{n:"Relationship graph",d:"Ordered hierarchy, visual relationships and dependency edges.",ic:"git-branch"},{n:"Property engine",d:"Inheritance, defaults, bindings and effective values.",ic:"sliders-horizontal"},{n:"Invalidation engine",d:"Dirty queues and dependency propagation.",ic:"workflow"},{n:"System scheduler",d:"Dependency-ordered passes, parallel where possible.",ic:"cpu"},{n:"Extraction engine",d:"Incremental transactions between independently owned worlds.",ic:"arrow-left-right"}] as item}
+    <row align="start" gap={3}>
+      <box background="surface-secondary" radius="md" size="36px" align="center" justify="center"><icon name={item.ic} size="lg"/></box>
+      <box flex={1} gap=0>
+        **{item.n}**
+        <text size="sm" color="secondary">{item.d}</text>
+      </box>
+    </row>
+  {/each}
+</box>
+
+The interesting consequence is that a widget no longer has to be a fundamental framework object. It can be a **bundle of components, relationships and registered behaviour**.
+
+A button, window, vector drawing, animation, tooltip or accessibility node can all use the same underlying machinery without being forced into the same inheritance hierarchy.
+
+I'd lean towards making ECS the internal foundation of the UI framework, but not exposing unrestricted ECS mutation as the primary application API. Typed builders, handles and reactive properties can provide a more convenient interface while preserving the framework's invariants.
+
+The next design question I'd investigate is how to combine sparse-set component storage, hierarchical traversal and fine-grained dependency tracking into a single efficient data model. That combination, rather than a conventional game-oriented ECS alone, could become one of the defining characteristics of Metta's UI architecture.
