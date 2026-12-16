@@ -4,6 +4,7 @@ mod entity;
 mod hierarchy;
 mod property;
 mod registry;
+pub mod schedule;
 mod storage;
 
 use std::{
@@ -49,9 +50,30 @@ pub struct World {
     stores: HashMap<TypeId, Box<dyn ErasedStore>>,
     properties: property::Properties,
     changes: property::Changes,
+    tree_edits: Option<Vec<TreeEdit>>,
+}
+
+/// Structural changes since the last layout update.
+#[derive(Clone, Copy, Debug)]
+pub enum TreeEdit {
+    Spawn(Entity),
+    Move {
+        entity: Entity,
+        old_parent: Option<Entity>,
+        new_parent: Option<Entity>,
+    },
+    Remove {
+        entity: Entity,
+        parent: Option<Entity>,
+    },
 }
 
 impl World {
+    /// Start recording on first call. The initial layout reads the current forest.
+    pub fn drain_tree_edits(&mut self) -> impl Iterator<Item = TreeEdit> + '_ {
+        self.tree_edits.get_or_insert_with(Vec::new).drain(..)
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -64,6 +86,9 @@ impl World {
     pub fn spawn(&mut self) -> Entity {
         let entity = self.registry.spawn();
         self.forest.add_root(entity);
+        if let Some(edits) = &mut self.tree_edits {
+            edits.push(TreeEdit::Spawn(entity));
+        }
         self.traversal.invalidate();
         entity
     }
@@ -89,6 +114,12 @@ impl World {
                 self.stores.get_mut(&component).unwrap().detach(current);
             }
             let parent = self.forest.parent(current);
+            if let Some(edits) = &mut self.tree_edits {
+                edits.push(TreeEdit::Remove {
+                    entity: current,
+                    parent,
+                });
+            }
             self.forest.unlink(current);
             self.registry.despawn(current);
             if current == entity {

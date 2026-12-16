@@ -1,5 +1,9 @@
 //! Platform-independent state for Syna's retained UI.
 
+mod layout;
+pub use layout::{FrameStats, LabelOutput, Layout, VirtualList};
+pub use syna_layout::{Constraints, Measurement, Rect, Size};
+pub use syna_world::schedule::{NonConvergent, Scheduler};
 mod style;
 pub use style::{TextStyle, Tooltip, passes};
 
@@ -10,28 +14,50 @@ pub use syna_world::{
 };
 
 /// Text retained between updates of a label.
-#[derive(Debug)]
+#[derive(Debug, Clone, Default)]
 pub struct Label {
-    text: String,
+    text: Local<String>,
 }
 
-impl Component for Label {}
+impl Component for Label {
+    fn register_properties(registry: &mut PropertyRegistry<Self>) {
+        registry.register(Self::TEXT);
+    }
+}
+
+static LABEL_TEXT: Property<Label, String> = Property {
+    name: "text",
+    read: |label| &label.text,
+    write: |label| &mut label.text,
+    default: None,
+    inherit: false,
+    validate: |_| true,
+    equal: PartialEq::eq,
+    affects: passes::TEXT | passes::MEASURE | passes::PAINT | passes::SEMANTICS,
+};
 
 impl Label {
+    pub const TEXT: &'static Property<Self, String> = &LABEL_TEXT;
+
     pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into() }
+        Self {
+            text: Local::Value(text.into()),
+        }
     }
 
     pub fn text(&self) -> &str {
-        &self.text
+        match &self.text {
+            Local::Value(text) => text,
+            _ => "",
+        }
     }
 
     /// Returns true only when the displayed text changes.
     pub fn set_text(&mut self, text: &str) -> bool {
-        if self.text == text {
+        if self.text() == text {
             return false;
         }
-        text.clone_into(&mut self.text);
+        self.text = Local::Value(text.to_owned());
         true
     }
 }

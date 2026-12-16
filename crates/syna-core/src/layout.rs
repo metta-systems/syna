@@ -1,0 +1,430 @@
+use crate::{
+    Constraints, Entity, Label, Measurement, NonConvergent, Rect, Scheduler, Size, TextStyle,
+    World, passes::*,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
+use syna_layout::{MeasureCache, take_column, visible_rows};
+use syna_world::{TreeEdit, schedule::Worklists};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LabelOutput {
+    pub bounds: Rect,
+    pub clip: Rect,
+    pub hit: Option<Rect>,
+    pub accessible_name: String,
+    pub color: u32,
+}
+
+#[derive(Default, Debug, PartialEq)]
+pub struct FrameStats {
+    pub passes: [usize; 7],
+    pub changed: Vec<Entity>,
+    pub removed: Vec<Entity>,
+    pub metadata: Vec<crate::PropertyChange>,
+    pub measured: usize,
+    pub cache_hits: usize,
+    pub arranged: usize,
+    pub next_deadline: Option<Duration>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Viewport {
+    size: Size,
+    scroll: f32,
+    row_height: Option<f32>,
+}
+
+#[derive(Default)]
+struct Node {
+    cache: MeasureCache,
+    revision: u64,
+    measured: Measurement,
+    intrinsic: Option<Size>,
+    clip: Rect,
+    slot: Rect,
+    viewport: Option<Viewport>,
+    resized: bool,
+}
+
+#[derive(Default)]
+struct State {
+    nodes: HashMap<Entity, Node>,
+    labels: HashMap<Entity, LabelOutput>,
+    dirty: HashSet<Entity>,
+    branches: Vec<Entity>,
+}
+
+/// One layout driver per world. The caller supplies bounds and monotonic time.
+#[derive(Default)]
+pub struct Layout {
+    state: State,
+    scheduler: Scheduler,
+    bounds: Option<Rect>,
+}
+
+impl Layout {
+    pub fn label(&self, entity: Entity) -> Option<&LabelOutput> {
+        self.state.labels.get(&entity)
+    }
+
+    /// The fixed viewport exposes neither child baselines nor intrinsic sizes.
+    pub fn viewport(&mut self, entity: Entity, size: Size, scroll: f32) {
+        self.configure(
+            entity,
+            Viewport {
+                size,
+                scroll,
+                row_height: None,
+            },
+        );
+    }
+
+    fn configure(&mut self, entity: Entity, viewport: Viewport) {
+        assert!(viewport.scroll >= 0.0 && viewport.scroll.is_finite());
+        let node = self.state.nodes.entry(entity).or_default();
+        if node.viewport == Some(viewport) {
+            return;
+        }
+        let resized = node.viewport.is_none_or(|old| old.size != viewport.size);
+        node.viewport = Some(viewport);
+        if resized {
+            node.resized = true;
+            self.scheduler.invalidate(entity, MEASURE);
+        } else {
+            self.state.branches.push(entity);
+            self.scheduler.invalidate(entity, ARRANGE);
+        }
+    }
+
+    pub fn repaint_at(&mut self, entity: Entity, deadline: Duration) {
+        self.scheduler.schedule_at(deadline, entity, PAINT);
+    }
+
+    /// Consumes the world's structural and property journals. Return deadlines
+    /// to the host without polling a platform clock inside the layout engine.
+    pub fn update(
+        &mut self,
+        world: &mut World,
+        bounds: Rect,
+        now: Duration,
+    ) -> Result<FrameStats, NonConvergent> {
+        self.update_observed(world, bounds, now, |_| {})
+    }
+
+    /// Signals the start of each pass to an optional host profiler.
+    pub fn update_observed(
+        &mut self,
+        world: &mut World,
+        bounds: Rect,
+        now: Duration,
+        mut begin_pass: impl FnMut(u32),
+    ) -> Result<FrameStats, NonConvergent> {
+        let mut previous_pass = 0;
+        let mut stats = FrameStats::default();
+        let state = &mut self.state;
+        let scheduler = &mut self.scheduler;
+        if self.bounds != Some(bounds) {
+            self.bounds = Some(bounds);
+            for root in world.roots() {
+                scheduler.invalidate(root, MEASURE);
+            }
+        }
+        for edit in world.drain_tree_edits() {
+            match edit {
+                TreeEdit::Spawn(entity) => scheduler.invalidate(entity, MEASURE),
+                TreeEdit::Move {
+                    entity,
+                    old_parent,
+                    new_parent,
+                } => {
+                    for node in [Some(entity), old_parent, new_parent].into_iter().flatten() {
+                        scheduler.invalidate(node, MEASURE);
+                    }
+                }
+                TreeEdit::Remove { entity, parent } => {
+                    state.nodes.remove(&entity);
+                    if state.labels.remove(&entity).is_some() {
+                        stats.removed.push(entity);
+                    }
+                    if let Some(parent) = parent {
+                        scheduler.invalidate(parent, MEASURE);
+                    }
+                }
+            }
+        }
+        for change in world.drain_property_changes() {
+            scheduler.invalidate(change.entity, change.affects);
+            if change.affects == 0 {
+                stats.metadata.push(change);
+            }
+        }
+        stats.next_deadline = scheduler.run(world, now, |entity, pass, work| {
+            let Some(visits) = stats.passes.get_mut(pass.trailing_zeros() as usize) else {
+                return;
+            };
+            if previous_pass != pass {
+                begin_pass(pass);
+                previous_pass = pass;
+            }
+            *visits += 1;
+            match pass {
+                TEXT => work.invalidate(entity, MEASURE),
+                MEASURE => {
+                    state.invalidate_path(world, entity);
+                    work.invalidate(entity, ARRANGE);
+                }
+                ARRANGE => state.arrange_dirty(world, bounds, work, &mut stats),
+                HIT_TEST | PAINT | SEMANTICS => {
+                    if let Some(output) = state.labels.get_mut(&entity) {
+                        match pass {
+                            HIT_TEST => output.hit = output.bounds.intersect(output.clip),
+                            PAINT => {
+                                output.color =
+                                    world.resolve(entity, TextStyle::COLOR).unwrap().value
+                            }
+                            SEMANTICS => {
+                                output.accessible_name = world
+                                    .resolve(entity, Label::TEXT)
+                                    .map(|text| text.value)
+                                    .unwrap_or_default()
+                            }
+                            _ => unreachable!(),
+                        }
+                        work.invalidate(entity, EXTRACT);
+                    }
+                }
+                EXTRACT => stats.changed.push(entity),
+                _ => {}
+            }
+        })?;
+        Ok(stats)
+    }
+}
+
+impl State {
+    fn invalidate_path(&mut self, world: &World, entity: Entity) {
+        let mut current = entity;
+        loop {
+            if !self.dirty.insert(current) {
+                return;
+            }
+            let node = self.nodes.entry(current).or_default();
+            node.revision += 1;
+            // Only a change to the viewport's own size can escape this boundary.
+            if node.viewport.is_some() && !std::mem::take(&mut node.resized) {
+                break;
+            }
+            let Some(parent) = world.parent(current) else {
+                break;
+            };
+            current = parent;
+        }
+        self.branches.push(current);
+    }
+
+    fn arrange_dirty(
+        &mut self,
+        world: &World,
+        bounds: Rect,
+        work: &mut Worklists,
+        stats: &mut FrameStats,
+    ) {
+        if self.branches.is_empty() {
+            return;
+        }
+        let traversal = world.traversal();
+        let mut ranges: Vec<_> = self
+            .branches
+            .drain(..)
+            .filter_map(|root| traversal.subtree_range(root))
+            .collect();
+        ranges.sort_unstable_by_key(|range| range.start);
+        let mut slots = Vec::new();
+        let mut covered = 0;
+        for range in ranges {
+            if range.start < covered {
+                continue;
+            }
+            covered = range.end;
+            let root = traversal.preorder()[range.start].entity;
+            let slot = if world.parent(root).is_none() {
+                bounds
+            } else {
+                self.nodes[&root].slot
+            };
+            let clip = if world.parent(root).is_none() {
+                bounds
+            } else {
+                self.nodes[&root].clip
+            };
+            slots.push((root, slot, clip));
+            while let Some((entity, slot, clip)) = slots.pop() {
+                stats.arranged += 1;
+                self.measure(world, entity, slot.size, stats);
+                let node = self.nodes.get_mut(&entity).unwrap();
+                node.slot = slot;
+                node.clip = clip;
+                let measured = node.measured;
+                let viewport = node.viewport;
+                if let Some(intrinsic) = node.intrinsic {
+                    let fresh = !self.labels.contains_key(&entity);
+                    let output = self.labels.entry(entity).or_default();
+                    let bounds = Rect {
+                        size: intrinsic,
+                        ..slot
+                    };
+                    if fresh || output.bounds != bounds || output.clip != clip {
+                        output.bounds = bounds;
+                        output.clip = clip;
+                        work.invalidate(entity, HIT_TEST | PAINT | SEMANTICS);
+                    }
+                } else if self.labels.remove(&entity).is_some() {
+                    stats.removed.push(entity);
+                }
+                let mut remaining = Rect {
+                    size: measured.size,
+                    ..slot
+                };
+                let mut children = world.children(entity).peekable();
+                let mut row_y = slot.y;
+                while let Some(child) = children.next() {
+                    let child_slot = if let Some(viewport) = viewport {
+                        if let Some(height) = viewport.row_height {
+                            let row = Rect {
+                                x: slot.x,
+                                y: row_y - viewport.scroll,
+                                size: Size {
+                                    width: measured.size.width,
+                                    height,
+                                },
+                            };
+                            row_y += height;
+                            row
+                        } else {
+                            Rect {
+                                x: slot.x - viewport.scroll,
+                                ..remaining
+                            }
+                        }
+                    } else if children.peek().is_none() {
+                        remaining
+                    } else {
+                        let width = self.measure(world, child, remaining.size, stats).size.width;
+                        take_column(&mut remaining, width)
+                    };
+                    let region = match viewport {
+                        Some(viewport) if viewport.row_height.is_none() => remaining,
+                        _ => child_slot,
+                    };
+                    let child_clip = region.clipped_to(clip);
+                    slots.push((child, child_slot, child_clip));
+                }
+            }
+        }
+        self.dirty.clear();
+    }
+
+    fn measure(
+        &mut self,
+        world: &World,
+        entity: Entity,
+        available: Size,
+        stats: &mut FrameStats,
+    ) -> Measurement {
+        let node = self.nodes.entry(entity).or_default();
+        let constraints = Constraints::new(Size::default(), available);
+        let mut reused = true;
+        node.measured = node.cache.measure(constraints, node.revision, || {
+            reused = false;
+            node.intrinsic = None;
+            if let Some(viewport) = node.viewport {
+                return Measurement {
+                    size: viewport.size,
+                    baseline: None,
+                };
+            }
+            if let Some(text) = world.resolve(entity, Label::TEXT) {
+                let font = world.resolve(entity, TextStyle::SIZE).unwrap().value;
+                let glyphs = text.value.chars().count();
+                let intrinsic = Size {
+                    width: glyphs as f32 * font / 2.0,
+                    height: font,
+                };
+                node.intrinsic = Some(intrinsic);
+                return Measurement {
+                    size: intrinsic,
+                    baseline: Some(font * 0.8),
+                };
+            }
+            Measurement {
+                size: available,
+                baseline: None,
+            }
+        });
+        if reused {
+            stats.cache_hits += 1;
+        } else {
+            stats.measured += 1;
+        }
+        node.measured
+    }
+}
+
+/// Retain only visible fixed-height labels, preserving identity across overlapping scrolls.
+pub struct VirtualList {
+    pub viewport: Entity,
+    row_height: f32,
+    rows: std::collections::BTreeMap<usize, Entity>,
+}
+
+impl VirtualList {
+    pub fn new(world: &mut World, row_height: f32) -> Self {
+        Self {
+            row_height,
+            viewport: world.spawn(),
+            rows: Default::default(),
+        }
+    }
+
+    pub fn show(
+        &mut self,
+        world: &mut World,
+        layout: &mut Layout,
+        count: usize,
+        size: Size,
+        offset: f32,
+        mut label: impl FnMut(usize) -> Label,
+    ) {
+        let row_height = self.row_height;
+        let visible = visible_rows(count, row_height, offset, size.height);
+        self.rows.retain(|index, entity| {
+            if visible.contains(index) && world.contains(*entity) {
+                return true;
+            }
+            world.despawn(*entity);
+            false
+        });
+        let scroll = (offset - visible.start as f32 * row_height).max(0.0);
+        for index in visible {
+            if self.rows.contains_key(&index) {
+                continue;
+            }
+            let entity = world.spawn();
+            world.insert(entity, label(index)).unwrap();
+            let next = self.rows.range(index..).next().map(|(_, entity)| *entity);
+            world.reparent(entity, Some(self.viewport), next).unwrap();
+            self.rows.insert(index, entity);
+        }
+        layout.configure(
+            self.viewport,
+            Viewport {
+                size,
+                scroll,
+                row_height: Some(row_height),
+            },
+        );
+    }
+}

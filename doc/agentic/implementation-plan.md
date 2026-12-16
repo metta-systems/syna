@@ -35,7 +35,7 @@ Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and dir
 
 - Storage policy, component granularity, hierarchy cache rebuild cost.
 - Binding failure semantics and equality policies for future resource types. See [ADR 0007](adr/0007-typed-properties.md) for field resolution.
-- Layout constraints, boundary contract, scheduler convergence and parallelism.
+- Thresholds for dense scans and parallel execution. See [ADR 0008](adr/0008-layout-and-scheduling.md) for layout boundaries and scheduling.
 - Visual identity mapping, transaction recovery, resource lifetime and backpressure.
 
 Defer these questions to phase 7.

@@ -1,4 +1,5 @@
-use syna_core::{Component, Label, Storage, TextStyle, World};
+use std::time::Duration;
+use syna_core::{Component, Label, Layout, Rect, Size, Storage, TextStyle, World};
 
 #[derive(Debug)]
 struct Visible;
@@ -18,7 +19,8 @@ fn main() {
     world.attach(toolbar, counter).unwrap();
     world.insert(counter, Visible).unwrap();
     world.insert(counter, Label::new("Count: 0")).unwrap();
-    print_visible_labels(&world);
+    let mut layout = Layout::default();
+    update(&mut world, &mut layout);
 
     world.set(counter, TextStyle::SIZE, 18.0).unwrap();
     world.set(toolbar, TextStyle::SIZE, 20.0).unwrap();
@@ -28,23 +30,29 @@ fn main() {
     world.clear(counter, TextStyle::SIZE).unwrap();
     world.despawn(toolbar);
     for count in [1, 1] {
-        let text = format!("Count: {count}");
-        if world.get::<Label>(counter).unwrap().text() != text {
-            world.insert(counter, Label::new(text)).unwrap();
-            print_visible_labels(&world);
-        }
+        world
+            .set(counter, Label::TEXT, format!("Count: {count}"))
+            .unwrap();
+        update(&mut world, &mut layout);
     }
-
     world.despawn(sidebar);
 }
 
-fn print_visible_labels(world: &World) {
-    for visit in world.traversal().preorder() {
-        if world.get::<Visible>(visit.entity).is_some()
-            && let Some(label) = world.get::<Label>(visit.entity)
+fn update(world: &mut World, layout: &mut Layout) {
+    let bounds = Rect {
+        size: Size {
+            width: 320.0,
+            height: 48.0,
+        },
+        ..Rect::default()
+    };
+    let frame = layout.update(world, bounds, Duration::ZERO).unwrap();
+    for entity in frame.changed {
+        if world.get::<Visible>(entity).is_some()
+            && let Some(label) = layout.label(entity)
         {
-            let size = world.resolve(visit.entity, TextStyle::SIZE).unwrap();
-            println!("{} (size {})", label.text(), size.value);
+            let size = world.resolve(entity, TextStyle::SIZE).unwrap();
+            println!("{} (size {})", label.accessible_name, size.value);
         }
     }
 }

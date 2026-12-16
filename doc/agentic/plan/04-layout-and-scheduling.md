@@ -4,6 +4,8 @@
 
 **Goal** — Update a label inside a viewport, reuse unaffected measurements and suspend processing when work runs out.
 
+See [ADR 0008](../adr/0008-layout-and-scheduling.md) for the crate boundaries, retry policy and host clock contract. Run the [counter](../../../examples/counter/src/main.rs) with `cargo run -p counter`. It submits the same text twice and prints only changed labels.
+
 ## Implementation steps
 
 1. Build a full layout reference path for a label, a container, a fixed viewport and an adjacent panel. Pass constraints down, return sizes up and let parents position children. Use deterministic text metrics for repeatable comparisons.
@@ -15,10 +17,23 @@
 
 ## Acceptance and measurements
 
-- [ ] Compare bounds, transforms, clips, hit regions and semantic output against a full rebuild after each edit. Check that the adjacent panel stays cached when the viewport isolates an edit.
-- [ ] Repeat invalidation before and during processing. Ensure only the latter schedules a second visit. Despawn and reuse a queued slot without affecting its replacement.
-- [ ] Exercise an oscillating pass and verify a useful diagnostic. With no pending work or animations, observe zero scheduled passes and no polling.
-- [ ] Replay a scripted text edit, an identical write and a timer tick with a manual clock. Compare the output and requested deadlines across runs.
-- [ ] Measure requested wakeups, visited entities, cache hits and pass times for a static tree, a changing label, theme updates and virtual scrolling.
+- [x] Compare bounds, scroll translation, clips, hit regions and accessible names with a [full rebuild](../../../crates/syna-core/tests/layout.rs). Keep the adjacent panel cached during an isolated edit.
+- [x] Repeat invalidation before and during processing. Skip stale queued handles and timers after slot reuse.
+- [x] Diagnose oscillation and observe zero passes at idle.
+- [x] Replay a scripted text edit, identical write and timer tick with a manual clock.
+- [x] Measure wakeup requests, visits, cache hits and pass times across four workloads.
 
-**Open decisions for [ADRs](../adr/README.md)** — Which constraints and outputs define a layout boundary? How should the scheduler handle retries and deferred work? What evidence would justify parallel passes?
+## Host measurements
+
+Run `cargo bench -p syna-core --bench layout`. The [benchmark](../../../crates/syna-core/benches/layout.rs) records the median frame of seven after warmup on macOS arm64, Rust 1.100.0, optimised bench profile. [Frame results](04-layout-host.csv) include edits, scheduling and output preparation. Pass times include queue overhead. Measurement invalidation runs in the measure pass and constrained measurement runs during arrangement.
+
+| Workload at 100,000 labels | Median | Arranged | Measurements | Cache hits |
+| --- | ---: | ---: | ---: | ---: |
+| Idle update | 84 ns | 0 | 0 | 0 |
+| Edit one label | 5.88 µs | 2 | 2 | 0 |
+| Change inherited font size | 242.66 ms | 200,000 | 200,000 | 0 |
+| Scroll one row | 14.17 µs | 21 | 2 | 19 |
+
+The first three workloads use one fixed viewport per label. Scrolling uses 100,000 logical rows with 20 live labels. None requested additional wakeups. The idle time measures an explicit host call. Text uses a half-em advance, and extraction reports changed entities for the future renderer.
+
+The [selection comparison](04-selection-host.csv) times only marking and selecting visible rows. A dense flag scan was faster in every sampled case, including 20 dirty rows out of 2,000. The queue also performs deduplication and scheduling. Measure a specialised dense path on real lists before choosing a crossover threshold. The full theme update remains the largest measured cost.

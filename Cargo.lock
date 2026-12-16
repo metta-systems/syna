@@ -13,8 +13,13 @@ dependencies = [
 name = "syna-core"
 version = "0.1.0"
 dependencies = [
+ "syna-layout",
  "syna-world",
 ]
+
+[[package]]
+name = "syna-layout"
+version = "0.1.0"
 
 [[package]]
 name = "syna-world"

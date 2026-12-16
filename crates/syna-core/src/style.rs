@@ -3,7 +3,11 @@ use crate::{Component, Local, Property, PropertyRegistry, Storage};
 pub mod passes {
     pub const TEXT: u32 = 1;
     pub const MEASURE: u32 = 1 << 1;
-    pub const PAINT: u32 = 1 << 2;
+    pub const ARRANGE: u32 = 1 << 2;
+    pub const HIT_TEST: u32 = 1 << 3;
+    pub const PAINT: u32 = 1 << 4;
+    pub const SEMANTICS: u32 = 1 << 5;
+    pub const EXTRACT: u32 = 1 << 6;
 }
 
 #[derive(Default, Debug, Clone)]

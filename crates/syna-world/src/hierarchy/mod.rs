@@ -90,6 +90,13 @@ impl World {
         if old_parent != parent || self.forest.next(entity) != before {
             self.forest.unlink(entity);
             self.forest.link(entity, parent, before);
+            if let Some(edits) = &mut self.tree_edits {
+                edits.push(crate::TreeEdit::Move {
+                    entity,
+                    old_parent,
+                    new_parent: parent,
+                });
+            }
             self.traversal.invalidate();
             if old_parent != parent {
                 self.inheritance_changed(entity, old_parent, parent);
