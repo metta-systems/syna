@@ -1,3 +1,5 @@
+# 02 — Existing UI frameworks: mechanisms worth borrowing
+
 Rather than comparing these frameworks by their public APIs or widget collections, I'd examine them as architectural experiments. Each solves a different part of the retained-mode UI problem particularly well, and several have made fundamentally different choices about what exactly is retained.
 
 For Metta, the interesting question is which of these architectural ideas deserve to become native system abstractions, and which should remain implementation details of the UI library.
@@ -65,6 +67,8 @@ impl<M: Message> Messenger<M> {
 ```
 
 The application programming model becomes something resembling actors, with graphical objects owned by their respective execution contexts.
+
+For example, a worker that finishes loading a document sends the result to the window's messenger. The window's looper dispatches the message to the owning handler, which updates the view hierarchy.
 
 ### **What I would adopt**
 
@@ -142,6 +146,8 @@ They frequently overlap, but they are not necessarily identical.
 
 This would also make a system-wide menu bar possible without the shell needing knowledge of individual application widgets.
 
+When the File menu opens, it could query `command_status` for Save, starting with the focused responder and continuing through the window and application. The menu can then enable or disable Save without knowing which document is active.
+
 **Reading:** [Apple — NSResponder](https://developer.apple.com/documentation/appkit/nsresponder?utm_source=chatgpt.com), [Cocoa Event Handling Guide](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/Introduction/Introduction.html?utm_source=chatgpt.com).
 
 ## **3. Core Animation — independent visual state**
@@ -180,6 +186,8 @@ This separation means animation does not have to mutate the application's logica
 
 The model remains at its destination while the presentation state changes independently.
 
+Suppose a layer moves from x = 0 to x = 200. When the user clicks halfway through a linear animation, the layer is visible at x = 100. Testing against the destination would miss a click near the layer's left edge.
+
 ### **Transactions**
 
 Core Animation groups layer modifications into transactions. Instead of making each property update immediately visible, changes are committed together.
@@ -209,6 +217,8 @@ The compositor can then execute the animation even if the application is tempora
 Retained layer properties, atomic transactions, independent presentation state and compositor-driven animations.
 
 One complication worth addressing early is hit testing during animation. Input must use the geometry corresponding to what the user actually sees, not necessarily the final model geometry.
+
+For Syna, I would define how the client obtains the transform at the time of the input event. The compositor could report the transform of the displayed frame, or the client could predict it from a shared animation timeline and reconcile that prediction with presentation feedback.
 
 **Reading:** [Core Animation Programming Guide](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CoreAnimation_guide/Introduction/Introduction.html?utm_source=chatgpt.com).
 
@@ -267,49 +277,24 @@ In WPF, a property can have several sources, dependencies and rules governing it
 
 Consider a button's background colour.
 
-1
-
-**Validation / coercion**
-
-Constrained value
-
-2
-
-**Active animation**
-
-Interpolated colour
-
-3
-
-**Local value or binding**
-
-Application override
-
-4
-
-**Template and style**
-
-Button appearance
-
-5
-
-**Inherited value**
-
-Parent context
-
-6
-
-**Default metadata**
-
-Fallback value
+| Priority | Source or adjustment | Example |
+| --- | --- | --- |
+| 1 | Coercion | Constrained value |
+| 2 | Active animation | Interpolated colour |
+| 3 | Local value or binding | Application override |
+| 4 | Template and style | Button appearance |
+| 5 | Inherited value | Parent context |
+| 6 | Default metadata | Fallback value |
 
 > Simplified WPF property precedence, highest priority first.
 
-The framework determines the effective value from the applicable sources. The actual precedence rules are considerably more detailed.&#x20;
+Validation determines whether a proposed value is acceptable. The framework resolves the effective value from the applicable sources and can coerce it to satisfy constraints.
 
 [image](https://www.google.com/s2/favicons?domain=https://learn.microsoft.com\&sz=32)Microsoft Learn+1
 
 This enables an application to override a theme property without destroying the theme itself. Removing the override restores the underlying value.
+
+![Property sources feed resolution, which notifies observers only when the effective value changes](../illustrations/properties.svg)
 
 ### **Property metadata**
 
@@ -429,6 +414,8 @@ label.bind(Text::VALUE, move || {
 
 I would investigate lazy evaluation, dependency tracking, batching and cycle detection before introducing a UI DSL.
 
+Each time a binding runs, record the properties it reads and drop dependencies it no longer uses. This lets a conditional binding follow the active branch. If evaluation encounters a cycle, show the chain of property names in the inspector.
+
 The main disadvantage is that reactive graphs can become difficult to debug. The framework should expose the graph and explain why a particular binding was reevaluated.
 
 **Reading:** [Slint language documentation](https://docs.slint.dev/latest/docs/slint/?utm_source=chatgpt.com), [Slint implementation](https://github.com/slint-ui/slint?utm_source=chatgpt.com).
@@ -447,7 +434,7 @@ It separates the retained widget engine from the application programming model.
 
 Masonry deliberately avoids embedding reconciliation or reactive dataflow into its widget engine.
 
-Its interesting design elements include controlled widget mutation through `WidgetMut`, tree-oriented storage, typed properties, and a centrally managed sequence of processing passes.&#x20;
+Its interesting design elements include controlled widget mutation through `WidgetMut`, a tree arena for widget storage, typed properties, and a centrally managed sequence of processing passes.
 
 [image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)GitHub
 
@@ -574,6 +561,10 @@ Instead of executing effects recursively as drawing calls, the renderer can cons
 
 Independent spatial nodes, retained display lists, picture caching, render task graphs and GPU batching.
 
+When building batches, preserve painter's order wherever overlapping primitives depend on it. Grouping translucent shapes by material can change the blended colour if it reverses their drawing order.
+
+I would start by tracking damaged regions. Before adding a tile cache, benchmark scrolling and local edits on VideoCore to see whether the saved rasterisation work outweighs the memory and bandwidth costs.
+
 For VideoCore hardware, I would pay particular attention to memory bandwidth, tile sizes, texture formats and unnecessary offscreen rendering. WebRender's architecture is useful even if you implement a much smaller renderer.
 
 **Reading:**
@@ -632,6 +623,7 @@ struct SceneTransaction {
 enum SceneChange {
     Create(NodeId, Node),
     Remove(NodeId),
+    Reparent(NodeId, NodeId),
     Transform(NodeId, Affine2D),
     Geometry(NodeId, GeometryId),
     Material(NodeId, MaterialId),
@@ -641,6 +633,8 @@ enum SceneChange {
 The render worker would exclusively own its rendering representation. The UI thread would communicate changes rather than directly modifying that representation.
 
 This trades synchronisation stalls for transaction storage and resource lifetime management.
+
+For Syna, I would bound the number of outstanding transactions and have the render worker acknowledge processed epochs. When the queue fills, the UI thread can defer the next submission. Keep resources alive until the last GPU work that references them has completed.
 
 ### **What I would adopt**
 
@@ -711,6 +705,8 @@ The protocol also includes presentation scheduling, synchronisation fences, pres
 Presentation credits are particularly elegant. A client cannot submit unlimited frames and overwhelm the compositor. The compositor explicitly communicates submission capacity.
 
 This is a form of backpressure built into the graphics protocol.
+
+An acquire fence tells the compositor when the producer has finished writing a buffer. A release fence tells the producer when it can reuse that buffer. A client can have credit to submit another frame while the compositor is still reading the previous buffer.
 
 ### **Direct display composition**
 
@@ -791,4 +787,4 @@ A text editor might use all three. A game might use only the composition API and
 
 That is the common lesson I take from studying these systems together, and it fits your earlier intention to allow independently rendering applications to present through Surface handles without giving the compositor exclusive control over GPU rendering.
 
-The Rust examples above are proposed Metta interfaces, not literal ports of the respective frameworks. The recommendations are architectural rather than benchmark-based, and I haven't yet validated them against the existing Vesper implementation.
+The Rust examples above sketch proposed Metta interfaces. The recommendations are architectural hypotheses that still need benchmarking and validation against Vesper. The reading links are starting points for further study and have not been independently verified here.
