@@ -1,3 +1,5 @@
+# 03 — ECS and render isolation
+
 Yes. In fact, I think ECS could be a particularly good fit for Metta's retained-mode UI framework, especially if we distinguish **ECS as a storage and processing architecture** from ECS as an application programming model.
 
 Bevy is a very interesting reference here because it addresses both of your questions:
@@ -115,9 +117,7 @@ Entities in the render world can have different components from their correspond
 
 > Only rendering-relevant information crosses the extraction boundary. GPU-specific state belongs exclusively to the render world.
 
-Bevy explicitly synchronises entity identities and then extracts selected components and resources through its `ExtractSchedule`. Its pipelined renderer allows the next application update to overlap with rendering the previous frame.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)GitHub+2
+Bevy explicitly synchronises entity identities and then extracts selected components and resources through its `ExtractSchedule`. Its pipelined renderer allows the next application update to overlap with rendering the previous frame.
 
 ### **Pipelined execution**
 
@@ -440,13 +440,7 @@ Focusable
 
 > Adding a tooltip only modifies the tooltip component storage.
 
-Bevy itself supports both table and sparse-set component storage. Tables favour iteration, while sparse sets favour insertion and removal.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://docs.rs\&sz=32)
-
-Rust
-
-
+Bevy itself supports both table and sparse-set component storage. Tables favour iteration, while sparse sets favour insertion and removal.
 
 My initial choice would be:
 
@@ -464,7 +458,7 @@ This is a workload hypothesis, not a benchmark result.
 
 Bevy supports queries such as:
 
-```
+```rust
 Query<&Text, Changed<Text>>
 ```
 
@@ -474,13 +468,7 @@ Imagine a window containing 100,000 entities, of which one changes.
 
 Ideally, the framework should process that one entity and its affected dependencies, rather than scan the entire matching component population looking for changes.
 
-Bevy's change detection is based on component mutation tracking; mutable access can mark a component changed even if its value remains identical.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
-
-GitHub
-
-
+Bevy's change detection is based on component mutation tracking; mutable access can mark a component changed even if its value remains identical.
 
 I would supplement ECS change detection with explicit dirty queues.
 
@@ -498,7 +486,7 @@ When a property changes, the relevant systems are scheduled and affected entitie
 
 For example:
 
-```
+```text
 FontSize changed
     → Text shaping invalidated
     → Layout invalidated
@@ -514,7 +502,6 @@ Systems run because something changed, not because another frame has begun.
 ## **9. Incremental extraction rather than copying the world**
 
 I would adapt Bevy's extraction mechanism into a journal-based protocol.
-
 
 ```rust
 struct SceneDelta {
@@ -581,13 +568,13 @@ This is where ECS and retained-mode graphics complement each other particularly 
 
 ## **11. Which existing Rust ECS to investigate?**
 
-| ECS                                                                    | Why investigate it                                          |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------- |
-| [bevy_ecs](https://crates.io/crates/bevy_ecs?utm_source=chatgpt.com)   | Scheduling, change detection, relationships, hybrid storage |
-| [hecs](https://github.com/Ralith/hecs?utm_source=chatgpt.com)          | Lightweight archetype-based storage                         |
-| [Shipyard](https://github.com/leudz/shipyard?utm_source=chatgpt.com)   | Sparse-set architecture and component tracking              |
-| [Flecs](https://github.com/SanderMertens/flecs?utm_source=chatgpt.com) | Relationships, hierarchy and expressive queries; C core     |
-| [Fjall / custom sparse sets]                                           | A custom implementation could be tailored to UI workloads   |
+| ECS                                              | Why investigate it                                         |
+| ------------------------------------------------ | ---------------------------------------------------------- |
+| [bevy_ecs](https://crates.io/crates/bevy_ecs)    | Scheduling, change detection, relationships, hybrid storage |
+| [hecs](https://github.com/Ralith/hecs)           | Lightweight archetype-based storage                        |
+| [Shipyard](https://github.com/leudz/shipyard)    | Sparse-set architecture and component tracking             |
+| [Flecs](https://github.com/SanderMertens/flecs)  | Relationships, hierarchy and expressive queries; C core    |
+| Custom sparse sets                               | A custom implementation could be tailored to UI workloads  |
 
 For an initial prototype, `bevy_ecs` is attractive because it is independently usable without the Bevy game engine. Shipyard would be particularly interesting for comparing sparse-set behaviour.
 
