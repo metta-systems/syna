@@ -4,6 +4,10 @@
 
 **Goal** — Present the counter alongside an independent client, then demonstrate safe embedding, resize and input during animation.
 
+## Start from the host prototype
+
+Bring the working counter, recorded inputs and reference frames from [phase 6](06-render-isolation.md). This is the first phase that needs a Vesper checkout. Compare its available services with the calls the host example actually makes. Keep new platform dependencies in the adapter and replay the headless example after any changes to shared code. See [ADR 0002](../adr/0002-portable-core.md).
+
 ## First client on the existing interface
 
 1. Recheck Vesper’s `interfaces/compositor/compositor_v1.if`, `userspace/libs/compositor-core/src/surface.rs` and `userspace/gui/compositor/src/`. Trace the client badge, key table, Frame mappings, input buffers and cleanup paths. Check the target allocator, thread support and GPU service before porting the worker.

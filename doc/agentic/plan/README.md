@@ -1,6 +1,12 @@
 # Syna implementation steps
 
-Use these proposed steps alongside the [phase goals and acceptance tests](../implementation-plan.md). Each phase builds on the previous result. Start with a host prototype and carry one example through the plan so each change can be checked against the previous behaviour.
+Use these proposed steps alongside the [phase goals and acceptance tests](../implementation-plan.md). Each phase builds on the previous result. Follow [ADR 0002](../adr/0002-portable-core.md) and keep the first five phases runnable headlessly from Syna alone.
+
+## First working example
+
+Start with a label containing `Count: 0` and an in-memory operation log. Attach the label to a container, set its style and measure it with fixed text metrics. Change the count to 1, then repeat the same write. Inspect the resulting text, bounds and scheduled work. The first update changes the text. The repeated write leaves the scheduler idle.
+
+Drive this example directly before adding bindings. In phase 5, run the same sequence through a signal and compare the results. In phase 6, connect a host window to the same update path. Keep storage comparisons and larger workloads reproducible separately from this small example.
 
 | Phase | Working result |
 | --- | --- |
@@ -20,5 +26,5 @@ Each phase lists open questions. Capture the user's choices in [ADR records](../
 
 - Keep reproducible mutation traces with seeds, expected state and the first divergent operation. Extend the reference model each phase. Recompute from authoritative inputs without consulting incremental caches.
 - Once a Rust project exists, run the focused checks, build, test and run Clippy using repository recipes or `cargo build`, `cargo test` and `cargo clippy`.
-- Compare the same workloads at 1k, 10k and 100k entities. Vary component density and dirty fraction independently. Record revision, hardware, build profile, workload, repetitions and unavailable counters. Run on the host and Raspberry Pi where possible.
+- Compare the same workloads at 1k, 10k and 100k entities. Vary component density and dirty fraction independently. Record revision, hardware, build profile, workload, repetitions and unavailable counters. Start on the host. Repeat on Raspberry Pi in phase 7 where possible.
 - Report bytes per entity, peak memory, allocations, cache misses where available, mutation time and traversal time. Add the phase-specific measurements below as the relevant code becomes available. Keep simulated and target results separate.
