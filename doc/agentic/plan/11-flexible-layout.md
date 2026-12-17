@@ -14,8 +14,26 @@
 
 ## Acceptance and measurements
 
-- [ ] Check empty and nested containers, zero space, oversized content, unequal weights, min/max limits, baseline alignment and wrapping.
-- [ ] Compare incremental geometry, hit regions and clips to a fresh layout over a seeded resize and edit trace. Check rounding at shared edges.
-- [ ] Measure layout visits, text remeasurement, cache hits and convergence. An isolated change leaves an unrelated fixed viewport untouched.
+- [x] Check empty and nested containers, zero space, oversized content, unequal weights, min/max limits, baseline alignment and wrapping.
+- [x] Compare incremental geometry, hit regions and clips to a fresh layout over a seeded resize and edit trace. Check rounding at shared edges.
+- [x] Measure layout visits, text remeasurement, cache hits and convergence. An isolated change leaves an unrelated fixed viewport untouched.
 
-**Decisions before implementation** — Choose sizing units, grow and shrink rules, overflow policy, rounding and the supported subset of flex behaviour.
+## Results
+
+Completed 2026-12-17 under [ADR 0016](../adr/0016-flex-layout.md). [Flex::solve](../../../crates/syna-layout/src/flex.rs) takes child measurement callbacks. The [layout driver](../../../crates/syna-core/src/layout.rs) caches two preferred widths per node and invalidates them along the logical path. Changing a fixed viewport's item limits reaches its parent. A text edit inside that viewport only visited the viewport and label in the isolation test.
+
+The [counter](../../../examples/counter-window/src/widgets.rs) centres a column inside 16 logical pixels of padding. Its button row has a 12-pixel gap, two 180-pixel bases and equal shrink weights. Try `cargo run -p counter-window` and resize the window. Very narrow windows clip content once constraints prevent further shrinkage. Buttons remain on one line of controls.
+
+Run `cargo run -p counter-window -- --layout` to reproduce the [64-step trace](11-layout-host.csv) with seed `0x5a17`. It alternates resizes, signal changes, gap edits and idle steps. Each step compares retained geometry, clipped visuals and sampled pointer targets against a fresh tree. Both trees use the same solver. Separate [numeric tests](../../../crates/syna-layout/tests/flex.rs) check allocation and alignment.
+
+| Metric | Total |
+| --- | ---: |
+| Arrangement visits | 544 |
+| Measurements | 642 |
+| Measurement cache hits | 738 |
+| Text layouts | 184 |
+| Arrangement batches | 48 |
+
+All 16 idle steps skipped arrangement and text layout. Each edit or resize converged in one arrangement batch. Skipping intrinsic row measurements for explicit bases reduced text layouts from 240 to 184.
+
+Run `--offscreen` for CPU and Metal checks at 1×, 1.25×, 1.5× and 2×. Both renderers round absolute rectangle and clip edges in physical pixels. Glyph positions stay fractional. The `--smoke` replay checks startup, input, resize and restore on the host display.

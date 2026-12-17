@@ -178,8 +178,8 @@ impl App {
     fn send(&mut self, expose: bool) {
         let window = self.window.as_ref().unwrap();
         let physical = window.inner_size();
-        let size = physical.to_logical::<u32>(window.scale_factor());
-        if self.hidden || size.width == 0 || size.height == 0 {
+        let size = physical.to_logical::<f32>(window.scale_factor());
+        if self.hidden || size.width == 0. || size.height == 0. {
             return;
         }
         self.physical.store(
@@ -231,18 +231,19 @@ impl ApplicationHandler<Action> for App {
             },
             move |scene, damage, _| {
                 let bounds = scene.items()[0].bounds;
-                let next = (bounds.size.width as u32, bounds.size.height as u32);
+                let size = physical.load(Ordering::Relaxed);
+                let next = ((size >> 32) as u32, size as u32);
                 if extent != next {
                     gpu.resize(next.0, next.1);
+                    gpu.size_surface(next.0, next.1);
                     extent = next;
                 }
-                let size = physical.load(Ordering::Relaxed);
-                gpu.size_surface((size >> 32) as u32, size as u32);
-                let retired = gpu.draw(scene, Some(damage))?;
+                let scale = extent.0 as f32 / bounds.size.width;
+                let retired = gpu.draw_scaled(scene, Some(damage), scale)?;
                 if first_draw {
                     first_draw = false;
                     if smoke {
-                        widgets::check_startup(&gpu.readback()?);
+                        widgets::check_startup(&gpu.readback()?, extent.0, scale);
                     }
                     let _ = display.send_event(Action::FirstDraw);
                 } else if gpu.last_draw_presented() {
@@ -377,9 +378,14 @@ fn main() -> Result<(), String> {
             replay(false)?;
             return widgets::replay(false);
         }
+        Some("--layout") => {
+            widgets::resize_trace();
+            return Ok(());
+        }
         Some("--cpu") => return widgets::replay(false),
         Some("--offscreen") => {
             replay(true)?;
+            widgets::scaled_frames(true)?;
             return widgets::replay(true);
         }
         _ => {}

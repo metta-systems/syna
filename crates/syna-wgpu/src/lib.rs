@@ -1,5 +1,5 @@
 //! Vello rendering into a persistent RGBA8 image with optional window output.
-use syna_render::{Retirement, color, font_data, rectangle};
+use syna_render::{Retirement, color, font_data, raster_rect};
 use syna_scene::{Paint, Rect, Scene};
 use vello::{
     AaConfig, RenderParams, Renderer,
@@ -9,13 +9,13 @@ use vello::{
     wgpu::*,
 };
 
-fn encode(scene: &Scene) -> vello::Scene {
+fn encode(scene: &Scene, scale: f32) -> vello::Scene {
     let mut output = vello::Scene::new();
     for item in scene.items() {
         let Some(clip) = item.bounds.intersect(item.clip) else {
             continue;
         };
-        output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &rectangle(clip));
+        output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &raster_rect(clip, scale));
         let brush = color(item.visual.color);
         match &item.visual.paint {
             Paint::Solid => output.fill(
@@ -23,20 +23,20 @@ fn encode(scene: &Scene) -> vello::Scene {
                 Affine::IDENTITY,
                 brush,
                 None,
-                &rectangle(item.bounds),
+                &raster_rect(item.bounds, scale),
             ),
             Paint::Glyphs { font, size, glyphs } => {
                 let font = font_data(scene.font(*font));
                 output
                     .draw_glyphs(&font)
-                    .font_size(*size)
+                    .font_size(*size * scale)
                     .brush(brush)
                     .draw(
                         Fill::NonZero,
                         glyphs.iter().map(|glyph| vello::Glyph {
                             id: glyph.id,
-                            x: glyph.x + item.bounds.x,
-                            y: glyph.y + item.bounds.y,
+                            x: (glyph.x + item.bounds.x) * scale,
+                            y: (glyph.y + item.bounds.y) * scale,
                         }),
                     );
             }
@@ -54,6 +54,7 @@ pub struct Gpu {
     scratch: Texture,
     frames: Retirement<Scene>,
     first: bool,
+    scale: f32,
 }
 fn texture(device: &Device, width: u32, height: u32) -> Texture {
     device.create_texture(&TextureDescriptor {
@@ -114,17 +115,17 @@ impl Gpu {
             surface,
             frames: Retirement::default(),
             first: true,
+            scale: 1.,
         })
     }
-    /// Resize only the logical image. The drawable stays at its physical size.
+    /// Resize the retained image in physical pixels. The drawable stays at its physical size.
     pub fn resize(&mut self, width: u32, height: u32) {
         let device = &self.context.devices[0].device;
         self.image = texture(device, width, height);
         self.scratch = texture(device, width, height);
         self.first = true;
     }
-    /// The retained texture uses logical pixels. The surface blitter scales
-    /// that image to the physical drawable on high-density displays.
+    /// Configure the physical drawable independently of logical layout.
     pub fn size_surface(&mut self, width: u32, height: u32) {
         if let Some(surface) = &mut self.surface
             && (surface.config.width, surface.config.height) != (width, height)
@@ -135,6 +136,19 @@ impl Gpu {
     /// Vello rasterizes a full scratch frame. Only damaged pixels replace
     /// the retained image. None forces an independent full redraw.
     pub fn draw(&mut self, scene: &Scene, damage: Option<&[Rect]>) -> Result<Option<u64>, String> {
+        self.draw_scaled(scene, damage, 1.)
+    }
+    pub fn draw_scaled(
+        &mut self,
+        scene: &Scene,
+        damage: Option<&[Rect]>,
+        scale: f32,
+    ) -> Result<Option<u64>, String> {
+        assert!(scale.is_finite() && scale > 0.);
+        if self.scale != scale {
+            self.first = true;
+            self.scale = scale;
+        }
         let handle = &self.context.devices[0];
         let (device, queue) = (&handle.device, &handle.queue);
         let (width, height) = (self.image.width(), self.image.height());
@@ -150,7 +164,7 @@ impl Gpu {
                 .render_to_texture(
                     device,
                     queue,
-                    &encode(scene),
+                    &encode(scene, scale),
                     &target.create_view(&Default::default()),
                     &RenderParams {
                         base_color: color(0),
@@ -161,10 +175,10 @@ impl Gpu {
                 )
                 .map_err(message)?;
             for rect in damage.unwrap_or_default() {
-                let x = rect.x.floor() as u32;
-                let y = rect.y.floor() as u32;
-                let right = ((rect.x + rect.size.width).ceil() as u32).min(width);
-                let bottom = ((rect.y + rect.size.height).ceil() as u32).min(height);
+                let x = (rect.x * scale).floor() as u32;
+                let y = (rect.y * scale).floor() as u32;
+                let right = (((rect.x + rect.size.width) * scale).ceil() as u32).min(width);
+                let bottom = (((rect.y + rect.size.height) * scale).ceil() as u32).min(height);
                 if right <= x || bottom <= y {
                     continue;
                 }

@@ -309,3 +309,57 @@ fn virtual_list_retains_only_intersecting_rows() {
         }
     }
 }
+
+#[test]
+fn flex_respects_fixed_boundaries_but_item_edits_reach_parent() {
+    use syna_core::{Axis, Flex, FlexItem, LayoutStyle};
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let [row, left, right, label, other] = std::array::from_fn(|_| world.spawn());
+    world
+        .set(
+            row,
+            LayoutStyle::CONTAINER,
+            Flex {
+                axis: Axis::Row,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    for (panel, child) in [(left, label), (right, other)] {
+        world.attach(row, panel).unwrap();
+        world.attach(panel, child).unwrap();
+        layout.viewport(
+            panel,
+            Size {
+                width: 80.,
+                height: 30.,
+            },
+            0.,
+        );
+        world.insert(child, Label::new("x")).unwrap();
+    }
+    let frame = Rect {
+        size: Size {
+            width: 200.,
+            height: 40.,
+        },
+        ..Default::default()
+    };
+    layout.update(&mut world, frame, Duration::ZERO).unwrap();
+    let before = layout.geometry(other);
+    world.set(label, Label::TEXT, "Changed".into()).unwrap();
+    let stats = layout.update(&mut world, frame, Duration::ZERO).unwrap();
+    assert_eq!(stats.arranged, 2);
+    assert_eq!(layout.geometry(other), before);
+    world
+        .set(left, LayoutStyle::ITEM, FlexItem::fixed(100.))
+        .unwrap();
+    layout.update(&mut world, frame, Duration::ZERO).unwrap();
+    assert_eq!(layout.geometry(right).unwrap().0.x, 100.);
+    assert!(
+        world
+            .set(left, LayoutStyle::ITEM, FlexItem::fixed(f32::NAN))
+            .is_err()
+    );
+}

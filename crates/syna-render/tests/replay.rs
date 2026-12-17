@@ -212,3 +212,27 @@ fn stalled_consumer_returns_credits_and_preserves_commands() {
         }
     }
 }
+
+#[test]
+fn shared_edges_snap_once_at_fractional_scales() {
+    use syna_render::raster_rect;
+    use syna_scene::{Rect, Size};
+    for scale in [1., 1.25, 1.5, 2.] {
+        let left = Rect {
+            x: 0.,
+            y: 0.,
+            size: Size {
+                width: 80.375,
+                height: 20.,
+            },
+        };
+        let right = Rect { x: 80.375, ..left };
+        let first = raster_rect(left, scale);
+        let second = raster_rect(right, scale);
+        assert_eq!(first.x1, second.x0);
+        assert_eq!(
+            first.width() + second.width(),
+            f64::from((160.75_f32 * scale).round())
+        );
+    }
+}

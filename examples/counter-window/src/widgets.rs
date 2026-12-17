@@ -4,11 +4,14 @@ use syna_extract::Extractor;
 use syna_input::Event;
 use syna_scene::Transaction;
 use syna_text::Text;
-use syna_widgets::{Action, Button, ButtonStyle, Column, Ui};
+use syna_widgets::{
+    Action, Align, Button, ButtonStyle, Flex, FlexItem, Insets, Justify, LayoutStyle, Ui,
+};
 
 pub struct WidgetCounter {
     ui: Ui,
-    column: Column,
+    #[cfg(test)]
+    column: syna_widgets::Column,
     increment: Button,
     reset: Button,
     count: Signal<u64>,
@@ -34,13 +37,22 @@ impl Default for WidgetCounter {
                 },
             )
             .unwrap();
-        let column = ui.column();
+        let root = ui.container(Flex {
+            padding: Insets::all(16.),
+            align: Align::Center,
+            justify: Justify::Center,
+            ..Default::default()
+        });
+        let column = root.child(
+            &mut ui,
+            Flex {
+                gap: 16.,
+                ..Default::default()
+            },
+        );
         let heading = column.label(&mut ui, "SYNA  /  COUNTER");
         ui.world
             .set(heading.0, TextStyle::COLOR, 0x70e2ccff)
-            .unwrap();
-        ui.world
-            .set(heading.0, PaintStyle::TRANSLATION, [0., 20.])
             .unwrap();
         let count = ui.world.signal(0u64);
         let label = column.label(&mut ui, "");
@@ -51,8 +63,26 @@ impl Default for WidgetCounter {
                 Ok(format!("Count: {}", context.read(count)?))
             })
             .unwrap();
-        let increment = column.button(&mut ui, "Increment");
-        let reset = column.button(&mut ui, "Reset");
+        let actions = column.row(&mut ui, 12.);
+        let increment = actions.button(&mut ui, "Increment");
+        let reset = actions.button(&mut ui, "Reset");
+        for button in [increment, reset] {
+            ui.world
+                .set(
+                    button.0,
+                    LayoutStyle::ITEM,
+                    FlexItem {
+                        basis: Some(180.),
+                        min: Size {
+                            width: 0.,
+                            height: 48.,
+                        },
+                        grow: 1.,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+        }
         ui.world
             .bind(reset.0, ButtonStyle::ENABLED, move |context| {
                 Ok(context.read(count)? != 0)
@@ -60,6 +90,7 @@ impl Default for WidgetCounter {
             .unwrap();
         Self {
             ui,
+            #[cfg(test)]
             column,
             increment,
             reset,
@@ -84,21 +115,8 @@ impl WidgetCounter {
             self.ui.world.set_signal(self.count, next).unwrap();
         }
     }
-    pub fn update(&mut self, width: u32, height: u32) -> (FrameStats, Option<Transaction>) {
-        let size = Size {
-            width: width as f32,
-            height: height as f32,
-        };
-        let width = (size.width - 32.).clamp(1., 256.);
-        let bounds = Rect {
-            x: ((size.width - width) / 2.).floor(),
-            y: ((size.height - 224.) / 2.).floor().max(0.),
-            size: Size {
-                width,
-                height: 224.,
-            },
-        };
-        self.column.arrange(&mut self.ui, bounds, 56.);
+    pub fn update(&mut self, width: f32, height: f32) -> (FrameStats, Option<Transaction>) {
+        let size = Size { width, height };
         let stats = self
             .ui
             .update(
@@ -118,12 +136,15 @@ impl WidgetCounter {
 }
 
 /// Check the initial background, both button faces and count glyphs.
-pub fn check_startup(data: &[u8]) {
-    let pixel = |x: usize, y: usize| &data[(y * 640 + x) * 4..][..4];
+pub fn check_startup(data: &[u8], width: u32, scale: f32) {
+    let pixel = |x: usize, y: usize| {
+        &data[((y as f32 * scale) as usize * width as usize + (x as f32 * scale) as usize) * 4..]
+            [..4]
+    };
     assert_eq!(pixel(0, 0), [16, 22, 30, 255]);
-    assert_eq!(pixel(400, 200), [39, 72, 118, 255]);
-    assert_eq!(pixel(400, 260), [32, 44, 59, 255]);
-    assert!((124..163).any(|y| (192..315).any(|x| pixel(x, y)[0] > 160)));
+    assert_eq!(pixel(170, 225), [39, 72, 118, 255]);
+    assert_eq!(pixel(335, 225), [32, 44, 59, 255]);
+    assert!((141..186).any(|y| (134..275).any(|x| pixel(x, y)[0] > 160)));
 }
 
 pub fn replay(gpu: bool) -> Result<(), String> {
@@ -149,7 +170,7 @@ pub fn replay(gpu: bool) -> Result<(), String> {
             assert_eq!(counter.count(), *expected, "{event:?}");
             description = format!("{:?}", event.input);
         }
-        let (stats, transaction) = counter.update(WIDTH, HEIGHT);
+        let (stats, transaction) = counter.update(WIDTH as f32, HEIGHT as f32);
         let reset = counter.ui.semantics(counter.reset.0).unwrap();
         assert_eq!(reset.enabled, counter.count() != 0);
         assert_eq!(reset.action.is_some(), reset.enabled);
@@ -179,10 +200,11 @@ pub fn replay(gpu: bool) -> Result<(), String> {
         let cpu = syna_render::cpu_frame(&scene, WIDTH as u16, HEIGHT as u16);
         let pixels = cpu.data_as_u8_slice();
         if step == 0 {
-            check_startup(pixels);
+            check_startup(pixels, WIDTH, 1.);
         }
-        for (button, y) in [(counter.increment, 180), (counter.reset, 236)] {
-            let offset = (y * 640 + 192) * 4;
+        for button in [counter.increment, counter.reset] {
+            let (bounds, _) = counter.ui.layout.geometry(button.0).unwrap();
+            let offset = (bounds.y.round() as usize * 640 + bounds.x.round() as usize) * 4;
             assert_eq!(
                 pixels[offset..offset + 4] == [112, 226, 204, 255],
                 counter.ui.semantics(button.0).unwrap().focused
@@ -204,8 +226,8 @@ pub fn replay(gpu: bool) -> Result<(), String> {
                 difference <= 1,
                 "retained frame mismatch at step {step}, max difference {difference}"
             );
-            for y in [180, 200, 236, 250] {
-                for x in [192, 400] {
+            for y in [212, 225] {
+                for x in [134, 155, 326, 340] {
                     let offset = (y * 640 + x) * 4;
                     assert_eq!(&retained[offset..offset + 4], &pixels[offset..offset + 4]);
                 }
@@ -238,7 +260,7 @@ mod tests {
     #[test]
     fn focus_and_identity_survive_increment_and_reset_clears_disabled_focus() {
         let mut counter = WidgetCounter::default();
-        counter.update(WIDTH, HEIGHT);
+        counter.update(WIDTH as f32, HEIGHT as f32);
         let increment = counter.increment.0;
         let reset = counter.reset.0;
         let label = counter.ui.world.children(counter.column.0).nth(1).unwrap();
@@ -249,7 +271,7 @@ mod tests {
         for (event, expected) in input::widget_trace(2.) {
             let previous = counter.count();
             counter.input(&event);
-            let (_, transaction) = counter.update(WIDTH, HEIGHT);
+            let (_, transaction) = counter.update(WIDTH as f32, HEIGHT as f32);
             assert_eq!(counter.count(), expected);
             assert_eq!(
                 counter.ui.semantics(label).unwrap().name,
@@ -278,10 +300,10 @@ mod tests {
     #[test]
     fn removing_captured_column_releases_bindings_input_and_visuals() {
         let mut counter = WidgetCounter::default();
-        counter.update(WIDTH, HEIGHT);
+        counter.update(WIDTH as f32, HEIGHT as f32);
         let (press, _) = input::widget_trace(1.).remove(4);
         counter.input(&press);
-        counter.update(WIDTH, HEIGHT);
+        counter.update(WIDTH as f32, HEIGHT as f32);
         assert_eq!(counter.ui.input().capture(0), Some(counter.increment.0));
         assert_eq!(
             counter
@@ -334,4 +356,207 @@ mod tests {
                 .is_empty()
         );
     }
+}
+
+/// Replay deterministic resizes and property edits against independently built trees.
+pub fn resize_trace() {
+    use syna_input::{Input, PointerChange};
+    let mut counter = WidgetCounter::default();
+    let mut seed = 0x5a17_u32;
+    let (mut width, mut height, mut count, mut gap) = (640., 360., 0, 12.);
+    println!(
+        "step,width,height,count,gap,arranged,measured,cache_hits,text_layouts,arrangement_batches"
+    );
+    for step in 0..64 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        match step % 4 {
+            0 => {
+                width = [0., 85.5, 179.75, 264., 389.5, 640., 1100., 308.25][step / 4 % 8];
+                height = if step == 0 {
+                    0.
+                } else {
+                    (seed % 260 + 110) as f32
+                };
+            }
+            1 => count = (seed % 12345) as u64,
+            2 => gap = (seed % 41) as f32 * 0.5,
+            _ => {}
+        }
+        let configure = |app: &mut WidgetCounter| {
+            let row = app.ui.world.parent(app.increment.0).unwrap();
+            app.ui
+                .world
+                .set(
+                    row,
+                    LayoutStyle::CONTAINER,
+                    Flex {
+                        axis: syna_widgets::Axis::Row,
+                        gap,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            app.ui.world.set_signal(app.count, count).unwrap();
+        };
+        let mut fresh = WidgetCounter::default();
+        configure(&mut fresh);
+        configure(&mut counter);
+        let before = counter.ui.layout.text_stats().unwrap().layouts;
+        let (stats, _) = counter.update(width, height);
+        let layouts = counter.ui.layout.text_stats().unwrap().layouts - before;
+        fresh.update(width, height);
+        assert!(stats.arrangement_batches <= 1);
+        if step % 4 == 3 {
+            assert_eq!((stats.arranged, layouts), (0, 0));
+        }
+        println!(
+            "{step},{width},{height},{count},{gap},{},{},{},{layouts},{}",
+            stats.arranged, stats.measured, stats.cache_hits, stats.arrangement_batches
+        );
+        for (left, right) in counter
+            .ui
+            .world
+            .traversal()
+            .preorder()
+            .iter()
+            .zip(fresh.ui.world.traversal().preorder())
+        {
+            assert_eq!(
+                counter.ui.layout.geometry(left.entity),
+                fresh.ui.layout.geometry(right.entity),
+                "step {step} {left:?}"
+            );
+        }
+        let visuals = |app: &WidgetCounter| {
+            app.extractor
+                .scene()
+                .items()
+                .into_iter()
+                .map(|item| {
+                    (
+                        item.bounds,
+                        item.clip,
+                        item.visual.color,
+                        item.visual.paint.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(visuals(&counter), visuals(&fresh), "step {step}");
+        for button in [counter.increment, counter.reset] {
+            let (bounds, clip) = counter.ui.layout.geometry(button.0).unwrap();
+            let Some(region) = bounds.intersect(clip) else {
+                continue;
+            };
+            for x in [
+                region.x,
+                region.x + region.size.width / 2.,
+                region.x + region.size.width,
+            ] {
+                let event = Event {
+                    input: Input::Pointer {
+                        id: 0,
+                        position: [x, region.y + region.size.height / 2.],
+                        change: PointerChange::Move,
+                    },
+                    at: Duration::ZERO,
+                    modifiers: Default::default(),
+                };
+                let hit = |app: &mut WidgetCounter| {
+                    app.ui.dispatch(&event);
+                    app.ui
+                        .input()
+                        .hovered()
+                        .map(|target| app.ui.semantics(target).unwrap().name.clone())
+                };
+                assert_eq!(hit(&mut counter), hit(&mut fresh), "step {step}");
+            }
+        }
+        // Keep the next step independent of cursor placement.
+        counter.ui.dispatch(&Event {
+            input: Input::Pointer {
+                id: 0,
+                position: [0., 0.],
+                change: PointerChange::Cancel,
+            },
+            at: Duration::ZERO,
+            modifiers: Default::default(),
+        });
+    }
+}
+#[test]
+fn incremental_layout_matches_fresh() {
+    resize_trace();
+}
+
+/// Check clipped layout and scaled physical render targets at non-integral widths.
+pub fn scaled_frames(gpu: bool) -> Result<(), String> {
+    let mut counter = WidgetCounter::default();
+    let mut renderer = if gpu {
+        Some(syna_wgpu::Gpu::offscreen(640, 360)?)
+    } else {
+        None
+    };
+    for (width, height, scale) in [
+        (640, 360, 1.),
+        (301, 420, 1.25),
+        (437, 511, 1.5),
+        (1440, 840, 2.),
+    ] {
+        counter.update(width as f32 / scale, height as f32 / scale);
+        let scene = counter.extractor.scene();
+        let image = syna_render::cpu_frame_scaled(scene, width as u16, height as u16, scale);
+        let cpu = image.data_as_u8_slice();
+        let readback = if let Some(renderer) = &mut renderer {
+            renderer.resize(width, height);
+            renderer.draw_scaled(scene, None, scale)?;
+            Some(renderer.readback()?)
+        } else {
+            None
+        };
+        for (button, expected) in [
+            (counter.increment, [39, 72, 118, 255]),
+            (counter.reset, [32, 44, 59, 255]),
+        ] {
+            let (bounds, clip) = counter.ui.layout.geometry(button.0).unwrap();
+            let rect = syna_render::raster_rect(bounds.intersect(clip).unwrap(), scale);
+            let x = rect.x0 as usize;
+            let y = rect.y0 as usize + 1;
+            let offset = (y * width as usize + x) * 4;
+            assert_eq!(cpu[offset..offset + 4], expected);
+            assert_eq!(cpu[offset - 4..offset], [16, 22, 30, 255]);
+            if let Some(data) = &readback {
+                assert_eq!(data[offset - 4..offset + 4], cpu[offset - 4..offset + 4]);
+            }
+        }
+    }
+    Ok(())
+}
+#[test]
+fn physical_frames_match_fractional_layout() {
+    scaled_frames(false).unwrap();
+}
+
+#[test]
+fn wrapped_label_remeasures_at_row_width() {
+    let mut counter = WidgetCounter::default();
+    let row = counter.ui.world.parent(counter.increment.0).unwrap();
+    let label = syna_widgets::Container(row).label(&mut counter.ui, "one two three four five");
+    counter.update(700., 480.);
+    let lines = |app: &WidgetCounter| {
+        app.ui
+            .layout
+            .label(label.0)
+            .unwrap()
+            .paragraph
+            .as_ref()
+            .unwrap()
+            .lines
+            .len()
+    };
+    let wide = lines(&counter);
+    counter.update(320., 480.);
+    assert!(lines(&counter) > wide);
+    counter.update(700., 480.);
+    assert_eq!(lines(&counter), wide);
 }

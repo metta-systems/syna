@@ -1,13 +1,15 @@
 //! Retained controls. The host owns extraction and presentation.
 use std::time::Duration;
+pub use syna_core::{Align, Axis, Flex, FlexItem, Insets, Justify, LayoutStyle};
 use syna_core::{
     Background, Component, Entity, FrameStats, Label, Layout, Local, PaintStyle, Property,
-    PropertyRegistry, Rect, Size, TextStyle, UpdateError, World, passes,
+    PropertyRegistry, Rect, TextStyle, UpdateError, World, passes,
 };
 use syna_input::{Dispatcher, Event, Interactive};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Column(pub Entity);
+pub struct Container(pub Entity);
+pub use Container as Column;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LabelHandle(pub Entity);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +121,19 @@ pub struct Ui {
 }
 impl Ui {
     pub fn column(&mut self) -> Column {
+        self.container(Flex::default())
+    }
+    pub fn row(&mut self) -> Container {
+        self.container(Flex {
+            axis: Axis::Row,
+            ..Default::default()
+        })
+    }
+    pub fn container(&mut self, flex: Flex) -> Container {
         let entity = self.world.spawn();
+        self.world
+            .set(entity, LayoutStyle::CONTAINER, flex)
+            .unwrap();
         self.world
             .insert(entity, Semantics::new(Role::Group))
             .unwrap();
@@ -249,7 +263,22 @@ impl Ui {
         }
     }
 }
-impl Column {
+impl Container {
+    pub fn child(self, ui: &mut Ui, flex: Flex) -> Container {
+        let child = ui.container(flex);
+        ui.world.attach(self.0, child.0).unwrap();
+        child
+    }
+    pub fn row(self, ui: &mut Ui, gap: f32) -> Container {
+        self.child(
+            ui,
+            Flex {
+                axis: Axis::Row,
+                gap,
+                ..Default::default()
+            },
+        )
+    }
     pub fn label(self, ui: &mut Ui, text: impl Into<String>) -> LabelHandle {
         let entity = ui.world.spawn();
         ui.world.attach(self.0, entity).unwrap();
@@ -269,33 +298,49 @@ impl Column {
         ui.world.insert(label, Label::new(text)).unwrap();
         ui.world.insert(entity, Content { face, label }).unwrap();
         ui.world
-            .set(face, PaintStyle::TRANSLATION, [2., 2.])
+            .set(
+                entity,
+                LayoutStyle::CONTAINER,
+                Flex {
+                    padding: Insets::all(2.),
+                    ..Default::default()
+                },
+            )
             .unwrap();
         ui.world
-            .set(label, PaintStyle::TRANSLATION, [14., 10.])
+            .set(
+                face,
+                LayoutStyle::ITEM,
+                FlexItem {
+                    grow: 1.,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        ui.world
+            .set(
+                face,
+                LayoutStyle::CONTAINER,
+                Flex {
+                    padding: Insets {
+                        left: 10.,
+                        right: 10.,
+                        top: 6.,
+                        bottom: 6.,
+                    },
+                    justify: Justify::Center,
+                    align: Align::Center,
+                    ..Default::default()
+                },
+            )
             .unwrap();
         Button(entity)
     }
-    /// Keep a small gap below each button and a two-pixel focus border.
+    /// Compatibility path for equal-height rows in an explicit viewport.
     pub fn arrange(self, ui: &mut Ui, bounds: Rect, row_height: f32) {
         ui.layout.fixed_rows(self.0, bounds.size, row_height, 0.);
         ui.world
             .set(self.0, PaintStyle::TRANSLATION, [bounds.x, bounds.y])
             .unwrap();
-        for child in ui.world.children(self.0) {
-            if let Some(content) = ui.world.get::<Content>(child) {
-                let width = bounds.size.width;
-                let height = (row_height - 8.).max(0.);
-                ui.layout.viewport(child, Size { width, height }, 0.);
-                ui.layout.viewport(
-                    content.face,
-                    Size {
-                        width: (width - 4.).max(0.),
-                        height: (height - 4.).max(0.),
-                    },
-                    0.,
-                );
-            }
-        }
     }
 }

@@ -17,6 +17,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0013 — Automatic scene extraction](0013-scene-extraction.md) — Accepted. Preserve visual roles and acknowledge retirement separately.
 - [0014 — Input dispatch and focus](0014-input-dispatch.md) — Accepted. Route events using committed UI geometry.
 - [0015 — Retained widgets](0015-widgets.md) — Accepted. Use typed handles, activation actions and semantic components.
+- [0016 — Flexible rows and columns](0016-flex-layout.md) — Accepted. Use weighted sizing and snap edges at rasterization.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

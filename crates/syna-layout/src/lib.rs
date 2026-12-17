@@ -1,4 +1,6 @@
 //! Geometry, measurement and arrangement independent of the UI world.
+mod flex;
+pub use flex::*;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Size {

@@ -1,6 +1,6 @@
 use crate::{
-    Constraints, Entity, Label, Measurement, NonConvergent, Rect, Scheduler, Size, TextStyle,
-    World, passes::*,
+    Constraints, Entity, Flex, Label, LayoutStyle, Measurement, NonConvergent, Rect, Scheduler,
+    Size, TextStyle, World, passes::*,
 };
 use std::sync::Arc;
 use std::{
@@ -33,6 +33,7 @@ pub struct FrameStats {
     pub measured: usize,
     pub cache_hits: usize,
     pub arranged: usize,
+    pub arrangement_batches: usize,
     pub next_deadline: Option<Duration>,
 }
 
@@ -45,6 +46,8 @@ struct Viewport {
 
 #[derive(Default)]
 struct Node {
+    preferred: Vec<(f32, Measurement)>,
+    arranged: Size,
     shaped: Option<(u64, f32, Arc<Paragraph>)>,
     cache: MeasureCache,
     revision: u64,
@@ -208,6 +211,13 @@ impl Layout {
             }
         }
         for change in world.drain_property_changes() {
+            // Flex sizing belongs to the parent even at a fixed boundary.
+            if change.property == LayoutStyle::ITEM.id()
+                && let Some(node) = state.nodes.get_mut(&change.entity)
+                && node.viewport.is_some()
+            {
+                node.resized = true;
+            }
             scheduler.invalidate(change.entity, change.affects);
             if change.affects == 0 {
                 stats.metadata.push(change);
@@ -267,7 +277,7 @@ impl State {
         Some((
             self.labels.get(&entity).map_or(
                 Rect {
-                    size: node.measured.size,
+                    size: node.arranged,
                     ..node.slot
                 },
                 |output| output.bounds,
@@ -283,6 +293,7 @@ impl State {
             }
             let node = self.nodes.entry(current).or_default();
             node.revision += 1;
+            node.preferred.clear();
             // Only a change to the viewport's own size can escape this boundary.
             if node.viewport.is_some() && !std::mem::take(&mut node.resized) {
                 break;
@@ -305,6 +316,7 @@ impl State {
         if self.branches.is_empty() {
             return;
         }
+        stats.arrangement_batches += 1;
         let traversal = world.traversal();
         let mut ranges: Vec<_> = self
             .branches
@@ -336,6 +348,7 @@ impl State {
                 let previous = self.geometry(entity);
                 self.measure(world, entity, slot.size, stats);
                 let node = self.nodes.get_mut(&entity).unwrap();
+                node.arranged = node.measured.size;
                 node.slot = slot;
                 node.clip = clip;
                 let measured = node.measured;
@@ -366,6 +379,28 @@ impl State {
                     size: measured.size,
                     ..slot
                 };
+                if viewport.is_none()
+                    && let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER)
+                {
+                    let flex = container.value;
+                    let (_, placements) = self.flex(world, entity, flex, measured.size, stats);
+                    let padding = flex.padding;
+                    let inner = Rect {
+                        x: slot.x + padding.left,
+                        y: slot.y + padding.top,
+                        size: Size {
+                            width: (measured.size.width - padding.left - padding.right).max(0.),
+                            height: (measured.size.height - padding.top - padding.bottom).max(0.),
+                        },
+                    }
+                    .clipped_to(clip);
+                    for (child, mut placement) in world.children(entity).zip(placements) {
+                        placement.x += slot.x;
+                        placement.y += slot.y;
+                        slots.push((child, placement, placement.clipped_to(inner)));
+                    }
+                    continue;
+                }
                 let mut children = world.children(entity).peekable();
                 let mut row_y = slot.y;
                 while let Some(child) = children.next() {
@@ -403,6 +438,63 @@ impl State {
             }
         }
         self.dirty.clear();
+    }
+
+    fn flex(
+        &mut self,
+        world: &World,
+        entity: Entity,
+        flex: Flex,
+        available: Size,
+        stats: &mut FrameStats,
+    ) -> (Measurement, Vec<Rect>) {
+        let children: Vec<_> = world.children(entity).collect();
+        let items: Vec<_> = children
+            .iter()
+            .map(|&child| world.resolve(child, LayoutStyle::ITEM).unwrap().value)
+            .collect();
+        flex.solve(available, &items, |index, width| {
+            self.preferred(world, children[index], width, stats)
+        })
+    }
+
+    fn preferred(
+        &mut self,
+        world: &World,
+        entity: Entity,
+        width: f32,
+        stats: &mut FrameStats,
+    ) -> Measurement {
+        let node = self.nodes.entry(entity).or_default();
+        if let Some(viewport) = node.viewport {
+            return Measurement {
+                size: viewport.size,
+                baseline: None,
+            };
+        }
+        if let Some((_, metric)) = node.preferred.iter().find(|(limit, _)| *limit == width) {
+            stats.cache_hits += 1;
+            return *metric;
+        }
+        let available = Size {
+            width,
+            height: f32::INFINITY,
+        };
+        let metric = if let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER) {
+            stats.measured += 1;
+            self.flex(world, entity, container.value, available, stats)
+                .0
+        } else if world.get::<Label>(entity).is_some() {
+            self.measure(world, entity, available, stats)
+        } else {
+            Measurement::default()
+        };
+        let cache = &mut self.nodes.get_mut(&entity).unwrap().preferred;
+        if cache.len() == 2 {
+            cache.remove(0);
+        }
+        cache.push((width, metric));
+        metric
     }
 
     fn measure(

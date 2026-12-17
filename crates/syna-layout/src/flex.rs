@@ -1,0 +1,302 @@
+use crate::{Measurement, Rect, Size};
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    Row,
+    #[default]
+    Column,
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Start,
+    Center,
+    End,
+    #[default]
+    Stretch,
+    Baseline,
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Justify {
+    #[default]
+    Start,
+    Center,
+    End,
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct Insets {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+impl Insets {
+    pub fn all(value: f32) -> Self {
+        Self {
+            left: value,
+            top: value,
+            right: value,
+            bottom: value,
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct Flex {
+    pub axis: Axis,
+    pub padding: Insets,
+    pub gap: f32,
+    pub align: Align,
+    pub justify: Justify,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlexItem {
+    /// None uses the child's measured main-axis size.
+    pub basis: Option<f32>,
+    pub min: Size,
+    pub max: Size,
+    pub grow: f32,
+    pub shrink: f32,
+}
+impl Default for FlexItem {
+    fn default() -> Self {
+        Self {
+            basis: None,
+            min: Size::default(),
+            max: Size {
+                width: f32::INFINITY,
+                height: f32::INFINITY,
+            },
+            grow: 0.,
+            shrink: 1.,
+        }
+    }
+}
+impl FlexItem {
+    pub fn fixed(length: f32) -> Self {
+        Self {
+            basis: Some(length),
+            shrink: 0.,
+            ..Default::default()
+        }
+    }
+    pub fn weighted(weight: f32) -> Self {
+        Self {
+            basis: Some(0.),
+            grow: weight,
+            ..Default::default()
+        }
+    }
+    pub fn valid(&self) -> bool {
+        [
+            self.min.width,
+            self.min.height,
+            self.grow,
+            self.shrink,
+            self.basis.unwrap_or(0.),
+        ]
+        .into_iter()
+        .all(|value| value.is_finite() && value >= 0.)
+            && self.max.width >= self.min.width
+            && self.max.height >= self.min.height
+    }
+}
+impl Axis {
+    fn main(self, size: Size) -> f32 {
+        match self {
+            Self::Row => size.width,
+            Self::Column => size.height,
+        }
+    }
+    fn cross(self, size: Size) -> f32 {
+        match self {
+            Self::Column => size.width,
+            Self::Row => size.height,
+        }
+    }
+    fn size(self, main: f32, cross: f32) -> Size {
+        match self {
+            Self::Row => Size {
+                width: main,
+                height: cross,
+            },
+            Self::Column => Size {
+                width: cross,
+                height: main,
+            },
+        }
+    }
+}
+impl Flex {
+    pub fn valid(&self) -> bool {
+        let padding = self.padding;
+        [
+            padding.left,
+            padding.top,
+            padding.right,
+            padding.bottom,
+            self.gap,
+        ]
+        .into_iter()
+        .all(|value| value.is_finite() && value >= 0.)
+    }
+
+    /// The callback measures natural height at a width limit. Rows ask again
+    /// after distribution so wrapping affects height and baseline alignment.
+    pub fn solve(
+        &self,
+        available: Size,
+        items: &[FlexItem],
+        mut measure: impl FnMut(usize, f32) -> Measurement,
+    ) -> (Measurement, Vec<Rect>) {
+        let axis = self.axis;
+        let padding = self.padding;
+        let inset = Size {
+            width: padding.left + padding.right,
+            height: padding.top + padding.bottom,
+        };
+        let gaps = self.gap * items.len().saturating_sub(1) as f32;
+        let space = (axis.main(available) - axis.main(inset) - gaps).max(0.);
+        let cross_limit = (axis.cross(available) - axis.cross(inset)).max(0.);
+        let mut metrics = Vec::with_capacity(items.len());
+        let mut lengths = Vec::with_capacity(items.len());
+        for (index, item) in items.iter().enumerate() {
+            let width = if axis == Axis::Row {
+                f32::INFINITY
+            } else {
+                cross_limit
+            }
+            .clamp(item.min.width, item.max.width);
+            // A weighted zero basis needs a natural size on an unbounded axis.
+            let explicit = item
+                .basis
+                .filter(|&value| space.is_finite() || item.grow == 0. || value != 0.);
+            // With a known row basis only the final allocated width matters.
+            let natural = if axis == Axis::Row && explicit.is_some() {
+                Measurement::default()
+            } else {
+                measure(index, width)
+            };
+            let basis = explicit.unwrap_or(axis.main(natural.size));
+            lengths.push(basis.clamp(axis.main(item.min), axis.main(item.max)));
+            metrics.push(natural);
+        }
+        let natural_main = lengths.iter().sum::<f32>() + gaps + axis.main(inset);
+        if space.is_finite() {
+            distribute(axis, space, items, &mut lengths);
+        }
+        let mut cross = 0f32;
+        let mut ascent = 0f32;
+        let mut descent = 0f32;
+        for (index, item) in items.iter().enumerate() {
+            if axis == Axis::Row {
+                metrics[index] = measure(index, lengths[index]);
+            }
+            let metric = metrics[index];
+            let extent = axis
+                .cross(metric.size)
+                .clamp(axis.cross(item.min), axis.cross(item.max));
+            cross = cross.max(extent);
+            if axis == Axis::Row && self.align == Align::Baseline {
+                let baseline = metric.baseline.unwrap_or(extent).min(extent);
+                ascent = ascent.max(baseline);
+                descent = descent.max(extent - baseline);
+            }
+        }
+        cross = cross.max(ascent + descent);
+        let natural = axis.size(natural_main, cross + axis.cross(inset));
+        let span = if cross_limit.is_finite() {
+            cross_limit
+        } else {
+            cross
+        };
+        let extra = if space.is_finite() {
+            (space - lengths.iter().sum::<f32>()).max(0.)
+        } else {
+            0.
+        };
+        let mut cursor = match self.justify {
+            Justify::Start => 0.,
+            Justify::Center => extra / 2.,
+            Justify::End => extra,
+        };
+        let mut slots = Vec::with_capacity(items.len());
+        for (index, item) in items.iter().enumerate() {
+            let metric = metrics[index];
+            let extent = if self.align == Align::Stretch {
+                span
+            } else {
+                axis.cross(metric.size).min(span)
+            }
+            .clamp(axis.cross(item.min), axis.cross(item.max));
+            let spare = (span - extent).max(0.);
+            let offset = match self.align {
+                Align::Center => spare / 2.,
+                Align::End => spare,
+                Align::Baseline if axis == Axis::Row => {
+                    ascent - metric.baseline.unwrap_or(extent).min(extent)
+                }
+                _ => 0.,
+            };
+            let origin = axis.size(cursor, offset);
+            slots.push(Rect {
+                x: padding.left + origin.width,
+                y: padding.top + origin.height,
+                size: axis.size(lengths[index], extent),
+            });
+            cursor += lengths[index] + self.gap;
+        }
+        let baseline = if self.align == Align::Baseline && axis == Axis::Row && !items.is_empty() {
+            Some(padding.top + ascent)
+        } else {
+            slots
+                .iter()
+                .zip(metrics)
+                .find_map(|(slot, metric)| metric.baseline.map(|baseline| slot.y + baseline))
+        };
+        (
+            Measurement {
+                size: natural,
+                baseline,
+            },
+            slots,
+        )
+    }
+}
+
+fn distribute(axis: Axis, space: f32, items: &[FlexItem], lengths: &mut [f32]) {
+    let grow = lengths.iter().sum::<f32>() < space;
+    let weight = |item: &FlexItem, length: f32| {
+        if grow && length < axis.main(item.max) {
+            item.grow
+        } else if !grow && length > axis.main(item.min) {
+            item.shrink
+        } else {
+            0.
+        }
+    };
+    // Each additional pass freezes at least one child at a limit.
+    loop {
+        let remaining = space - lengths.iter().sum::<f32>();
+        if remaining == 0. || (remaining > 0.) != grow {
+            break;
+        }
+        let total: f32 = items
+            .iter()
+            .zip(lengths.iter())
+            .map(|(item, &length)| weight(item, length))
+            .sum();
+        if total == 0. {
+            break;
+        }
+        let mut clamped = false;
+        for (item, length) in items.iter().zip(lengths.iter_mut()) {
+            let proposed = *length + remaining * (weight(item, *length) / total);
+            *length = proposed.clamp(axis.main(item.min), axis.main(item.max));
+            clamped |= *length != proposed;
+        }
+        if !clamped {
+            break;
+        }
+    }
+}

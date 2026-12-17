@@ -1,4 +1,6 @@
 //! Platform-independent state for Syna's retained UI.
+mod flex;
+pub use flex::*;
 
 mod paint;
 pub use paint::{Background, PaintGeometry, PaintStyle};
