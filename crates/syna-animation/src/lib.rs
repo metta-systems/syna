@@ -128,7 +128,7 @@ impl Frame {
         } else {
             end.min(
                 self.now
-                    .saturating_add(Duration::from_nanos(1_000_000_000u64.div_ceil(60))),
+                    .saturating_add(Duration::from_nanos(1_000_000_000u64.div_ceil(120))),
             )
         };
         self.next = Some(
@@ -146,6 +146,24 @@ mod tests {
     fn ms(value: u64) -> Time {
         Time::from_millis(value)
     }
+    #[test]
+    fn live_motion_requests_120_hz_and_stops_at_the_end() {
+        let mut track = Transition::settled(0f32);
+        track.retarget(ms(0), 1., Timing::millis(100));
+        let mut now = ms(0);
+        for _ in 0..12 {
+            let mut frame = Frame::new(now, false);
+            frame.sample(&mut track);
+            let next = frame.deadline().unwrap();
+            assert!(next > now && next - now <= Time::from_nanos(8_333_334));
+            now = next;
+        }
+        assert_eq!(now, ms(100));
+        let mut frame = Frame::new(now, false);
+        assert_eq!(frame.sample(&mut track), 1.);
+        assert_eq!(frame.deadline(), None);
+    }
+
     #[test]
     fn delayed_start_interruption_reversal_and_skipped_frames() {
         let mut track = Transition::settled(0f32);

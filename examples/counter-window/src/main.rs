@@ -347,6 +347,12 @@ impl ApplicationHandler<Action> for App {
         let size = window.inner_size();
         let mut extent = (size.width.max(1), size.height.max(1));
         let smoke = self.smoke;
+        if smoke {
+            let refresh = window
+                .current_monitor()
+                .and_then(|monitor| monitor.refresh_rate_millihertz());
+            println!("Monitor refresh (mHz): {refresh:?}");
+        }
         let mut gpu =
             Gpu::window(window.clone(), extent.0, extent.1).expect("initialize Vello surface");
         let proxy = self.proxy.clone();

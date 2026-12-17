@@ -2,7 +2,7 @@
 
 [Phases 1–12](plan/README.md) delivered the retained counter and the public Syna facade followed in [ADR 0019](adr/0019-syna-facade.md). The [research review](research-coverage.md) found two immediate problems. Large snapshots can prevent recovery, and a small edit can still trigger work across the entire UI.
 
-[Phase 13](plan/13-render-recovery.md) completed recovery. Continue with phase 14. Measure each stage before changing its algorithms. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
+[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. Continue with phase 15. Target smooth 120 Hz updates within 8.33 ms per frame. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
 
 The following phases are proposed. Before implementing each one, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
 
@@ -17,6 +17,8 @@ Completed under [ADR 0020](adr/0020-bounded-staging.md). See [results](plan/13-r
 **Done when** every accepted workload converges without a partial epoch, lost command or busy loop. Unsupported input produces an actionable error even when no further events arrive. Verify bounded memory during the stall.
 
 ## 14. Measure the complete update path
+
+Completed on the host. See [measurements and limitations](plan/14-frame-measurements.md).
 
 1. Replay a paint change, label edit, inherited theme change, subtree move and idle interval at 1k, 10k and 100k entities. Add bursts, resize and worker stalls.
 2. Time dispatch, bindings, widget updates, layout, input geometry publication, extraction, scene application, rasterization and presentation separately. Record visits, allocations, journal bytes, queue depth, peak memory and wakeups.

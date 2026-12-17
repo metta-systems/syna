@@ -48,11 +48,14 @@ impl<C: Component> PropertyRegistry<C> {
 }
 
 #[derive(Default)]
-pub(crate) struct Properties(HashMap<TypeId, Fields>);
+pub(crate) struct Properties {
+    fields: HashMap<TypeId, Fields>,
+    pub(super) theme_count: usize,
+}
 
 impl Properties {
     pub(crate) fn register<C: Component>(&mut self) {
-        self.0.entry(TypeId::of::<C>()).or_insert_with(|| {
+        self.fields.entry(TypeId::of::<C>()).or_insert_with(|| {
             let mut registry = PropertyRegistry {
                 fields: Vec::new(),
                 component: PhantomData,
@@ -63,7 +66,7 @@ impl Properties {
     }
 
     pub(crate) fn valid<C: Component>(&self, component: &C) -> bool {
-        self.0[&TypeId::of::<C>()]
+        self.fields[&TypeId::of::<C>()]
             .iter()
             .all(|field| field.valid(component))
     }
@@ -72,7 +75,7 @@ impl Properties {
         &self,
         descriptor: &'static Property<C, T>,
     ) -> Result<&Field<C, T>, PropertyError> {
-        self.0
+        self.fields
             .get(&TypeId::of::<C>())
             .into_iter()
             .flatten()
@@ -82,7 +85,7 @@ impl Properties {
     }
 
     pub(super) fn replace<C: Component, T: Clone + 'static>(&mut self, next: Field<C, T>) {
-        let fields = self.0.get_mut(&TypeId::of::<C>()).unwrap();
+        let fields = self.fields.get_mut(&TypeId::of::<C>()).unwrap();
         let entry = fields
             .iter_mut()
             .find(|field| field.id() == next.id())
@@ -93,7 +96,7 @@ impl Properties {
 
 impl World {
     pub(crate) fn component_changed<C: Component>(&mut self, entity: Entity, previous: Option<&C>) {
-        let fields = &self.properties.0[&TypeId::of::<C>()];
+        let fields = &self.properties.fields[&TypeId::of::<C>()];
         if fields.is_empty() {
             return;
         }
@@ -120,7 +123,7 @@ impl World {
         let mut changes = core::mem::take(&mut self.changes);
         let start = changes.events.len();
         self.bindings.moved(entity);
-        for field in self.properties.0.values().flatten() {
+        for field in self.properties.fields.values().flatten() {
             field.moved(self, entity, old, new, &mut changes);
         }
         self.bindings.changed(&changes.events[start..]);

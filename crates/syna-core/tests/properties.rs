@@ -232,3 +232,35 @@ fn descriptor_controls_equality_for_custom_metadata() {
     assert_eq!(world.resolve(label, &KEY).unwrap().value, "SAVE");
     assert_eq!(world.drain_property_changes().count(), 0);
 }
+
+#[test]
+fn replacing_and_clearing_one_theme_preserves_other_overrides() {
+    let mut world = World::new();
+    let label = world.spawn();
+    assert_eq!(
+        world.resolve(label, TextStyle::SIZE).unwrap().source,
+        Source::Default
+    );
+    world.set_theme(TextStyle::SIZE, Some(18.)).unwrap();
+    world.set_theme(TextStyle::COLOR, Some(0x123456ff)).unwrap();
+    world.set_theme(TextStyle::SIZE, Some(20.)).unwrap();
+    world.set_theme(TextStyle::SIZE, None).unwrap();
+    assert_eq!(
+        world.resolve(label, TextStyle::COLOR).unwrap().value,
+        0x123456ff
+    );
+    world.reset(label, TextStyle::COLOR).unwrap();
+    world.set_theme(TextStyle::COLOR, None).unwrap();
+    assert_eq!(
+        world.resolve(label, TextStyle::COLOR).unwrap().source,
+        Source::Reset {
+            entity: label,
+            themed: false
+        }
+    );
+    world.set_theme(TextStyle::COLOR, Some(0xabcdef00)).unwrap();
+    assert_eq!(
+        world.resolve(label, TextStyle::COLOR).unwrap().value,
+        0xabcdef00
+    );
+}

@@ -32,7 +32,13 @@ impl World {
             descriptor: property,
             theme: None,
         };
-        let field = self.properties.field(property).unwrap_or(&fallback);
+        // The registry only adds theme overrides to a descriptor on reads.
+        // Most host worlds have none, so avoid a type lookup for each field.
+        let field = if self.properties.theme_count == 0 {
+            &fallback
+        } else {
+            self.properties.field(property).unwrap_or(&fallback)
+        };
         field.resolve(self, entity, self.get(entity))
     }
 
@@ -142,6 +148,9 @@ impl World {
         let visits = changes.visited;
         self.bindings.changed(&changes.events[start..]);
         self.changes = changes;
+        let removed = usize::from(current.theme.is_some());
+        self.properties.theme_count += usize::from(next.theme.is_some());
+        self.properties.theme_count -= removed;
         self.properties.replace(next);
         Ok(visits)
     }

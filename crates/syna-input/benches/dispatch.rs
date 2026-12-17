@@ -5,7 +5,7 @@ use syna_extract::Extractor;
 use syna_input::{Button, Dispatcher, Event, Input, Interactive, PointerChange};
 
 fn main() {
-    println!("controls,visits,depth,median_dispatch_us,median_input_to_commit_us");
+    println!("controls,samples,stage,p50_ns,p95_ns,p99_ns");
     for count in [1000, 10000, 100000] {
         let mut world = World::new();
         let mut layout = Layout::default();
@@ -28,6 +28,7 @@ fn main() {
                 .unwrap();
         }
         let mut commit = |world: &mut World, dispatcher: &mut Dispatcher, color| {
+            let start = Instant::now();
             world
                 .set(
                     target,
@@ -38,14 +39,22 @@ fn main() {
                     },
                 )
                 .unwrap();
+            let edited = Instant::now();
             let stats = layout.update(world, frame, Duration::ZERO).unwrap();
+            let laid_out = Instant::now();
             extractor.extract(world, &layout, &stats).unwrap().unwrap();
+            let extracted = Instant::now();
             dispatcher.commit(world, &layout);
+            [
+                edited - start,
+                laid_out - edited,
+                extracted - laid_out,
+                extracted.elapsed(),
+            ]
         };
         commit(&mut world, &mut dispatcher, 0xff);
-        let mut dispatch_times = Vec::new();
-        let mut commit_times = Vec::new();
-        for iteration in 1..=11 {
+        let mut samples = Vec::with_capacity(101);
+        for iteration in 1..=101 {
             let send = |dispatcher: &mut Dispatcher, world: &mut World, change| {
                 dispatcher.dispatch(
                     world,
@@ -72,18 +81,41 @@ fn main() {
                 &mut world,
                 PointerChange::Up(Button::Primary),
             );
-            dispatch_times.push(start.elapsed());
+            let dispatch = start.elapsed();
             assert_eq!(result.activated, Some(target));
             assert_eq!((result.visits, result.depth), (count, 1));
-            commit(&mut world, &mut dispatcher, iteration << 8 | 0xff);
-            commit_times.push(start.elapsed());
+            let [edit, layout, extraction, geometry] =
+                commit(&mut world, &mut dispatcher, iteration << 8 | 0xff);
+            samples.push([
+                dispatch,
+                edit,
+                layout,
+                extraction,
+                geometry,
+                start.elapsed(),
+            ]);
         }
-        dispatch_times.sort();
-        commit_times.sort();
-        println!(
-            "{count},{count},1,{:.3},{:.3}",
-            dispatch_times[5].as_secs_f64() * 1e6,
-            commit_times[5].as_secs_f64() * 1e6
-        );
+        for (index, stage) in [
+            "dispatch",
+            "edit",
+            "layout",
+            "extraction",
+            "geometry",
+            "total",
+        ]
+        .iter()
+        .enumerate()
+        {
+            samples.sort_unstable_by_key(|sample| sample[index]);
+            let percentile =
+                |rank: usize| samples[(rank * samples.len()).div_ceil(100) - 1][index].as_nanos();
+            println!(
+                "{count},{},{stage},{},{},{}",
+                samples.len(),
+                percentile(50),
+                percentile(95),
+                percentile(99)
+            );
+        }
     }
 }

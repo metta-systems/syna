@@ -20,6 +20,8 @@
 
 ## Results
 
+These are the original 60 Hz results. [Phase 14](14-frame-measurements.md) raised the active sampling target to 120 Hz.
+
 Completed 2026-12-17 under [ADR 0018](../adr/0018-animation.md). Run `cargo run -p counter-window`. Use `-- --reduced-motion` to apply final values immediately. This is an application preference. The host does not yet read OS accessibility settings.
 
 [Widget transitions](../../../crates/syna-widgets/src/motion.rs) use cubic ease-out. Hover and release take 120 ms, press takes 80 ms and moves the button down two logical pixels, and enabling or disabling takes 150 ms. Focus changes immediately. Updated count text fades from 25% opacity and moves up five pixels over 180 ms. Presentation offsets add to authored translations. Opacity applies to an entity's own visuals.

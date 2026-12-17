@@ -53,6 +53,7 @@ pub struct Gpu {
     image: Texture,
     scratch: Texture,
     frames: Retirement<Scene>,
+    trace_present: bool,
     first: bool,
     scale: f32,
 }
@@ -114,6 +115,7 @@ impl Gpu {
             context,
             surface,
             frames: Retirement::default(),
+            trace_present: std::env::var_os("SYNA_TRACE_PRESENT").is_some(),
             first: true,
             scale: 1.,
         })
@@ -202,6 +204,7 @@ impl Gpu {
             self.first = false;
         }
         let mut frame = None;
+        let acquire = self.trace_present.then(std::time::Instant::now);
         if let Some(surface) = &self.surface {
             let mut acquired = surface.surface.get_current_texture();
             if matches!(acquired, CurrentSurfaceTexture::Outdated) {
@@ -223,11 +226,22 @@ impl Gpu {
                 _ => return Err("surface acquisition failed".into()),
             }
         }
+        let acquired = acquire.map(|start| start.elapsed());
         let epoch = self.frames.submitted + 1;
         self.frames.submit(epoch, scene.clone());
         queue.submit([encoder.finish()]);
         if let Some(frame) = frame {
+            let request = self.trace_present.then(std::time::Instant::now);
             queue.present(frame);
+            if let (Some(acquired), Some(request)) = (acquired, request) {
+                let elapsed = request.elapsed();
+                eprintln!(
+                    "present,{},{width},{height},{},{}",
+                    scene.epoch,
+                    acquired.as_nanos(),
+                    elapsed.as_nanos()
+                );
+            }
             self.frames.present(epoch);
         }
         device

@@ -12,3 +12,7 @@ winit = "0.30.13"
 
 [dev-dependencies]
 vello_cpu = "0.1.0"
+
+[[bench]]
+name = "frame"
+harness = false

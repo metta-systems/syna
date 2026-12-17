@@ -67,6 +67,7 @@ impl<C: Component, T: Clone + 'static> Field<C, T> {
             return None;
         }
         match self.local(component) {
+            Local::Inherit if !self.descriptor.inherit => self.fallback(),
             Local::Inherit => self.inherited(world, world.parent(entity)),
             local => self.explicit(entity, local),
         }

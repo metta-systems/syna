@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-Continue with [phase 14 in the host plan](../implementation-plan.md). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Continue with [phase 15 in the host plan](../implementation-plan.md). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Completed host milestones
 
@@ -22,6 +22,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [11.1. Window sizing](11.1-window-sizing.md) | Negotiate intrinsic and application limits with the host |
 | [12. Animation](12-animation.md) | Animate interaction feedback and return to idle |
 | [13. Render recovery](13-render-recovery.md) | Stage large transactions under the worker byte limit |
+| [14. Frame measurements](14-frame-measurements.md) | Attribute CPU and GPU costs against the 120 Hz target |
 
 ## Decisions
 
