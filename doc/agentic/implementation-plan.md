@@ -1,71 +1,66 @@
 # Host implementation plan
 
-[Phases 1–12](plan/README.md) delivered the retained counter and the public Syna facade followed in [ADR 0019](adr/0019-syna-facade.md). The [research review](research-coverage.md) found two immediate problems. Large snapshots can prevent recovery, and a small edit can still trigger work across the entire UI.
+Start with **phase 20**. Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
-[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. [Phase 15](plan/15-incremental-ui.md) removed this work for color edits. [Phase 16](plan/16-render-work.md) reduced drawing costs. [Phase 17](plan/17-accessible-list.md) added the virtual chat timeline. [Phase 18](plan/18-overlays-and-commands.md) added a context menu and routed commands. [Phase 19](plan/19-text-editing.md) added inline editing. Target smooth 120 Hz updates within 8.33 ms per frame. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
+## Working agreement
 
-The following phases are complete. Before starting a follow-up phase, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
+- Before each phase, write focused steps in [plan/](plan/README.md). Agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
+- Keep UI mechanisms portable. Prefer `core` and `alloc` where sufficient. Keep platform services in host adapters. [Vesper integration](future-plan.md) remains deferred.
+- Follow the [validation procedure](plan/README.md#validation-across-phases). Compare incremental results with full rebuilds, test CPU and GPU rendering at multiple scales and preserve keyboard and accessibility behavior.
+- Target 120 Hz (8.33 ms per frame). Report UI, GPU completion and presentation separately where measurable. Collect startup, memory and binary size baselines before adding new dependencies.
 
-## 13. Guarantee progress after render rejection
+## 20. Rich painting
 
-Completed under [ADR 0020](adr/0020-bounded-staging.md). See [results](plan/13-render-recovery.md).
+Extend retained scene operations with rounded rectangles, borders, gradients, shadows, vector paths and shaped clips. Account for stroke and shadow extents in damage, culling and removal. Exercise bounded staging and recovery with large paths.
 
-1. Reproduce the 20,000-panel failure in the render replay tests. Cover a single large resource, an oversized recovery snapshot and temporary saturation separately.
-2. Distinguish permanent size failure from a busy worker. Decide whether to stage large snapshots atomically or expose a supported size limit. Give the host a defined response to each outcome.
-3. Stall the worker, reject a delta, resume and compare with uninterrupted replay. Account for queued data, pending snapshots, ordered animation commands and retired resources.
+**Check** a document fixture with code panels, quote bars and clipped illustrations. Compare incremental and full redraws on both renderers after changing and removing each effect.
 
-**Done when** every accepted workload converges without a partial epoch, lost command or busy loop. Unsupported input produces an actionable error even when no further events arrive. Verify bounded memory during the stall.
+## 21. Transforms and compositing
 
-## 14. Measure the complete update path
+Compose affine transforms through the hierarchy. Apply opacity to a group as a whole. Share transformed geometry across clipping, hit testing, caret placement and accessibility. Define behavior for singular transforms.
 
-Completed on the host. See [measurements and limitations](plan/14-frame-measurements.md).
+**Check** overlapping translucent children and a rotated, scaled illustration. Verify old and new damage, pointer targeting and accessible bounds after scrolling.
 
-1. Replay a paint change, label edit, inherited theme change, subtree move and idle interval at 1k, 10k and 100k entities. Add bursts, resize and worker stalls.
-2. Time dispatch, bindings, widget updates, layout, input geometry publication, extraction, scene application, rasterization and presentation separately. Record visits, allocations, journal bytes, queue depth, peak memory and wakeups.
-3. Save reproducible traces and compare incremental results with a fresh rebuild. Capture CPU and GPU baselines separately.
+## 22. Layout containers
 
-**Done when** the [39.9 ms release-to-commit result](research-coverage.md) can be attributed to individual stages on a comparable workload. Publish p50/p95/p99 with sample counts and hardware. Label submission or commit timings separately when display timestamps are unavailable.
+Add grid, stack, absolute positioning and intrinsic sizing. Use these to compose a document outline, reading column and floating controls. Lay out a read-only Markdown fixture with headings, paragraphs, lists, links and fenced code. Track source ranges for later editing.
 
-## 15. Limit work to changed UI state
+**Check** narrow and wide windows, long unbroken lines, nested lists and content changes. Compare incremental layout with a fresh layout and preserve the visible reading position.
 
-Completed under [ADR 0021](adr/0021-incremental-ui.md). See [measurements and remaining costs](plan/15-incremental-ui.md).
+## 23. Custom components
 
-- Reuse hit geometry across paint-only commits. Invalidate it on changes to bounds, transforms, clipping, order or interaction state.
-- Visit dirty widgets and active transitions. Measure binding evaluations for offscreen consumers before changing evaluation policy.
-- Compare incremental and full results after removal, reparenting, capture and focus changes. Profile structural rebuilds before adding indexes.
+Define how applications compose reusable components, own state, route commands and release bindings. Build the Markdown component using public APIs. Support styled inline spans, selectable text and keyboard-accessible links in view mode.
 
-**Done when** one color edit avoids rebuilding input geometry and scanning unrelated widgets. Report visits and latency against phase 14. Idle UI schedules no work.
+Add a Typora-like edit mode in the same document. Reveal syntax around the active edit, render surrounding content and map selections back to Markdown source. Reuse editor commands with document bindings. Handle edits that change block boundaries or affect distant references.
 
-## 16. Reduce render work for small edits
+**Check** switching modes without edits preserves source bytes. Test cross-block selection, undo/redo, IME, focus, scroll anchoring and teardown. Compare edited output with a fresh parse.
 
-Completed on the host. See [measurements and pixel checks](plan/16-render-work.md).
+## 24. Styling and themes
 
-Use phase 14 traces to select the most expensive scene or raster operation. Measure cloning, flattening, scratch rendering and damaged copies separately. Preserve atomic publication and resource retirement. Evaluate caching only where reuse offsets memory cost.
+Introduce inherited style values, design tokens and interaction states. Define precedence with local overrides. Use document typography, code colors, focus indicators and selection colors as fixtures.
 
-**Done when** a small edit reduces measured work in the selected stage and matches full redraws for overlap, movement, clipping, removal, resize and snapshot recovery on both renderers.
+**Check** live theme changes preserve the draft and selection. Paint-only changes should skip layout. Font changes must remeasure affected text.
 
-## 17. Build an accessible virtualized list
+## 25. Declarative animations
 
-Implemented under [ADR 0022](adr/0022-accessible-list.md). See the [demo, measurements and pending native checks](plan/17-accessible-list.md).
+Describe transitions, sequences, parallel tracks and easing. Define interruption and cancellation. Revisit displayed versus committed hit testing before moving sampling off the UI thread.
 
-**Done when** live row count scales with the viewport, recycled rows retain no stale bindings or actions, and keyboard and semantic navigation reach offscreen items.
+**Check** animate the outline and editing controls, reverse a transition midway, remove its owner and verify reduced motion and return to idle.
 
-## 18. Add overlays and routed commands
+## 26. Developer tools
 
-Implemented under [ADR 0023](adr/0023-overlays-and-commands.md). See [controls and checks](plan/18-overlays-and-commands.md).
+Inspect live entities, effective properties, dependency edges and layout bounds. Trace a keystroke from document mutation through invalidation to the painted region.
 
-**Done when** the menu remains correctly positioned and hit-tested. Escape restores focus, deleting its owner closes it safely, and disabled commands cannot run through any input path.
+**Check** explain why a paragraph reflowed, detect stale subscriptions after unmounting and measure inspection overhead when disabled.
 
-## 19. Edit list labels
+## 27. Localization
 
-Implemented under [ADR 0024](adr/0024-editor-commands.md). See [editing controls and measurements](plan/19-text-editing.md#running-the-demo).
+Add translated interface strings, locale-sensitive formatting and right-to-left layout. Test mixed-direction documents, font fallback and missing-glyph diagnostics. Evaluate color emoji separately from monochrome coverage.
 
-Use shared text measurement for caret placement, selection and hit testing. Add keyboard editing, clipboard access, IME composition and accessible value updates. Keep platform events in the host adapter.
+**Check** switch locale while editing. Verify reading order, caret navigation, link targeting, accessible names and unchanged Markdown source.
 
-**Done when** editing, cancellation, scrolling and row recycling preserve text and focus. Replay wrapped and mixed-script text and verify composition commits exactly once.
+## 28. Resource optimization
 
-## Follow-up decisions
+Profile allocation churn, peak memory, retained caches, startup time and release binary size. Compare the counter, chat and large Markdown documents against earlier baselines. Optimize measured bottlenecks and record trade-offs.
 
-Use the second example and measurements to prioritize richer paint primitives, affine transforms, group opacity, additional layout containers, property and dependency inspection, multiwindow support and independent animation sampling. Revisit displayed versus committed hit testing before moving animation ownership. Keep declarative reconciliation optional.
-
-Follow the [workspace validation procedure](plan/README.md#validation-across-phases). Prefer `core` for portable APIs and `alloc` for allocator-backed imports. Keep genuine `std` dependencies explicit.
+**Check** replay typing, scrolling, mode switches and repeated open/close cycles. Report p50/p95/p99 times, memory after teardown, package size and remaining budget misses on the same host and build profile.

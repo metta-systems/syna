@@ -51,9 +51,10 @@ fn message(key: u64) -> (&'static str, &'static str, Option<usize>) {
     MESSAGES[key as usize % MESSAGES.len()]
 }
 fn fonts() -> Text {
-    let data: [Arc<[u8]>; 2] = [
+    let data: [Arc<[u8]>; 3] = [
         dejavu::sans::regular().into(),
         epaint_default_fonts::HACK_REGULAR.into(),
+        epaint_default_fonts::NOTO_EMOJI_REGULAR.into(),
     ];
     Text::new(data, 2 * 1024 * 1024).unwrap()
 }

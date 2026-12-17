@@ -306,3 +306,18 @@ fn empty_and_trailing_lines_have_an_accessible_caret() {
         assert!(chat.caret_bounds().unwrap().size.height > 0.);
     }
 }
+
+#[test]
+fn check_mark_emoji_has_ink_in_the_painted_message() {
+    let mut chat = start();
+    chat.edit(Command::SelectAll);
+    insert(&mut chat, "✅");
+    chat.frame(Duration::ZERO);
+    let session = chat.session.as_ref().unwrap();
+    let label = chat.ui.layout.label(session.label.unwrap()).unwrap();
+    assert_eq!(label.accessible_name, "✅");
+    let paragraph = label.paragraph.as_ref().unwrap();
+    assert_eq!(paragraph.missing, 0);
+    assert!(paragraph.ink.is_some());
+    assert_eq!(paragraph, &session.view.shape.paragraph);
+}

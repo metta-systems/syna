@@ -83,7 +83,7 @@ fn typing(chat: &mut Chat, count: usize, width: f32, scale: f32) {
     );
     if count == 100_000 {
         chat.edit(Command::Custom(Edit::SetValue(
-            "Meeting by the lake  ·  שלום  ·  مرحبا\nDoes the north shore trail still have snow?"
+            "Meeting by the lake ✅  ·  שלום  ·  مرحبا\nDoes the north shore trail still have snow?"
                 .into(),
         )));
         chat.edit(Command::Custom(Edit::Select {
@@ -167,7 +167,7 @@ pub fn gpu() {
             match step {
                 0 => {
                     chat.edit(Command::Custom(Edit::SetValue(
-                        "Hello שלום مرحبا\nNew line".into(),
+                        "Hello ✅ שלום مرحبا\nNew line".into(),
                     )));
                 }
                 1 => {

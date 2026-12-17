@@ -1,6 +1,6 @@
 # Phase 18 — Overlays and routed commands
 
-[Host plan](../implementation-plan.md#18-add-overlays-and-routed-commands) · [Input dispatch](../adr/0014-input-dispatch.md) · [Keyed list](../adr/0022-accessible-list.md)
+[Host plan](../implementation-plan.md) · [Input dispatch](../adr/0014-input-dispatch.md) · [Keyed list](../adr/0022-accessible-list.md)
 
 ## Starting point
 

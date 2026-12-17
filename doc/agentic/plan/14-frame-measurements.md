@@ -59,4 +59,4 @@ For CPU sampling, launch the dispatch executable printed by Cargo in Instruments
 
 ## Next measurements
 
-For [phase 15](../implementation-plan.md), reuse input geometry across paint-only commits and check hits, focus, clipping and capture against full rebuilds. Then address structural extraction and resize costs. Repeat at 120 Hz on capable hardware and measure frame intervals, missed deadlines and displayed latency before claiming the target.
+For [phase 15](15-incremental-ui.md), reuse input geometry across paint-only commits and check hits, focus, clipping and capture against full rebuilds. Then address structural extraction and resize costs. Repeat at 120 Hz on capable hardware and measure frame intervals, missed deadlines and displayed latency before claiming the target.

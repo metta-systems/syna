@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-Host phases 1–19 are complete. See [follow-up decisions](../implementation-plan.md#follow-up-decisions) for open priorities. The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases 1–19 are complete. Start with [phase 20 in the host roadmap](../implementation-plan.md#20-rich-painting). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Completed host milestones
 

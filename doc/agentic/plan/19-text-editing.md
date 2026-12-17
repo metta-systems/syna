@@ -1,6 +1,6 @@
 # Phase 19 — Edit chat messages
 
-[Host plan](../implementation-plan.md#19-edit-list-labels) · [Shared paragraphs](../adr/0012-shaped-text.md) · [Keyed list](../adr/0022-accessible-list.md) · [Commands and focus](../adr/0023-overlays-and-commands.md)
+[Host plan](../implementation-plan.md) · [Shared paragraphs](../adr/0012-shaped-text.md) · [Keyed list](../adr/0022-accessible-list.md) · [Commands and focus](../adr/0023-overlays-and-commands.md)
 
 ## Starting point
 
@@ -43,3 +43,7 @@ Run `target/release/list-window --replay` for 200 edits and 600 scroll steps per
 Changing a row height still updates subsequent cumulative offsets in linear time. Mounted rows and bindings stayed bounded across list sizes.
 
 `--gpu-replay` passed CPU and Metal rendering checks for selection, composition and cancellation at both scales. Scrolling through GPU completion took 3.73 ms and 2.54 ms at p99 respectively, within the 8.33 ms frame budget. The native `--smoke` check passed. Clipboard tests use an in-memory implementation. Native IME interaction and screen-reader speech for the editor remain manual checks.
+
+## Emoji fallback
+
+The chat stack originally reported one missing glyph for U+2705 (✅) despite preserving the input bytes. The host now supplies [Noto Emoji Regular](../../../examples/list-window/licenses/NotoEmoji.txt) after DejaVu Sans and Hack, following [ADR 0012](../adr/0012-shaped-text.md). It provides monochrome outlines. Coverage of newer emoji and joined sequences depends on the bundled font. Run `cargo test -p list-window check_mark_emoji` to check the painted paragraph.
