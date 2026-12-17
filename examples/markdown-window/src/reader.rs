@@ -1,17 +1,25 @@
-use accesskit::{Action, Node, NodeId, Role, Tree, TreeUpdate};
-use alloc::{collections::BTreeMap, sync::Arc};
+use accesskit::{
+    Action, ActionData, Node, NodeId, Role, TextPosition, TextSelection, Tree, TreeUpdate,
+};
+use alloc::sync::Arc;
 use core::time::Duration;
+use syna::edit::{Caret, Clipboard, Edit, Operation, UnicodeSegmentation};
 use syna::{extract::Extractor, prelude::*, scene::Transaction, text::Text};
-use syna_markdown::{Document, Kind};
+use syna_markdown::{InlineKind, Kind};
+use syna_markdown_view::MarkdownView;
 
+const FOOTER: f32 = 64.;
 const PAPER: u32 = 0xfffcf5ff;
 const INK: u32 = 0x203837ff;
 const GREEN: u32 = 0x12665fff;
 const RUST: u32 = 0xa84825ff;
 
 fn fonts() -> Text {
-    let data: [Arc<[u8]>; 3] = [
+    let data: [Arc<[u8]>; 6] = [
         dejavu::sans::regular().into(),
+        dejavu::sans::bold().into(),
+        dejavu::sans::oblique().into(),
+        dejavu::sans::bold_oblique().into(),
         epaint_default_fonts::HACK_REGULAR.into(),
         epaint_default_fonts::NOTO_EMOJI_REGULAR.into(),
     ];
@@ -36,37 +44,30 @@ fn label(ui: &mut Ui, parent: Container, text: &str, size: f32, color: u32) -> E
     ui.world.set(entity, TextStyle::COLOR, color).unwrap();
     entity
 }
-fn style(kind: &Kind, width: f32) -> (Flex, f32, u32, u32) {
-    let (size, top, bottom, color, background) = match kind {
-        Kind::Heading(1) => (34., 34., 14., INK, PAPER),
-        Kind::Heading(_) => (24., 22., 10., GREEN, PAPER),
-        Kind::Quote => (17., 15., 15., GREEN, 0xeaf0e7ff),
-        Kind::Code | Kind::TableHeader => (15., 12., 12., INK, 0xeeeae2ff),
-        Kind::TableRow => (15., 7., 7., INK, 0xf6f3ebff),
-        Kind::Item { .. } => (16., 4., 5., INK, PAPER),
-        Kind::Footnote | Kind::Rule => (14., 14., 14., RUST, PAPER),
-        _ => (17., 4., 15., INK, PAPER),
-    };
-    let margin = ((width - 680.) / 2.).max((width * 0.07).min(42.));
-    let indent = match kind {
-        Kind::Item { depth } => 16. * (*depth).min(5) as f32,
-        Kind::Quote => 18.,
-        _ => 0.,
-    };
-    (
-        Flex {
-            padding: Insets {
-                left: margin + indent,
-                right: margin,
-                top,
-                bottom,
-            },
-            ..Default::default()
-        },
-        size,
-        color,
-        background,
-    )
+fn short_title(title: &str) -> String {
+    let mut short = title.chars().take(23).collect::<String>();
+    if short.len() < title.len() {
+        short.push('…');
+    }
+    short
+}
+struct SystemClipboard(Option<arboard::Clipboard>);
+impl SystemClipboard {
+    fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
+        if self.0.is_none() {
+            self.0 = arboard::Clipboard::new().ok();
+        }
+        self.0.as_mut()
+    }
+}
+impl Clipboard for SystemClipboard {
+    fn read(&mut self) -> Option<String> {
+        self.clipboard()?.get_text().ok()
+    }
+    fn write(&mut self, text: &str) -> bool {
+        self.clipboard()
+            .is_some_and(|clipboard| clipboard.set_text(text).is_ok())
+    }
 }
 fn columns(side: f32) -> Grid {
     Grid::new(
@@ -74,20 +75,35 @@ fn columns(side: f32) -> Grid {
         [Track::Fraction(1.)],
     )
 }
+const RUN: u64 = 1 << 61;
+const LINK: u64 = 1 << 62;
+fn link_id(key: u64, index: usize) -> NodeId {
+    NodeId(LINK | (key << 24) | index as u64)
+}
+fn lengths(text: &str) -> Vec<u8> {
+    let mut result = Vec::new();
+    for cluster in text.graphemes(true) {
+        if let Ok(length) = u8::try_from(cluster.len()) {
+            result.push(length);
+        } else {
+            result.extend(cluster.chars().map(|character| character.len_utf8() as u8));
+        }
+    }
+    result
+}
 pub struct Reader {
-    ui: Ui,
+    pub ui: Ui,
     grid: Container,
     sidebar: Container,
     button: Container,
-    pub list: KeyedList,
+    pub view: MarkdownView,
+    toggle: Container,
+    caption: Entity,
+    clipboard: SystemClipboard,
+    pub external: Option<String>,
     pub extractor: Extractor,
     size: Size,
     side: f32,
-    document: Document,
-    indices: BTreeMap<u64, usize>,
-    keys: Vec<u64>,
-    next: u64,
-    headings: Vec<(usize, f64)>,
     outline: Vec<(usize, Entity)>,
     outline_range: core::ops::Range<usize>,
 }
@@ -112,11 +128,10 @@ impl Reader {
             },
         );
         fill(&mut ui, sidebar.0, 0xebece2ff);
-        let list = KeyedList::new(&mut ui);
-        ui.world.attach(grid.0, list.root.0).unwrap();
+        let view = MarkdownView::mount(&mut ui, grid, source);
         ui.world
             .set(
-                list.root.0,
+                view.root(),
                 Attached::<GridPlacement>::VALUE,
                 GridPlacement::cell(0, 1),
             )
@@ -145,65 +160,111 @@ impl Reader {
             .unwrap();
         fill(&mut ui, button.0, GREEN);
         label(&mut ui, button, "↑", 22., PAPER);
-        let mut reader = Self {
+        let toggle = controls.child(
+            &mut ui,
+            Flex {
+                justify: Justify::Center,
+                align: Align::Center,
+                ..Default::default()
+            },
+        );
+        ui.world
+            .set(
+                toggle.0,
+                Attached::<AbsolutePlacement>::VALUE,
+                AbsolutePlacement {
+                    right: Some(60.),
+                    bottom: Some(14.),
+                    width: Some(76.),
+                    height: Some(40.),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        fill(&mut ui, toggle.0, INK);
+        let caption = label(&mut ui, toggle, "Edit", 15., PAPER);
+        Self {
             ui,
             grid,
             sidebar,
             button,
-            list,
+            toggle,
+            caption,
+            view,
+            clipboard: SystemClipboard(None),
+            external: None,
             extractor: Extractor::default(),
             size: Size::default(),
             side: 0.,
-            document: Document::parse(""),
-            indices: BTreeMap::new(),
-            keys: vec![],
-            next: 10,
-            headings: vec![],
             outline: vec![],
             outline_range: 0..0,
-        };
-        reader.replace(source);
-        reader
-    }
-
-    // Reuse unchanged prefix and suffix identities across a contiguous edit.
-    fn replace(&mut self, source: String) {
-        let document = Document::parse(source);
-        let old = &self.document.blocks;
-        let new = &document.blocks;
-        let same = |(left, right): (&syna_markdown::Block, &syna_markdown::Block)| {
-            left.text == right.text && left.kind == right.kind
-        };
-        let prefix = old.iter().zip(new).take_while(|pair| same(*pair)).count();
-        let suffix = old[prefix..]
-            .iter()
-            .rev()
-            .zip(new[prefix..].iter().rev())
-            .take_while(|pair| same(*pair))
-            .count();
-        let count = new.len() - prefix - suffix;
-        self.keys.splice(
-            prefix..old.len() - suffix,
-            self.next..self.next + count as u64,
-        );
-        self.next += count as u64;
-        self.indices = self
-            .keys
-            .iter()
-            .enumerate()
-            .map(|(index, &key)| (key, index))
-            .collect();
-        self.document = document;
-        self.clear_outline();
-        if self.size.width > 0. {
-            self.reflow(true);
         }
+    }
+    pub fn edit(&mut self, operation: Operation) -> bool {
+        self.view.focus(&mut self.ui);
+        self.view
+            .command(&mut self.ui, operation, &mut self.clipboard)
+    }
+    pub fn toggle(&mut self) {
+        if !self.view.editing()
+            && self.view.selection() == (Caret::default(), Caret::default())
+            && self.offset() > 0.
+        {
+            self.view.point(&mut self.ui, [0., 0.], false);
+        }
+        self.view.set_editing(&mut self.ui, !self.view.editing());
+    }
+    pub fn activate(&mut self) {
+        let Some(url) = self.view.destination() else {
+            return;
+        };
+        if let Some(fragment) = url.strip_prefix('#') {
+            let heading = self.view.document().headings().position(|(_, block)| {
+                block
+                    .text
+                    .to_lowercase()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join("-")
+                    == fragment
+            });
+            if let Some(index) = heading {
+                self.view.jump(index);
+            }
+        } else {
+            self.external = Some(url.to_owned());
+        }
+    }
+    pub fn drag(&mut self, point: [f32; 2], extend: bool) {
+        if extend && point[1] < 0. {
+            self.scroll(-20.);
+        }
+        if extend && point[1] > self.size.height - FOOTER {
+            self.scroll(20.);
+        }
+        let local = [
+            (point[0] - self.side).clamp(0., (self.size.width - self.side - 1.).max(0.)),
+            point[1].clamp(0., (self.size.height - FOOTER - 1.).max(0.)),
+        ];
+        self.view.point(&mut self.ui, local, extend);
+    }
+    pub fn scroll(&mut self, delta: f32) {
+        self.view.scroll(delta);
+    }
+    pub fn page(&mut self, delta: f32) {
+        self.view.page(delta);
+    }
+    pub fn section(&mut self, forward: bool) {
+        self.view.section(forward);
+    }
+    fn offset(&self) -> f64 {
+        self.view.offset()
     }
     pub fn resize(&mut self, size: Size) {
         if self.size == size {
             return;
         }
-        let first = self.size.width == 0.;
+
         let changed = self.size.width != size.width;
         self.size = size;
         if changed {
@@ -216,77 +277,14 @@ impl Reader {
                     columns(self.side).into(),
                 )
                 .unwrap();
-            self.reflow(first);
-        } else {
-            self.list.resize(self.viewport(), |_| unreachable!());
         }
-    }
-    fn viewport(&self) -> Size {
-        Size {
-            width: self.size.width - self.side,
-            height: self.size.height,
-        }
-    }
-    fn reflow(&mut self, rebuild: bool) {
-        let viewport = self.viewport();
-        let mut offset = 0.;
-        self.headings.clear();
-        let mut heights = Vec::with_capacity(self.keys.len());
-        for (index, block) in self.document.blocks.iter().enumerate() {
-            if matches!(block.kind, Kind::Heading(_)) {
-                self.headings.push((index, offset));
-            }
-            let (layout, size, ..) = style(&block.kind, viewport.width);
-            let width = layout.padding.inner(viewport).width.max(1.);
-            let text = self.ui.layout.shape_text(&block.text, size, width).unwrap();
-            let height =
-                text.paragraph.size.height.ceil() + layout.padding.top + layout.padding.bottom;
-            offset += f64::from(height);
-            heights.push(height);
-        }
-        if rebuild {
-            self.list
-                .replace(self.keys.iter().copied().zip(heights.iter().copied()));
-        }
-        self.list
-            .resize(viewport, |key| heights[self.indices[&key]]);
-        for (key, row) in self.list.rows() {
-            let layout = style(
-                &self.document.blocks[self.indices[&key]].kind,
-                viewport.width,
-            )
-            .0;
-            self.ui
-                .world
-                .set(row, LayoutStyle::CONTAINER, layout.into())
-                .unwrap();
-        }
-    }
-    pub fn scroll(&mut self, delta: f32) {
-        self.list.apply(ListAction::Scroll(delta.into()));
-    }
-    pub fn page(&mut self, direction: f32) {
-        self.scroll(direction * self.size.height * 0.87);
-    }
-    fn offset(&self) -> f64 {
-        self.list.offset()
-    }
-    fn jump(&mut self, index: usize) {
-        if let Some(&(_, top)) = self.headings.get(index) {
-            self.list.apply(ListAction::Scroll(top - self.offset()));
-        }
-    }
-    pub fn section(&mut self, forward: bool) {
-        let offset = self.offset();
-        let index = if forward {
-            self.headings
-                .partition_point(|&(_, top)| top <= offset + 0.5)
-        } else {
-            self.headings
-                .partition_point(|&(_, top)| top < offset - 0.5)
-                .saturating_sub(1)
-        };
-        self.jump(index)
+        self.view.resize(
+            &mut self.ui,
+            Size {
+                width: size.width - self.side,
+                height: (size.height - FOOTER).max(1.),
+            },
+        );
     }
     fn clear_outline(&mut self) {
         for (_, entity) in self.outline.drain(..) {
@@ -297,7 +295,8 @@ impl Reader {
     fn update_outline(&mut self) {
         let offset = self.offset();
         let active = self
-            .headings
+            .view
+            .headings()
             .partition_point(|&(_, top)| top <= offset + 0.5)
             .saturating_sub(1);
         let count = if self.side > 0. {
@@ -307,17 +306,22 @@ impl Reader {
         };
         let start = active
             .saturating_sub(count / 2)
-            .min(self.headings.len().saturating_sub(count));
-        let range = start..(start + count).min(self.headings.len());
-        if self.outline_range != range {
+            .min(self.view.headings().len().saturating_sub(count));
+        let range = start..(start + count).min(self.view.headings().len());
+        if self.outline_range != range
+            || self.outline.iter().any(|&(index, entity)| {
+                let title = &self.view.document().blocks[self.view.headings()[index].0].text;
+                self.ui
+                    .world
+                    .get::<Label>(entity)
+                    .is_none_or(|label| label.text() != short_title(title))
+            })
+        {
             self.clear_outline();
             self.outline_range = range.clone();
             for index in range {
-                let block = &self.document.blocks[self.headings[index].0];
-                let mut title = block.text.chars().take(23).collect::<String>();
-                if title.len() < block.text.len() {
-                    title.push('…');
-                }
+                let block = &self.view.document().blocks[self.view.headings()[index].0];
+                let title = short_title(&block.text);
                 let entity = label(&mut self.ui, self.sidebar, &title, 14., INK);
                 self.ui
                     .world
@@ -337,30 +341,38 @@ impl Reader {
                 .unwrap();
         }
     }
-    pub fn click(&mut self, point: [f32; 2]) {
-        if self.ui.input().contains_point(self.button.0, point) {
+    pub fn click(&mut self, point: [f32; 2]) -> bool {
+        if self.ui.input().contains_point(self.toggle.0, point) {
+            self.toggle();
+        } else if self.ui.input().contains_point(self.button.0, point) {
             self.scroll(-f32::MAX);
         } else if let Some(&(index, _)) = self
             .outline
             .iter()
             .find(|(_, entity)| self.ui.input().contains_point(*entity, point))
         {
-            self.jump(index);
+            self.view.jump(index);
+        } else if point[0] >= self.side && point[1] < self.size.height - FOOTER {
+            self.drag(point, false);
+            return true;
         }
+        false
     }
     pub fn frame(&mut self) -> Option<Transaction> {
         self.update_outline();
-        let width = self.viewport().width;
-        self.list.reconcile(&mut self.ui, |ui, key| {
-            let block = &self.document.blocks[self.indices[&key]];
-            let (layout, size, color, background) = style(&block.kind, width);
-            let row = ui.container(layout);
-            if background != PAPER {
-                fill(ui, row.0, background);
-            }
-            label(ui, row, &block.text, size, color);
-            row
-        });
+        self.ui
+            .world
+            .set(
+                self.caption,
+                Label::TEXT,
+                if self.view.editing() {
+                    "View".into()
+                } else {
+                    "Edit".into()
+                },
+            )
+            .unwrap();
+        self.view.update(&mut self.ui);
         let stats = self
             .ui
             .update(
@@ -387,11 +399,21 @@ impl Reader {
         let mut nodes = vec![];
         let mut window = Node::new(Role::Window);
         window.set_label("Reading room");
-        let mut document = Node::new(Role::Document);
+        let mut focus = NodeId(1);
+        let mut document = Node::new(if self.view.editing() {
+            Role::MultilineTextInput
+        } else {
+            Role::Document
+        });
+        document.add_action(Action::SetTextSelection);
+        if self.view.editing() {
+            document.add_action(Action::ReplaceSelectedText);
+        }
+        let mut endpoints = [None, None];
         document.add_action(Action::ScrollUp);
         document.add_action(Action::ScrollDown);
-        for item in self.list.semantics(|_| String::new()).items {
-            let block = &self.document.blocks[item.index];
+        for item in self.view.list().semantics(|_| String::new()).items {
+            let block = &self.view.document().blocks[item.index];
             let mut node = Node::new(match block.kind {
                 Kind::Heading(_) => Role::Heading,
                 Kind::Item { .. } => Role::ListItem,
@@ -401,7 +423,49 @@ impl Reader {
             if let Kind::Heading(level) = block.kind {
                 node.set_level(level as usize);
             }
-            node.set_label(block.text.as_str());
+            let run_id = NodeId(RUN | item.key);
+            let mut run = Node::new(Role::TextRun);
+            run.set_value(block.text.as_str());
+            run.set_character_lengths(lengths(&block.text));
+            let bounds = Self::screen(
+                Rect {
+                    x: self.side,
+                    ..item.bounds
+                },
+                scale,
+            );
+            run.set_bounds(bounds);
+            node.push_child(run_id);
+            nodes.push((run_id, run));
+            let (anchor, caret) = self.view.selection_in(item.index);
+            let (start, end) = self.view.display_selection();
+            for (endpoint, (position, local)) in
+                endpoints.iter_mut().zip([(start, anchor), (end, caret)])
+            {
+                if block.source.contains(&position.byte) || position.byte == block.source.end {
+                    *endpoint = Some(TextPosition {
+                        node: run_id,
+                        character_index: lengths(&block.text[..local.byte]).len(),
+                    });
+                }
+            }
+            if !self.view.editing() {
+                for (index, inline) in block.inline.iter().enumerate() {
+                    if let InlineKind::Link(destination) = &inline.kind {
+                        let id = link_id(item.key, index);
+                        let mut link = Node::new(Role::Link);
+                        link.set_label(&block.text[inline.display.clone()]);
+                        link.set_url(destination.as_str());
+                        link.set_bounds(bounds);
+                        link.add_action(Action::Click);
+                        node.push_child(id);
+                        nodes.push((id, link));
+                        if self.view.focused_link() == Some(&inline.source) {
+                            focus = id;
+                        }
+                    }
+                }
+            }
             node.set_bounds(Self::screen(
                 Rect {
                     x: self.side,
@@ -412,10 +476,17 @@ impl Reader {
             document.push_child(NodeId(item.key));
             nodes.push((NodeId(item.key), node));
         }
+        if let [Some(anchor), Some(focus)] = endpoints {
+            document.set_text_selection(TextSelection { anchor, focus });
+        }
         for &(index, entity) in &self.outline {
-            let id = NodeId(self.keys[self.headings[index].0] | (1 << 63));
+            let id = NodeId(self.view.key(self.view.headings()[index].0) | (1 << 63));
             let mut node = Node::new(Role::Button);
-            node.set_label(self.document.blocks[self.headings[index].0].text.as_str());
+            node.set_label(
+                self.view.document().blocks[self.view.headings()[index].0]
+                    .text
+                    .as_str(),
+            );
             node.add_action(Action::Click);
             node.set_bounds(Self::screen(
                 self.ui.layout.geometry(entity).unwrap().0,
@@ -433,6 +504,19 @@ impl Reader {
             scale,
         ));
         window.push_child(NodeId(2));
+        let mut toggle = Node::new(Role::Button);
+        toggle.set_label(if self.view.editing() {
+            "View document"
+        } else {
+            "Edit document"
+        });
+        toggle.set_bounds(Self::screen(
+            self.ui.layout.geometry(self.toggle.0).unwrap().0,
+            scale,
+        ));
+        toggle.add_action(Action::Click);
+        window.push_child(NodeId(3));
+        nodes.push((NodeId(3), toggle));
         nodes.extend([
             (NodeId(2), button),
             (NodeId(1), document),
@@ -441,21 +525,67 @@ impl Reader {
         TreeUpdate {
             nodes,
             tree: Some(Tree::new(NodeId(0))),
-            focus: NodeId(1),
+            focus,
         }
+    }
+    pub fn request(&mut self, id: NodeId, action: Action, data: Option<ActionData>) {
+        if id == NodeId(1) {
+            match (action, data) {
+                (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
+                    let point = |position: TextPosition| -> Option<Caret> {
+                        let item = self
+                            .view
+                            .list()
+                            .semantics(|_| String::new())
+                            .items
+                            .into_iter()
+                            .find(|item| NodeId(RUN | item.key) == position.node)?;
+                        let text = &self.view.document().blocks[item.index].text;
+                        let byte = lengths(text)
+                            .get(..position.character_index)?
+                            .iter()
+                            .map(|&length| length as usize)
+                            .sum();
+                        self.view.position(item.index, byte)
+                    };
+                    if let (Some(anchor), Some(focus)) =
+                        (point(selection.anchor), point(selection.focus))
+                    {
+                        self.edit(Command::Custom(Edit::Select { anchor, focus }));
+                    }
+                    return;
+                }
+                (Action::ReplaceSelectedText, Some(ActionData::Value(text)))
+                    if self.view.editing() =>
+                {
+                    self.edit(Command::Custom(Edit::Insert(text.into())));
+                    return;
+                }
+                _ => {}
+            }
+        }
+        self.access(id, action)
     }
     pub fn access(&mut self, id: NodeId, action: Action) {
         match (id, action) {
             (NodeId(1), Action::ScrollDown) => self.page(1.),
             (NodeId(1), Action::ScrollUp) => self.page(-1.),
             (NodeId(2), Action::Click) => self.scroll(-f32::MAX),
+            (NodeId(3), Action::Click) => self.toggle(),
+            (_, Action::Click) if id.0 & LINK != 0 && !self.view.editing() => {
+                for item in self.view.list().semantics(|_| String::new()).items {
+                    let index = (id.0 & 0xffffff) as usize;
+                    if id == link_id(item.key, index) && self.view.select_link(item.index, index) {
+                        self.activate();
+                        break;
+                    }
+                }
+            }
             (_, Action::Click) => {
-                if let Some(&(index, _)) = self
-                    .outline
-                    .iter()
-                    .find(|(index, _)| self.keys[self.headings[*index].0] | (1 << 63) == id.0)
-                {
-                    self.jump(index)
+                if let Some(&(index, _)) = self.outline.iter().find(|(index, _)| {
+                    self.view.key(self.view.headings()[*index].0) | (1 << 63) == id.0
+                }) {
+                    self.view.jump(index)
                 }
             }
             _ => {}
@@ -474,8 +604,13 @@ mod tests {
         }
     }
     fn first(reader: &Reader) -> (u64, f32) {
-        let item = reader.list.semantics(|_| String::new()).items.remove(0);
-        let row = reader.list.mounted(item.key).unwrap();
+        let item = reader
+            .view
+            .list()
+            .semantics(|_| String::new())
+            .items
+            .remove(0);
+        let row = reader.view.list().mounted(item.key).unwrap();
         (item.key, reader.ui.layout.geometry(row).unwrap().0.y)
     }
     #[test]
@@ -493,14 +628,14 @@ mod tests {
         assert_eq!(first(&reader), anchor);
         assert!(reader.outline.is_empty());
         let next = format!("New introduction\n\n{SAMPLE}");
-        reader.replace(next.clone());
+        reader.view.replace(&mut reader.ui, next.clone());
         reader.frame();
         assert_eq!(first(&reader), anchor);
         let mut fresh = Reader::new(next);
         fresh.resize(size(360.));
         fresh.scroll(reader.offset() as f32);
         fresh.frame();
-        assert_eq!(reader.document, fresh.document);
+        assert_eq!(reader.view.document(), fresh.view.document());
         let image = |reader: &Reader| syna::render::cpu_frame(reader.extractor.scene(), 360, 420);
         assert_eq!(
             image(&reader).data_as_u8_slice(),
@@ -525,12 +660,12 @@ mod tests {
             .unwrap();
         reader.access(*id, Action::Click);
         reader.frame();
-        assert_eq!(reader.offset(), reader.headings[2].1);
+        assert_eq!(reader.offset(), reader.view.headings()[2].1);
         reader.click([930., 390.]);
         assert_eq!(reader.offset(), 0.);
         let rect = reader.ui.layout.geometry(reader.outline[1].1).unwrap().0;
         reader.click([rect.x + 1., rect.y + 1.]);
-        assert_eq!(reader.offset(), reader.headings[1].1);
+        assert_eq!(reader.offset(), reader.view.headings()[1].1);
         reader.access(NodeId(2), Action::Click);
         assert_eq!(reader.offset(), 0.);
     }
@@ -541,11 +676,287 @@ mod tests {
         reader.resize(size(340.));
         reader.frame();
         for index in 0..2 {
-            let row = reader.list.mounted(reader.keys[index]).unwrap();
+            let row = reader.view.list().mounted(reader.view.key(index)).unwrap();
             let rect = reader.ui.layout.geometry(row).unwrap().0;
             assert!(rect.size.height > 100.);
             reader.scroll(rect.size.height);
             reader.frame();
         }
+    }
+}
+
+#[cfg(test)]
+mod editing_tests {
+    use super::*;
+    fn setup(source: &str) -> Reader {
+        let mut reader = Reader::new(source.into());
+        reader.resize(Size {
+            width: 580.,
+            height: 320.,
+        });
+        reader.frame();
+        reader
+    }
+    fn select(reader: &mut Reader, start: usize, end: usize) {
+        assert!(reader.edit(Command::Custom(Edit::Select {
+            anchor: Caret::at(start),
+            focus: Caret::at(end)
+        })));
+    }
+    #[test]
+    fn edit_splits_merges_undoes_and_preserves_original_bytes() {
+        let original = "# Title\r\n\r\nOne **two**.\r\n\r\nThree ✅";
+        let mut reader = setup(original);
+        reader.toggle();
+        reader.frame();
+        reader.toggle();
+        assert_eq!(reader.view.source().to_string(), original);
+        let start = original.find("two").unwrap();
+        select(&mut reader, start, start);
+        reader.toggle();
+        reader.frame();
+        assert_eq!(reader.view.document().blocks[1].text, "One **two**.");
+        assert!(reader.view.caret().is_some());
+        select(
+            &mut reader,
+            original.find("One").unwrap(),
+            original.find("Three").unwrap(),
+        );
+        assert!(reader.edit(Command::Custom(Edit::Insert("Merged ".into()))));
+        reader.frame();
+        assert_eq!(
+            reader.view.source().to_string(),
+            "# Title\r\n\r\nMerged Three ✅"
+        );
+        for _ in 0..2 {
+            reader.edit(Command::Custom(Edit::Newline));
+        }
+        reader.frame();
+        assert_eq!(reader.view.document().blocks.len(), 3);
+        for _ in 0..3 {
+            assert!(reader.edit(Command::Undo));
+        }
+        assert_eq!(reader.view.source().to_string(), original);
+        assert!(reader.edit(Command::Redo));
+        reader.toggle();
+        reader.frame();
+        assert_eq!(
+            *reader.view.document(),
+            syna_markdown::Document::parse(reader.view.source().to_string())
+        );
+    }
+    #[test]
+    fn empty_document_composition_and_grapheme_history() {
+        let mut reader = setup("");
+        reader.toggle();
+        reader.frame();
+        assert!(reader.view.caret().is_some());
+        reader
+            .view
+            .preedit(&mut reader.ui, "日本".into(), Some((3, 3)));
+        reader.frame();
+        assert_eq!(reader.view.source().len_bytes(), 0);
+        reader.view.commit_ime(&mut reader.ui, "日本");
+        reader.frame();
+        assert_eq!(reader.view.source().to_string(), "日本");
+        reader.edit(Command::Custom(Edit::Insert("👩‍💻".into())));
+        reader.edit(Command::Custom(Edit::Backspace));
+        assert_eq!(reader.view.source().to_string(), "日本");
+        for _ in 0..3 {
+            reader.edit(Command::Undo);
+        }
+        reader.frame();
+        assert_eq!(reader.view.source().len_bytes(), 0);
+    }
+    #[test]
+    fn destination_change_recycles_stale_link_and_tab_reaches_new_target() {
+        let mut reader = setup("[one][id]\n\n[id]: https://first");
+        assert!(reader.view.focus_link(&mut reader.ui, false));
+        let tree = reader.tree(1.);
+        let old = tree.focus;
+        assert_eq!(reader.view.destination(), Some("https://first"));
+        reader.toggle();
+        let end = reader.view.source().len_bytes();
+        select(&mut reader, end - 5, end);
+        reader.edit(Command::Custom(Edit::Insert("second".into())));
+        reader.toggle();
+        reader.frame();
+        reader.access(old, Action::Click);
+        assert!(reader.external.is_none());
+        assert!(reader.view.focus_link(&mut reader.ui, true));
+        reader.activate();
+        assert_eq!(reader.external.as_deref(), Some("https://second"));
+    }
+    #[test]
+    fn styled_fonts_and_caret_survive_recycling_and_structural_edits() {
+        let source = format!(
+            "Plain **bold** *emphasis* `code`\n\n- first\n- second\n\n{}",
+            "Paragraph.\n\n".repeat(45)
+        );
+        let mut reader = setup(&source);
+        let row = reader.view.list().mounted(reader.view.key(0)).unwrap();
+        let label = reader.ui.world.children(row).next().unwrap();
+        let paragraph = reader
+            .ui
+            .layout
+            .label(label)
+            .unwrap()
+            .paragraph
+            .as_ref()
+            .unwrap();
+        let fonts: Vec<_> = paragraph
+            .lines
+            .iter()
+            .flat_map(|line| line.runs.iter().map(|run| run.font))
+            .collect();
+        for font in [0, 1, 2, 4] {
+            assert!(fonts.contains(&font), "missing font {font} in {fonts:?}");
+        }
+        reader.toggle();
+        let start = source.find("- second").unwrap();
+        select(&mut reader, start, start);
+        reader.edit(Command::Custom(Edit::Insert("  ".into())));
+        reader.frame();
+        assert_eq!(
+            reader.view.document().blocks[2].kind,
+            Kind::Item { depth: 2 }
+        );
+        reader.scroll(2000.);
+        reader.frame();
+        assert!(!reader.ui.world.contains(row));
+        reader.edit(Command::Undo);
+        reader.frame();
+        assert!(reader.view.caret().is_some());
+        select(&mut reader, 0, 0);
+        reader.edit(Command::Custom(Edit::Insert("```\n".into())));
+        reader.frame();
+        assert_eq!(reader.view.document().blocks[0].kind, Kind::Code);
+        reader.toggle();
+        reader.scroll(-f32::MAX);
+        reader.frame();
+        let mut fresh = setup(&reader.view.source().to_string());
+        fresh.frame();
+        assert_eq!(reader.view.document(), fresh.view.document());
+        let image = |reader: &Reader| syna::render::cpu_frame(reader.extractor.scene(), 580, 320);
+        assert!(image(&reader).data_as_u8_slice() == image(&fresh).data_as_u8_slice());
+    }
+    #[test]
+    fn accessible_selection_and_view_copy_respect_cluster_boundaries() {
+        let mut reader = setup("a👩‍💻 **word**\n\nNext");
+        let run = NodeId(RUN | reader.view.key(0));
+        let position = |character_index| TextPosition {
+            node: run,
+            character_index,
+        };
+        reader.request(
+            NodeId(1),
+            Action::SetTextSelection,
+            Some(ActionData::SetTextSelection(TextSelection {
+                anchor: position(1),
+                focus: position(2),
+            })),
+        );
+        let mut clipboard = Memory(String::new());
+        assert!(
+            reader
+                .view
+                .command(&mut reader.ui, Command::Copy, &mut clipboard)
+        );
+        assert_eq!(clipboard.0, "👩‍💻");
+        reader.toggle();
+        reader.edit(Command::Custom(Edit::Insert("λ".into())));
+        reader.frame();
+        assert_eq!(reader.view.source().to_string(), "aλ **word**\n\nNext");
+    }
+    #[test]
+    fn editing_enter_splits_a_visual_line_and_clipboard_failure_is_atomic() {
+        struct Unavailable;
+        impl Clipboard for Unavailable {
+            fn read(&mut self) -> Option<String> {
+                None
+            }
+            fn write(&mut self, _: &str) -> bool {
+                false
+            }
+        }
+        let mut reader = setup("one two");
+        reader.toggle();
+        select(&mut reader, 3, 3);
+        reader.edit(Command::Custom(Edit::Newline));
+        reader.frame();
+        assert_eq!(reader.view.document().blocks[0].text, "one\n two");
+        reader.edit(Command::SelectAll);
+        for command in [Command::Cut, Command::Paste] {
+            assert!(
+                !reader
+                    .view
+                    .command(&mut reader.ui, command, &mut Unavailable)
+            );
+            assert_eq!(reader.view.source().to_string(), "one\n two");
+        }
+        let mut clipboard = Memory("α\n\nβ".into());
+        assert!(
+            reader
+                .view
+                .command(&mut reader.ui, Command::Paste, &mut clipboard)
+        );
+        assert_eq!(reader.view.document().blocks.len(), 2);
+        reader.edit(Command::Undo);
+        reader.toggle();
+        assert_eq!(reader.view.document().blocks[0].text, "one two");
+    }
+    struct Memory(String);
+    impl Clipboard for Memory {
+        fn read(&mut self) -> Option<String> {
+            Some(self.0.clone())
+        }
+        fn write(&mut self, text: &str) -> bool {
+            self.0 = text.into();
+            true
+        }
+    }
+    #[test]
+    fn two_views_route_focus_copy_rendered_text_and_release_bindings() {
+        let mut ui = Ui::default();
+        ui.layout.set_text(fonts(), 1.);
+        let root = ui.row();
+        let mut first = MarkdownView::mount(&mut ui, root, "**First**\n\n[Second](url)".into());
+        let mut other = MarkdownView::mount(&mut ui, root, "Other".into());
+        let size = Size {
+            width: 300.,
+            height: 300.,
+        };
+        let rect = Rect {
+            size: Size {
+                width: 600.,
+                ..size
+            },
+            ..Default::default()
+        };
+        for view in [&mut first, &mut other] {
+            view.resize(&mut ui, size);
+            view.update(&mut ui);
+        }
+        ui.update(rect, Duration::ZERO).unwrap();
+        let mut clipboard = Memory(String::new());
+        assert!(first.focus(&mut ui));
+        assert!(!other.command(&mut ui, Command::SelectAll, &mut clipboard));
+        assert!(first.command(&mut ui, Command::SelectAll, &mut clipboard));
+        assert!(first.command(&mut ui, Command::Copy, &mut clipboard));
+        assert_eq!(clipboard.0, "First\nSecond");
+        let signal = ui.world.signal(0x121212ff);
+        ui.world
+            .bind(first.root(), TextStyle::COLOR, move |context| {
+                context.read(signal)
+            })
+            .unwrap();
+        ui.update(rect, Duration::ZERO).unwrap();
+        let old = first.root();
+        first.unmount(&mut ui);
+        ui.update(rect, Duration::ZERO).unwrap();
+        assert!(!ui.world.contains(old));
+        assert_eq!(ui.world.binding_stats().edges, 0);
+        assert_ne!(ui.input().focus(), Some(old));
+        assert!(other.focus(&mut ui));
     }
 }

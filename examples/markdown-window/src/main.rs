@@ -1,4 +1,6 @@
 extern crate alloc;
+#[path = "../../common/keys.rs"]
+mod keys;
 mod reader;
 mod replay;
 
@@ -10,6 +12,7 @@ use core::{
 };
 use reader::Reader;
 use std::time::Instant;
+use syna::edit::Edit;
 use syna::{
     Size,
     render::{Event, OfferError, Worker},
@@ -17,10 +20,10 @@ use syna::{
 };
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
-    event::{MouseButton, MouseScrollDelta, WindowEvent},
+    dpi::{LogicalPosition, LogicalSize},
+    event::{Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::{Key, NamedKey},
+    keyboard::{Key, ModifiersState, NamedKey},
     window::{Window, WindowId},
 };
 
@@ -56,6 +59,9 @@ struct App {
     hidden: bool,
     retry: Option<Instant>,
     resized: bool,
+    dragging: bool,
+    modifiers: ModifiersState,
+    ime: bool,
 }
 
 impl App {
@@ -82,6 +88,24 @@ impl App {
             height: logical.height,
         });
         let delta = self.reader.frame();
+        if self.ime != self.reader.view.editing() {
+            self.ime = self.reader.view.editing();
+            window.set_ime_allowed(self.ime);
+            window.set_title(if self.ime {
+                "Syna  /  Editing in memory  ·  Esc to view"
+            } else {
+                "Syna  /  Reading room  ·  F2 to edit"
+            });
+        }
+        if let Some(rect) = self.reader.view.caret() {
+            window.set_ime_cursor_area(
+                LogicalPosition::new(rect.x, rect.y),
+                LogicalSize::new(rect.size.width, rect.size.height),
+            );
+        }
+        if let Some(destination) = self.reader.external.take() {
+            window.set_title(&format!("Syna  /  {destination}"));
+        }
         self.adapter
             .as_mut()
             .unwrap()
@@ -214,7 +238,21 @@ impl ApplicationHandler<Wake> for App {
                 if self.smoke {
                     println!("Presented before input at {:?}", self.start.elapsed());
                     let _ = window.request_inner_size(LogicalSize::new(520, 600));
-                    self.reader.scroll(175.);
+                    self.reader.toggle();
+                    self.reader
+                        .edit(syna::Command::Custom(Edit::Insert("Sample ".into())));
+                    self.reader
+                        .view
+                        .preedit(&mut self.reader.ui, "日本".into(), Some((3, 3)));
+                    self.draw(false);
+                    self.reader.view.commit_ime(&mut self.reader.ui, "日本");
+                    assert!(
+                        self.reader
+                            .view
+                            .source()
+                            .to_string()
+                            .starts_with("Sample 日本")
+                    );
                     self.draw(false);
                 }
             }
@@ -239,7 +277,8 @@ impl ApplicationHandler<Wake> for App {
             }
             Wake::Access(AccessEvent::InitialTreeRequested) => self.draw(false),
             Wake::Access(AccessEvent::ActionRequested(request)) => {
-                self.reader.access(request.target, request.action);
+                self.reader
+                    .request(request.target, request.action, request.data);
                 self.draw(false);
             }
             Wake::Timeout => self.shutdown(),
@@ -268,7 +307,64 @@ impl ApplicationHandler<Wake> for App {
                 return self.draw(true);
             }
             WindowEvent::Resized(_) => return self.draw(true),
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = modifiers.state();
+                return;
+            }
+            WindowEvent::Focused(false) => {
+                self.dragging = false;
+                self.modifiers = ModifiersState::default();
+                if self.reader.view.composing() {
+                    self.reader
+                        .view
+                        .preedit(&mut self.reader.ui, String::new(), None);
+                }
+            }
+            WindowEvent::Ime(event) => match event {
+                Ime::Preedit(text, cursor) => {
+                    self.reader.view.preedit(&mut self.reader.ui, text, cursor)
+                }
+                Ime::Commit(text) => self.reader.view.commit_ime(&mut self.reader.ui, &text),
+                Ime::Disabled => self
+                    .reader
+                    .view
+                    .preedit(&mut self.reader.ui, String::new(), None),
+                _ => return,
+            },
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
+                if self.reader.view.composing() {
+                    return;
+                }
+                let editing = self.reader.view.editing();
+                let key = &event.logical_key;
+                if !event.repeat
+                    && (*key == Key::Named(NamedKey::F2)
+                        || (editing && *key == Key::Named(NamedKey::Escape)))
+                {
+                    self.reader.toggle();
+                    return self.draw(false);
+                }
+                if !editing && *key == Key::Named(NamedKey::Tab) {
+                    self.reader.view.focus(&mut self.reader.ui);
+                    self.reader
+                        .view
+                        .focus_link(&mut self.reader.ui, self.modifiers.shift_key());
+                    return self.draw(false);
+                }
+                if !editing && *key == Key::Named(NamedKey::Enter) {
+                    self.reader.activate();
+                    return self.draw(false);
+                }
+                if (editing
+                    || self.modifiers.shift_key()
+                    || self.modifiers.control_key()
+                    || self.modifiers.super_key())
+                    && let Some(operation) =
+                        keys::editor_key(key, event.text.as_deref(), self.modifiers, Edit::Newline)
+                {
+                    self.reader.edit(operation);
+                    return self.draw(false);
+                }
                 if let Key::Named(key) = event.logical_key {
                     match key {
                         NamedKey::ArrowUp => self.reader.scroll(-44.),
@@ -289,13 +385,23 @@ impl ApplicationHandler<Wake> for App {
             }),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = position.to_logical::<f32>(scale).into();
-                return;
+                if !self.dragging {
+                    return;
+                }
+                self.reader.drag(self.cursor, true);
             }
             WindowEvent::MouseInput {
                 button: MouseButton::Left,
                 state,
                 ..
-            } if state.is_pressed() => self.reader.click(self.cursor),
+            } => {
+                if state.is_pressed() {
+                    self.dragging = self.reader.click(self.cursor);
+                } else if self.dragging {
+                    self.dragging = false;
+                    self.reader.activate();
+                }
+            }
             _ => return,
         }
         self.draw(false)
@@ -315,6 +421,7 @@ const SAMPLE: &str = include_str!("../sample.md");
 fn main() {
     let argument = std::env::args().nth(1);
     let source = match argument.as_deref() {
+        Some("--typing") => return replay::typing(),
         Some("--gpu-replay") => return replay::run(true),
         Some("--replay") => return replay::run(false),
         Some("--smoke") | None => SAMPLE.to_owned(),
@@ -338,6 +445,9 @@ fn main() {
         hidden: false,
         retry: None,
         resized: false,
+        dragging: false,
+        modifiers: ModifiersState::default(),
+        ime: false,
     };
     events.run_app(&mut app).unwrap();
     if app.smoke {

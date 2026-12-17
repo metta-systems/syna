@@ -49,7 +49,59 @@ pub fn run(use_gpu: bool) {
                 );
             }
             reader.extractor.retire_through(scene.epoch);
-            mounted = mounted.max(reader.list.rows().count());
+            mounted = mounted.max(reader.view.list().rows().count());
+        }
+        reader.scroll(-f32::MAX);
+        reader.toggle();
+        let byte = reader
+            .view
+            .document()
+            .source()
+            .find("Summer Triangle")
+            .unwrap()
+            + 3;
+        let focus = syna::edit::Caret::at(byte);
+        reader.edit(syna::Command::Custom(syna::edit::Edit::Select {
+            anchor: focus,
+            focus,
+        }));
+        for step in 0..4 {
+            match step {
+                1 => {
+                    reader.edit(syna::Command::Custom(syna::edit::Edit::Insert(
+                        "test".into(),
+                    )));
+                }
+                2 => {
+                    reader.edit(syna::Command::Undo);
+                }
+                3 => reader.toggle(),
+                _ => {}
+            }
+            let journal = reader.frame().unwrap();
+            let damage = scene.apply(&journal).unwrap();
+            if let Some(gpu) = &mut gpu {
+                gpu.draw_scaled(&scene, Some(&damage), scale).unwrap();
+                let retained = gpu.readback().unwrap();
+                gpu.draw_scaled(&scene, None, scale).unwrap();
+                let full = gpu.readback().unwrap();
+                assert!(
+                    retained
+                        .iter()
+                        .zip(full)
+                        .all(|(left, right)| left.abs_diff(right) <= 1)
+                );
+            } else {
+                let image = cpu_frame_scaled(&scene, pixels.0 as u16, pixels.1 as u16, scale);
+                if step == 0 {
+                    std::fs::write(
+                        format!("target/edit-{scale}.png"),
+                        image.into_png().unwrap(),
+                    )
+                    .unwrap();
+                }
+            }
+            reader.extractor.retire_through(scene.epoch);
         }
         timings.remove(0);
         timings.sort_unstable();
@@ -70,6 +122,90 @@ pub fn run(use_gpu: bool) {
         println!(
             "{width} @{scale} {mounted} rows scroll p50 {:?} p95 {:?} p99 {:?}, UI reflow p50 {:?} p95 {:?} p99 {:?}",
             timings[59], timings[113], timings[118], reflow[49], reflow[94], reflow[98]
+        );
+    }
+}
+
+pub fn typing() {
+    use syna::{
+        Command,
+        edit::{Caret, Edit},
+    };
+    for count in [100, 1000, 10000] {
+        let text = (0..count)
+            .map(|index| {
+                format!("Entry {index} with **formatting** and a [link](#section-{index}).\n\n")
+            })
+            .collect::<String>();
+        let mut reader = Reader::new(text);
+        reader.resize(Size {
+            width: 860.,
+            height: 600.,
+        });
+        reader.frame();
+        reader.toggle();
+        let focus = Caret::at(5);
+        reader.edit(Command::Custom(Edit::Select {
+            anchor: focus,
+            focus,
+        }));
+        reader.frame();
+        let mut parse = vec![];
+        let mut typing = vec![];
+        let mut snapshot = vec![];
+        let stats = reader.ui.layout.text_stats().unwrap();
+        for step in 0..100 {
+            let start = Instant::now();
+            let text = reader.view.source().to_string();
+            snapshot.push(start.elapsed());
+            let start = Instant::now();
+            let parsed = syna_markdown::Document::parse(text);
+            parse.push(start.elapsed());
+            assert_eq!(parsed.blocks.len(), count);
+            let start = Instant::now();
+            let edit = if step % 2 == 0 {
+                Edit::Insert("x".into())
+            } else {
+                Edit::Backspace
+            };
+            reader.edit(Command::Custom(edit));
+            reader.frame();
+            typing.push(start.elapsed());
+            reader
+                .extractor
+                .retire_through(reader.extractor.scene().epoch);
+        }
+        assert_eq!(
+            *reader.view.document(),
+            syna_markdown::Document::parse(reader.view.source().to_string())
+        );
+        let mut structural = vec![];
+        for step in 0..100 {
+            let start = Instant::now();
+            let edit = if step % 2 == 0 {
+                Edit::Insert("*".into())
+            } else {
+                Edit::Backspace
+            };
+            reader.edit(Command::Custom(edit));
+            reader.frame();
+            structural.push(start.elapsed());
+            reader
+                .extractor
+                .retire_through(reader.extractor.scene().epoch);
+        }
+        structural.sort_unstable();
+        println!(
+            "{count} blocks, delimiter edit p50 {:?} p95 {:?} p99 {:?}",
+            structural[49], structural[94], structural[98]
+        );
+        let shapes = reader.ui.layout.text_stats().unwrap().shapes - stats.shapes;
+        snapshot.sort_unstable();
+        parse.sort_unstable();
+        typing.sort_unstable();
+        println!(
+            "{count} blocks, {shapes} shapes, snapshot p99 {:?}, parse p99 {:?}, typing p50 {:?} p95 {:?} p99 {:?}",
+            snapshot[98], parse[98], typing[49], typing[94], typing[98]
         );
     }
 }

@@ -1,0 +1,10 @@
+[package]
+name = "syna-markdown-view"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna.workspace = true
+syna-markdown.workspace = true
+ropey = "1.6.1"

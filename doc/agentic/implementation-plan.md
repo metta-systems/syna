@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Continue with [phase 23](#23-custom-components). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 24](#24-styling-and-themes). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -34,6 +34,8 @@ Add grid, stack, absolute positioning and intrinsic sizing. Use these to compose
 **Check** narrow and wide windows, long unbroken lines, nested lists and content changes. Compare incremental layout with a fresh layout and preserve the visible reading position.
 
 ## 23. Custom components
+
+Completed under [ADR 0030](adr/0030-markdown-view.md). See the [editor walkthrough and performance limits](plan/23-custom-components.md#host-walkthrough).
 
 Define how applications compose reusable components, own state, route commands and release bindings. Build the Markdown component using public APIs. Support styled inline spans, selectable text and keyboard-accessible links in view mode.
 

@@ -142,6 +142,17 @@ impl Layout {
         Some(engine.shaped(text, size, *scale, width))
     }
 
+    pub fn shape_styled(
+        &mut self,
+        text: &str,
+        size: f32,
+        width: f32,
+        styles: &[syna_text::StyledRange],
+    ) -> Option<syna_text::Shaped> {
+        let (engine, scale) = self.state.text.as_mut()?;
+        Some(engine.styled(text, size, *scale, width, styles))
+    }
+
     pub fn text_stats(&self) -> Option<syna_text::Stats> {
         self.state.text.as_ref().map(|(engine, _)| engine.stats())
     }
@@ -391,7 +402,13 @@ impl State {
         if let Some(label) = world.resolve(entity, Label::TEXT) {
             let font = world.resolve(entity, TextStyle::SIZE).unwrap().value;
             let metric = if let Some((engine, scale)) = &mut self.text {
-                let paragraph = engine.paragraph(&label.value, font, *scale, f32::INFINITY);
+                let styles = world
+                    .resolve(entity, TextStyle::SPANS)
+                    .map(|property| property.value)
+                    .unwrap_or_default();
+                let paragraph = engine
+                    .styled(&label.value, font, *scale, f32::INFINITY, &styles)
+                    .paragraph;
                 Measurement {
                     size: paragraph.size,
                     baseline: paragraph.lines.first().map(|line| line.baseline),
@@ -600,6 +617,7 @@ impl State {
                     };
                     let region = match viewport {
                         Some(viewport) if viewport.rows.is_none() => remaining,
+                        Some(_) => child_slot.clipped_to(remaining),
                         _ => child_slot,
                     };
                     let child_clip = region.clipped_to(clip);
@@ -697,7 +715,13 @@ impl State {
                 } else {
                     available.width
                 };
-                let paragraph = engine.paragraph(&text.value, size, *scale, width);
+                let styles = world
+                    .resolve(entity, TextStyle::SPANS)
+                    .map(|property| property.value)
+                    .unwrap_or_default();
+                let paragraph = engine
+                    .styled(&text.value, size, *scale, width, &styles)
+                    .paragraph;
                 node.shaped = Some((node.revision, available.width, paragraph));
                 stats.measured += 1;
             } else {

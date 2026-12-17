@@ -369,3 +369,43 @@ fn scrolling_clears_departed_bindings_and_preserves_overlapping_rows() {
     world.commit().unwrap();
     assert_eq!(world.binding_stats().evaluations, 0);
 }
+
+#[test]
+fn tall_rows_clip_to_viewport_inside_larger_slot() {
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let viewport = world.spawn();
+    let row = world.spawn();
+    world.attach(viewport, row).unwrap();
+    world
+        .set(row, syna_core::LayoutStyle::ROW_HEIGHT, 200.)
+        .unwrap();
+    let size = Size {
+        width: 120.,
+        height: 60.,
+    };
+    let frame = Rect {
+        size: Size {
+            width: 300.,
+            height: 250.,
+        },
+        ..Default::default()
+    };
+    for variable in [true, false] {
+        if variable {
+            layout.variable_rows(viewport, size, 25.);
+        } else {
+            layout.fixed_rows(viewport, size, 200., 25.);
+        }
+        layout.update(&mut world, frame, Duration::ZERO).unwrap();
+        let (bounds, clip) = layout.geometry(row).unwrap();
+        assert_eq!(bounds.y, -25.);
+        assert_eq!(
+            clip,
+            Rect {
+                size,
+                ..Default::default()
+            }
+        );
+    }
+}

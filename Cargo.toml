@@ -9,6 +9,7 @@ members = [
     "crates/syna-input",
     "crates/syna-layout",
     "crates/syna-markdown",
+    "crates/syna-markdown-view",
     "crates/syna-layout-absolute",
     "crates/syna-layout-stack",
     "crates/syna-layout-grid",
@@ -42,6 +43,7 @@ syna-edit = { path = "crates/syna-edit" }
 syna-extract = { path = "crates/syna-extract" }
 syna-input = { path = "crates/syna-input" }
 syna-layout = { path = "crates/syna-layout" }
+syna-markdown-view = { path = "crates/syna-markdown-view" }
 syna-markdown = { path = "crates/syna-markdown" }
 syna-layout-absolute = { path = "crates/syna-layout-absolute" }
 syna-layout-stack = { path = "crates/syna-layout-stack" }

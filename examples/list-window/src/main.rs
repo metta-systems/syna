@@ -1,6 +1,7 @@
 extern crate alloc;
 mod accessibility;
 mod chat;
+#[path = "../../common/keys.rs"]
 mod keys;
 mod landscape;
 mod replay;

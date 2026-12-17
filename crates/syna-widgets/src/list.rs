@@ -130,6 +130,10 @@ impl KeyedList {
     pub fn offset(&self) -> f64 {
         self.offset
     }
+    /// Unclipped row origin relative to the viewport.
+    pub fn row_top(&self, key: u64) -> Option<f64> {
+        Some(self.edges[*self.indices.get(&key)?] - self.offset)
+    }
     fn max_offset(&self) -> f64 {
         (self.edges.last().unwrap() - f64::from(self.size.height)).max(0.)
     }

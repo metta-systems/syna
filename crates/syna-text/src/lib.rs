@@ -54,7 +54,20 @@ pub struct Stats {
     /// Estimated cache cost, excluding the font database and caller-owned results.
     pub bytes: usize,
 }
+/// Byte ranges within a paragraph. Other decoration is applied after shaping.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StyledRange {
+    pub range: Range<usize>,
+    pub style: FaceStyle,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaceStyle {
+    Strong,
+    Emphasis,
+    Monospace,
+}
 struct Cached {
+    styles: Vec<StyledRange>,
     text: Arc<str>,
     size: f32,
     scale: f32,
@@ -94,6 +107,12 @@ impl Text {
             let blob = Blob::new(Arc::new(bytes));
             let registered = fonts.collection.register_fonts(blob.clone(), None);
             let family = registered.first().ok_or("font registration failed")?.0;
+            if Face::parse(blob.data(), 0).unwrap().is_monospaced() {
+                fonts.collection.append_generic_families(
+                    parley::GenericFamily::Monospace,
+                    core::iter::once(family),
+                );
+            }
             let name = fonts.collection.family_name(family).ok_or("unnamed font")?;
             families.push(FontFamilyName::Named(name.to_owned().into()));
             sources.push(blob);
@@ -126,9 +145,23 @@ impl Text {
 
     /// Keep a stable cursor map alongside the exact glyphs sent to the renderer.
     pub fn shaped(&mut self, text: &str, size: f32, scale: f32, width: f32) -> Shaped {
+        self.styled(text, size, scale, width, &[])
+    }
+
+    pub fn styled(
+        &mut self,
+        text: &str,
+        size: f32,
+        scale: f32,
+        width: f32,
+        styles: &[StyledRange],
+    ) -> Shaped {
         assert!(width >= 0. && size > 0. && scale > 0. && (size * scale).is_finite());
         let index = self.cache.iter().position(|entry| {
-            entry.size == size && entry.scale == scale && entry.text.as_ref() == text
+            entry.size == size
+                && entry.scale == scale
+                && entry.text.as_ref() == text
+                && entry.styles == styles
         });
         let mut layout = if let Some(index) = index {
             let entry = self.cache.remove(index).unwrap();
@@ -151,6 +184,19 @@ impl Text {
             builder.push_default(self.families.as_slice());
             builder.push_default(StyleProperty::FontSize(size));
             builder.push_default(OverflowWrap::Anywhere);
+            for span in styles {
+                if text.get(span.range.clone()).is_none_or(str::is_empty) {
+                    continue;
+                }
+                let property = match span.style {
+                    FaceStyle::Strong => StyleProperty::FontWeight(parley::FontWeight::BOLD),
+                    FaceStyle::Emphasis => StyleProperty::FontStyle(parley::FontStyle::Italic),
+                    FaceStyle::Monospace => {
+                        StyleProperty::FontFamily(parley::GenericFamily::Monospace.into())
+                    }
+                };
+                builder.push(property, span.range.clone());
+            }
             builder.build(text)
         };
         self.stats.layouts += 1;
@@ -159,6 +205,7 @@ impl Text {
         // Parley hides allocation capacities. Charge a per-byte allowance for
         // internal clusters/styles in addition to retained output buffers.
         let bytes = size_of::<Cached>()
+            + core::mem::size_of_val(styles)
             + size_of::<Paragraph>()
             + text.len() * 129
             + paragraph.lines.capacity() * size_of::<Line>()
@@ -182,6 +229,7 @@ impl Text {
             }
             self.stats.bytes += bytes;
             self.cache.push_front(Cached {
+                styles: styles.to_vec(),
                 text: text.into(),
                 size,
                 scale,

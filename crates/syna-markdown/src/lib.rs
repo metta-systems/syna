@@ -22,7 +22,22 @@ pub struct Span {
     pub source: Range<usize>,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InlineKind {
+    Strong,
+    Emphasis,
+    Strike,
+    Code,
+    Link(String),
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inline {
+    pub kind: InlineKind,
+    pub source: Range<usize>,
+    pub display: Range<usize>,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
+    pub inline: Vec<Inline>,
     pub kind: Kind,
     pub source: Range<usize>,
     pub text: String,
@@ -35,6 +50,7 @@ impl Block {
             source,
             text: String::new(),
             spans: Vec::new(),
+            inline: Vec::new(),
         }
     }
     fn push(&mut self, text: &str, source: Range<usize>) {
@@ -73,6 +89,7 @@ impl Document {
         let mut lists: Vec<Option<u64>> = Vec::new();
         let mut quotes = 0;
         let mut cells = 0;
+        let mut open = Vec::new();
         let finish = |current: &mut Option<Block>, blocks: &mut Vec<Block>| {
             if let Some(mut block) = current.take() {
                 if let Some(last) = block.spans.last() {
@@ -164,6 +181,42 @@ impl Document {
                     finish(&mut current, &mut blocks);
                     blocks.push(Block::new(Kind::Rule, range));
                 }
+                Event::Start(
+                    tag @ (Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. }),
+                ) => {
+                    let block =
+                        current.get_or_insert_with(|| Block::new(Kind::Paragraph, range.clone()));
+                    let kind = match tag {
+                        Tag::Strong => InlineKind::Strong,
+                        Tag::Emphasis => InlineKind::Emphasis,
+                        Tag::Link { dest_url, .. } => InlineKind::Link(dest_url.into_string()),
+                        _ => InlineKind::Strike,
+                    };
+                    open.push(block.inline.len());
+                    block.inline.push(Inline {
+                        kind,
+                        source: range,
+                        display: block.text.len()..block.text.len(),
+                    });
+                }
+                Event::End(
+                    TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough | TagEnd::Link,
+                ) => {
+                    if let (Some(block), Some(index)) = (current.as_mut(), open.pop()) {
+                        block.inline[index].display.end = block.text.len();
+                        block.source.end = block.source.end.max(range.end);
+                    }
+                }
+                Event::Code(text) => {
+                    let block =
+                        current.get_or_insert_with(|| Block::new(Kind::Paragraph, range.clone()));
+                    block.inline.push(Inline {
+                        kind: InlineKind::Code,
+                        source: range.clone(),
+                        display: block.text.len()..block.text.len() + text.len(),
+                    });
+                    block.push(&text, range);
+                }
                 Event::Start(_) | Event::End(_) => {
                     // Tight list items have no paragraph event to include closing delimiters.
                     if let Some(block) = current.as_mut() {
@@ -182,7 +235,6 @@ impl Document {
                         Event::SoftBreak => block.push(" ", range),
                         Event::HardBreak => block.push("\n", range),
                         Event::Text(text)
-                        | Event::Code(text)
                         | Event::Html(text)
                         | Event::InlineHtml(text)
                         | Event::InlineMath(text)
@@ -196,6 +248,68 @@ impl Document {
         document.blocks = blocks;
         document
     }
+    /// Update a plain paragraph's leading prose without touching Markdown grammar.
+    /// Require an unchanged alphabetic first character, no syntax before the edit
+    /// and a following space or letter. Otherwise the caller must reparse.
+    pub fn edit_prose(&mut self, index: usize, range: Range<usize>, replacement: &str) -> bool {
+        let Some(block) = self.blocks.get(index) else {
+            return false;
+        };
+        let Some(first) = block.spans.first() else {
+            return false;
+        };
+        let plain = |text: &str| {
+            text.chars()
+                .all(|character| character.is_alphabetic() || character == ' ')
+        };
+        if block.kind != Kind::Paragraph
+            || first.source.start != block.source.start
+            || first.display.start != 0
+            || range.start <= first.source.start
+            || range.start > range.end
+            || range.end >= first.source.end
+            || !self.source.is_char_boundary(range.start)
+            || !self.source.is_char_boundary(range.end)
+            || !self.source[first.source.start..].starts_with(char::is_alphabetic)
+            || !self.source[range.end..]
+                .starts_with(|character: char| character == ' ' || character.is_alphabetic())
+            || !plain(&self.source[first.source.start..range.end])
+            || !plain(replacement)
+            || self.source[first.source.clone()] != block.text[first.display.clone()]
+        {
+            return false;
+        }
+        let start = range.start - block.source.start;
+        let shift = |position: usize| position - range.len() + replacement.len();
+        let advance = |range: &mut Range<usize>| *range = shift(range.start)..shift(range.end);
+        self.source.replace_range(range.clone(), replacement);
+        let (block, rest) = self.blocks[index..].split_first_mut().unwrap();
+        block
+            .text
+            .replace_range(start..start + range.len(), replacement);
+        block.source.end = shift(block.source.end);
+        let (first, spans) = block.spans.split_first_mut().unwrap();
+        first.display.end = shift(first.display.end);
+        first.source.end = shift(first.source.end);
+        for span in spans {
+            advance(&mut span.source);
+            advance(&mut span.display);
+        }
+        for inline in &mut block.inline {
+            advance(&mut inline.source);
+            advance(&mut inline.display);
+        }
+        for block in rest {
+            advance(&mut block.source);
+            for span in &mut block.spans {
+                advance(&mut span.source);
+            }
+            for inline in &mut block.inline {
+                advance(&mut inline.source);
+            }
+        }
+        true
+    }
     pub fn headings(&self) -> impl Iterator<Item = (usize, &Block)> {
         self.blocks
             .iter()
@@ -207,6 +321,24 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn incremental_prose_matches_full_parse_and_rejects_delimiter_changes() {
+        let mut document = Document::parse(
+            "Hello world **bold** and [ref][id]\n\n# Next\n\n- item\n\n[id]: https://example.com",
+        );
+        for (range, text) in [
+            (5..5, "β"),
+            (5..7, ""),
+            (2..4, "multiple words"),
+            (2..16, ""),
+        ] {
+            assert!(document.edit_prose(0, range, text));
+            assert_eq!(document, Document::parse(document.source()));
+        }
+        for text in ["*", "\n", "]", "<html>", "1. "] {
+            assert!(!document.edit_prose(0, 1..1, text));
+        }
+    }
     #[test]
     fn tight_item_range_includes_link_destination_and_closing_emphasis() {
         let document = Document::parse("- [one](local) **two**\n  - three");

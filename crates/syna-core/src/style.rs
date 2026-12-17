@@ -13,6 +13,7 @@ pub mod passes {
 
 #[derive(Default, Debug, Clone)]
 pub struct TextStyle {
+    pub spans: Local<Vec<syna_text::StyledRange>>,
     pub single_line: Local<bool>,
     pub decorations: Local<Decorations>,
     pub size: Local<f32>,
@@ -22,6 +23,7 @@ pub struct TextStyle {
 
 impl Component for TextStyle {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
+        registry.register(Self::SPANS);
         registry.register(Self::SINGLE_LINE);
         registry.register(Self::DECORATIONS);
         registry.register(Self::SIZE);
@@ -67,6 +69,16 @@ static SINGLE_LINE: Property<TextStyle, bool> = Property {
     affects: passes::TEXT | passes::MEASURE,
 };
 impl TextStyle {
+    pub const SPANS: &'static Property<Self, Vec<syna_text::StyledRange>> = &Property {
+        name: "spans",
+        read: |style| &style.spans,
+        write: |style| &mut style.spans,
+        inherit: false,
+        default: None,
+        validate: |spans| spans.iter().all(|span| span.range.start <= span.range.end),
+        equal: PartialEq::eq,
+        affects: passes::TEXT | passes::MEASURE | passes::PAINT,
+    };
     pub const SINGLE_LINE: &'static Property<Self, bool> = &SINGLE_LINE;
     pub const DECORATIONS: &'static Property<Self, Decorations> = &DECORATIONS;
     pub const SIZE: &'static Property<Self, f32> = &FONT_SIZE;
