@@ -28,6 +28,7 @@ Extend the interactive counter through six milestones. Keep the existing headles
 | [9. Input dispatch](plan/09-input-dispatch.md) | Route pointer and keyboard events to focused or captured controls | Hit testing, propagation, cancellation and focus traversal |
 | [10. Widgets](plan/10-widgets.md) | Compose a bound label, buttons and a container through public APIs | Single activation, disabled state, semantics and teardown |
 | [11. Flexible layout](plan/11-flexible-layout.md) | Resize rows and columns with padding, gaps, alignment and flexible children | Wrapping, min/max limits, rounding and incremental layout |
+| [11.1. Window sizing](plan/11.1-window-sizing.md) | Derive client sizes from the root layout | Initial bounds, dynamic changes and undersized surfaces |
 | [12. Animation](plan/12-animation.md) | Animate interaction feedback and return to idle | Deterministic easing, interruption, input during motion and wakeups |
 
 ## Benchmarks

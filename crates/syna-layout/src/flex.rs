@@ -300,3 +300,96 @@ fn distribute(axis: Axis, space: f32, items: &[FlexItem], lengths: &mut [f32]) {
         }
     }
 }
+
+/// Client-area measurements in logical pixels. Infinity means an unrestricted axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowSize {
+    pub minimum: Size,
+    pub preferred: Size,
+    pub maximum: Size,
+}
+impl WindowSize {
+    pub fn with_preferred(mut self, size: Size) -> Self {
+        self.preferred = crate::Constraints::new(self.minimum, self.maximum).constrain(size);
+        self
+    }
+}
+
+/// Intrinsic measurements of a subtree, independent of its assigned slot.
+#[derive(Clone, Copy, Debug)]
+pub struct Intrinsic {
+    pub minimum: Measurement,
+    pub preferred: Measurement,
+}
+impl Intrinsic {
+    pub fn leaf(metric: Measurement) -> Self {
+        Self {
+            minimum: metric,
+            preferred: metric,
+        }
+    }
+    pub fn window_size(self, root: FlexItem) -> WindowSize {
+        let limits = crate::Constraints::new(root.min, root.max);
+        WindowSize {
+            minimum: limits.constrain(self.minimum.size),
+            preferred: self.preferred.size,
+            maximum: root.max,
+        }
+        .with_preferred(self.preferred.size)
+    }
+}
+
+impl Flex {
+    /// Invert weighted distribution to find the smallest span where every
+    /// child fits. Summing minima alone fails for unequal labels in equal slots.
+    pub fn intrinsic(&self, children: &[(FlexItem, Intrinsic)]) -> Intrinsic {
+        let axis = self.axis;
+        let mut items = Vec::with_capacity(children.len());
+        let mut adjustment = f32::NEG_INFINITY;
+        for &(mut item, child) in children {
+            let lower = axis.main(item.min);
+            let upper = axis.main(item.max);
+            let basis = item
+                .basis
+                .unwrap_or(axis.main(child.preferred.size))
+                .clamp(lower, upper);
+            let needed = axis.main(child.minimum.size).clamp(lower, upper);
+            if needed > basis && item.grow > 0. {
+                adjustment = adjustment.max((needed - basis) / item.grow);
+            } else if needed > lower && item.shrink > 0. {
+                // A non-growing child already below its content size cannot
+                // absorb a further deficit without clipping more content.
+                adjustment = adjustment.max((needed.min(basis) - basis) / item.shrink);
+            }
+            item.basis = Some(basis);
+            items.push(item);
+        }
+        let unbounded = Size {
+            width: f32::INFINITY,
+            height: f32::INFINITY,
+        };
+        let mut preferred = self
+            .solve(unbounded, &items, |index, _| children[index].1.preferred)
+            .0;
+        for item in &mut items {
+            let weight = if adjustment > 0. {
+                item.grow
+            } else {
+                item.shrink
+            };
+            let basis = item.basis.unwrap();
+            if weight > 0. {
+                item.basis = Some(
+                    (basis + adjustment * weight).clamp(axis.main(item.min), axis.main(item.max)),
+                );
+            }
+            item.grow = 0.;
+        }
+        let minimum = self
+            .solve(unbounded, &items, |index, _| children[index].1.minimum)
+            .0;
+        preferred.size.width = preferred.size.width.max(minimum.size.width);
+        preferred.size.height = preferred.size.height.max(minimum.size.height);
+        Intrinsic { minimum, preferred }
+    }
+}

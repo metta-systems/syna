@@ -27,6 +27,7 @@ Drive this example directly before adding bindings. In phase 5, run the same seq
 | [9. Input dispatch](09-input-dispatch.md) | Route pointer and keyboard events to focused or captured controls |
 | [10. Widgets](10-widgets.md) | Compose a bound label, buttons and a container through public APIs |
 | [11. Flexible layout](11-flexible-layout.md) | Resize rows and columns with padding, gaps, alignment and flexible children |
+| [11.1. Window sizing](11.1-window-sizing.md) | Negotiate intrinsic and application limits with the host |
 | [12. Animation](12-animation.md) | Animate interaction feedback and return to idle |
 
 ## Decisions

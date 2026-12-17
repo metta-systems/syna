@@ -126,3 +126,36 @@ fn explicit_row_basis_only_measures_at_final_width() {
     );
     assert_eq!(widths, [40., 80.]);
 }
+
+#[test]
+fn client_minimum_accounts_for_shared_shrink_and_grow_weights() {
+    use syna_layout::Intrinsic;
+    let child = |width| {
+        Intrinsic::leaf(Measurement {
+            size: size(width, 20.),
+            baseline: None,
+        })
+    };
+    let flex = Flex {
+        gap: 4.,
+        padding: Insets::all(2.),
+        ..row()
+    };
+    let item = FlexItem {
+        basis: Some(100.),
+        ..Default::default()
+    };
+    let sizes = flex.intrinsic(&[(item, child(70.)), (item, child(30.))]);
+    assert_eq!(sizes.minimum.size, size(148., 24.));
+    assert_eq!(sizes.preferred.size, size(208., 24.));
+    let weights = flex.intrinsic(&[
+        (FlexItem::weighted(1.), child(30.)),
+        (FlexItem::weighted(2.), child(40.)),
+    ]);
+    assert_eq!(weights.minimum.size, size(98., 24.));
+    let fixed = flex.intrinsic(&[
+        (FlexItem::fixed(50.), child(20.)),
+        (FlexItem::fixed(40.), child(30.)),
+    ]);
+    assert_eq!(fixed.minimum.size, size(98., 24.));
+}

@@ -129,15 +129,68 @@ enum Action {
     Presented,
     Retry,
     Replay,
+    Minimum,
     Resize,
     Minimize,
     Restore,
     Finish,
     Stopped,
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ClientBounds {
+    min: LogicalSize<f64>,
+    max: Option<LogicalSize<f64>>,
+}
+impl ClientBounds {
+    fn new(size: syna_core::WindowSize) -> Self {
+        let min = LogicalSize::new(
+            f64::from(size.minimum.width.ceil().min(size.maximum.width)),
+            f64::from(size.minimum.height.ceil().min(size.maximum.height)),
+        );
+        let max = size.maximum;
+        // Winit accepts a pair or no maximum. Keep a single open axis
+        // effectively unrestricted when its sibling has a finite bound.
+        let max = (max.width.is_finite() || max.height.is_finite()).then(|| {
+            LogicalSize::new(
+                f64::from(max.width.min(f32::MAX).floor()).max(min.width),
+                f64::from(max.height.min(f32::MAX).floor()).max(min.height),
+            )
+        });
+        Self { min, max }
+    }
+    fn attributes(self, preferred: syna_core::Size) -> winit::window::WindowAttributes {
+        let mut attributes = Window::default_attributes()
+            .with_min_inner_size(self.min)
+            .with_inner_size(LogicalSize::new(preferred.width, preferred.height));
+        if let Some(max) = self.max {
+            attributes = attributes.with_max_inner_size(max);
+        }
+        attributes
+    }
+    fn apply(self, window: &Window, previous: Option<Self>) {
+        if previous == Some(self) {
+            return;
+        }
+        // Remove a conflicting old cap before raising the minimum.
+        let conflict = previous
+            .and_then(|old| old.max)
+            .is_some_and(|max| self.min.width > max.width || self.min.height > max.height);
+        if conflict {
+            window.set_max_inner_size(None::<LogicalSize<f64>>);
+        }
+        if previous.is_none_or(|old| old.min != self.min) {
+            window.set_min_inner_size(Some(self.min));
+        }
+        if previous.is_none_or(|old| old.max != self.max) {
+            window.set_max_inner_size(self.max);
+        }
+    }
+}
+
 struct App {
     proxy: EventLoopProxy<Action>,
     window: Option<Arc<Window>>,
+    limits: Option<ClientBounds>,
     worker: Option<Worker>,
     counter: WidgetCounter,
     recover: bool,
@@ -187,6 +240,9 @@ impl App {
             Ordering::Relaxed,
         );
         let (_, transaction) = self.counter.update(size.width, size.height);
+        let limits = ClientBounds::new(self.counter.window_size());
+        limits.apply(window, self.limits);
+        self.limits = Some(limits);
         if self.recover {
             return;
         }
@@ -203,13 +259,16 @@ impl ApplicationHandler<Action> for App {
         if self.window.is_some() {
             return;
         }
+        let sizing = self.counter.window_size();
+        let limits = ClientBounds::new(sizing);
+        self.limits = Some(limits);
         let window = Arc::new(
             events
                 .create_window(
-                    Window::default_attributes()
+                    limits
+                        .attributes(sizing.preferred)
                         .with_visible(false)
-                        .with_title("Syna · Counter")
-                        .with_inner_size(LogicalSize::new(WIDTH, HEIGHT)),
+                        .with_title("Syna · Counter"),
                 )
                 .unwrap(),
         );
@@ -265,6 +324,7 @@ impl ApplicationHandler<Action> for App {
             std::thread::spawn(move || {
                 for action in [
                     Action::Replay,
+                    Action::Minimum,
                     Action::Resize,
                     Action::Minimize,
                     Action::Restore,
@@ -308,7 +368,16 @@ impl ApplicationHandler<Action> for App {
                     assert_eq!(self.counter.count(), expected);
                 }
             }
+            Action::Minimum => {
+                let min = self.limits.unwrap().min;
+                println!("Requesting minimum client size {min:?}");
+                let _ = window.request_inner_size(min);
+            }
             Action::Resize => {
+                let min = self.limits.unwrap().min;
+                let actual = window.inner_size().to_logical::<f64>(window.scale_factor());
+                assert!(actual.width >= min.width - 0.5 && actual.height >= min.height - 0.5);
+                println!("Client size before expanding {actual:?}");
                 let _ = window.request_inner_size(LogicalSize::new(720, 420));
             }
             Action::Minimize => window.set_minimized(true),
@@ -362,7 +431,10 @@ impl ApplicationHandler<Action> for App {
                 }
             }
             WindowEvent::Resized(_) | WindowEvent::RedrawRequested => self.send(true),
-            WindowEvent::ScaleFactorChanged { .. } => self.send(true),
+            WindowEvent::ScaleFactorChanged { .. } => {
+                self.limits = None;
+                self.send(true)
+            }
             _ => {
                 let scale = self.window.as_ref().unwrap().scale_factor();
                 if let Some(event) = self.input.translate(&event, scale, self.start.elapsed()) {
@@ -396,6 +468,7 @@ fn main() -> Result<(), String> {
     let mut app = App {
         proxy: events.create_proxy(),
         window: None,
+        limits: None,
         worker: None,
         counter: WidgetCounter::default(),
         physical: Arc::new(AtomicU64::default()),

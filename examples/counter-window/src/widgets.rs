@@ -10,6 +10,7 @@ use syna_widgets::{
 
 pub struct WidgetCounter {
     ui: Ui,
+    root: syna_widgets::Container,
     #[cfg(test)]
     column: syna_widgets::Column,
     increment: Button,
@@ -88,8 +89,11 @@ impl Default for WidgetCounter {
                 Ok(context.read(count)? != 0)
             })
             .unwrap();
+        // Resolve bound text before the host creates its first window.
+        ui.world.commit().unwrap();
         Self {
             ui,
+            root,
             #[cfg(test)]
             column,
             increment,
@@ -100,6 +104,17 @@ impl Default for WidgetCounter {
     }
 }
 impl WidgetCounter {
+    pub fn window_size(&mut self) -> syna_core::WindowSize {
+        self.ui
+            .layout
+            .window_size(&self.ui.world, self.root.0)
+            .unwrap()
+            .with_preferred(Size {
+                width: crate::WIDTH as f32,
+                height: crate::HEIGHT as f32,
+            })
+    }
+
     pub fn count(&self) -> u64 {
         *self.ui.world.signal_value(self.count).unwrap()
     }
@@ -559,4 +574,133 @@ fn wrapped_label_remeasures_at_row_width() {
     assert!(lines(&counter) > wide);
     counter.update(700., 480.);
     assert_eq!(lines(&counter), wide);
+}
+
+#[test]
+fn negotiated_minimum_fits_labels_and_survives_undersized_surfaces() {
+    let mut counter = WidgetCounter::default();
+    let initial = counter.window_size();
+    assert_eq!(
+        initial.preferred,
+        Size {
+            width: 640.,
+            height: 360.
+        }
+    );
+    let bounds = crate::ClientBounds::new(initial);
+    assert_eq!(bounds.max, None);
+    let width = bounds.min.width as f32;
+    let height = bounds.min.height as f32;
+    assert!(width < 640. && height < 360.);
+    for (actual_width, actual_height) in [(width, height), (1., 1.), (width, height)] {
+        counter.update(actual_width, actual_height);
+        assert_eq!(counter.window_size(), initial);
+        if actual_width == 1. {
+            continue;
+        }
+        for (entity, _) in counter.ui.world.iter::<Label>() {
+            let label = counter.ui.layout.label(entity).unwrap();
+            assert_eq!(
+                label.paragraph.as_ref().unwrap().lines.len(),
+                1,
+                "{}",
+                label.accessible_name
+            );
+            assert!(
+                label.bounds.size.width <= label.clip.size.width + 0.001,
+                "{}",
+                label.accessible_name
+            );
+            assert!(
+                label.bounds.size.height <= label.clip.size.height + 0.001,
+                "{}",
+                label.accessible_name
+            );
+        }
+        for button in [counter.increment, counter.reset] {
+            let (rect, clip) = counter.ui.layout.geometry(button.0).unwrap();
+            assert_eq!(rect, clip);
+            assert!(rect.size.height >= 48.);
+        }
+    }
+}
+
+#[test]
+fn window_limits_follow_content_font_padding_and_root_overrides() {
+    let mut counter = WidgetCounter::default();
+    let initial = counter.window_size();
+    counter
+        .ui
+        .world
+        .set_signal(counter.count, 123456789012345)
+        .unwrap();
+    counter.update(640., 360.);
+    let long = counter.window_size();
+    assert!(long.minimum.width > initial.minimum.width);
+    counter.ui.world.set_signal(counter.count, 0).unwrap();
+    counter.update(640., 360.);
+    assert_eq!(counter.window_size(), initial);
+    let heading = counter.ui.world.children(counter.column.0).next().unwrap();
+    counter.ui.world.set(heading, TextStyle::SIZE, 28.).unwrap();
+    counter.update(640., 360.);
+    let large = counter.window_size();
+    assert!(large.minimum.height > initial.minimum.height);
+    let mut root = counter
+        .ui
+        .world
+        .resolve(counter.root.0, LayoutStyle::CONTAINER)
+        .unwrap()
+        .value;
+    root.padding = Insets::all(24.);
+    counter
+        .ui
+        .world
+        .set(counter.root.0, LayoutStyle::CONTAINER, root)
+        .unwrap();
+    counter.update(640., 360.);
+    let padded = counter.window_size();
+    assert_eq!(padded.minimum.width, large.minimum.width + 16.);
+    let min = Size {
+        width: 450.,
+        height: 220.,
+    };
+    let max = Size {
+        width: 510.,
+        height: 300.,
+    };
+    counter
+        .ui
+        .world
+        .set(
+            counter.root.0,
+            LayoutStyle::ITEM,
+            FlexItem {
+                min,
+                max,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    counter.update(640., 360.);
+    let capped = counter.window_size();
+    assert_eq!(
+        (capped.minimum, capped.preferred, capped.maximum),
+        (min, max, max)
+    );
+    let attributes = crate::ClientBounds::new(capped).attributes(capped.preferred);
+    assert_eq!(
+        attributes.min_inner_size,
+        Some(winit::dpi::LogicalSize::new(450., 220.).into())
+    );
+    assert_eq!(
+        attributes.max_inner_size,
+        Some(winit::dpi::LogicalSize::new(510., 300.).into())
+    );
+    counter
+        .ui
+        .world
+        .clear(counter.root.0, LayoutStyle::ITEM)
+        .unwrap();
+    counter.update(640., 360.);
+    assert_eq!(counter.window_size(), padded);
 }

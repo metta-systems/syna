@@ -7,7 +7,7 @@ use std::{
     collections::{HashMap, HashSet},
     time::Duration,
 };
-use syna_layout::{MeasureCache, take_column, visible_rows};
+use syna_layout::{Intrinsic, MeasureCache, WindowSize, take_column, visible_rows};
 use syna_text::{Paragraph, Text};
 use syna_world::{TreeEdit, schedule::Worklists};
 
@@ -80,13 +80,29 @@ pub struct Layout {
     state: State,
     scheduler: Scheduler,
     bounds: Option<Rect>,
+    sizing: Option<(Entity, WindowSize)>,
 }
 
 impl Layout {
+    /// Query after committing initial bindings or after a successful update.
+    /// The host chooses the content root, excluding independent backdrop layers.
+    pub fn window_size(&mut self, world: &World, root: Entity) -> Option<WindowSize> {
+        let limits = world.resolve(root, LayoutStyle::ITEM)?.value;
+        if let Some((entity, size)) = self.sizing
+            && root == entity
+        {
+            return Some(size);
+        }
+        let size = self.state.intrinsic(world, root).window_size(limits);
+        self.sizing = Some((root, size));
+        Some(size)
+    }
+
     /// Install explicit font data or change scale. Existing fixed-metric
     /// headless fixtures can continue using Layout::default().
     pub fn set_text(&mut self, engine: Text, scale: f32) {
         assert!(scale.is_finite() && scale > 0.);
+        self.sizing = None;
         self.state.text = Some((engine, scale));
         for (&entity, node) in &mut self.state.nodes {
             if node.intrinsic.is_some() {
@@ -144,6 +160,7 @@ impl Layout {
         let resized = node.viewport.is_none_or(|old| old.size != viewport.size);
         node.viewport = Some(viewport);
         if resized {
+            self.sizing = None;
             node.resized = true;
             self.scheduler.invalidate(entity, MEASURE);
         } else {
@@ -187,6 +204,7 @@ impl Layout {
             }
         }
         for edit in world.drain_tree_edits() {
+            self.sizing = None;
             stats.tree_changed = true;
             match edit {
                 TreeEdit::Spawn(entity) => scheduler.invalidate(entity, MEASURE),
@@ -211,6 +229,9 @@ impl Layout {
             }
         }
         for change in world.drain_property_changes() {
+            if change.affects & (MEASURE | TEXT) != 0 {
+                self.sizing = None;
+            }
             // Flex sizing belongs to the parent even at a fixed boundary.
             if change.property == LayoutStyle::ITEM.id()
                 && let Some(node) = state.nodes.get_mut(&change.entity)
@@ -272,6 +293,45 @@ impl Layout {
 }
 
 impl State {
+    fn intrinsic(&mut self, world: &World, entity: Entity) -> Intrinsic {
+        if let Some(viewport) = self.nodes.get(&entity).and_then(|node| node.viewport) {
+            return Intrinsic::leaf(Measurement {
+                size: viewport.size,
+                baseline: None,
+            });
+        }
+        if let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER) {
+            let children = world
+                .children(entity)
+                .map(|child| {
+                    let item = world.resolve(child, LayoutStyle::ITEM).unwrap().value;
+                    (item, self.intrinsic(world, child))
+                })
+                .collect::<Vec<_>>();
+            return container.value.intrinsic(&children);
+        }
+        if let Some(label) = world.resolve(entity, Label::TEXT) {
+            let font = world.resolve(entity, TextStyle::SIZE).unwrap().value;
+            let metric = if let Some((engine, scale)) = &mut self.text {
+                let paragraph = engine.paragraph(&label.value, font, *scale, f32::INFINITY);
+                Measurement {
+                    size: paragraph.size,
+                    baseline: paragraph.lines.first().map(|line| line.baseline),
+                }
+            } else {
+                Measurement {
+                    size: Size {
+                        width: label.value.chars().count() as f32 * font / 2.,
+                        height: font,
+                    },
+                    baseline: Some(font * 0.8),
+                }
+            };
+            return Intrinsic::leaf(metric);
+        }
+        Intrinsic::leaf(Measurement::default())
+    }
+
     fn geometry(&self, entity: Entity) -> Option<(Rect, Rect)> {
         let node = self.nodes.get(&entity)?;
         Some((

@@ -363,3 +363,54 @@ fn flex_respects_fixed_boundaries_but_item_edits_reach_parent() {
             .is_err()
     );
 }
+
+#[test]
+fn window_sizing_stops_at_fixed_viewports_and_ignores_resize() {
+    use syna_core::{Flex, LayoutStyle};
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let root = world.spawn();
+    world
+        .set(root, LayoutStyle::CONTAINER, Flex::default())
+        .unwrap();
+    let panel = world.spawn();
+    let label = world.spawn();
+    world.attach(root, panel).unwrap();
+    world.attach(panel, label).unwrap();
+    world.insert(label, Label::new("x")).unwrap();
+    let fixed = Size {
+        width: 80.,
+        height: 24.,
+    };
+    layout.viewport(panel, fixed, 0.);
+    let initial = layout.window_size(&world, root).unwrap();
+    assert_eq!((initial.minimum, initial.preferred), (fixed, fixed));
+    world
+        .set(
+            label,
+            Label::TEXT,
+            "A long label inside the fixed viewport".into(),
+        )
+        .unwrap();
+    layout
+        .update(&mut world, Rect::default(), Duration::ZERO)
+        .unwrap();
+    assert_eq!(layout.window_size(&world, root), Some(initial));
+    layout.viewport(
+        panel,
+        Size {
+            width: 140.,
+            ..fixed
+        },
+        0.,
+    );
+    layout
+        .update(&mut world, Rect::default(), Duration::ZERO)
+        .unwrap();
+    assert_eq!(
+        layout.window_size(&world, root).unwrap().minimum.width,
+        140.
+    );
+    world.despawn(root);
+    assert_eq!(layout.window_size(&world, root), None);
+}
