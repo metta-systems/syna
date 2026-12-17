@@ -88,7 +88,7 @@ impl<T> SparseSet<T> {
                 self.entities[position], entity,
                 "occupied by another generation"
             );
-            return Some(std::mem::replace(&mut self.values[position], value));
+            return Some(core::mem::replace(&mut self.values[position], value));
         }
         assert!(
             self.entities.len() < ABSENT as usize,
@@ -155,7 +155,7 @@ impl Markers {
     fn indices(&self) -> impl Iterator<Item = usize> + '_ {
         self.words.iter().enumerate().flat_map(|(word, &bits)| {
             let mut remaining = bits;
-            std::iter::from_fn(move || {
+            core::iter::from_fn(move || {
                 if remaining == 0 {
                     return None;
                 }
@@ -167,7 +167,7 @@ impl Markers {
     }
 }
 
-pub(super) trait ErasedStore: std::any::Any {
+pub(super) trait ErasedStore: core::any::Any {
     fn detach(&mut self, entity: Entity);
 }
 
@@ -219,7 +219,7 @@ impl<T: Component> Store<T> {
                     values.push(value);
                     None
                 } else {
-                    Some(std::mem::replace(&mut values[0], value))
+                    Some(core::mem::replace(&mut values[0], value))
                 }
             }
         }

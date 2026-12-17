@@ -135,7 +135,7 @@ impl World {
             descriptor: property,
             theme,
         };
-        let mut changes = std::mem::take(&mut self.changes);
+        let mut changes = core::mem::take(&mut self.changes);
         let start = changes.events.len();
         changes.visited = 0;
         current.theme_changes(self, &next, &mut changes);

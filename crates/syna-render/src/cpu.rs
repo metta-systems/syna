@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use alloc::sync::Arc;
 use syna_scene::{Paint, Rect, Scene};
 use vello_cpu::{
     Pixmap, RenderContext, Resources,

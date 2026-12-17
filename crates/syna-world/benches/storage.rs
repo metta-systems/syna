@@ -1,9 +1,9 @@
-use std::{
-    alloc::{GlobalAlloc, Layout, System},
+use core::{
+    alloc::{GlobalAlloc, Layout},
     hint::black_box,
     sync::atomic::{AtomicUsize, Ordering::Relaxed},
-    time::Instant,
 };
+use std::{alloc::System, time::Instant};
 use syna_world::{Component, Storage, World};
 
 // Count requested heap bytes during setup in this single-threaded binary.

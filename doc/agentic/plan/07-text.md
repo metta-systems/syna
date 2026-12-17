@@ -40,4 +40,4 @@ Run `cargo bench -p syna-text --bench paragraph`. On macOS arm64 with Rust 1.100
 | Same-width cache hit | 0.167 µs | 0.292 µs |
 | Width-only reflow and glyph extraction | 12.33 µs | 19.50 µs |
 
-The 256 KiB cache recorded 1,000 shapes, 2,000 line layouts, 1,000 hits, 954 evictions and 260,084 estimated bytes. The workspace lockfile gained 29 packages, including the example font dependency. The host currently supports single-face fonts. Verify allocation, toolchain and feature requirements separately during [Vesper integration](phase-some-day-later.md#verify-text-portability-before-porting).
+The 256 KiB cache recorded 1,000 shapes, 2,000 line layouts, 1,000 hits, 954 evictions and 260,084 estimated bytes. The workspace lockfile gained 29 packages, including the example font dependency. The host currently supports single-face fonts. Verify allocation, toolchain and feature requirements separately during [Vesper integration](../future-plan.md#verify-text-portability-before-porting).

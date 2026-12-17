@@ -1,7 +1,7 @@
 //! Full recomputation for the phase 4 fixture. Read only the logical tree,
 //! current components and supplied dimensions, independent of dirty flags.
 
-use std::time::Duration;
+use core::time::Duration;
 use syna_core::{
     Entity, FrameStats, Label, Layout, Rect, Size, TextStyle, VirtualList, World, passes,
 };
@@ -88,7 +88,7 @@ fn rebuild(world: &World, row: Entity, bounds: Rect, viewport_width: f32, scroll
 #[test]
 fn reference_clips_scrolled_content_and_preserves_the_adjacent_panel() {
     let mut world = World::new();
-    let [row, viewport, label, panel] = std::array::from_fn(|_| world.spawn());
+    let [row, viewport, label, panel] = core::array::from_fn(|_| world.spawn());
     world.attach(row, viewport).unwrap();
     world.attach(row, panel).unwrap();
     world.attach(viewport, label).unwrap();
@@ -151,7 +151,7 @@ fn check(layout: &Layout, reference: Row) {
 fn replay() -> Vec<FrameStats> {
     let mut world = World::new();
     let mut layout = Layout::default();
-    let [row, viewport, label, panel] = std::array::from_fn(|_| world.spawn());
+    let [row, viewport, label, panel] = core::array::from_fn(|_| world.spawn());
     world.attach(row, viewport).unwrap();
     world.attach(viewport, label).unwrap();
     world.attach(row, panel).unwrap();
@@ -226,7 +226,7 @@ fn incremental_updates_match_full_rebuild_and_replay_deterministically() {
 fn moving_a_label_updates_both_branches_and_recycling_clears_old_output() {
     let mut world = World::new();
     let mut layout = Layout::default();
-    let [left, right, label, sibling] = std::array::from_fn(|_| world.spawn());
+    let [left, right, label, sibling] = core::array::from_fn(|_| world.spawn());
     world.attach(left, label).unwrap();
     world.attach(left, sibling).unwrap();
     world.insert(label, Label::new("old")).unwrap();
@@ -315,7 +315,7 @@ fn flex_respects_fixed_boundaries_but_item_edits_reach_parent() {
     use syna_core::{Axis, Flex, FlexItem, LayoutStyle};
     let mut world = World::new();
     let mut layout = Layout::default();
-    let [row, left, right, label, other] = std::array::from_fn(|_| world.spawn());
+    let [row, left, right, label, other] = core::array::from_fn(|_| world.spawn());
     world
         .set(
             row,

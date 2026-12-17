@@ -1,9 +1,7 @@
 use super::*;
-use std::{
-    any::TypeId,
-    cell::RefCell,
-    collections::{BTreeSet, HashMap},
-};
+use alloc::collections::BTreeSet;
+use core::{any::TypeId, cell::RefCell};
+use std::collections::HashMap;
 use syna_reactive::{Context, Graph, Links, Node, Signal, Stats};
 
 pub type Target = (Entity, PropertyId);
@@ -189,10 +187,10 @@ impl World {
 
     /// Keep direct source edits on failure. Only publish validated outputs.
     pub fn commit(&mut self) -> Result<(), BindingError> {
-        let mut graph = std::mem::take(&mut self.bindings.graph);
+        let mut graph = core::mem::take(&mut self.bindings.graph);
         let result = graph.commit(self);
         if let Ok(outputs) = &result {
-            let writers = std::mem::take(&mut self.bindings.writers);
+            let writers = core::mem::take(&mut self.bindings.writers);
             for target in outputs {
                 writers[target](self, &graph)
             }

@@ -1,4 +1,4 @@
-use std::{cell::OnceCell, ops::Range};
+use core::{cell::OnceCell, ops::Range};
 
 use super::Forest;
 use crate::Entity;

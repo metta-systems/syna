@@ -4,7 +4,7 @@ Accepted on 2026-12-17.
 
 ## Decision
 
-Continue on the host through [text](../plan/07-text.md), [scene extraction](../plan/08-scene-extraction.md), [input dispatch](../plan/09-input-dispatch.md), [widgets](../plan/10-widgets.md), [flexible layout](../plan/11-flexible-layout.md) and [animation](../plan/12-animation.md), in that order. Keep [Vesper integration](../plan/phase-some-day-later.md) unscheduled.
+Continue on the host through [text](../plan/07-text.md), [scene extraction](../plan/08-scene-extraction.md), [input dispatch](../plan/09-input-dispatch.md), [widgets](../plan/10-widgets.md), [flexible layout](../plan/11-flexible-layout.md) and [animation](../plan/12-animation.md), in that order. Keep [Vesper integration](../future-plan.md) unscheduled.
 
 ## Rationale and consequences
 

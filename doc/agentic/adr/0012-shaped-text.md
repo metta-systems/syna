@@ -14,4 +14,4 @@ The fixed-advance prototype counted Unicode scalars and could not represent cont
 
 Cache shaped layouts by text, size and scale within a font stack. Reflow on width changes and reuse the result on colour changes. Replacing the engine invalidates the font revision. The cache budget estimates Parley's private buffers and excludes results held by live labels.
 
-[Parley supports allocator-backed no_std](https://docs.rs/parley/0.14.0/parley/). Track full-stack compatibility in the [deferred Vesper plan](../plan/phase-some-day-later.md#verify-text-portability-before-porting).
+[Parley supports allocator-backed no_std](https://docs.rs/parley/0.14.0/parley/). Track full-stack compatibility in the [deferred Vesper plan](../future-plan.md#verify-text-portability-before-porting).

@@ -1,5 +1,5 @@
 //! Deterministic transitions. The caller supplies one monotonic time per frame.
-use std::time::Duration;
+use core::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub enum Easing {
@@ -32,7 +32,7 @@ impl Interpolate for f32 {
 }
 impl Interpolate for [f32; 2] {
     fn interpolate(self, end: Self, progress: f32) -> Self {
-        std::array::from_fn(|index| self[index].interpolate(end[index], progress))
+        core::array::from_fn(|index| self[index].interpolate(end[index], progress))
     }
 }
 /// Packed, straight RGBA with alpha in the low byte.
@@ -42,7 +42,7 @@ impl Interpolate for Rgba {
     fn interpolate(self, end: Self, progress: f32) -> Self {
         let start = self.0.to_be_bytes();
         let finish = end.0.to_be_bytes();
-        Self(u32::from_be_bytes(std::array::from_fn(|index| {
+        Self(u32::from_be_bytes(core::array::from_fn(|index| {
             f32::from(start[index])
                 .interpolate(f32::from(finish[index]), progress)
                 .round() as u8

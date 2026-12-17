@@ -77,7 +77,7 @@ impl ReferenceForest {
 #[test]
 fn reference_ranges_follow_a_move_between_branches() {
     let mut world = World::new();
-    let [root, left, first, moved, right, last] = std::array::from_fn(|_| world.spawn());
+    let [root, left, first, moved, right, last] = core::array::from_fn(|_| world.spawn());
     let mut forest = ReferenceForest::default();
     forest.add(root, None);
     forest.add(left, Some(root));
@@ -168,7 +168,7 @@ impl ReferenceForest {
         }
         // Nodes with equal subtree ends finish deepest first.
         let mut finished = expected;
-        finished.sort_by_key(|visit| (visit.end, std::cmp::Reverse(visit.depth)));
+        finished.sort_by_key(|visit| (visit.end, core::cmp::Reverse(visit.depth)));
         assert!(
             traversal
                 .postorder()
@@ -228,7 +228,7 @@ fn batched_moves_match_ordered_child_lists() {
 fn invalid_edits_preserve_traversal_and_moves_report_both_paths() {
     use syna_world::HierarchyError::*;
     let mut world = World::new();
-    let [root, left, first, moved, right, last] = std::array::from_fn(|_| world.spawn());
+    let [root, left, first, moved, right, last] = core::array::from_fn(|_| world.spawn());
     for (parent, child) in [
         (root, left),
         (left, first),
@@ -266,7 +266,7 @@ fn detached_descendants_survive_and_stale_links_cannot_reach_replacements() {
         const STORAGE: syna_world::Storage = syna_world::Storage::Marker;
     }
     let mut world = World::new();
-    let [root, owned, detached, leaf] = std::array::from_fn(|_| world.spawn());
+    let [root, owned, detached, leaf] = core::array::from_fn(|_| world.spawn());
     world.attach(root, owned).unwrap();
     world.attach(root, detached).unwrap();
     world.attach(detached, leaf).unwrap();

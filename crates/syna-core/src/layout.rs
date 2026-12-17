@@ -2,11 +2,9 @@ use crate::{
     Constraints, Entity, Flex, Label, LayoutStyle, Measurement, NonConvergent, Rect, Scheduler,
     Size, TextStyle, World, passes::*,
 };
-use std::sync::Arc;
-use std::{
-    collections::{HashMap, HashSet},
-    time::Duration,
-};
+use alloc::sync::Arc;
+use core::time::Duration;
+use std::collections::{HashMap, HashSet};
 use syna_layout::{Intrinsic, MeasureCache, WindowSize, take_column, visible_rows};
 use syna_text::{Paragraph, Text};
 use syna_world::{TreeEdit, schedule::Worklists};
@@ -359,7 +357,7 @@ impl State {
             node.revision += 1;
             node.preferred.clear();
             // Only a change to the viewport's own size can escape this boundary.
-            if node.viewport.is_some() && !std::mem::take(&mut node.resized) {
+            if node.viewport.is_some() && !core::mem::take(&mut node.resized) {
                 break;
             }
             let Some(parent) = world.parent(current) else {
@@ -635,7 +633,7 @@ impl State {
 pub struct VirtualList {
     pub viewport: Entity,
     row_height: f32,
-    rows: std::collections::BTreeMap<usize, Entity>,
+    rows: alloc::collections::BTreeMap<usize, Entity>,
 }
 
 impl VirtualList {

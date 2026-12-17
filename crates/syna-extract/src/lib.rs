@@ -1,5 +1,7 @@
 //! Translate committed UI output into retained scene transactions.
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use syna_core::{Entity, FrameStats, Layout, PaintStyle, World};
 use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, VisualId};
 

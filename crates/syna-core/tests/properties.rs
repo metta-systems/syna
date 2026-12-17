@@ -5,7 +5,7 @@ const SIZE_WORK: u32 = passes::TEXT | passes::MEASURE | passes::PAINT;
 #[test]
 fn equal_override_survives_move_and_reset_bypasses_the_parent() {
     let mut world = World::new();
-    let [toolbar, sidebar, label] = std::array::from_fn(|_| world.spawn());
+    let [toolbar, sidebar, label] = core::array::from_fn(|_| world.spawn());
     world.set_theme(TextStyle::SIZE, Some(14.0)).unwrap();
     world.set(toolbar, TextStyle::SIZE, 18.0).unwrap();
     world.set(sidebar, TextStyle::SIZE, 16.0).unwrap();

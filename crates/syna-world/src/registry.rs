@@ -1,4 +1,4 @@
-use std::{any::TypeId, num::NonZeroU32};
+use core::{any::TypeId, num::NonZeroU32};
 
 use crate::Entity;
 

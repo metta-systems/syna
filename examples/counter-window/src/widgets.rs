@@ -1,5 +1,6 @@
 pub mod animation;
-use std::{sync::Arc, time::Duration};
+use alloc::sync::Arc;
+use core::time::Duration;
 use syna::{core::FrameStats, extract::Extractor, prelude::*, scene::Transaction, text::Text};
 
 pub struct WidgetCounter {
@@ -184,7 +185,7 @@ pub fn replay(gpu: bool) -> Result<(), String> {
         "step,input,count,changed,text,measure,arrange,hit,paint,semantics,extract,visual_ops"
     );
     let trace = input::widget_trace(1.);
-    for (step, sample) in std::iter::once(None)
+    for (step, sample) in core::iter::once(None)
         .chain(trace.iter().map(Some))
         .enumerate()
     {

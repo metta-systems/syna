@@ -1,5 +1,5 @@
 use crate::{Component, Entity};
-use std::any::TypeId;
+use core::any::TypeId;
 
 /// A field can follow its parent, supply a literal, or bypass inheritance.
 #[derive(Clone, Debug, Default, PartialEq)]

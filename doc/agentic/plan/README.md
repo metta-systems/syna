@@ -1,18 +1,10 @@
 # Syna implementation steps
 
-Use these proposed steps alongside the [phase goals and acceptance tests](../implementation-plan.md). Each phase builds on the previous result. Follow [ADR 0002](../adr/0002-portable-core.md) and keep the first five phases runnable headlessly from Syna alone.
+Start with [phase 13 in the host plan](../implementation-plan.md). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
-## Active work — host UI foundations
+## Completed host milestones
 
-Start with [phase 7](07-text.md). Carry the windowed counter through phases 7–12. The final application should use public UI components to display a bound count, increment and reset it with pointer or keyboard input, adapt to window size and animate feedback. Replay the same actions with Vello and vello_cpu. Keep rendering commands and raw window events out of application logic.
-
-[Vesper integration](phase-some-day-later.md) is unscheduled under [ADR 0011](../adr/0011-host-ui.md). It has no automatic start after phase 12.
-
-## First working example
-
-Start with a label containing `Count: 0` and an in-memory operation log. Attach the label to a container, set its style and measure it with fixed text metrics. Change the count to 1, then repeat the same write. Inspect the resulting text, bounds and scheduled work. The first update changes the text. The repeated write leaves the scheduler idle.
-
-Drive this example directly before adding bindings. In phase 5, run the same sequence through a signal and compare the results. In phase 6, connect a host window to the same update path. Keep storage comparisons and larger workloads reproducible separately from this small example.
+The phase records below preserve the original steps, acceptance checks and measured results. Phases 1–5 built the headless counter. Phases 6–12 added rendering and interactive widgets.
 
 | Phase | Working result |
 | --- | --- |
@@ -39,4 +31,4 @@ Each phase lists open questions. Capture the user's choices in [ADR records](../
 - Keep reproducible mutation traces with seeds, expected state and the first divergent operation. Extend the reference model each phase. Recompute from authoritative inputs without consulting incremental caches.
 - Use `-p <package>` for focused Cargo checks. Validate the workspace with `cargo build --workspace`, `cargo test --workspace` and `cargo clippy --workspace --all-targets`.
 - Compare the same workloads at 1k, 10k and 100k entities. Vary component density and dirty fraction independently. Record revision, hardware, build profile, workload, repetitions and unavailable counters. Start on the host. Reserve Raspberry Pi measurements for deferred integration.
-- Report bytes per entity, peak memory, allocations, cache misses where available, mutation time and traversal time. Add the phase-specific measurements below as the relevant code becomes available. Keep simulated and target results separate.
+- Report bytes per entity, peak memory, allocations, cache misses where available, mutation time and traversal time. Add phase-specific measurements as the relevant code becomes available. Keep simulated and target results separate.

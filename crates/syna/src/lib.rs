@@ -6,7 +6,7 @@
 //! and [`extract::Extractor`].
 //!
 //! ```
-//! use std::time::Duration;
+//! use core::time::Duration;
 //! use syna::prelude::*;
 //!
 //! let mut ui = Ui::default();

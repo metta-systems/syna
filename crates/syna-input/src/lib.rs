@@ -1,5 +1,6 @@
 //! Window-local routing over the latest committed UI geometry.
-use std::{collections::HashMap, time::Duration};
+use core::time::Duration;
+use std::collections::HashMap;
 use syna_core::{Component, Entity, Layout, PaintGeometry, Rect, World};
 
 /// Attach to opt into hit testing. Disabled controls cannot hold focus or capture.

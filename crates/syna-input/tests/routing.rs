@@ -1,4 +1,4 @@
-use std::time::Duration;
+use core::time::Duration;
 use syna_core::{Background, Entity, Layout, PaintStyle, Rect, Size, World};
 use syna_input::{
     Button, Control, Dispatcher, Event, Input, Interactive, Key, Outcome, Phase, PointerChange::*,

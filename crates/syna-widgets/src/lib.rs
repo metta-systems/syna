@@ -1,7 +1,7 @@
 //! Retained controls. The host owns extraction and presentation.
 mod motion;
+use core::time::Duration;
 use motion::ButtonMotion;
-use std::time::Duration;
 use syna_animation::{Frame, Timing};
 pub use syna_core::{Align, Axis, Flex, FlexItem, Insets, Justify, LayoutStyle};
 use syna_core::{

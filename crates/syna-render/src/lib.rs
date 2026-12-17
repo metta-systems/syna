@@ -1,7 +1,10 @@
 //! Render-thread ownership, credit accounting and a CPU reference renderer.
+extern crate alloc;
+
 mod cpu;
+use alloc::collections::VecDeque;
 pub use cpu::*;
-use std::{collections::VecDeque, sync::mpsc, thread};
+use std::{sync::mpsc, thread};
 use syna_scene::{Error, Op, Rect, Scene, Transaction};
 
 #[derive(Debug)]
@@ -251,7 +254,7 @@ impl<T> Retirement<T> {
     }
     pub fn retired(&mut self) -> impl Iterator<Item = T> + '_ {
         let complete = self.gpu.min(self.released);
-        std::iter::from_fn(move || {
+        core::iter::from_fn(move || {
             if self.uses.front()?.0 > complete {
                 return None;
             }

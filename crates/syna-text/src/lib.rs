@@ -1,10 +1,13 @@
 //! Text measurement and drawing share one immutable paragraph in layout units.
 //! Font IDs are zero-based indices into the host-supplied stack.
+extern crate alloc;
+
+use alloc::{collections::VecDeque, sync::Arc};
+use core::ops::Range;
 use parley::{
     FontContext, FontFamilyName, Layout, LayoutContext, OverflowWrap, PositionedLayoutItem,
     StyleProperty, fontique::Blob,
 };
-use std::{collections::VecDeque, ops::Range, sync::Arc};
 use syna_layout::{Rect, Size};
 use ttf_parser::{Face, GlyphId};
 

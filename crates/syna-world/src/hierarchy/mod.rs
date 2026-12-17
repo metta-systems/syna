@@ -73,7 +73,7 @@ impl World {
         {
             return Err(HierarchyError::InvalidSibling);
         }
-        let ancestors = |start| std::iter::successors(start, |&node| self.forest.parent(node));
+        let ancestors = |start| core::iter::successors(start, |&node| self.forest.parent(node));
         let mut new_ancestors = Vec::new();
         for ancestor in ancestors(parent) {
             if ancestor == entity {

@@ -1,42 +1,61 @@
-# Implementation plan and validation
+# Host implementation plan
 
-See the [per-phase implementation steps](plan/README.md) and [architecture decision records](adr/README.md).
+[Phases 1–12](plan/README.md) delivered the retained counter and the public Syna facade followed in [ADR 0019](adr/0019-syna-facade.md). The [research review](research-coverage.md) found two immediate problems. Large snapshots can prevent recovery, and a small edit can still trigger work across the entire UI.
 
-Build the core around data and explicit inputs. The first demonstration is a headless counter whose text, bounds and invalidations can be inspected after each scripted edit. A host window comes next. Continue building UI mechanisms on the host under [ADR 0011](adr/0011-host-ui.md). See [ADR 0002](adr/0002-portable-core.md).
+Start with recovery. Measure each stage before changing its algorithms. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
 
-## Host prototype
+The following phases are proposed. Before implementing each one, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
 
-Phases 1–5 run with a Rust toolchain and this repository alone. Phase 6 adds a host renderer. For a first working example, carry one label through the simplest path in each phase, then expand coverage and compare alternatives.
+## 13. Guarantee progress after render rejection
 
-| Phase | Deliverable | Acceptance tests |
-|---|---|---|
-| 1 | Generational registry, sparse/paged stores, typed access | Random insert/remove/despawn against reference map; stale IDs; swap repair; marker stores |
-| 2 | Ordered forest and traversal cache | Random attach/detach/reparent; cycle rejection; sibling order; subtree ranges vs reference DFS |
-| 3 | Property descriptors and tracked mutation | Field-specific invalidation; insert/remove; inheritance overrides; custom metadata; unchanged writes |
-| 4 | Dirty worklists, deterministic passes and cached layout | No idle work; repeated invalidation; boundary isolation; compare incremental output with full rebuild |
-| 5 | Reactive graph | Conditional subscription replacement; diamonds; cycle diagnostics; deletion; batched writes; unchanged outputs |
-| 6 | Retained scene and render thread with Vello and vello_cpu | Offscreen and windowed replay, atomic deltas, replay vs snapshot, queue saturation, resource retirement, stalled renderer |
+1. Reproduce the 20,000-panel failure in the render replay tests. Cover a single large resource, an oversized recovery snapshot and temporary saturation separately.
+2. Distinguish permanent size failure from a busy worker. Decide whether to stage large snapshots atomically or expose a supported size limit. Give the host a defined response to each outcome.
+3. Stall the worker, reject a delta, resume and compare with uninterrupted replay. Account for queued data, pending snapshots, ordered animation commands and retired resources.
 
-## Host UI foundations
+**Done when** every accepted workload converges without a partial epoch, lost command or busy loop. Unsupported input produces an actionable error even when no further events arrive. Verify bounded memory during the stall.
 
-Extend the interactive counter through six milestones. Keep the existing headless example usable. The final demonstration uses the public UI API for a responsive, animated counter with increment and reset buttons, keyboard focus and pointer input. Compare CPU and GPU replay using the same scripted actions.
+## 14. Measure the complete update path
 
-| Phase | Deliverable | Acceptance tests |
-|---|---|---|
-| [7. Text shaping and measurement](plan/07-text.md) | Measure and render shared glyph runs with font fallback | Mixed scripts, wrapping, cache invalidation and CPU/GPU placement |
-| [8. Scene extraction](plan/08-scene-extraction.md) | Generate retained visuals from committed components | Full extraction comparison, stable IDs, ordering and recovery |
-| [9. Input dispatch](plan/09-input-dispatch.md) | Route pointer and keyboard events to focused or captured controls | Hit testing, propagation, cancellation and focus traversal |
-| [10. Widgets](plan/10-widgets.md) | Compose a bound label, buttons and a container through public APIs | Single activation, disabled state, semantics and teardown |
-| [11. Flexible layout](plan/11-flexible-layout.md) | Resize rows and columns with padding, gaps, alignment and flexible children | Wrapping, min/max limits, rounding and incremental layout |
-| [11.1. Window sizing](plan/11.1-window-sizing.md) | Derive client sizes from the root layout | Initial bounds, dynamic changes and undersized surfaces |
-| [12. Animation](plan/12-animation.md) | Animate interaction feedback and return to idle | Deterministic easing, interruption, input during motion and wakeups |
+1. Replay a paint change, label edit, inherited theme change, subtree move and idle interval at 1k, 10k and 100k entities. Add bursts, resize and worker stalls.
+2. Time dispatch, bindings, widget updates, layout, input geometry publication, extraction, scene application, rasterization and presentation separately. Record visits, allocations, journal bytes, queue depth, peak memory and wakeups.
+3. Save reproducible traces and compare incremental results with a fresh rebuild. Capture CPU and GPU baselines separately.
 
-## Benchmarks
+**Done when** the [39.9 ms release-to-commit result](research-coverage.md) can be attributed to individual stages on a comparable workload. Publish p50/p95/p99 with sample counts and hardware. Label submission or commit timings separately when display timestamps are unavailable.
 
-Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and direct indexed hot fields. Measure bytes/entity, peak memory, cache misses where available, allocations, mutation and traversal time. Use 1k/10k/100k entities; vary component density and dirty fraction. Workloads: static tree, one changing label, inherited theme change with overrides, virtual list scrolling, repeated reparenting, bursty input, stalled render thread, window resize, independent animations. Measure p50/p95/p99 input-to-present latency, visited entities, graph nodes/edges, emitted bytes, queue depth, CPU/GPU time and idle wakeups. Compare incremental output against a full recomputation oracle. Collect the host baseline as each mechanism becomes usable.
+## 15. Limit work to changed UI state
 
-## Decisions and deferred work
+- Reuse hit geometry across paint-only commits. Invalidate it on changes to bounds, transforms, clipping, order or interaction state.
+- Visit dirty widgets and active transitions. Measure binding evaluations for offscreen consumers before changing evaluation policy.
+- Compare incremental and full results after removal, reparenting, capture and focus changes. Profile structural rebuilds before adding indexes.
 
-Each milestone lists choices to resolve before implementation. Record accepted crate boundaries, APIs and policies in the [ADR index](adr/README.md). Treat Parley and the proposed `syna-text` crate as candidates for phase 7.
+**Done when** one color edit avoids rebuilding input geometry and scanning unrelated widgets. Report visits and latency against phase 14. Idle UI schedules no work.
 
-[Vesper integration](plan/phase-some-day-later.md) is unscheduled. Preserve the host traces for later comparison on Raspberry Pi. Revisit native graphics and the possible wgpu shim under [ADR 0001](adr/0001-vesper-graphics-api.md) alongside surface lifetimes, placement, embedding and compositor animation ownership.
+## 16. Reduce render work for small edits
+
+Use phase 14 traces to select the most expensive scene or raster operation. Measure cloning, flattening, scratch rendering and damaged copies separately. Preserve atomic publication and resource retirement. Evaluate caching only where reuse offsets memory cost.
+
+**Done when** a small edit reduces measured work in the selected stage and matches full redraws for overlap, movement, clipping, removal, resize and snapshot recovery on both renderers.
+
+## 17. Build an accessible virtualized list
+
+Turn fixed-row virtualization into a scrolling host example. Support wheel and keyboard navigation. Define a public extension path by building a custom row outside the widget crate. Expose semantic identity, state and actions to tests and a host accessibility adapter.
+
+**Done when** live row count scales with the viewport, recycled rows retain no stale bindings or actions, and keyboard and semantic navigation reach offscreen items.
+
+## 18. Add overlays and routed commands
+
+Open a context menu outside the list clip while retaining logical ownership. Define visual parenting, focus scopes and command availability. Route shortcuts, menu selection and semantic actions through the same command handling.
+
+**Done when** the menu remains correctly positioned and hit-tested. Escape restores focus, deleting its owner closes it safely, and disabled commands cannot run through any input path.
+
+## 19. Edit list labels
+
+Use shared text measurement for caret placement, selection and hit testing. Add keyboard editing, clipboard access, IME composition and accessible value updates. Keep platform events in the host adapter.
+
+**Done when** editing, cancellation, scrolling and row recycling preserve text and focus. Replay wrapped and mixed-script text and verify composition commits exactly once.
+
+## Follow-up decisions
+
+Use the second example and measurements to prioritize richer paint primitives, affine transforms, group opacity, additional layout containers, property and dependency inspection, multiwindow support and independent animation sampling. Revisit displayed versus committed hit testing before moving animation ownership. Keep declarative reconciliation optional.
+
+Follow the [workspace validation procedure](plan/README.md#validation-across-phases). Prefer `core` for portable APIs and `alloc` for allocator-backed imports. Keep genuine `std` dependencies explicit.

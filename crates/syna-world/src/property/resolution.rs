@@ -1,5 +1,5 @@
 use super::*;
-use std::any::Any;
+use core::any::Any;
 
 pub(super) struct Field<C: 'static, T: 'static> {
     pub descriptor: &'static Property<C, T>,

@@ -1,9 +1,8 @@
 //! Deterministic worklists. Lower bits denote earlier passes.
 use crate::{Entity, World};
-use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
-    time::Duration,
-};
+use alloc::collections::{BTreeMap, VecDeque};
+use core::time::Duration;
+use std::collections::HashMap;
 
 #[derive(Default)]
 pub struct Worklists {

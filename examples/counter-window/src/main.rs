@@ -1,11 +1,14 @@
+extern crate alloc;
+
 mod counter;
 mod widgets;
 use widgets::WidgetCounter;
 mod input;
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicU64, Ordering};
 use counter::Counter;
 use input::HostInput;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::{sync::Arc, time::Instant};
+use std::time::Instant;
 use syna::input::{Input, Key};
 use syna::render::{Event, Worker, cpu_frame};
 use syna::scene::Scene;
@@ -376,7 +379,7 @@ impl ApplicationHandler<Action> for App {
                     Action::Restore,
                     Action::Finish,
                 ] {
-                    std::thread::sleep(std::time::Duration::from_millis(650));
+                    std::thread::sleep(core::time::Duration::from_millis(650));
                     if proxy.send_event(action).is_err() {
                         break;
                     }

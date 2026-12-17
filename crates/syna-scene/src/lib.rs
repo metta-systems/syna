@@ -1,5 +1,7 @@
 //! Immutable render transactions. Coordinates and clips are in logical pixels.
-use std::{
+extern crate alloc;
+
+use alloc::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };

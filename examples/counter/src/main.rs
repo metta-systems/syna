@@ -1,4 +1,4 @@
-use std::time::Duration;
+use core::time::Duration;
 use syna::{core::LabelOutput, prelude::*, world::Storage};
 
 #[derive(Debug)]

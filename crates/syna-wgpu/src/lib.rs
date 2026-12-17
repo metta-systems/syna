@@ -75,7 +75,7 @@ fn texture(device: &Device, width: u32, height: u32) -> Texture {
         view_formats: &[],
     })
 }
-fn message(error: impl std::fmt::Display) -> String {
+fn message(error: impl core::fmt::Display) -> String {
     error.to_string()
 }
 impl Gpu {

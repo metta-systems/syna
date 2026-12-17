@@ -1,20 +1,26 @@
-# Some day later — Vesper surfaces, input and composition
+# Future plan — Vesper surfaces, input and composition
 
-**Deferred indefinitely** under [ADR 0011](../adr/0011-host-ui.md). This is a backlog of integration work. Recheck all interface names, limitations and target assumptions against the current Vesper checkout when this work resumes.
+**Deferred indefinitely** under [ADR 0011](adr/0011-host-ui.md). This is a backlog of integration work. Recheck all interface names, limitations and target assumptions against the current Vesper checkout when this work resumes.
 
-[Plan](README.md) · [Render isolation](06-render-isolation.md) · [Architecture](../architecture.md)
+[Host plan](implementation-plan.md) · [Render isolation](plan/06-render-isolation.md) · [Architecture](architecture.md)
 
 **Goal** — Present the counter alongside an independent client, then demonstrate safe embedding, resize and input during animation.
 
 ## Start from the host prototype
 
-Bring the working counter, recorded inputs and reference frames from [phase 6](06-render-isolation.md). This is the first phase that needs a Vesper checkout. Compare its available services with the calls the host example actually makes. Keep new platform dependencies in the adapter and replay the headless example after any changes to shared code. See [ADR 0002](../adr/0002-portable-core.md).
+Bring the working counter, recorded inputs and reference frames from [phase 6](plan/06-render-isolation.md). This is the first phase that needs a Vesper checkout. Compare its available services with the calls the host example actually makes. Keep new platform dependencies in the adapter and replay the headless example after any changes to shared code. See [ADR 0002](adr/0002-portable-core.md).
+
+## Establish a no_std build
+
+- [ ] Check each portable crate in isolation with the Vesper toolchain. Inventory remaining `std::` uses and implicit prelude dependencies such as `Vec`, `Box`, `String` and formatting macros. Explicit `core` and `alloc` imports alone do not establish compatibility.
+- [ ] Verify allocator and atomic support for shared data. Decide how to provide hash collections and host services such as clocks, channels and worker threads. Keep host benchmarks and window adapters buildable.
+- [ ] Inspect enabled features for each target build and link a minimal headless client before adding rendering.
 
 ## Verify text portability before porting
 
-- [ ] Repeat the phase 7 Parley check against the actual Vesper target and toolchain. On 2026-12-17 a standalone `#![no_std]` caller of Parley 0.14.0 passed `cargo check` for both `aarch64-unknown-none` and `aarch64-unknown-none-softfloat` with `default-features = false` and `features = ["libm", "complex-scripts"]`. The host uses `std` instead of `libm`. Keep system font discovery disabled. Parley requires `alloc`. Isolate this check from the host workspace so Cargo feature unification cannot re-enable `std`. See [ADR 0012](../adr/0012-shaped-text.md).
+- [ ] Repeat the phase 7 Parley check against the actual Vesper target and toolchain. On 2026-12-17 a standalone `#![no_std]` caller of Parley 0.14.0 passed `cargo check` for both `aarch64-unknown-none` and `aarch64-unknown-none-softfloat` with `default-features = false` and `features = ["libm", "complex-scripts"]`. The host uses `std` instead of `libm`. Keep system font discovery disabled. Parley requires `alloc`. Isolate this check from the host workspace so Cargo feature unification cannot re-enable `std`. See [ADR 0012](adr/0012-shaped-text.md).
 - [ ] Check the full feature graph for accidental `std` activation, including `ttf-parser`, `syna-layout`, `syna-text` and vello_cpu. Verify the allocator, atomics, math support, stack usage, font access, binary size and ICU data footprint. A standalone compile does not prove that Syna links or runs on Vesper.
-- [ ] Link and run the [phase 7 fixtures](07-text.md) on target. Compare fallback, line breaks, ink bounds and CPU output before considering a different shaping engine.
+- [ ] Link and run the [phase 7 fixtures](plan/07-text.md) on target. Compare fallback, line breaks, ink bounds and CPU output before considering a different shaping engine.
 
 ## First client on the existing interface
 
@@ -30,7 +36,7 @@ Bring the working counter, recorded inputs and reference frames from [phase 6](0
 
 ## Protocol work for full acceptance
 
-7. Map the phase 6 renderer’s operations to [Vesper’s native graphics API](../adr/0001-vesper-graphics-api.md) as it becomes available. Trace resource creation, GPU submission, completion and compositor handoff. If a wgpu compatibility shim becomes available, replay the same scenes through it and compare with direct native calls.
+7. Map the phase 6 renderer’s operations to [Vesper’s native graphics API](adr/0001-vesper-graphics-api.md) as it becomes available. Trace resource creation, GPU submission, completion and compositor handoff. If a wgpu compatibility shim becomes available, replay the same scenes through it and compare with direct native calls.
 8. Trace embedding, acquire/release fences and presentation feedback across the available services. Implement the agreed lifecycle and simulate missing operations separately. Exercise client exit and failed attachment.
 9. Assign animation ownership and correlate input with displayed transforms. Move a window while its label animates. Pause UI processing and verify that independent animations continue and resumed input targets the visible control.
 
@@ -43,4 +49,4 @@ Bring the working counter, recorded inputs and reference frames from [phase 6](0
 - [ ] Compare hit targets with displayed positions during motion, interruption and cancellation. Report simulated checks separately from Vesper results. Keep unsupported cases open.
 - [ ] On Raspberry Pi where possible, record CPU/GPU time, idle wakeups and p50/p95/p99 input-to-present latency under bursts, resize and independent animations. Without presentation timestamps, report input-to-commit separately.
 
-**Open decisions for [ADRs](../adr/README.md)** — Should Syna use the native API directly or through a future wgpu shim? Which capabilities and GPU service operations support these lifetimes? Who owns each animation and how does input recover the displayed transform?
+**Open decisions for [ADRs](adr/README.md)** — Should Syna use the native API directly or through a future wgpu shim? Which capabilities and GPU service operations support these lifetimes? Who owns each animation and how does input recover the displayed transform?

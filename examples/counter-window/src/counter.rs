@@ -1,4 +1,5 @@
-use std::{sync::Arc, time::Duration};
+use alloc::sync::Arc;
+use core::time::Duration;
 use syna::core::{Background, PaintStyle, Rect, Size};
 use syna::core::{Entity, Label, Layout, Signal, TextStyle, World};
 use syna::extract::Extractor;
@@ -44,7 +45,7 @@ impl Default for Counter {
             .unwrap();
         let panel = world.spawn();
         let accents = [world.spawn(), world.spawn()];
-        let viewports = std::array::from_fn(|_| world.spawn());
+        let viewports = core::array::from_fn(|_| world.spawn());
         world.insert(viewports[1], Interactive::default()).unwrap();
         let label = world.spawn();
         let signal = world.signal(0);

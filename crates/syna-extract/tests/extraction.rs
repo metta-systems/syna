@@ -1,4 +1,5 @@
-use std::{sync::mpsc, time::Duration};
+use core::time::Duration;
+use std::sync::mpsc;
 use syna_core::{Background, Entity, Layout, PaintStyle, Rect, Size, World};
 use syna_extract::{Extractor, VisualRole};
 use syna_render::{Event, Worker, cpu_frame};

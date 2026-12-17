@@ -1,7 +1,5 @@
-use std::{
-    sync::mpsc,
-    time::{Duration, Instant},
-};
+use core::time::Duration;
+use std::{sync::mpsc, time::Instant};
 use syna_render::{Event, Retirement, Worker, cpu_frame};
 use syna_scene::{Error, Ids, Op, Paint, Rect, Scene, Size, Transaction, Visual};
 

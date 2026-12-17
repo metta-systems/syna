@@ -1,4 +1,4 @@
-use std::time::Duration;
+use core::time::Duration;
 use syna::input::{Button, Event, Input, Key, Modifiers, PointerChange};
 use winit::{
     dpi::PhysicalPosition,

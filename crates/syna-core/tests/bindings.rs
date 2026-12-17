@@ -1,4 +1,4 @@
-use std::time::Duration;
+use core::time::Duration;
 use syna_core::{BindingError, Label, Layout, Node, Rect, Size, TextStyle, UpdateError, World};
 
 fn bounds() -> Rect {

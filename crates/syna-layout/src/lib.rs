@@ -116,7 +116,7 @@ pub fn visible_rows(
     row_height: f32,
     offset: f32,
     height: f32,
-) -> std::ops::Range<usize> {
+) -> core::ops::Range<usize> {
     assert!(row_height.is_finite() && row_height > 0.0 && offset >= 0.0 && height >= 0.0);
     let start = ((offset / row_height).floor() as usize).min(count);
     let end = if height == 0.0 {

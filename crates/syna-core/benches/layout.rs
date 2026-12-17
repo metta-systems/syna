@@ -1,7 +1,5 @@
-use std::{
-    hint::black_box,
-    time::{Duration, Instant},
-};
+use core::{hint::black_box, time::Duration};
+use std::time::Instant;
 use syna_core::{Label, Layout, Rect, Scheduler, Size, TextStyle, VirtualList, World, passes};
 
 const BOUNDS: Rect = Rect {
@@ -169,7 +167,7 @@ fn selection() {
                         flags[index] = true;
                     }
                     for (&entity, flag) in rows.iter().zip(&mut flags) {
-                        if std::mem::take(flag) && world.contains(entity) {
+                        if core::mem::take(flag) && world.contains(entity) {
                             black_box(entity);
                         }
                     }

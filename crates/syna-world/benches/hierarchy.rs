@@ -1,4 +1,5 @@
-use std::{hint::black_box, time::Instant};
+use core::hint::black_box;
+use std::time::Instant;
 use syna_world::{Component, World};
 
 #[derive(Debug)]

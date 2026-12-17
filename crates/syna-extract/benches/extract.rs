@@ -1,4 +1,5 @@
-use std::time::{Duration, Instant};
+use core::time::Duration;
+use std::time::Instant;
 use syna_core::{Background, Layout, PaintStyle, Rect, Size, World};
 use syna_extract::Extractor;
 

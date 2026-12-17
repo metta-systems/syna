@@ -1,6 +1,6 @@
 # Syna: retained-mode UI research
 
-Status: exploratory design, not an accepted specification. Intended for Codex and human reviewers working on Metta/Vesper. No repository inspection or benchmarks have been performed.
+The research is exploratory. See the [decisions](adr/README.md) for accepted designs and the [phase records](plan/README.md) for implementation and benchmark results.
 
 Read in order:
 
@@ -10,7 +10,9 @@ Read in order:
 4. [Property system](property-system.md)
 5. [Incremental computation](incremental-computation.md)
 6. [Render isolation](render-isolation.md)
-7. [Implementation plan](implementation-plan.md)
+7. [Research coverage and gaps](research-coverage.md)
+8. [Host implementation plan](implementation-plan.md)
+9. [Future Vesper integration](future-plan.md)
 
 ## Extended research archive
 

@@ -1,10 +1,9 @@
 //! Single-threaded dependency tracking. Handles belong to their issuing graph.
-use std::{
-    any::Any,
-    collections::{BTreeSet, HashMap, HashSet},
-    hash::Hash,
-    marker::PhantomData,
-};
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
+use core::{any::Any, hash::Hash, marker::PhantomData};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]
 pub enum Node<K> {
@@ -229,7 +228,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
         if let Some(error) = &self.failure {
             return Err(error.clone());
         }
-        for key in std::mem::take(&mut self.sources) {
+        for key in core::mem::take(&mut self.sources) {
             if let Some(entry) = self.entries.get(&key) {
                 self.stats.downstream_visits += entry.links.subscribers.len();
                 self.dirty.extend(&entry.links.subscribers);
@@ -282,7 +281,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
                     outputs.push(target)
                 }
             }
-            let previous = std::mem::take(&mut entry.links.inputs);
+            let previous = core::mem::take(&mut entry.links.inputs);
             for &input in previous.difference(&inputs) {
                 self.unlink(input, key)
             }

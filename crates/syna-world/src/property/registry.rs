@@ -1,7 +1,7 @@
 use super::*;
-use std::any::{Any, TypeId};
+use core::any::{Any, TypeId};
+use core::marker::PhantomData;
 use std::collections::HashMap;
-use std::marker::PhantomData;
 
 pub(super) trait Registered: Any {
     fn id(&self) -> PropertyId;
@@ -77,7 +77,7 @@ impl Properties {
             .into_iter()
             .flatten()
             .filter_map(|field| (field.as_ref() as &dyn Any).downcast_ref::<Field<C, T>>())
-            .find(|field| std::ptr::eq(field.descriptor, descriptor))
+            .find(|field| core::ptr::eq(field.descriptor, descriptor))
             .ok_or(PropertyError::Unregistered)
     }
 
@@ -97,7 +97,7 @@ impl World {
         if fields.is_empty() {
             return;
         }
-        let mut changes = std::mem::take(&mut self.changes);
+        let mut changes = core::mem::take(&mut self.changes);
         let start = changes.events.len();
         for field in fields {
             field.edited(
@@ -117,7 +117,7 @@ impl World {
         old: Option<Entity>,
         new: Option<Entity>,
     ) {
-        let mut changes = std::mem::take(&mut self.changes);
+        let mut changes = core::mem::take(&mut self.changes);
         let start = changes.events.len();
         self.bindings.moved(entity);
         for field in self.properties.0.values().flatten() {

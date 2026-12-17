@@ -1,4 +1,5 @@
 //! World-local entity identity and lifetime.
+extern crate alloc;
 
 mod entity;
 mod hierarchy;
@@ -7,10 +8,8 @@ mod registry;
 pub mod schedule;
 mod storage;
 
-use std::{
-    any::{Any, TypeId},
-    collections::HashMap,
-};
+use core::any::{Any, TypeId};
+use std::collections::HashMap;
 
 pub use entity::Entity;
 use hierarchy::{Forest, TraversalCache};
