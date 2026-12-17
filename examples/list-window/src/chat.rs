@@ -1,4 +1,7 @@
-use alloc::{collections::BTreeSet, sync::Arc};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 use core::time::Duration;
 use syna::{
     animation::{Easing, Frame, Timing, Transition},
@@ -9,10 +12,12 @@ use syna::{
     text::Text,
 };
 
+mod editing;
 pub mod menu;
+use editing::height;
 use menu::{Menu, MessageCommand};
 fn summary(count: usize) -> String {
-    format!("{count} messages    ·    Right-click for actions")
+    format!("{count} messages  ·  F2 to edit  ·  Right-click")
 }
 pub const HEADER: f32 = 68.;
 const MESSAGES: [(&str, &str, Option<usize>); 8] = [
@@ -81,6 +86,7 @@ struct MessageRow {
     photo: Option<Entity>,
     avatar: Entity,
     title: Entity,
+    body: Entity,
     start: Duration,
 }
 impl Component for MessageRow {}
@@ -172,7 +178,7 @@ fn mount(
     item(ui, content.0, FlexItem::weighted(1.));
     let title = label(ui, content, "", 13., accent);
     item(ui, title, FlexItem::fixed(20.));
-    label(ui, content, body, 16., 0xe3ebf5ff);
+    let body = label(ui, content, body, 16., 0xe3ebf5ff);
     let photo = attachment.map(|index| {
         let photo = content.child(ui, Flex::default());
 
@@ -189,6 +195,7 @@ fn mount(
                 photo,
                 avatar: avatar.0,
                 title,
+                body,
                 start: now + Duration::from_millis(90 * (key % 4)),
             },
         )
@@ -203,6 +210,10 @@ pub struct Chat {
     pub deadline: Option<Duration>,
     size: Size,
     count: usize,
+    overrides: BTreeMap<u64, String>,
+    pub session: Option<editing::Session>,
+    edit_serial: u64,
+    clipboard: Box<dyn syna::edit::Clipboard>,
     summary: Entity,
     pub menu: Option<Menu>,
     pending_menu: Option<(u64, [f32; 2])>,
@@ -250,6 +261,10 @@ impl Chat {
             deadline: None,
             size: Size::default(),
             count,
+            overrides: BTreeMap::new(),
+            session: None,
+            edit_serial: 0,
+            clipboard: Box::<editing::SystemClipboard>::default(),
             summary,
             menu: None,
             pending_menu: None,
@@ -272,26 +287,31 @@ impl Chat {
             height: (size.height - HEADER).max(0.),
             ..size
         };
-        let heights = MESSAGES.map(|(_, text, attachment)| {
-            let body = self
-                .measure
-                .paragraph(text, 16., 1., (size.width - 90.).max(1.));
-            54. + body.size.height.ceil()
-                + if attachment.is_some() {
-                    photo_height(size.width) + 6.
-                } else {
-                    0.
-                }
-        });
-        let height = |key: u64| heights[key as usize % heights.len()];
-        self.list.resize(viewport, height);
+        let width = (size.width - 90.).max(1.);
+        let heights =
+            MESSAGES.map(|(_, text, _)| self.measure.paragraph(text, 16., 1., width).size.height);
+        let overrides = &self.overrides;
+        let row_height = |key: u64| {
+            let text_height = match overrides.get(&key) {
+                Some(text) => self.measure.paragraph(text, 16., 1., width).size.height,
+                None => heights[key as usize % heights.len()],
+            };
+            height(key, size.width, text_height)
+        };
+        let mut row_height = row_height;
+        self.list.resize(viewport, &mut row_height);
         if self.size == Size::default() {
             self.list
-                .replace((0..self.count as u64).map(|key| (key, height(key))));
+                .replace((0..self.count as u64).map(|key| (key, row_height(key))));
         }
         self.size = size;
+        self.refresh_edit(false);
     }
     pub fn window_focus(&mut self, focused: bool, at: Duration) {
+        if !focused && let Some(session) = &mut self.session {
+            session.dragging = false;
+            self.compose("", None, false);
+        }
         self.action(ListAction::Focus(focused));
         self.ui.dispatch(&InputEvent {
             at,
@@ -310,10 +330,22 @@ impl Chat {
         if self.menu.is_some() && !matches!(action, ListAction::Scroll(_)) {
             return;
         }
+        if self.session.is_some()
+            && !matches!(
+                action,
+                ListAction::Scroll(_) | ListAction::Focus(_) | ListAction::Reveal(_)
+            )
+        {
+            return;
+        }
         let activation = self.list.apply(action);
         self.activate(activation);
     }
     pub fn pointer(&mut self, x: f32, y: f32, down: bool) {
+        if self.session.is_some() {
+            self.edit_pointer([x, y], Some(down), false);
+            return;
+        }
         let activation = self.list.pointer([x, y - HEADER], down);
         self.activate(activation);
     }
@@ -329,7 +361,8 @@ impl Chat {
     }
     pub fn semantics(&self) -> ListSemantics {
         self.list.semantics(|key| {
-            let (sender, body, attachment) = message(key);
+            let (sender, _, attachment) = message(key);
+            let body = self.body(key);
             let image = attachment.map_or("", |index| ALT[index]);
             let state = if self.saved.contains(&key) {
                 "Saved"
@@ -347,8 +380,29 @@ impl Chat {
             .set_signal(selection, self.list.selected())
             .unwrap();
         self.list.reconcile(&mut self.ui, |ui, key| {
-            mount(ui, key, &self.images, selection, now)
+            let row = mount(ui, key, &self.images, selection, now);
+            if let Some(text) = self.overrides.get(&key) {
+                let label = ui.world.get::<MessageRow>(row.0).unwrap().body;
+                ui.world.set(label, Label::TEXT, text.clone()).unwrap();
+            }
+            row
         });
+        if let Some(session) = &mut self.session {
+            let label = self
+                .list
+                .rows()
+                .find(|(key, _)| *key == session.key)
+                .map(|(_, entity)| self.ui.world.get::<MessageRow>(entity).unwrap().body);
+            if label != session.label {
+                session.label = label;
+                session.dragging = false;
+                if let Some(label) = label {
+                    session
+                        .view
+                        .present(&mut self.ui, LabelHandle(label), &session.editor);
+                }
+            }
+        }
         self.reconcile_menu();
         let mut frame = Frame::new(now, self.ui.reduced_motion);
         for (key, entity) in self.list.rows() {
@@ -360,7 +414,13 @@ impl Chat {
                     FlexItem::fixed(photo_height(self.size.width)),
                 )
             }
-            let saved = if self.saved.contains(&key) {
+            let saved = if self
+                .session
+                .as_ref()
+                .is_some_and(|session| session.key == key)
+            {
+                "  ·  Editing"
+            } else if self.saved.contains(&key) {
                 "  ·  Saved"
             } else {
                 ""

@@ -9,6 +9,7 @@ use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, Visua
 pub enum VisualRole {
     Background,
     Image,
+    Decoration(usize),
     Text { font: usize, occurrence: usize },
 }
 type Roles = BTreeMap<VisualRole, VisualId>;
@@ -98,7 +99,7 @@ impl Extractor {
                     .copied()
             });
             for (role, mut visual) in visuals {
-                if matches!(role, VisualRole::Text { .. } | VisualRole::Image)
+                if role != VisualRole::Background
                     && let Some(&background) = roles.get(&VisualRole::Background)
                 {
                     visual.parent = Some(background);
@@ -246,6 +247,28 @@ fn collect(
         return visuals;
     };
     let mut area = bounds;
+    let mut text_order = order + 1;
+    if let Some(decorations) = world.resolve(entity, syna_core::TextStyle::DECORATIONS) {
+        area.x -= decorations.value.scroll;
+        for (index, (mut rect, color)) in decorations.value.marks.into_iter().enumerate() {
+            rect.x += area.x;
+            rect.y += area.y;
+            visuals.push((
+                VisualRole::Decoration(index),
+                Visual {
+                    parent,
+                    order: text_order,
+                    bounds: rect,
+                    clip,
+                    translation,
+                    color: tint(color),
+                    paint: Paint::Solid,
+                },
+            ));
+            text_order += 1;
+        }
+    }
+    let origin = area;
     if let Some(ink) = paragraph.ink {
         let left = ink.x.min(0.).floor();
         let top = ink.y.min(0.).floor();
@@ -272,7 +295,7 @@ fn collect(
             .iter()
             .map(|glyph| Glyph {
                 id: glyph.id,
-                x: glyph.x + (bounds.x - area.x),
+                x: glyph.x + (origin.x - area.x),
                 y: glyph.y + (bounds.y - area.y),
             })
             .collect();
@@ -285,7 +308,7 @@ fn collect(
             role,
             Visual {
                 parent,
-                order: order + 1 + position as u64,
+                order: text_order + position as u64,
                 bounds: area,
                 clip,
                 translation,

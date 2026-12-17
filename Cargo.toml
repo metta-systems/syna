@@ -4,6 +4,7 @@ members = [
     "crates/syna-animation",
     "crates/syna-commands",
     "crates/syna-core",
+    "crates/syna-edit",
     "crates/syna-extract",
     "crates/syna-input",
     "crates/syna-layout",
@@ -30,6 +31,7 @@ syna = { path = "crates/syna" }
 syna-animation = { path = "crates/syna-animation" }
 syna-commands = { path = "crates/syna-commands" }
 syna-core = { path = "crates/syna-core" }
+syna-edit = { path = "crates/syna-edit" }
 syna-extract = { path = "crates/syna-extract" }
 syna-input = { path = "crates/syna-input" }
 syna-layout = { path = "crates/syna-layout" }

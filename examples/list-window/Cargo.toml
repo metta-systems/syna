@@ -12,3 +12,4 @@ winit = "0.30.13"
 
 accesskit = "0.21.1"
 accesskit_winit = "0.29.2"
+arboard = { version = "3.6.1", default-features = false }

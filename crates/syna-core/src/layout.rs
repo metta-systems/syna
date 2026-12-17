@@ -135,6 +135,12 @@ impl Layout {
         }
     }
 
+    /// Prepare editing geometry from the same font stack, scale and cache as label layout.
+    pub fn shape_text(&mut self, text: &str, size: f32, width: f32) -> Option<syna_text::Shaped> {
+        let (engine, scale) = self.state.text.as_mut()?;
+        Some(engine.shaped(text, size, *scale, width))
+    }
+
     pub fn text_stats(&self) -> Option<syna_text::Stats> {
         self.state.text.as_ref().map(|(engine, _)| engine.stats())
     }
@@ -668,7 +674,12 @@ impl State {
                 stats.cache_hits += 1;
             } else if let Some(text) = world.resolve(entity, Label::TEXT) {
                 let size = world.resolve(entity, TextStyle::SIZE).unwrap().value;
-                let paragraph = engine.paragraph(&text.value, size, *scale, available.width);
+                let width = if world.resolve(entity, TextStyle::SINGLE_LINE).unwrap().value {
+                    f32::INFINITY
+                } else {
+                    available.width
+                };
+                let paragraph = engine.paragraph(&text.value, size, *scale, width);
                 node.shaped = Some((node.revision, available.width, paragraph));
                 stats.measured += 1;
             } else {

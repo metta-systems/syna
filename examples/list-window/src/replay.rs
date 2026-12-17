@@ -1,6 +1,10 @@
-use super::{Chat, ListAction, Size};
+use super::{Chat, ListAction, Size, chat::menu::MessageCommand};
 use core::time::Duration;
 use std::time::Instant;
+use syna::{
+    Command,
+    edit::{Caret, Edit},
+};
 
 pub fn run() {
     for (width, height, scale) in [(640., 760., 1.), (400., 540., 1.5)] {
@@ -22,6 +26,7 @@ pub fn run() {
                 )
                 .unwrap();
             }
+            typing(&mut chat, count, width, scale);
             let mut timings = Vec::new();
             let mut max_rows = 0;
             let mut max_entities = 0;
@@ -29,7 +34,7 @@ pub fn run() {
             for step in 0..600 {
                 let start = Instant::now();
                 chat.action(ListAction::Scroll(32.));
-                chat.frame(Duration::from_micros(1_000_000 + step * 8333));
+                chat.frame(Duration::from_micros(4_000_000 + step * 8333));
                 timings.push(start.elapsed());
                 let rows = chat.list.rows().count();
                 max_rows = max_rows.max(rows);
@@ -41,9 +46,9 @@ pub fn run() {
             }
             assert!(chat.deadline.is_some());
             chat.ui.reduced_motion = true;
-            chat.frame(Duration::from_secs(8));
+            chat.frame(Duration::from_secs(10));
             assert!(chat.deadline.is_none());
-            assert!(chat.frame(Duration::from_secs(9)).is_none());
+            assert!(chat.frame(Duration::from_secs(11)).is_none());
             timings.sort_unstable();
             println!(
                 "{width}x{height} @{scale} {count} messages, {max_rows} rows, {max_entities} entities, {evaluations} evaluations, p50 {:?} p95 {:?} p99 {:?}",
@@ -51,6 +56,57 @@ pub fn run() {
             );
         }
     }
+}
+
+fn typing(chat: &mut Chat, count: usize, width: f32, scale: f32) {
+    chat.run_command(Command::Custom(MessageCommand::Edit));
+    chat.edit(Command::SelectAll);
+    let mut timings = Vec::new();
+    let mut max_entities = 0;
+    for step in 0..200 {
+        let start = Instant::now();
+        let text = if step % 20 == 0 { " שלום " } else { "w" };
+        chat.edit(Command::Custom(Edit::Insert(text.into())));
+        chat.frame(Duration::from_micros(1_000_000 + step * 8333));
+        timings.push(start.elapsed());
+        max_entities = max_entities.max(chat.ui.world.traversal().preorder().len());
+        assert_eq!(
+            chat.ui.world.binding_stats().edges,
+            chat.list.rows().count()
+        );
+        chat.extractor.retire_through(chat.extractor.scene().epoch);
+    }
+    timings.sort_unstable();
+    println!(
+        "typing {width} {count} messages, {max_entities} entities, p50 {:?} p95 {:?} p99 {:?}",
+        timings[99], timings[189], timings[197]
+    );
+    if count == 100_000 {
+        chat.edit(Command::Custom(Edit::SetValue(
+            "Meeting by the lake  ·  שלום  ·  مرحبا\nDoes the north shore trail still have snow?"
+                .into(),
+        )));
+        chat.edit(Command::Custom(Edit::Select {
+            anchor: Caret::at(11),
+            focus: Caret::at(19),
+        }));
+        chat.frame(Duration::from_secs(3));
+        let size = chat.extractor.scene().items()[0].bounds.size;
+        let image = syna::render::cpu_frame_scaled(
+            chat.extractor.scene(),
+            (width * scale) as u16,
+            (size.height * scale) as u16,
+            scale,
+        );
+        std::fs::write(
+            format!("target/edit-{width}.png"),
+            image.into_png().unwrap(),
+        )
+        .unwrap();
+    }
+    chat.edit(Command::Custom(Edit::Cancel));
+    chat.action(ListAction::First);
+    chat.frame(Duration::from_millis(3500));
 }
 
 /// Synchronous offscreen replay includes scene application and GPU completion.
@@ -104,6 +160,49 @@ pub fn gpu() {
             let damage = scene.apply(&journal).unwrap();
             gpu.draw_scaled(&scene, Some(&damage), scale).unwrap();
             check_retained(&mut gpu, &scene, scale);
+        }
+        chat.action(ListAction::First);
+        chat.run_command(Command::Custom(MessageCommand::Edit));
+        for step in 0..5 {
+            match step {
+                0 => {
+                    chat.edit(Command::Custom(Edit::SetValue(
+                        "Hello שלום مرحبا\nNew line".into(),
+                    )));
+                }
+                1 => {
+                    chat.edit(Command::SelectAll);
+                }
+                2 => chat.compose("composing", Some((3, 3)), false),
+                3 => chat.compose("final", None, true),
+                _ => {
+                    chat.edit(Command::Custom(Edit::Cancel));
+                }
+            }
+            let journal = chat.frame(Duration::from_secs(5 + step)).unwrap();
+            let damage = scene.apply(&journal).unwrap();
+            gpu.draw_scaled(&scene, Some(&damage), scale).unwrap();
+            check_retained(&mut gpu, &scene, scale);
+            if step == 0 {
+                let caret = chat.caret_bounds().unwrap();
+                let index = (((caret.y + 3.) * scale).round() as usize * (width * scale) as usize
+                    + (caret.x * scale).round() as usize)
+                    * 4;
+                let cpu = syna::render::cpu_frame_scaled(
+                    &scene,
+                    (width * scale) as u16,
+                    (height * scale) as u16,
+                    scale,
+                );
+                let gpu_pixels = gpu.readback().unwrap();
+                for pixels in [cpu.data_as_u8_slice(), gpu_pixels.as_slice()] {
+                    assert_eq!(
+                        &pixels[index..index + 4],
+                        &[135, 244, 213, 255],
+                        "missing caret"
+                    );
+                }
+            }
         }
         timings.sort_unstable();
         println!(

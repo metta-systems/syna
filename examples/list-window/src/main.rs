@@ -1,6 +1,7 @@
 extern crate alloc;
 mod accessibility;
 mod chat;
+mod keys;
 mod landscape;
 mod replay;
 
@@ -14,13 +15,14 @@ use core::{
 use std::time::Instant;
 use syna::{
     Command, ListAction, PointerButton, PointerChange, Size,
+    edit::Edit,
     render::{Event, OfferError, Worker},
     wgpu::Gpu,
 };
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
-    event::{MouseButton, MouseScrollDelta, WindowEvent},
+    dpi::{LogicalPosition, LogicalSize},
+    event::{Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{Key, ModifiersState, NamedKey},
     window::{Window, WindowId},
@@ -61,8 +63,16 @@ fn keyboard(key: &Key, repeat: bool) -> Option<ListAction> {
 
 fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersState) {
     use NamedKey::*;
+    if chat.session.is_some() && chat.menu.is_none() {
+        edit_key(chat, key, None, modifiers);
+        return;
+    }
     if !repeat {
         match key {
+            Key::Named(F2) if chat.menu.is_none() => {
+                chat.run_command(Command::Custom(chat::menu::MessageCommand::Edit));
+                return;
+            }
             Key::Character(letter)
                 if (modifiers.super_key() || modifiers.control_key())
                     && letter.eq_ignore_ascii_case("s") =>
@@ -106,6 +116,26 @@ fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersSta
     }
 }
 
+fn edit_key(chat: &mut Chat, key: &Key, text: Option<&str>, modifiers: ModifiersState) {
+    let enter = if modifiers.shift_key() {
+        Edit::Newline
+    } else {
+        Edit::Commit
+    };
+    if let Some(command) = keys::editor_key(key, text, modifiers, enter) {
+        chat.edit(command);
+    }
+}
+
+fn ime(chat: &mut Chat, event: Ime) {
+    match event {
+        Ime::Enabled => {}
+        Ime::Preedit(text, cursor) => chat.compose(&text, cursor, false),
+        Ime::Commit(text) => chat.compose(&text, None, true),
+        Ime::Disabled => chat.compose("", None, false),
+    }
+}
+
 struct App {
     chat: Chat,
     window: Option<Arc<Window>>,
@@ -121,6 +151,8 @@ struct App {
     presented: bool,
     hidden: bool,
     retry: Option<Instant>,
+    ime_allowed: bool,
+    ime_area: Option<syna::Rect>,
 }
 
 impl App {
@@ -147,6 +179,21 @@ impl App {
             height: logical.height,
         });
         let delta = self.chat.frame(self.start.elapsed());
+        let allowed = self.chat.session.is_some() && self.chat.menu.is_none();
+        if allowed != self.ime_allowed {
+            window.set_ime_allowed(allowed);
+            self.ime_allowed = allowed;
+        }
+        let area = self.chat.caret_bounds().filter(|_| allowed);
+        if area != self.ime_area {
+            self.ime_area = area;
+            if let Some(rect) = area {
+                window.set_ime_cursor_area(
+                    LogicalPosition::new(rect.x, rect.y),
+                    LogicalSize::new(rect.size.width, rect.size.height),
+                );
+            }
+        }
         self.adapter
             .as_mut()
             .unwrap()
@@ -278,6 +325,12 @@ impl ApplicationHandler<Wake> for App {
                     self.chat.action(ListAction::Last);
                     self.chat.context_for(99_999);
                     self.draw(false);
+                    self.chat
+                        .run_command(Command::Custom(chat::menu::MessageCommand::Edit));
+                    self.chat.edit(Command::SelectAll);
+                    self.chat
+                        .edit(Command::Custom(Edit::Insert("Hello שלום مرحبا".into())));
+                    self.draw(false);
                     let proxy = self.proxy.clone();
                     std::thread::spawn(move || {
                         std::thread::sleep(Duration::from_secs(1));
@@ -306,7 +359,12 @@ impl ApplicationHandler<Wake> for App {
             }
             Wake::Access(AccessEvent::InitialTreeRequested) => self.draw(false),
             Wake::Access(AccessEvent::ActionRequested(request)) => {
-                accessibility::handle(&mut self.chat, request.target, request.action);
+                accessibility::request(
+                    &mut self.chat,
+                    request.target,
+                    request.action,
+                    request.data,
+                );
                 self.draw(false);
             }
             Wake::Timeout | Wake::Finish => self.shutdown(),
@@ -332,12 +390,24 @@ impl ApplicationHandler<Wake> for App {
             | WindowEvent::ScaleFactorChanged { .. } => return self.draw(true),
             WindowEvent::Focused(focused) => self.chat.window_focus(focused, self.start.elapsed()),
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
-                key_pressed(
-                    &mut self.chat,
-                    &event.logical_key,
-                    event.repeat,
-                    self.modifiers,
-                );
+                if self.chat.session.is_some() && self.chat.menu.is_none() {
+                    edit_key(
+                        &mut self.chat,
+                        &event.logical_key,
+                        event.text.as_deref(),
+                        self.modifiers,
+                    );
+                } else {
+                    key_pressed(
+                        &mut self.chat,
+                        &event.logical_key,
+                        event.repeat,
+                        self.modifiers,
+                    );
+                }
+            }
+            WindowEvent::Ime(event) if self.ime_allowed => {
+                ime(&mut self.chat, event);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers.state();
@@ -345,11 +415,19 @@ impl ApplicationHandler<Wake> for App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = position.to_logical::<f32>(scale).into();
-                if self.chat.menu.is_none() {
+                if self.chat.menu.is_some() {
+                    self.chat
+                        .menu_pointer(self.cursor, PointerChange::Move, self.start.elapsed());
+                } else if self
+                    .chat
+                    .session
+                    .as_ref()
+                    .is_some_and(|session| session.dragging)
+                {
+                    self.chat.edit_pointer(self.cursor, None, false);
+                } else {
                     return;
                 }
-                self.chat
-                    .menu_pointer(self.cursor, PointerChange::Move, self.start.elapsed());
             }
             WindowEvent::MouseInput {
                 button: MouseButton::Right,
@@ -373,9 +451,18 @@ impl ApplicationHandler<Wake> for App {
                 button: MouseButton::Left,
                 state,
                 ..
-            } => self
-                .chat
-                .pointer(self.cursor[0], self.cursor[1], state.is_pressed()),
+            } => {
+                if self.chat.session.is_some() {
+                    self.chat.edit_pointer(
+                        self.cursor,
+                        Some(state.is_pressed()),
+                        self.modifiers.shift_key(),
+                    );
+                } else {
+                    self.chat
+                        .pointer(self.cursor[0], self.cursor[1], state.is_pressed())
+                }
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let amount = match delta {
                     MouseScrollDelta::LineDelta(_, lines) => f64::from(lines) * 44.,
@@ -445,13 +532,19 @@ fn main() {
         smoke: argument.as_deref() == Some("--smoke"),
         hidden: false,
         retry: None,
+        ime_allowed: false,
+        ime_area: None,
     };
     events.run_app(&mut app).unwrap();
     if app.smoke {
         assert!(app.presented, "missing startup frame");
         assert_eq!(app.chat.list.selected(), Some(99999));
         assert!(app.chat.deadline.is_some());
-        assert!(app.chat.menu.is_some());
+        assert_eq!(
+            app.chat.session.as_ref().unwrap().editor.text(),
+            "Hello שלום مرحبا"
+        );
+        assert!(app.chat.caret_bounds().is_some());
     }
 }
 
@@ -626,11 +719,13 @@ mod menu_tests {
             .iter()
             .filter(|(_, node)| node.role() == Role::MenuItem)
             .collect::<Vec<_>>();
-        assert_eq!(entries.len(), 3);
+        assert_eq!(entries.len(), 4);
         assert_eq!(tree.focus, entries[0].0);
         assert!(entries[1].1.is_disabled());
         press(&mut chat, NamedKey::ArrowDown);
         assert_eq!(chat.ui.input().focus(), Some(menu.buttons[2].0));
+        press(&mut chat, NamedKey::Tab);
+        assert_eq!(chat.ui.input().focus(), Some(menu.buttons[3].0));
         press(&mut chat, NamedKey::Tab);
         assert_eq!(chat.ui.input().focus(), Some(menu.buttons[0].0));
         let disabled = chat.ui.layout.geometry(menu.buttons[1].0).unwrap().0;
@@ -758,3 +853,6 @@ mod menu_tests {
         assert!(chat.semantics().focused);
     }
 }
+
+#[cfg(test)]
+mod editing_tests;

@@ -6,5 +6,6 @@ publish.workspace = true
 
 [dependencies]
 syna-core.workspace = true
+syna-edit.workspace = true
 syna-input.workspace = true
 syna-animation.workspace = true

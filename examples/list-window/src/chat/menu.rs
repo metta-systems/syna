@@ -4,21 +4,23 @@ use syna::commands::{self, Status};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageCommand {
     RemoveSaved,
+    Edit,
 }
 pub type Operation = Command<MessageCommand>;
-pub const ITEMS: [(Operation, &str); 3] = [
+pub const ITEMS: [(Operation, &str); 4] = [
     (Command::Save, "Save"),
     (
         Command::Custom(MessageCommand::RemoveSaved),
         "Remove from saved",
     ),
     (Command::Delete, "Delete message"),
+    (Command::Custom(MessageCommand::Edit), "Edit message  ·  F2"),
 ];
 
 #[derive(Clone, Copy)]
 pub struct Menu {
     pub root: Container,
-    pub buttons: [Button; 3],
+    pub buttons: [Button; 4],
     pub serial: u64,
 }
 
@@ -113,7 +115,7 @@ impl Chat {
                     y: y - 64.,
                     size: Size {
                         width: 218.,
-                        height: 128.,
+                        height: 168.,
                     },
                 },
             )
@@ -207,6 +209,7 @@ impl Responder<MessageCommand> for Chat {
         let enabled = match command {
             Command::Save => !self.saved.contains(&key),
             Command::Custom(MessageCommand::RemoveSaved) => self.saved.contains(&key),
+            Command::Custom(MessageCommand::Edit) => self.session.is_none(),
             Command::Delete => true,
             _ => return Status::Unhandled,
         };
@@ -227,9 +230,21 @@ impl Responder<MessageCommand> for Chat {
             Command::Custom(MessageCommand::RemoveSaved) => {
                 self.saved.remove(&key);
             }
+            Command::Custom(MessageCommand::Edit) => {
+                self.begin_edit(key);
+                return;
+            }
             Command::Delete => {
                 if self.list.remove(key) {
                     self.saved.remove(&key);
+                    self.overrides.remove(&key);
+                    if self
+                        .session
+                        .as_ref()
+                        .is_some_and(|session| session.key == key)
+                    {
+                        self.session = None
+                    }
                     self.count -= 1;
                     self.ui
                         .world

@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-Continue with [phase 19](../implementation-plan.md#19-edit-list-labels). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases 1–19 are complete. See [follow-up decisions](../implementation-plan.md#follow-up-decisions) for open priorities. The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Completed host milestones
 
@@ -27,6 +27,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [16. Render work](16-render-work.md) | Cull GPU commands and simplify clipped solid fills |
 | [17. Accessible virtualized list](17-accessible-list.md) | Scroll keyed chat rows with images, animation and host semantics |
 | [18. Overlays and routed commands](18-overlays-and-commands.md) | Open a scoped context menu and route shared and custom actions |
+| [19. Inline editing](19-text-editing.md) | Edit a keyed message with application-defined bindings and preserve its draft across recycling |
 
 ## Decisions
 

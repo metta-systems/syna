@@ -2,9 +2,9 @@
 
 [Phases 1–12](plan/README.md) delivered the retained counter and the public Syna facade followed in [ADR 0019](adr/0019-syna-facade.md). The [research review](research-coverage.md) found two immediate problems. Large snapshots can prevent recovery, and a small edit can still trigger work across the entire UI.
 
-[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. [Phase 15](plan/15-incremental-ui.md) removed this work for color edits. [Phase 16](plan/16-render-work.md) reduced drawing costs. [Phase 17](plan/17-accessible-list.md) added the virtual chat timeline. [Phase 18](plan/18-overlays-and-commands.md) added a context menu and routed commands. Continue with phase 19. Target smooth 120 Hz updates within 8.33 ms per frame. Extend the chat example with editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
+[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. [Phase 15](plan/15-incremental-ui.md) removed this work for color edits. [Phase 16](plan/16-render-work.md) reduced drawing costs. [Phase 17](plan/17-accessible-list.md) added the virtual chat timeline. [Phase 18](plan/18-overlays-and-commands.md) added a context menu and routed commands. [Phase 19](plan/19-text-editing.md) added inline editing. Target smooth 120 Hz updates within 8.33 ms per frame. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
 
-The following phases are proposed. Before implementing each one, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
+The following phases are complete. Before starting a follow-up phase, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
 
 ## 13. Guarantee progress after render rejection
 
@@ -57,6 +57,8 @@ Implemented under [ADR 0023](adr/0023-overlays-and-commands.md). See [controls a
 **Done when** the menu remains correctly positioned and hit-tested. Escape restores focus, deleting its owner closes it safely, and disabled commands cannot run through any input path.
 
 ## 19. Edit list labels
+
+Implemented under [ADR 0024](adr/0024-editor-commands.md). See [editing controls and measurements](plan/19-text-editing.md#running-the-demo).
 
 Use shared text measurement for caret placement, selection and hit testing. Add keyboard editing, clipboard access, IME composition and accessible value updates. Keep platform events in the host adapter.
 

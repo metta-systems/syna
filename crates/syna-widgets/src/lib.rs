@@ -1,6 +1,8 @@
 //! Retained controls. The host owns extraction and presentation.
 extern crate alloc;
+mod editor;
 pub mod list;
+pub use editor::EditorView;
 mod motion;
 use core::time::Duration;
 use motion::ButtonMotion;

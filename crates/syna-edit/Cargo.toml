@@ -1,0 +1,10 @@
+[package]
+name = "syna-edit"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-commands.workspace = true
+syna-text.workspace = true
+unicode-segmentation = { version = "1.13", default-features = false }

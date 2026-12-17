@@ -190,6 +190,36 @@ impl KeyedList {
         ui.layout.variable_rows(self.root.0, self.size, scroll);
     }
 
+    /// Adjust a single item without rebuilding the key index or touching other rows.
+    pub fn set_height(&mut self, key: u64, height: f32) {
+        assert!(height.is_finite() && height > 0.);
+        let Some(&index) = self.indices.get(&key) else {
+            return;
+        };
+        let delta = f64::from(height) - (self.edges[index + 1] - self.edges[index]);
+        if delta == 0. {
+            return;
+        }
+        let anchor = self.anchor();
+        for edge in &mut self.edges[index + 1..] {
+            *edge += delta
+        }
+        self.restore(anchor);
+    }
+
+    /// Keep a caret visible even in a row taller than the viewport.
+    pub fn reveal_region(&mut self, key: u64, top: f32, height: f32) {
+        let Some(&index) = self.indices.get(&key) else {
+            return;
+        };
+        let top = self.edges[index] + f64::from(top);
+        let bottom = top + f64::from(height);
+        self.offset = self
+            .offset
+            .clamp((bottom - f64::from(self.size.height)).min(top), top)
+            .clamp(0., self.max_offset());
+    }
+
     pub fn contains(&self, key: u64) -> bool {
         self.indices.contains_key(&key)
     }

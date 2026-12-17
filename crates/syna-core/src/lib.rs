@@ -11,7 +11,7 @@ pub use layout::{FrameStats, LabelOutput, Layout, UpdateError, VirtualList};
 pub use syna_layout::{Constraints, Measurement, Rect, Size, WindowSize};
 pub use syna_world::schedule::{NonConvergent, Scheduler};
 mod style;
-pub use style::{TextStyle, Tooltip, passes};
+pub use style::{Decorations, TextStyle, Tooltip, passes};
 
 pub use syna_world::{
     BindingError, BindingStats, Component, Entity, HierarchyChange, HierarchyError, Links, Local,

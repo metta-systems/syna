@@ -12,6 +12,8 @@ pub mod passes {
 
 #[derive(Default, Debug, Clone)]
 pub struct TextStyle {
+    pub single_line: Local<bool>,
+    pub decorations: Local<Decorations>,
     pub size: Local<f32>,
     /// Packed RGBA, with alpha in the low byte.
     pub color: Local<u32>,
@@ -19,12 +21,53 @@ pub struct TextStyle {
 
 impl Component for TextStyle {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
+        registry.register(Self::SINGLE_LINE);
+        registry.register(Self::DECORATIONS);
         registry.register(Self::SIZE);
         registry.register(Self::COLOR);
     }
 }
 
+/// Local highlights, underlines and caret in the paragraph coordinate system.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Decorations {
+    pub marks: Vec<(crate::Rect, u32)>,
+    pub scroll: f32,
+}
+static DECORATIONS: Property<TextStyle, Decorations> = Property {
+    name: "decorations",
+    read: |style| &style.decorations,
+    write: |style| &mut style.decorations,
+    inherit: false,
+    default: None,
+    validate: |value| {
+        value.scroll.is_finite()
+            && value.scroll >= 0.
+            && value.marks.iter().all(|(rect, _)| {
+                rect.x.is_finite()
+                    && rect.y.is_finite()
+                    && rect.size.width.is_finite()
+                    && rect.size.height.is_finite()
+                    && rect.size.width >= 0.
+                    && rect.size.height >= 0.
+            })
+    },
+    equal: PartialEq::eq,
+    affects: passes::EXTRACT,
+};
+static SINGLE_LINE: Property<TextStyle, bool> = Property {
+    name: "single_line",
+    read: |style| &style.single_line,
+    write: |style| &mut style.single_line,
+    inherit: false,
+    default: Some(|| false),
+    validate: |_| true,
+    equal: PartialEq::eq,
+    affects: passes::TEXT | passes::MEASURE,
+};
 impl TextStyle {
+    pub const SINGLE_LINE: &'static Property<Self, bool> = &SINGLE_LINE;
+    pub const DECORATIONS: &'static Property<Self, Decorations> = &DECORATIONS;
     pub const SIZE: &'static Property<Self, f32> = &FONT_SIZE;
     pub const COLOR: &'static Property<Self, u32> = &TEXT_COLOR;
 }

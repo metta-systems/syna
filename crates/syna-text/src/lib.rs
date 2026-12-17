@@ -9,6 +9,8 @@ use parley::{
     StyleProperty, fontique::Blob,
 };
 use syna_layout::{Rect, Size};
+mod editing;
+pub use editing::*;
 use ttf_parser::{Face, GlyphId};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,7 +59,7 @@ struct Cached {
     size: f32,
     scale: f32,
     width: f32,
-    layout: Layout<()>,
+    layout: Arc<Layout<()>>,
     paragraph: Arc<Paragraph>,
     bytes: usize,
 }
@@ -119,6 +121,11 @@ impl Text {
 
     /// Width is in output pixels. Scale converts the requested em size to pixels.
     pub fn paragraph(&mut self, text: &str, size: f32, scale: f32, width: f32) -> Arc<Paragraph> {
+        self.shaped(text, size, scale, width).paragraph
+    }
+
+    /// Keep a stable cursor map alongside the exact glyphs sent to the renderer.
+    pub fn shaped(&mut self, text: &str, size: f32, scale: f32, width: f32) -> Shaped {
         assert!(width >= 0. && size > 0. && scale > 0. && (size * scale).is_finite());
         let index = self.cache.iter().position(|entry| {
             entry.size == size && entry.scale == scale && entry.text.as_ref() == text
@@ -127,12 +134,15 @@ impl Text {
             let entry = self.cache.remove(index).unwrap();
             if entry.width == width {
                 self.stats.hits += 1;
-                let result = entry.paragraph.clone();
+                let result = Shaped {
+                    paragraph: entry.paragraph.clone(),
+                    layout: entry.layout.clone(),
+                };
                 self.cache.push_front(entry);
                 return result;
             }
             self.stats.bytes -= entry.bytes;
-            entry.layout
+            Arc::unwrap_or_clone(entry.layout)
         } else {
             self.stats.shapes += 1;
             let mut builder = self
@@ -164,6 +174,7 @@ impl Text {
                             .sum::<usize>()
                 })
                 .sum::<usize>();
+        let layout = Arc::new(layout);
         if bytes <= self.budget {
             while self.stats.bytes + bytes > self.budget {
                 self.stats.bytes -= self.cache.pop_back().unwrap().bytes;
@@ -175,12 +186,12 @@ impl Text {
                 size,
                 scale,
                 width,
-                layout,
+                layout: layout.clone(),
                 paragraph: paragraph.clone(),
                 bytes,
             });
         }
-        paragraph
+        Shaped { layout, paragraph }
     }
 
     fn extract(&self, layout: &Layout<()>) -> Paragraph {
@@ -295,6 +306,28 @@ mod tests {
         assert_eq!(empty.size.width, 0.);
         assert!(empty.ink.is_none());
     }
+    #[test]
+    fn cursor_map_survives_reflow_and_eviction() {
+        let mut text = engine(32768);
+        let sample = "word שלום word";
+        let initial = text.shaped(sample, 16., 1., 300.);
+        let end = initial.caret(Caret::at(sample.len()));
+        let narrow = text.shaped(sample, 16., 1., 45.);
+        assert!(narrow.caret(Caret::at(sample.len())).y > end.y);
+        assert!(
+            narrow
+                .selection(Caret::at(0), Caret::at(sample.len()))
+                .len()
+                >= 3
+        );
+        for index in 0..100 {
+            text.paragraph(&index.to_string(), 16., 1., 30.);
+        }
+        assert!(text.stats().evictions > 0);
+        assert_eq!(initial.caret(Caret::at(sample.len())), end);
+        assert_eq!(initial.hit(0., 2.).byte, 0);
+    }
+
     #[test]
     fn reflow_reuses_shaping_and_matches_fresh_layout() {
         let mut text = engine(65536);
