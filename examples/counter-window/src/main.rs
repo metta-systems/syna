@@ -10,7 +10,7 @@ use counter::Counter;
 use input::HostInput;
 use std::time::Instant;
 use syna::input::{Input, Key};
-use syna::render::{Event, Worker, cpu_frame};
+use syna::render::{Event, OfferError, Worker, cpu_frame};
 use syna::scene::Scene;
 use syna::wgpu::Gpu;
 use winit::{
@@ -197,6 +197,7 @@ struct App {
     worker: Option<Worker>,
     counter: WidgetCounter,
     recover: bool,
+    snapshot_epoch: Option<u64>,
     commands: syna::render::AnimationCommands,
     smoke: bool,
     hidden: bool,
@@ -234,6 +235,23 @@ impl App {
         self.send(false);
     }
 
+    fn submit(&mut self, journal: syna::scene::Transaction) {
+        let snapshot = journal.base.is_none().then_some(journal.epoch);
+        match self.worker.as_mut().unwrap().offer(journal) {
+            Ok(()) => {
+                self.recover = false;
+                if snapshot.is_some() {
+                    self.snapshot_epoch = snapshot;
+                }
+            }
+            Err(OfferError::Busy(_)) => self.recover = true,
+            Err(error) => {
+                eprintln!("Cannot submit render transaction: {error}");
+                self.shutdown();
+            }
+        }
+    }
+
     fn send(&mut self, expose: bool) {
         let window = self.window.as_ref().unwrap();
         let physical = window.inner_size();
@@ -255,17 +273,22 @@ impl App {
         let limits = ClientBounds::new(self.counter.window_size());
         limits.apply(window, self.limits);
         self.limits = Some(limits);
-        if let Some(journal) = &transaction {
-            self.commands.record(journal);
+        if let Some(journal) = &transaction
+            && let Err(error) = self
+                .commands
+                .record(journal, self.worker.as_ref().unwrap().staging_limit())
+        {
+            eprintln!("{error}");
+            self.shutdown();
+            return;
         }
         if self.recover {
             return;
         }
-        let worker = self.worker.as_mut().unwrap();
         if let Some(transaction) = transaction {
-            self.recover = worker.offer(transaction).is_err();
+            self.submit(transaction);
         } else if expose {
-            worker.request_redraw();
+            self.worker.as_mut().unwrap().request_redraw();
         }
     }
 }
@@ -458,19 +481,31 @@ impl ApplicationHandler<Action> for App {
                     self.shutdown();
                     return;
                 }
+                Event::Applied {
+                    epoch,
+                    result: Err(error),
+                    ..
+                } if self.snapshot_epoch == Some(epoch) => {
+                    eprintln!("Recovery snapshot at epoch {epoch} rejected: {error:?}");
+                    self.shutdown();
+                    return;
+                }
                 Event::Applied { result: Err(_), .. } => self.recover = true,
                 Event::Applied {
                     epoch,
                     result: Ok(()),
                     ..
-                } => self.commands.acknowledge(epoch),
+                } => {
+                    if self.snapshot_epoch == Some(epoch) {
+                        self.snapshot_epoch = None;
+                    }
+                    self.commands.acknowledge(epoch);
+                }
                 _ => {}
             }
         }
         if self.recover && worker.queued() == 0 {
-            self.recover = worker
-                .offer(self.commands.snapshot(self.counter.extractor.scene()))
-                .is_err();
+            self.submit(self.commands.snapshot(self.counter.extractor.scene()));
         }
     }
     fn window_event(&mut self, _events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -534,6 +569,7 @@ fn main() -> Result<(), String> {
         next_frame: None,
 
         recover: false,
+        snapshot_epoch: None,
         commands: Default::default(),
         smoke: std::env::args().nth(1).as_deref() == Some("--smoke"),
         hidden: false,

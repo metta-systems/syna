@@ -92,22 +92,26 @@ pub struct Transaction {
     pub epoch: u64,
     pub ops: Vec<Op>,
 }
+impl Op {
+    /// Inline operation plus the immutable payload charged to the queue.
+    pub fn bytes(&self) -> usize {
+        size_of::<Self>()
+            + match self {
+                Op::Create(_, visual) | Op::Set(_, visual) => match &visual.paint {
+                    Paint::Glyphs { glyphs, .. } => size_of_val(glyphs.as_ref()),
+                    _ => 0,
+                },
+                Op::Load(_, bytes) => bytes.len(),
+                _ => 0,
+            }
+    }
+}
+
 impl Transaction {
     pub fn bytes(&self) -> usize {
         size_of::<Self>()
-            + self.ops.capacity() * size_of::<Op>()
-            + self
-                .ops
-                .iter()
-                .map(|op| match op {
-                    Op::Create(_, visual) | Op::Set(_, visual) => match &visual.paint {
-                        Paint::Glyphs { glyphs, .. } => size_of_val(glyphs.as_ref()),
-                        _ => 0,
-                    },
-                    Op::Load(_, bytes) => bytes.len(),
-                    _ => 0,
-                })
-                .sum::<usize>()
+            + (self.ops.capacity() - self.ops.len()) * size_of::<Op>()
+            + self.ops.iter().map(Op::bytes).sum::<usize>()
     }
 }
 

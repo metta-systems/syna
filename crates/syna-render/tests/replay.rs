@@ -1,6 +1,6 @@
 use core::time::Duration;
 use std::{sync::mpsc, time::Instant};
-use syna_render::{Event, Retirement, Worker, cpu_frame};
+use syna_render::{Event, OfferError, Retirement, Worker, cpu_frame};
 use syna_scene::{Error, Ids, Op, Paint, Rect, Scene, Size, Transaction, Visual};
 
 fn panel(color: u32) -> Visual {
@@ -176,9 +176,12 @@ fn stalled_consumer_returns_credits_and_preserves_commands() {
                 .offer(delta(epoch, vec![Op::Set(id, panel(epoch as u32))]))
                 .unwrap();
         }
-        let ordered = worker
+        let OfferError::Busy(ordered) = worker
             .offer(delta(1001, vec![Op::Animate(id, 43)]))
-            .unwrap_err();
+            .unwrap_err()
+        else {
+            panic!("expected temporary congestion")
+        };
         assert_eq!(worker.queued(), 2);
         assert!(worker.bytes() <= budget && worker.pending_bytes() <= budget);
         println!(
@@ -233,4 +236,204 @@ fn shared_edges_snap_once_at_fractional_scales() {
             f64::from((160.75_f32 * scale).round())
         );
     }
+}
+
+const HOST_BUDGET: usize = 2 * 1024 * 1024;
+
+#[test]
+fn individually_small_deltas_can_require_an_oversized_snapshot() {
+    let mut ids = Ids::default();
+    let mut scene = Scene::default();
+    for epoch in 1..=2 {
+        let creates = (0..10_000)
+            .map(|_| Op::Create(ids.allocate(), panel(0xff)))
+            .collect();
+        let journal = delta(epoch, creates);
+        assert!(journal.bytes() <= HOST_BUDGET);
+        scene.apply(&journal).unwrap();
+    }
+    let snapshot = scene.snapshot();
+    assert!(snapshot.bytes() > HOST_BUDGET);
+    let (sent, received) = mpsc::channel();
+    let mut worker = Worker::spawn(
+        2,
+        HOST_BUDGET,
+        || {},
+        move |scene, _, _| {
+            sent.send(scene.clone()).unwrap();
+            Ok(())
+        },
+    );
+    let total = snapshot.bytes();
+    worker.offer(snapshot).unwrap();
+    assert_eq!(worker.staging_bytes(), total);
+    assert!(matches!(
+        worker.offer(delta(3, vec![])),
+        Err(OfferError::Busy(_))
+    ));
+    assert_eq!(drain_transfer(&mut worker), (1, Ok(())));
+    assert_eq!(
+        received.recv_timeout(Duration::from_secs(3)).unwrap(),
+        scene
+    );
+}
+
+fn drain_transfer(worker: &mut Worker) -> (usize, Result<(), Error>) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut credits = 0;
+    loop {
+        assert!(Instant::now() < deadline);
+        assert!(worker.bytes() <= worker.byte_limit());
+        assert_eq!(worker.queued(), 1);
+        match worker.poll() {
+            Some(Event::Staged { bytes }) => {
+                assert!(bytes <= worker.byte_limit());
+                credits += 1;
+            }
+            Some(Event::Applied { result, .. }) => {
+                assert_eq!(
+                    (worker.queued(), worker.bytes(), worker.staging_bytes()),
+                    (0, 0, 0)
+                );
+                return (credits, result);
+            }
+            None => std::thread::yield_now(),
+            event => panic!("unexpected event {event:?}"),
+        }
+    }
+}
+
+#[test]
+fn oversized_resource_is_validated_once_after_transfer() {
+    let mut worker = Worker::spawn(
+        2,
+        HOST_BUDGET,
+        || {},
+        |_, _, _| panic!("invalid font rendered"),
+    );
+    let resource = Op::Load(1, vec![0; HOST_BUDGET + 1].into());
+    worker.offer(delta(1, vec![resource])).unwrap();
+    assert_eq!(drain_transfer(&mut worker), (1, Err(Error::Resource)));
+}
+
+#[test]
+fn permanent_rejection_needs_no_wakeup_or_retry() {
+    let mut worker = Worker::spawn(1, 512, || panic!("unexpected wake"), |_, _, _| Ok(()))
+        .with_staging_limit(1024);
+    let resource = Op::Load(1, vec![0; 1024].into());
+    assert!(matches!(
+        worker.offer(delta(1, vec![resource])),
+        Err(OfferError::TooLarge { limit: 1024, .. })
+    ));
+    assert_eq!(
+        (worker.queued(), worker.bytes(), worker.staging_bytes()),
+        (0, 0, 0)
+    );
+    let mut tiny = Worker::spawn(1, 1, || {}, |_, _, _| Ok(()));
+    assert!(matches!(
+        tiny.offer(delta(1, vec![])),
+        Err(OfferError::BudgetTooSmall { .. })
+    ));
+}
+
+#[test]
+fn dropping_a_partial_epoch_never_renders_its_prefix() {
+    let (wake, credits) = mpsc::channel();
+    let (sent, received) = mpsc::channel();
+    let mut worker = Worker::spawn(
+        1,
+        512,
+        move || wake.send(()).unwrap(),
+        move |scene, _, _| {
+            sent.send(scene.epoch).unwrap();
+            Ok(())
+        },
+    );
+    let mut ids = Ids::default();
+    let ops = (0..100)
+        .map(|_| Op::Create(ids.allocate(), panel(1)))
+        .collect();
+    worker.offer(delta(1, ops)).unwrap();
+    credits.recv_timeout(Duration::from_secs(3)).unwrap();
+    // Withhold the first credit so the sender cannot finish.
+    drop(worker);
+    assert!(matches!(
+        received.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+}
+
+#[test]
+fn invalid_final_chunk_leaves_the_previous_scene_intact() {
+    let (send, received) = mpsc::channel();
+    let mut worker = Worker::spawn(
+        1,
+        512,
+        || {},
+        move |scene, _, _| {
+            send.send(scene.clone()).unwrap();
+            Ok(())
+        },
+    );
+    let id = Ids::default().allocate();
+    worker
+        .offer(delta(1, vec![Op::Create(id, panel(1))]))
+        .unwrap();
+    assert_eq!(drain_transfer(&mut worker), (0, Ok(())));
+    let mut ops = vec![Op::Set(id, panel(2)); 30];
+    ops.push(Op::Create(id, panel(3)));
+    worker.offer(delta(2, ops)).unwrap();
+    let (credits, result) = drain_transfer(&mut worker);
+    assert!(credits > 0);
+    assert_eq!(result, Err(Error::Visual));
+    worker.offer(delta(2, vec![Op::Animate(id, 1)])).unwrap();
+    assert_eq!(drain_transfer(&mut worker), (0, Ok(())));
+    for epoch in [1, 2] {
+        let scene = received.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_eq!(scene.epoch, epoch);
+        assert_eq!(scene.visual(id).unwrap().color, 1);
+    }
+}
+
+#[test]
+fn exact_one_operation_budget_drains_prior_work_before_staging() {
+    let id = Ids::default().allocate();
+    let first = delta(1, vec![Op::Create(id, panel(1))]);
+    let budget = first.bytes();
+    let mut worker = Worker::spawn(2, budget, || {}, |_, _, _| Ok(()));
+    worker.offer(first).unwrap();
+    let second = delta(2, vec![Op::Set(id, panel(2)), Op::Set(id, panel(3))]);
+    worker.offer(second).unwrap();
+    assert_eq!(worker.queued(), 1);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        assert!(Instant::now() < deadline);
+        if let Some(event) = worker.poll() {
+            assert!(matches!(
+                event,
+                Event::Applied {
+                    epoch: 1,
+                    result: Ok(()),
+                    ..
+                }
+            ));
+            break;
+        }
+        std::thread::yield_now();
+    }
+    assert_eq!(drain_transfer(&mut worker), (1, Ok(())));
+}
+
+#[test]
+fn command_overflow_rejects_the_entire_batch_until_acknowledged() {
+    let id = Ids::default().allocate();
+    let mut commands = syna_render::AnimationCommands::default();
+    let limit = 2 * size_of::<Op>();
+    commands
+        .record(&delta(1, vec![Op::Animate(id, 1)]), limit)
+        .unwrap();
+    let batch = delta(2, vec![Op::Animate(id, 2), Op::Animate(id, 3)]);
+    assert!(commands.record(&batch, limit).is_err());
+    commands.acknowledge(1);
+    commands.record(&batch, limit).unwrap();
 }

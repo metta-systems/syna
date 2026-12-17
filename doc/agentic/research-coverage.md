@@ -8,6 +8,8 @@ All six prototypes in research 04 exist. The strongest evidence is for retained 
 
 ### A valid scene can be too large to recover
 
+**Update** — [Phase 13](plan/13-render-recovery.md) resolved the failure described below. The reproduction records the original behavior.
+
 [Worker::offer](../../crates/syna-render/src/lib.rs) returns the journal on either temporary congestion or a permanent size violation. The [window example](../../examples/counter-window/src/main.rs) waits for the queue to drain and offers a snapshot. An oversized snapshot will still fail on an empty queue.
 
 I reproduced this with the solid panel from the [replay tests](../../crates/syna-render/tests/replay.rs). Allocate 20,000 distinct IDs, collect their creates into an epoch 1 delta, apply it to a local scene and offer the delta and then the scene snapshot to a fresh two-slot worker with the example's 2 MiB limit. Both measured 2,240,048 bytes and both were rejected. Queued and pending bytes stayed at zero. This exercises the worker directly. The counter itself is much smaller.

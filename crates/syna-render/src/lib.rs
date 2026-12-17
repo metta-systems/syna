@@ -2,13 +2,20 @@
 extern crate alloc;
 
 mod cpu;
+mod staging;
 use alloc::collections::VecDeque;
 pub use cpu::*;
+use staging::{Assembly, Chunk, Transfer};
 use std::{sync::mpsc, thread};
 use syna_scene::{Error, Op, Rect, Scene, Transaction};
 
 #[derive(Debug)]
 pub enum Event {
+    /// Transfer credit only. The published epoch has not changed.
+    Staged {
+        bytes: usize,
+    },
+    /// Final credit. For staged journals bytes covers only the final chunk.
     Applied {
         epoch: u64,
         bytes: usize,
@@ -25,12 +32,22 @@ pub enum Event {
 #[derive(Default)]
 pub struct AnimationCommands(VecDeque<(u64, syna_scene::VisualId, u64)>);
 impl AnimationCommands {
-    pub fn record(&mut self, journal: &Transaction) {
+    /// Bound unacknowledged commands by their eventual snapshot cost.
+    pub fn record(&mut self, journal: &Transaction, limit: usize) -> Result<(), &'static str> {
+        let added = journal
+            .ops
+            .iter()
+            .filter(|op| matches!(op, Op::Animate(..)))
+            .count();
+        if self.0.len() + added > limit / size_of::<Op>() {
+            return Err("unacknowledged animation commands exceed the staging budget");
+        }
         for op in &journal.ops {
             if let Op::Animate(id, command) = op {
                 self.0.push_back((journal.epoch, *id, *command));
             }
         }
+        Ok(())
     }
     pub fn acknowledge(&mut self, epoch: u64) {
         while self
@@ -43,17 +60,49 @@ impl AnimationCommands {
     }
     pub fn snapshot(&self, scene: &Scene) -> Transaction {
         let mut snapshot = scene.snapshot();
-        for &(epoch, id, command) in &self.0 {
-            if epoch <= scene.epoch && scene.visual(id).is_some() {
-                snapshot.ops.push(Op::Animate(id, command));
-            }
-        }
+        let live = self.0.iter().filter_map(|&(epoch, id, command)| {
+            (epoch <= scene.epoch && scene.visual(id).is_some()).then_some(Op::Animate(id, command))
+        });
+        snapshot.ops.reserve_exact(live.clone().count());
+        snapshot.ops.extend(live);
         snapshot
     }
 }
 
+/// Only Busy can be retried after a credit. All failures return ownership.
+#[derive(Debug)]
+pub enum OfferError {
+    Busy(Transaction),
+    TooLarge {
+        journal: Transaction,
+        bytes: usize,
+        limit: usize,
+    },
+    BudgetTooSmall {
+        journal: Transaction,
+        minimum: usize,
+        limit: usize,
+    },
+}
+
+impl core::fmt::Display for OfferError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Busy(_) => formatter.write_str("render queue busy"),
+            Self::TooLarge { bytes, limit, .. } => write!(
+                formatter,
+                "transaction needs {bytes} bytes, increase the {limit}-byte staging limit"
+            ),
+            Self::BudgetTooSmall { minimum, limit, .. } => write!(
+                formatter,
+                "increase render queue budget from {limit} to at least {minimum} bytes"
+            ),
+        }
+    }
+}
+
 pub struct Worker {
-    sender: Option<mpsc::SyncSender<Option<Transaction>>>,
+    sender: Option<mpsc::SyncSender<Option<Chunk>>>,
     events: mpsc::Receiver<Event>,
     thread: Option<thread::JoinHandle<()>>,
     limit: usize,
@@ -61,6 +110,8 @@ pub struct Worker {
     queued: usize,
     bytes: usize,
     pending: Option<Transaction>,
+    staging_limit: usize,
+    transfer: Option<Transfer>,
     redraw: bool,
 }
 
@@ -89,17 +140,26 @@ impl Worker {
     ) -> Self {
         assert!(limit > 0);
         // Reserve one control slot for a coalesced window expose.
-        let (sender, receiver) = mpsc::sync_channel::<Option<Transaction>>(limit + 1);
+        let (sender, receiver) = mpsc::sync_channel::<Option<Chunk>>(limit + 1);
         let (feedback, events) = mpsc::channel();
         let thread = thread::spawn(move || {
             let mut scene = Scene::default();
             let mut retired = 0;
+            let mut assembly = Assembly::default();
             for message in receiver {
-                let (damage, ops) = if let Some(journal) = message {
+                let (damage, ops) = if let Some(chunk) = message {
+                    let bytes = chunk.journal.bytes();
+                    let Some(journal) = assembly.push(chunk) else {
+                        if feedback.send(Event::Staged { bytes }).is_err() {
+                            break;
+                        }
+                        wake();
+                        continue;
+                    };
                     let result = scene.apply(&journal);
                     let event = Event::Applied {
                         epoch: journal.epoch,
-                        bytes: journal.bytes(),
+                        bytes,
                         result: result.as_ref().map(|_| ()).map_err(|error| *error),
                     };
                     if feedback.send(event).is_err() {
@@ -143,33 +203,92 @@ impl Worker {
             queued: 0,
             bytes: 0,
             pending: None,
+            staging_limit: byte_limit.max(32 * 1024 * 1024),
+            transfer: None,
             redraw: false,
         }
     }
 
+    /// Configure the maximum logical journal size before submitting work.
+    pub fn with_staging_limit(mut self, bytes: usize) -> Self {
+        assert!(bytes >= self.byte_limit && self.transfer.is_none());
+        self.staging_limit = bytes;
+        self
+    }
+
+    pub fn byte_limit(&self) -> usize {
+        self.byte_limit
+    }
+    pub fn staging_limit(&self) -> usize {
+        self.staging_limit
+    }
+    /// Total logical size reserved for the active staged journal.
+    pub fn staging_bytes(&self) -> usize {
+        self.transfer.as_ref().map_or(0, |transfer| transfer.bytes)
+    }
+
     fn flush(&mut self) {
-        if let Some(transaction) = &self.pending {
-            let bytes = transaction.bytes();
-            if self.queued < self.limit && bytes <= self.byte_limit - self.bytes {
-                let message = self.pending.take().unwrap();
-                match self.sender.as_ref().unwrap().try_send(Some(message)) {
-                    Ok(()) => {
-                        self.queued += 1;
-                        self.bytes += bytes;
-                    }
-                    Err(
-                        mpsc::TrySendError::Full(message)
-                        | mpsc::TrySendError::Disconnected(message),
-                    ) => self.pending = message,
-                }
+        let chunk = if let Some(transfer) = &mut self.transfer {
+            // One fragment in flight. Its credit advances the transfer.
+            if self.queued != 0 {
+                return;
             }
+            transfer.next(self.byte_limit)
+        } else {
+            let Some(transaction) = &self.pending else {
+                return;
+            };
+            if self.queued >= self.limit || transaction.bytes() > self.byte_limit - self.bytes {
+                return;
+            }
+            Chunk::whole(self.pending.take().unwrap())
+        };
+        let bytes = chunk.journal.bytes();
+        // Credits reserve every data slot. One extra slot is reserved for redraw.
+        match self.sender.as_ref().unwrap().try_send(Some(chunk)) {
+            Ok(()) => {
+                self.queued += 1;
+                self.bytes += bytes;
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => {
+                // The worker has already posted Failed.
+                self.transfer = None;
+            }
+            Err(mpsc::TrySendError::Full(_)) => unreachable!("reserved queue slot"),
         }
     }
-    /// At most one extra journal of byte_limit bytes. Return ordered overflow
-    /// to its owner for retry. Only adjacent writes to one visual can collapse.
-    pub fn offer(&mut self, mut journal: Transaction) -> Result<(), Transaction> {
-        if journal.bytes() > self.byte_limit {
-            return Err(journal);
+    /// Oversized journals drain the queue, then stream under the same byte
+    /// budget. Poll credits until the final Applied event, including on idle UI.
+    pub fn offer(&mut self, mut journal: Transaction) -> Result<(), OfferError> {
+        if journal.ops.is_empty() {
+            journal.ops.shrink_to_fit();
+        }
+        let bytes = journal.bytes();
+        if bytes > self.staging_limit {
+            return Err(OfferError::TooLarge {
+                journal,
+                bytes,
+                limit: self.staging_limit,
+            });
+        }
+        if self.transfer.is_some() {
+            return Err(OfferError::Busy(journal));
+        }
+        if bytes > self.byte_limit {
+            let minimum = Transfer::minimum(&journal);
+            if self.byte_limit < minimum {
+                return Err(OfferError::BudgetTooSmall {
+                    journal,
+                    minimum,
+                    limit: self.byte_limit,
+                });
+            }
+            if self.pending.is_some() {
+                return Err(OfferError::Busy(journal));
+            }
+            self.transfer = Some(Transfer::new(journal));
+            self.flush();
+            return Ok(());
         }
         if let Some(previous) = &self.pending {
             match (&previous.ops[..], &journal.ops[..]) {
@@ -180,7 +299,7 @@ impl Worker {
                 {
                     journal.base = previous.base;
                 }
-                _ => return Err(journal),
+                _ => return Err(OfferError::Busy(journal)),
             }
         }
         self.pending = Some(journal);
@@ -207,7 +326,12 @@ impl Worker {
         if matches!(event, Event::Redrawn) {
             self.redraw = false;
         }
-        if let Event::Applied { bytes, .. } = &event {
+        if let Event::Applied { bytes, .. } | Event::Staged { bytes } = &event {
+            if matches!(event, Event::Applied { .. })
+                && self.transfer.as_ref().is_some_and(Transfer::finished)
+            {
+                self.transfer = None;
+            }
             self.bytes -= bytes;
             self.queued -= 1;
             self.flush();

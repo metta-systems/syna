@@ -2,11 +2,13 @@
 
 [Phases 1–12](plan/README.md) delivered the retained counter and the public Syna facade followed in [ADR 0019](adr/0019-syna-facade.md). The [research review](research-coverage.md) found two immediate problems. Large snapshots can prevent recovery, and a small edit can still trigger work across the entire UI.
 
-Start with recovery. Measure each stage before changing its algorithms. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
+[Phase 13](plan/13-render-recovery.md) completed recovery. Continue with phase 14. Measure each stage before changing its algorithms. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
 
 The following phases are proposed. Before implementing each one, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
 
 ## 13. Guarantee progress after render rejection
+
+Completed under [ADR 0020](adr/0020-bounded-staging.md). See [results](plan/13-render-recovery.md).
 
 1. Reproduce the 20,000-panel failure in the render replay tests. Cover a single large resource, an oversized recovery snapshot and temporary saturation separately.
 2. Distinguish permanent size failure from a busy worker. Decide whether to stage large snapshots atomically or expose a supported size limit. Give the host a defined response to each outcome.

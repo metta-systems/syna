@@ -144,7 +144,7 @@ fn animated_input_and_resize() {
 #[test]
 fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
     use std::sync::mpsc;
-    use syna::render::{AnimationCommands, Worker};
+    use syna::render::{AnimationCommands, Event, OfferError, Worker};
     use syna::scene::Op;
     let (release, gate) = mpsc::channel();
     let (sent, received) = mpsc::channel();
@@ -152,7 +152,7 @@ fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
     let timeout = Duration::from_secs(5);
     let mut worker = Worker::spawn(
         1,
-        2 * 1024 * 1024,
+        16 * 1024,
         move || wake.send(()).unwrap(),
         move |scene, _, ops| {
             if scene.epoch == 1 {
@@ -180,9 +180,34 @@ fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
         .id(counter.increment.0, syna::extract::VisualRole::Background)
         .unwrap();
     initial.ops.push(Op::Animate(id, 1));
-    commands.record(&initial);
+    commands.record(&initial, worker.staging_limit()).unwrap();
+    let font = initial
+        .ops
+        .iter()
+        .find(|op| matches!(op, Op::Load(..)))
+        .unwrap()
+        .clone();
+    assert!(font.bytes() > worker.byte_limit());
+    let applied = |worker: &mut Worker| {
+        let mut chunks = 0;
+        loop {
+            events.recv_timeout(timeout).unwrap();
+            assert!(worker.bytes() <= worker.byte_limit());
+            match worker.poll().unwrap() {
+                Event::Staged { .. } => chunks += 1,
+                Event::Applied { epoch, result, .. } => {
+                    assert!(chunks > 0);
+                    return (epoch, result);
+                }
+                event => panic!("unexpected event {event:?}"),
+            }
+        }
+    };
     worker.offer(initial).unwrap();
-    // Withhold credits while the first frame is blocked.
+    let (epoch, result) = applied(&mut worker);
+    result.unwrap();
+    commands.acknowledge(epoch);
+    // The first render is blocked. Queue a multipart delta with a stale base.
     let at = Duration::from_millis;
     counter.input(&pointer(
         at(10),
@@ -190,14 +215,18 @@ fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
         [210., 225.],
     ));
     let mut bad = counter.update_at(640., 360., at(10)).1.unwrap();
+    bad.ops.push(font);
     bad.ops.push(Op::Animate(id, 2));
     bad.base = Some(0);
-    commands.record(&bad);
+    commands.record(&bad, worker.staging_limit()).unwrap();
     worker.offer(bad).unwrap();
     let mut overflow = counter.update_at(720., 420., at(50)).1.unwrap();
     overflow.ops.push(Op::Animate(id, 3));
-    commands.record(&overflow);
-    assert!(worker.offer(overflow).is_err());
+    commands.record(&overflow, worker.staging_limit()).unwrap();
+    assert!(matches!(worker.offer(overflow), Err(OfferError::Busy(_))));
+    assert_eq!(worker.queued(), 1);
+    assert_eq!(worker.pending_bytes(), 0);
+    assert!(worker.staging_bytes() <= worker.staging_limit());
     counter.input(&pointer(
         at(60),
         PointerChange::Up(PointerButton::Primary),
@@ -207,20 +236,13 @@ fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
     counter.update_at(720., 420., at(60));
     counter.update_at(720., 420., at(120));
     release.send(()).unwrap();
-    for success in [true, false, true] {
-        events.recv_timeout(timeout).unwrap();
-        let Some(syna::render::Event::Applied { epoch, result, .. }) = worker.poll() else {
-            panic!("missing credit")
-        };
-        assert_eq!(result.is_ok(), success);
-        if success {
-            commands.acknowledge(epoch);
-        } else {
-            worker
-                .offer(commands.snapshot(counter.extractor.scene()))
-                .unwrap();
-        }
-    }
+    assert_eq!(applied(&mut worker).1, Err(syna::scene::Error::Epoch));
+    worker
+        .offer(commands.snapshot(counter.extractor.scene()))
+        .unwrap();
+    let (epoch, result) = applied(&mut worker);
+    result.unwrap();
+    commands.acknowledge(epoch);
     assert_eq!(received.recv_timeout(timeout).unwrap().1, [1]);
     let (presented, replayed) = received.recv_timeout(timeout).unwrap();
     assert_eq!(replayed, [2, 3]);
