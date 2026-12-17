@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 use syna_core::{Background, PaintStyle, Rect, Size};
 use syna_core::{Entity, Label, Layout, Signal, TextStyle, World};
 use syna_extract::Extractor;
-use syna_input::{Dispatcher, Event, Interactive};
+use syna_input::{Dispatcher, Interactive};
 use syna_scene::Transaction;
 use syna_text::Text;
 
@@ -19,6 +19,7 @@ pub struct Counter {
     label: Entity,
     signal: Signal<u64>,
     heading: Entity,
+    #[cfg(test)]
     hint: Entity,
     dispatcher: Dispatcher,
 
@@ -79,6 +80,7 @@ impl Default for Counter {
             label,
             signal,
             heading,
+            #[cfg(test)]
             hint,
             dispatcher: Dispatcher::default(),
 
@@ -90,6 +92,7 @@ impl Default for Counter {
     }
 }
 impl Counter {
+    #[cfg(test)]
     pub fn interactive() -> Self {
         let mut counter = Self::default();
         counter
@@ -102,7 +105,8 @@ impl Counter {
             .unwrap();
         counter
     }
-    pub fn input(&mut self, event: &Event) -> (bool, bool) {
+    #[cfg(test)]
+    pub fn input(&mut self, event: &syna_input::Event) -> (bool, bool) {
         let before = self.dispatcher.focus();
         let outcome = self
             .dispatcher

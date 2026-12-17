@@ -343,6 +343,7 @@ dependencies = [
  "syna-scene",
  "syna-text",
  "syna-wgpu",
+ "syna-widgets",
  "vello_cpu",
  "winit",
 ]
@@ -2201,6 +2202,14 @@ dependencies = [
  "syna-render",
  "syna-scene",
  "vello",
+]
+
+[[package]]
+name = "syna-widgets"
+version = "0.1.0"
+dependencies = [
+ "syna-core",
+ "syna-input",
 ]
 
 [[package]]

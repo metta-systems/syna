@@ -122,6 +122,8 @@ pub struct Dispatcher {
     targets: Vec<(Entity, Rect)>,
     focus: Option<Entity>,
     captured: HashMap<u64, Entity>,
+    positions: HashMap<u64, [f32; 2]>,
+    hovered: Option<Entity>,
     armed: Option<(Key, Entity)>,
     inactive: bool,
 }
@@ -131,6 +133,35 @@ impl Dispatcher {
     }
     pub fn capture(&self, id: u64) -> Option<Entity> {
         self.captured.get(&id).copied()
+    }
+
+    /// Pointer zero is the host cursor. Touch contacts have no persistent hover.
+    pub fn hovered(&self) -> Option<Entity> {
+        self.hovered
+    }
+
+    pub fn pressed(&self, entity: Entity) -> bool {
+        self.armed
+            .as_ref()
+            .is_some_and(|(_, target)| *target == entity)
+            || self.captured.iter().any(|(pointer, target)| {
+                *target == entity
+                    && self.positions.get(pointer).is_some_and(|point| {
+                        let placement = self.nodes[target].placement;
+                        placement
+                            .bounds
+                            .intersect(placement.clip)
+                            .is_some_and(|region| contains(region, *point))
+                    })
+            })
+    }
+
+    fn refresh_hover(&mut self, world: &World) {
+        self.hovered = self
+            .positions
+            .get(&0)
+            .and_then(|point| self.hit(world, *point, &mut 0))
+            .filter(|target| self.capture(0).is_none_or(|captured| captured == *target));
     }
 
     /// Refresh after a successful UI commit. A rejected frame leaves the
@@ -165,6 +196,7 @@ impl Dispatcher {
             }
         }
         self.reconcile(world);
+        self.refresh_hover(world);
     }
 
     fn reconcile(&mut self, world: &World) {
@@ -172,6 +204,8 @@ impl Dispatcher {
             self.nodes.get(id).is_some_and(|node| node.visible) && enabled(world, *id)
         };
         self.captured.retain(|_, id| valid(id));
+        self.positions
+            .retain(|pointer, _| *pointer == 0 || self.captured.contains_key(pointer));
         if self
             .focus
             .is_some_and(|id| !valid(&id) || !focusable(world, id))
@@ -209,11 +243,7 @@ impl Dispatcher {
             .rev()
             .find(|(id, region)| {
                 *visits += 1;
-                point[0] >= region.x
-                    && point[0] < region.x + region.size.width
-                    && point[1] >= region.y
-                    && point[1] < region.y + region.size.height
-                    && enabled(world, *id)
+                contains(*region, point) && enabled(world, *id)
             })
             .map(|&(entity, _)| entity)
     }
@@ -299,6 +329,8 @@ impl Dispatcher {
                 self.inactive = !*focused;
                 if !focused {
                     self.captured.clear();
+                    self.positions.clear();
+                    self.hovered = None;
                     self.set_focus(None);
                 }
             }
@@ -343,8 +375,35 @@ impl Dispatcher {
             }
             _ => {}
         }
+        if let Input::Pointer {
+            id,
+            position,
+            change,
+        } = event.input
+        {
+            if change == PointerChange::Cancel
+                || (id != 0 && matches!(change, PointerChange::Up(_)))
+            {
+                self.positions.remove(&id);
+            } else if id == 0 || self.capture(id).is_some() {
+                self.positions.insert(id, position);
+            }
+            if id == 0 {
+                self.hovered = if self.capture(id).is_some() {
+                    self.capture(id).filter(|target| self.pressed(*target))
+                } else {
+                    hit.filter(|target| enabled(world, *target))
+                };
+            }
+        }
         result
     }
+}
+fn contains(region: Rect, point: [f32; 2]) -> bool {
+    point[0] >= region.x
+        && point[0] < region.x + region.size.width
+        && point[1] >= region.y
+        && point[1] < region.y + region.size.height
 }
 fn enabled(world: &World, id: Entity) -> bool {
     world

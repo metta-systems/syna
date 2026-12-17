@@ -119,6 +119,19 @@ impl Layout {
         );
     }
 
+    /// Stack children in equal-height rows using the fixed viewport layout.
+    pub fn fixed_rows(&mut self, entity: Entity, size: Size, height: f32, scroll: f32) {
+        assert!(height.is_finite() && height > 0.);
+        self.configure(
+            entity,
+            Viewport {
+                size,
+                scroll,
+                row_height: Some(height),
+            },
+        );
+    }
+
     fn configure(&mut self, entity: Entity, viewport: Viewport) {
         assert!(viewport.scroll >= 0.0 && viewport.scroll.is_finite());
         let node = self.state.nodes.entry(entity).or_default();
@@ -507,13 +520,6 @@ impl VirtualList {
             world.reparent(entity, Some(self.viewport), next).unwrap();
             self.rows.insert(index, entity);
         }
-        layout.configure(
-            self.viewport,
-            Viewport {
-                size,
-                scroll,
-                row_height: Some(row_height),
-            },
-        );
+        layout.fixed_rows(self.viewport, size, row_height, scroll);
     }
 }

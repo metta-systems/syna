@@ -108,6 +108,7 @@ impl HostInput {
 }
 
 /// Physical pointer samples and expected counts shared by headless and window replay.
+#[cfg(test)]
 pub fn trace(scale: f64) -> Vec<(Event, u64)> {
     use PointerChange::*;
     let down = Down(Button::Primary);
@@ -146,6 +147,59 @@ pub fn trace(scale: f64) -> Vec<(Event, u64)> {
             Event {
                 at: Duration::from_millis(index as u64 * 10),
                 modifiers: Modifiers::default(),
+                input,
+            },
+            count,
+        )
+    })
+    .collect()
+}
+
+pub fn widget_trace(scale: f64) -> Vec<(Event, u64)> {
+    use PointerChange::*;
+    let pointer = |x, y, change| Input::Pointer {
+        id: 0,
+        position: point(PhysicalPosition::new(x * scale, y * scale), scale),
+        change,
+    };
+    let down = Down(Button::Primary);
+    let up = Up(Button::Primary);
+    let key = |key, pressed, repeat| Input::Key {
+        key,
+        pressed,
+        repeat,
+    };
+    [
+        (Input::Focus(true), 0),
+        (pointer(210., 250., down), 0),
+        (pointer(210., 250., up), 0),
+        (pointer(210., 200., Move), 0),
+        (pointer(210., 200., down), 0),
+        (pointer(10., 10., Move), 0),
+        (pointer(10., 10., up), 0),
+        (pointer(210., 200., down), 0),
+        (pointer(210., 200., Cancel), 0),
+        (pointer(210., 200., down), 0),
+        (pointer(210., 200., up), 1),
+        (key(Key::Space, true, false), 1),
+        (key(Key::Space, true, true), 1),
+        (key(Key::Space, false, false), 2),
+        (key(Key::Tab, true, false), 2),
+        (key(Key::Tab, false, false), 2),
+        (key(Key::Enter, true, false), 2),
+        (key(Key::Enter, false, false), 0),
+        (pointer(210., 200., down), 0),
+        (Input::Focus(false), 0),
+        (pointer(210., 200., up), 0),
+        (Input::Focus(true), 0),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, (input, count))| {
+        (
+            Event {
+                at: Duration::from_millis(index as u64 * 10),
+                modifiers: Default::default(),
                 input,
             },
             count,

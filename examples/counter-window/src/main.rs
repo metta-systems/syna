@@ -1,4 +1,6 @@
 mod counter;
+mod widgets;
+use widgets::WidgetCounter;
 mod input;
 use counter::Counter;
 use input::HostInput;
@@ -137,8 +139,7 @@ struct App {
     proxy: EventLoopProxy<Action>,
     window: Option<Arc<Window>>,
     worker: Option<Worker>,
-    counter: Counter,
-    count: u64,
+    counter: WidgetCounter,
     recover: bool,
     hidden: bool,
     presented: bool,
@@ -170,13 +171,8 @@ impl App {
             self.shutdown();
             return;
         }
-        let (activate, focus_changed) = self.counter.input(event);
-        if activate {
-            self.count += 1;
-        }
-        if activate || focus_changed {
-            self.send(false);
-        }
+        self.counter.input(event);
+        self.send(false);
     }
 
     fn send(&mut self, expose: bool) {
@@ -190,7 +186,7 @@ impl App {
             (u64::from(physical.width) << 32) | u64::from(physical.height),
             Ordering::Relaxed,
         );
-        let transaction = self.counter.update(self.count, size.width, size.height);
+        let (_, transaction) = self.counter.update(size.width, size.height);
         if self.recover {
             return;
         }
@@ -246,7 +242,7 @@ impl ApplicationHandler<Action> for App {
                 if first_draw {
                     first_draw = false;
                     if smoke {
-                        check_pixels(&gpu.readback()?);
+                        widgets::check_startup(&gpu.readback()?);
                     }
                     let _ = display.send_event(Action::FirstDraw);
                 } else if gpu.last_draw_presented() {
@@ -306,9 +302,9 @@ impl ApplicationHandler<Action> for App {
             Action::Presented => self.presented = true,
             Action::Replay => {
                 assert!(self.presented, "no startup frame presented before input");
-                for (event, expected) in input::trace(window.scale_factor()) {
+                for (event, expected) in input::widget_trace(window.scale_factor()) {
                     self.route(&event);
-                    assert_eq!(self.count, expected);
+                    assert_eq!(self.counter.count(), expected);
                 }
             }
             Action::Resize => {
@@ -320,13 +316,13 @@ impl ApplicationHandler<Action> for App {
                 window.request_redraw();
             }
             Action::Finish => {
-                assert_eq!(self.count, 2);
+                assert_eq!(self.counter.count(), 0);
                 assert!(!self.hidden && !self.recover);
                 assert_eq!(self.worker.as_ref().unwrap().queued(), 0);
                 println!(
                     "Restored at {:?}, count {}, epoch {}",
                     window.inner_size(),
-                    self.count,
+                    self.counter.count(),
                     self.counter.extractor.scene().epoch
                 );
                 self.shutdown();
@@ -377,8 +373,15 @@ impl ApplicationHandler<Action> for App {
 }
 fn main() -> Result<(), String> {
     match std::env::args().nth(1).as_deref() {
-        Some("--cpu" | "--record") => return replay(false),
-        Some("--offscreen") => return replay(true),
+        Some("--record") => {
+            replay(false)?;
+            return widgets::replay(false);
+        }
+        Some("--cpu") => return widgets::replay(false),
+        Some("--offscreen") => {
+            replay(true)?;
+            return widgets::replay(true);
+        }
         _ => {}
     }
     let events = EventLoop::with_user_event()
@@ -388,11 +391,11 @@ fn main() -> Result<(), String> {
         proxy: events.create_proxy(),
         window: None,
         worker: None,
-        counter: Counter::interactive(),
+        counter: WidgetCounter::default(),
         physical: Arc::new(AtomicU64::default()),
         input: HostInput::default(),
         start: Instant::now(),
-        count: 0,
+
         recover: false,
         hidden: false,
         presented: false,

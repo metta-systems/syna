@@ -111,6 +111,10 @@ impl World {
     pub fn signal<T: 'static>(&mut self, value: T) -> Signal<T> {
         self.bindings.graph.signal(value)
     }
+    /// Read a signal outside a binding without registering a dependency.
+    pub fn signal_value<T: 'static>(&self, signal: Signal<T>) -> Option<&T> {
+        self.bindings.graph.value(signal.node())
+    }
     pub fn set_signal<T: PartialEq + 'static>(
         &mut self,
         signal: Signal<T>,

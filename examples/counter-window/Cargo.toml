@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 syna-input.workspace = true
+syna-widgets.workspace = true
 syna-extract.workspace = true
 epaint_default_fonts = "0.36.2"
 syna-text.workspace = true

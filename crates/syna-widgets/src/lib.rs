@@ -1,0 +1,301 @@
+//! Retained controls. The host owns extraction and presentation.
+use std::time::Duration;
+use syna_core::{
+    Background, Component, Entity, FrameStats, Label, Layout, Local, PaintStyle, Property,
+    PropertyRegistry, Rect, Size, TextStyle, UpdateError, World, passes,
+};
+use syna_input::{Dispatcher, Event, Interactive};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Column(pub Entity);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LabelHandle(pub Entity);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Button(pub Entity);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Group,
+    Label,
+    Button,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Activate(Button),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Semantics {
+    pub role: Role,
+    pub name: String,
+    pub enabled: bool,
+    pub focused: bool,
+    pub pressed: bool,
+    pub hovered: bool,
+    pub action: Option<Action>,
+}
+impl Component for Semantics {}
+impl Semantics {
+    fn new(role: Role) -> Self {
+        Self {
+            role,
+            name: String::new(),
+            enabled: true,
+            focused: false,
+            pressed: false,
+            hovered: false,
+            action: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palette {
+    pub normal: u32,
+    pub hovered: u32,
+    pub pressed: u32,
+    pub disabled: u32,
+    pub focus: u32,
+}
+impl Default for Palette {
+    fn default() -> Self {
+        Self {
+            normal: 0x274876ff,
+            hovered: 0x3461a0ff,
+            pressed: 0x183359ff,
+            disabled: 0x202c3bff,
+            focus: 0x70e2ccff,
+        }
+    }
+}
+#[derive(Default, Clone, Debug)]
+pub struct ButtonStyle {
+    enabled: Local<bool>,
+    palette: Local<Palette>,
+}
+impl Component for ButtonStyle {
+    fn register_properties(registry: &mut PropertyRegistry<Self>) {
+        registry.register(Self::ENABLED);
+        registry.register(Self::PALETTE);
+    }
+}
+impl ButtonStyle {
+    pub const ENABLED: &'static Property<Self, bool> = &ENABLED;
+    pub const PALETTE: &'static Property<Self, Palette> = &PALETTE;
+}
+static ENABLED: Property<ButtonStyle, bool> = Property {
+    name: "enabled",
+    read: |style| &style.enabled,
+    write: |style| &mut style.enabled,
+    inherit: false,
+    default: Some(|| true),
+    validate: |_| true,
+    equal: PartialEq::eq,
+    affects: passes::HIT_TEST | passes::SEMANTICS | passes::PAINT,
+};
+static PALETTE: Property<ButtonStyle, Palette> = Property {
+    name: "palette",
+    read: |style| &style.palette,
+    write: |style| &mut style.palette,
+    inherit: true,
+    default: Some(Palette::default),
+    validate: |_| true,
+    equal: PartialEq::eq,
+    affects: passes::PAINT,
+};
+
+#[derive(Clone, Copy, Debug)]
+struct Content {
+    face: Entity,
+    label: Entity,
+}
+impl Component for Content {}
+
+#[derive(Default)]
+pub struct Ui {
+    pub world: World,
+    pub layout: Layout,
+    input: Dispatcher,
+}
+impl Ui {
+    pub fn column(&mut self) -> Column {
+        let entity = self.world.spawn();
+        self.world
+            .insert(entity, Semantics::new(Role::Group))
+            .unwrap();
+        Column(entity)
+    }
+    pub fn semantics(&self, entity: Entity) -> Option<&Semantics> {
+        self.world.get(entity)
+    }
+    pub fn input(&self) -> &Dispatcher {
+        &self.input
+    }
+
+    /// Dispatch against the last committed geometry. Update after applying the action.
+    pub fn dispatch(&mut self, event: &Event) -> Option<Action> {
+        let target = self
+            .input
+            .dispatch(&mut self.world, event, |_, _, _| {})
+            .activated?;
+        self.semantics(target)?.action
+    }
+
+    pub fn update(&mut self, bounds: Rect, now: Duration) -> Result<FrameStats, UpdateError> {
+        let mut stats = self.layout.update(&mut self.world, bounds, now)?;
+        let controls: Vec<_> = self
+            .world
+            .iter::<Content>()
+            .map(|(entity, content)| (entity, *content))
+            .collect();
+        for &(entity, _) in &controls {
+            let enabled = self
+                .world
+                .resolve(entity, ButtonStyle::ENABLED)
+                .unwrap()
+                .value;
+            if self
+                .world
+                .get::<Interactive>(entity)
+                .is_none_or(|input| input.enabled != enabled)
+            {
+                self.world
+                    .insert(
+                        entity,
+                        Interactive {
+                            enabled,
+                            focusable: true,
+                        },
+                    )
+                    .unwrap();
+            }
+        }
+        // Resolve hover and capture against the new geometry before painting.
+        self.input.commit(&self.world, &self.layout);
+        for (entity, content) in controls {
+            let enabled = self.world.get::<Interactive>(entity).unwrap().enabled;
+            self.style(entity, content, enabled);
+        }
+        // Widget styling only writes backgrounds and text colors.
+        let paint = self.layout.update(&mut self.world, bounds, now)?;
+        for (total, visits) in stats.passes.iter_mut().zip(paint.passes) {
+            *total += visits;
+        }
+        stats.changed.extend(paint.changed);
+        stats.changed.sort_unstable();
+        stats.changed.dedup();
+        for &entity in &stats.changed {
+            if self
+                .semantics(entity)
+                .is_some_and(|node| node.role == Role::Label)
+                && let Some(label) = self.layout.label(entity)
+            {
+                let mut node = Semantics::new(Role::Label);
+                node.name = label.accessible_name.clone();
+                self.world.insert(entity, node).unwrap();
+            }
+        }
+        Ok(stats)
+    }
+
+    fn style(&mut self, entity: Entity, content: Content, enabled: bool) {
+        let mut node = Semantics::new(Role::Button);
+        node.name = self
+            .world
+            .resolve(content.label, Label::TEXT)
+            .unwrap()
+            .value;
+        node.enabled = enabled;
+        node.focused = enabled && self.input.focus() == Some(entity);
+        node.hovered = enabled && self.input.hovered() == Some(entity);
+        node.pressed = enabled && self.input.pressed(entity);
+        node.action = enabled.then_some(Action::Activate(Button(entity)));
+        let colors = self
+            .world
+            .resolve(entity, ButtonStyle::PALETTE)
+            .unwrap()
+            .value;
+        let fill = if !enabled {
+            colors.disabled
+        } else if node.pressed {
+            colors.pressed
+        } else if node.hovered {
+            colors.hovered
+        } else {
+            colors.normal
+        };
+        let border = if node.focused { colors.focus } else { fill };
+        for (part, color) in [(entity, border), (content.face, fill)] {
+            self.world
+                .set(
+                    part,
+                    PaintStyle::BACKGROUND,
+                    Background {
+                        bounds: None,
+                        color,
+                    },
+                )
+                .unwrap();
+        }
+        self.world
+            .set(
+                content.label,
+                TextStyle::COLOR,
+                if enabled { 0xf4f7ffff } else { 0x8c9aadff },
+            )
+            .unwrap();
+        if self.semantics(entity) != Some(&node) {
+            self.world.insert(entity, node).unwrap();
+        }
+    }
+}
+impl Column {
+    pub fn label(self, ui: &mut Ui, text: impl Into<String>) -> LabelHandle {
+        let entity = ui.world.spawn();
+        ui.world.attach(self.0, entity).unwrap();
+        ui.world.insert(entity, Label::new(text)).unwrap();
+        ui.world
+            .insert(entity, Semantics::new(Role::Label))
+            .unwrap();
+        LabelHandle(entity)
+    }
+    pub fn button(self, ui: &mut Ui, text: impl Into<String>) -> Button {
+        let entity = ui.world.spawn();
+        let face = ui.world.spawn();
+        let label = ui.world.spawn();
+        ui.world.attach(self.0, entity).unwrap();
+        ui.world.attach(entity, face).unwrap();
+        ui.world.attach(face, label).unwrap();
+        ui.world.insert(label, Label::new(text)).unwrap();
+        ui.world.insert(entity, Content { face, label }).unwrap();
+        ui.world
+            .set(face, PaintStyle::TRANSLATION, [2., 2.])
+            .unwrap();
+        ui.world
+            .set(label, PaintStyle::TRANSLATION, [14., 10.])
+            .unwrap();
+        Button(entity)
+    }
+    /// Keep a small gap below each button and a two-pixel focus border.
+    pub fn arrange(self, ui: &mut Ui, bounds: Rect, row_height: f32) {
+        ui.layout.fixed_rows(self.0, bounds.size, row_height, 0.);
+        ui.world
+            .set(self.0, PaintStyle::TRANSLATION, [bounds.x, bounds.y])
+            .unwrap();
+        for child in ui.world.children(self.0) {
+            if let Some(content) = ui.world.get::<Content>(child) {
+                let width = bounds.size.width;
+                let height = (row_height - 8.).max(0.);
+                ui.layout.viewport(child, Size { width, height }, 0.);
+                ui.layout.viewport(
+                    content.face,
+                    Size {
+                        width: (width - 4.).max(0.),
+                        height: (height - 4.).max(0.),
+                    },
+                    0.,
+                );
+            }
+        }
+    }
+}
