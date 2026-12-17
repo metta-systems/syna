@@ -1,35 +1,10 @@
 use std::sync::Arc;
-use syna_scene::{Glyph, Paint, Rect, Scene};
+use syna_scene::{Paint, Rect, Scene};
 use vello_cpu::{
     Pixmap, RenderContext, Resources,
     kurbo::Shape,
     peniko::{Blob, FontData},
 };
-
-pub fn counter_font() -> Arc<[u8]> {
-    epaint_default_fonts::HACK_REGULAR.into()
-}
-
-/// The counter uses simple Latin glyphs with the phase 4 half-em advance.
-pub fn glyph_run(font: u64, bytes: &[u8], text: &str, size: f32) -> Paint {
-    let face = ttf_parser::Face::parse(bytes, 0).expect("counter font");
-    let glyphs = text
-        .chars()
-        .enumerate()
-        .map(|(index, character)| Glyph {
-            id: face
-                .glyph_index(character)
-                .map_or(0, |glyph| glyph.0 as u32),
-            x: index as f32 * size * 0.5,
-            y: size * 0.8,
-        })
-        .collect();
-    Paint::Glyphs {
-        font,
-        size: size * 0.82,
-        glyphs,
-    }
-}
 
 pub fn font_data(bytes: &Arc<[u8]>) -> FontData {
     FontData::new(Blob::new(Arc::new(bytes.clone())), 0)

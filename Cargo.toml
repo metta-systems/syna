@@ -5,6 +5,7 @@ members = [
     "crates/syna-reactive",
     "crates/syna-render",
     "crates/syna-scene",
+    "crates/syna-text",
     "crates/syna-wgpu",
     "crates/syna-world",
     "examples/counter",
@@ -25,3 +26,4 @@ syna-world = { path = "crates/syna-world" }
 syna-scene = { path = "crates/syna-scene" }
 syna-render = { path = "crates/syna-render" }
 syna-wgpu = { path = "crates/syna-wgpu" }
+syna-text = { path = "crates/syna-text" }

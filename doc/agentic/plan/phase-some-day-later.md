@@ -10,6 +10,12 @@
 
 Bring the working counter, recorded inputs and reference frames from [phase 6](06-render-isolation.md). This is the first phase that needs a Vesper checkout. Compare its available services with the calls the host example actually makes. Keep new platform dependencies in the adapter and replay the headless example after any changes to shared code. See [ADR 0002](../adr/0002-portable-core.md).
 
+## Verify text portability before porting
+
+- [ ] Repeat the phase 7 Parley check against the actual Vesper target and toolchain. On 2026-12-17 a standalone `#![no_std]` caller of Parley 0.14.0 passed `cargo check` for both `aarch64-unknown-none` and `aarch64-unknown-none-softfloat` with `default-features = false` and `features = ["libm", "complex-scripts"]`. The host uses `std` instead of `libm`. Keep system font discovery disabled. Parley requires `alloc`. Isolate this check from the host workspace so Cargo feature unification cannot re-enable `std`. See [ADR 0012](../adr/0012-shaped-text.md).
+- [ ] Check the full feature graph for accidental `std` activation, including `ttf-parser`, `syna-layout`, `syna-text` and vello_cpu. Verify the allocator, atomics, math support, stack usage, font access, binary size and ICU data footprint. A standalone compile does not prove that Syna links or runs on Vesper.
+- [ ] Link and run the [phase 7 fixtures](07-text.md) on target. Compare fallback, line breaks, ink bounds and CPU output before considering a different shaping engine.
+
 ## First client on the existing interface
 
 1. Recheck Vesper’s `interfaces/compositor/compositor_v1.if`, `userspace/libs/compositor-core/src/surface.rs` and `userspace/gui/compositor/src/`. Trace the client badge, key table, Frame mappings, input buffers and cleanup paths. Check the target allocator, thread support and GPU service before porting the worker.

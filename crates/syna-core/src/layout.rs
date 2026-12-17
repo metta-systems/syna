@@ -2,15 +2,18 @@ use crate::{
     Constraints, Entity, Label, Measurement, NonConvergent, Rect, Scheduler, Size, TextStyle,
     World, passes::*,
 };
+use std::sync::Arc;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
 };
 use syna_layout::{MeasureCache, take_column, visible_rows};
+use syna_text::{Paragraph, Text};
 use syna_world::{TreeEdit, schedule::Worklists};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LabelOutput {
+    pub paragraph: Option<Arc<Paragraph>>,
     pub bounds: Rect,
     pub clip: Rect,
     pub hit: Option<Rect>,
@@ -39,6 +42,7 @@ struct Viewport {
 
 #[derive(Default)]
 struct Node {
+    shaped: Option<(u64, f32, Arc<Paragraph>)>,
     cache: MeasureCache,
     revision: u64,
     measured: Measurement,
@@ -51,6 +55,7 @@ struct Node {
 
 #[derive(Default)]
 struct State {
+    text: Option<(Text, f32)>,
     nodes: HashMap<Entity, Node>,
     labels: HashMap<Entity, LabelOutput>,
     dirty: HashSet<Entity>,
@@ -72,6 +77,23 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// Install explicit font data or change scale. Existing fixed-metric
+    /// headless fixtures can continue using Layout::default().
+    pub fn set_text(&mut self, engine: Text, scale: f32) {
+        assert!(scale.is_finite() && scale > 0.);
+        self.state.text = Some((engine, scale));
+        for (&entity, node) in &mut self.state.nodes {
+            if node.intrinsic.is_some() {
+                node.shaped = None;
+                self.scheduler.invalidate(entity, TEXT | PAINT | EXTRACT);
+            }
+        }
+    }
+
+    pub fn text_stats(&self) -> Option<syna_text::Stats> {
+        self.state.text.as_ref().map(|(engine, _)| engine.stats())
+    }
+
     pub fn label(&self, entity: Entity) -> Option<&LabelOutput> {
         self.state.labels.get(&entity)
     }
@@ -284,6 +306,10 @@ impl State {
                 if let Some(intrinsic) = node.intrinsic {
                     let fresh = !self.labels.contains_key(&entity);
                     let output = self.labels.entry(entity).or_default();
+                    output.paragraph = node
+                        .shaped
+                        .as_ref()
+                        .map(|(_, _, paragraph)| paragraph.clone());
                     let bounds = Rect {
                         size: intrinsic,
                         ..slot
@@ -348,6 +374,30 @@ impl State {
     ) -> Measurement {
         let node = self.nodes.entry(entity).or_default();
         let constraints = Constraints::new(Size::default(), available);
+        if let Some((engine, scale)) = &mut self.text
+            && node.viewport.is_none()
+        {
+            if node.shaped.as_ref().is_some_and(|(revision, width, _)| {
+                *revision == node.revision && *width == available.width
+            }) {
+                stats.cache_hits += 1;
+            } else if let Some(text) = world.resolve(entity, Label::TEXT) {
+                let size = world.resolve(entity, TextStyle::SIZE).unwrap().value;
+                let paragraph = engine.paragraph(&text.value, size, *scale, available.width);
+                node.shaped = Some((node.revision, available.width, paragraph));
+                stats.measured += 1;
+            } else {
+                node.shaped = None;
+            }
+            if let Some((_, _, paragraph)) = &node.shaped {
+                node.intrinsic = Some(paragraph.size);
+                node.measured = Measurement {
+                    size: constraints.constrain(paragraph.size),
+                    baseline: paragraph.lines.first().map(|line| line.baseline),
+                };
+                return node.measured;
+            }
+        }
         let mut reused = true;
         node.measured = node.cache.measure(constraints, node.revision, || {
             reused = false;

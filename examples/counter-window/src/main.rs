@@ -48,6 +48,7 @@ fn replay(gpu: bool) -> Result<(), String> {
         };
         let damage = scene.apply(&transaction).unwrap();
         assert_eq!(scene, counter.scene);
+        println!("label {:?}", scene.items()[5].bounds);
         let start = Instant::now();
         let pixels = cpu_frame(&scene, WIDTH as u16, HEIGHT as u16);
         let elapsed = start.elapsed();
@@ -75,6 +76,42 @@ fn replay(gpu: bool) -> Result<(), String> {
             assert!(
                 renderer.readback()? == retained,
                 "retained frame differs from full redraw"
+            );
+        }
+    }
+    counter.mixed_heading();
+    let width = 188;
+    let journal = counter.update(1, width, HEIGHT, false).unwrap();
+    let damage = scene.apply(&journal).unwrap();
+    assert_eq!(scene, counter.scene);
+    let pixels = cpu_frame(&scene, width as u16, HEIGHT as u16);
+    let ink = |data: &[u8]| {
+        let mut points = Vec::new();
+        for y in 110usize..162 {
+            for x in 0..width as usize {
+                let index = (y * width as usize + x) * 4;
+                if data[index + 1] > 130 {
+                    assert!((38..150).contains(&x), "ink outside text clip");
+                    points.push((x, y));
+                }
+            }
+        }
+        assert!(points.iter().any(|&(_, y)| y > 130), "missing second line");
+        points
+    };
+    let cpu_ink = ink(pixels.data_as_u8_slice());
+    if let Some(renderer) = &mut renderer {
+        renderer.resize(width, HEIGHT);
+        renderer.draw(&scene, Some(&damage))?;
+        let gpu_ink = ink(&renderer.readback()?);
+        for (reference, other) in [(&gpu_ink, &cpu_ink), (&cpu_ink, &gpu_ink)] {
+            assert!(
+                reference.iter().all(|&(x, y)| other
+                    .iter()
+                    .any(
+                        |&(other_x, other_y)| x.abs_diff(other_x) <= 1 && y.abs_diff(other_y) <= 1
+                    )),
+                "glyph coverage drift"
             );
         }
     }
@@ -308,10 +345,10 @@ fn recorded_frames_survive_a_rejected_delta() {
     let mut counter = Counter::default();
     let mut consumer = Scene::default();
     let frames = [
-        include_bytes!("../../../doc/agentic/plan/06-reference/counter-1.png").as_slice(),
-        include_bytes!("../../../doc/agentic/plan/06-reference/counter-2.png").as_slice(),
+        include_bytes!("../../../doc/agentic/plan/07-reference/counter-1.png").as_slice(),
+        include_bytes!("../../../doc/agentic/plan/07-reference/counter-2.png").as_slice(),
     ];
-    let trace = include_str!("../../../doc/agentic/plan/06-reference/counter.csv");
+    let trace = include_str!("../../../doc/agentic/plan/07-reference/counter.csv");
     for row in trace.lines().skip(1) {
         let values: Vec<_> = row
             .split(',')

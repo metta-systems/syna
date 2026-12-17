@@ -1,0 +1,313 @@
+//! Text measurement and drawing share one immutable paragraph in layout units.
+//! Font IDs are zero-based indices into the host-supplied stack.
+use parley::{
+    FontContext, FontFamilyName, Layout, LayoutContext, OverflowWrap, PositionedLayoutItem,
+    StyleProperty, fontique::Blob,
+};
+use std::{collections::VecDeque, ops::Range, sync::Arc};
+use syna_layout::{Rect, Size};
+use ttf_parser::{Face, GlyphId};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Glyph {
+    pub id: u32,
+    pub x: f32,
+    pub y: f32,
+    pub advance: f32,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct Run {
+    pub font: usize,
+    pub size: f32,
+    pub rtl: bool,
+    pub glyphs: Vec<Glyph>,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    /// UTF-8 bytes in logical order.
+    pub range: Range<usize>,
+    pub baseline: f32,
+    pub height: f32,
+    pub advance: f32,
+    /// Visual order within this line.
+    pub runs: Vec<Run>,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct Paragraph {
+    pub size: Size,
+    pub ink: Option<Rect>,
+    pub lines: Vec<Line>,
+    pub missing: usize,
+}
+
+#[derive(Default, Debug, Clone, Copy)]
+pub struct Stats {
+    pub shapes: usize,
+    pub layouts: usize,
+    pub hits: usize,
+    pub evictions: usize,
+    /// Estimated cache cost, excluding the font database and caller-owned results.
+    pub bytes: usize,
+}
+struct Cached {
+    text: Arc<str>,
+    size: f32,
+    scale: f32,
+    width: f32,
+    layout: Layout<()>,
+    paragraph: Arc<Paragraph>,
+    bytes: usize,
+}
+
+pub struct Text {
+    fonts: FontContext,
+    context: LayoutContext<()>,
+    families: Vec<FontFamilyName<'static>>,
+    sources: Vec<Blob<u8>>,
+    cache: VecDeque<Cached>,
+    budget: usize,
+    stats: Stats,
+}
+
+impl Text {
+    /// Register single-face fonts in fallback order. Replacing the engine
+    /// starts a new font revision with empty shaping and line caches.
+    pub fn new(
+        stack: impl IntoIterator<Item = Arc<[u8]>>,
+        budget: usize,
+    ) -> Result<Self, &'static str> {
+        let mut fonts = FontContext::new();
+        let mut families = Vec::new();
+        let mut sources = Vec::new();
+        for bytes in stack {
+            if ttf_parser::fonts_in_collection(&bytes).is_some() {
+                return Err("font collections are unsupported");
+            }
+            Face::parse(&bytes, 0).map_err(|_| "invalid font")?;
+            let blob = Blob::new(Arc::new(bytes));
+            let registered = fonts.collection.register_fonts(blob.clone(), None);
+            let family = registered.first().ok_or("font registration failed")?.0;
+            let name = fonts.collection.family_name(family).ok_or("unnamed font")?;
+            families.push(FontFamilyName::Named(name.to_owned().into()));
+            sources.push(blob);
+        }
+        if sources.is_empty() {
+            return Err("empty font stack");
+        }
+        Ok(Self {
+            fonts,
+            context: LayoutContext::new(),
+            families,
+            sources,
+            cache: VecDeque::new(),
+            budget,
+            stats: Stats::default(),
+        })
+    }
+    pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    /// Width is in output pixels. Scale converts the requested em size to pixels.
+    pub fn paragraph(&mut self, text: &str, size: f32, scale: f32, width: f32) -> Arc<Paragraph> {
+        assert!(width >= 0. && size > 0. && scale > 0. && (size * scale).is_finite());
+        let index = self.cache.iter().position(|entry| {
+            entry.size == size && entry.scale == scale && entry.text.as_ref() == text
+        });
+        let mut layout = if let Some(index) = index {
+            let entry = self.cache.remove(index).unwrap();
+            if entry.width == width {
+                self.stats.hits += 1;
+                let result = entry.paragraph.clone();
+                self.cache.push_front(entry);
+                return result;
+            }
+            self.stats.bytes -= entry.bytes;
+            entry.layout
+        } else {
+            self.stats.shapes += 1;
+            let mut builder = self
+                .context
+                .ranged_builder(&mut self.fonts, text, scale, false);
+            builder.push_default(self.families.as_slice());
+            builder.push_default(StyleProperty::FontSize(size));
+            builder.push_default(OverflowWrap::Anywhere);
+            builder.build(text)
+        };
+        self.stats.layouts += 1;
+        layout.break_all_lines(Some(width));
+        let paragraph = Arc::new(self.extract(&layout));
+        // Parley hides allocation capacities. Charge a per-byte allowance for
+        // internal clusters/styles in addition to retained output buffers.
+        let bytes = size_of::<Cached>()
+            + size_of::<Paragraph>()
+            + text.len() * 129
+            + paragraph.lines.capacity() * size_of::<Line>()
+            + paragraph
+                .lines
+                .iter()
+                .map(|line| {
+                    line.runs.capacity() * size_of::<Run>()
+                        + line
+                            .runs
+                            .iter()
+                            .map(|run| run.glyphs.capacity() * size_of::<Glyph>())
+                            .sum::<usize>()
+                })
+                .sum::<usize>();
+        if bytes <= self.budget {
+            while self.stats.bytes + bytes > self.budget {
+                self.stats.bytes -= self.cache.pop_back().unwrap().bytes;
+                self.stats.evictions += 1;
+            }
+            self.stats.bytes += bytes;
+            self.cache.push_front(Cached {
+                text: text.into(),
+                size,
+                scale,
+                width,
+                layout,
+                paragraph: paragraph.clone(),
+                bytes,
+            });
+        }
+        paragraph
+    }
+
+    fn extract(&self, layout: &Layout<()>) -> Paragraph {
+        let mut paragraph = Paragraph {
+            size: Size {
+                width: layout.full_width(),
+                height: layout.height(),
+            },
+            ink: None,
+            lines: Vec::new(),
+            missing: 0,
+        };
+        for line in layout.lines() {
+            let metrics = line.metrics();
+            let mut result = Line {
+                range: line.text_range(),
+                height: metrics.line_height,
+                advance: metrics.advance,
+                baseline: metrics.baseline,
+                runs: Vec::new(),
+            };
+            for item in line.items() {
+                let PositionedLayoutItem::GlyphRun(positioned) = item else {
+                    continue;
+                };
+                let run = positioned.run();
+                let font = self
+                    .sources
+                    .iter()
+                    .position(|source| source.id() == run.font().data.id())
+                    .expect("registered font");
+                let face = Face::parse(self.sources[font].data(), 0).unwrap();
+                let size = run.font_size();
+                let factor = size / f32::from(face.units_per_em());
+                let mut glyphs = Vec::new();
+                for glyph in positioned.positioned_glyphs() {
+                    let mut id = GlyphId(glyph.id as u16);
+                    if id.0 == 0 {
+                        paragraph.missing += 1;
+                        id = face.glyph_index('□').unwrap_or(id);
+                    }
+                    if let Some(bounds) = face.glyph_bounding_box(id) {
+                        let mut left = glyph.x + f32::from(bounds.x_min) * factor;
+                        let mut top = glyph.y - f32::from(bounds.y_max) * factor;
+                        let mut right = glyph.x + f32::from(bounds.x_max) * factor;
+                        let mut bottom = glyph.y - f32::from(bounds.y_min) * factor;
+                        if let Some(ink) = paragraph.ink {
+                            left = left.min(ink.x);
+                            top = top.min(ink.y);
+                            right = right.max(ink.x + ink.size.width);
+                            bottom = bottom.max(ink.y + ink.size.height);
+                        }
+                        paragraph.ink = Some(Rect {
+                            x: left,
+                            y: top,
+                            size: Size {
+                                width: right - left,
+                                height: bottom - top,
+                            },
+                        });
+                    }
+                    glyphs.push(Glyph {
+                        id: id.0.into(),
+                        x: glyph.x,
+                        y: glyph.y,
+                        advance: glyph.advance,
+                    });
+                }
+                result.runs.push(Run {
+                    font,
+                    size,
+                    rtl: run.is_rtl(),
+                    glyphs,
+                });
+            }
+            paragraph.lines.push(result);
+        }
+        paragraph
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn engine(budget: usize) -> Text {
+        Text::new(
+            [
+                epaint_default_fonts::HACK_REGULAR.into(),
+                dejavu::sans::regular().into(),
+            ],
+            budget,
+        )
+        .unwrap()
+    }
+    #[test]
+    fn fallback_bidi_combining_and_missing() {
+        let mut text = engine(32768);
+        let composed = text.paragraph("é", 20., 1., 200.);
+        let decomposed = text.paragraph("e\u{301}", 20., 1., 200.);
+        assert_eq!(composed.size, decomposed.size);
+        let sample = "Count שלום مرحبا";
+        let result = text.paragraph(sample, 20., 1., 400.);
+        assert_eq!(result.missing, 0);
+        let line = &result.lines[0];
+        assert_eq!(line.range, 0..sample.len());
+        assert!(line.runs.iter().any(|run| run.font == 1 && run.rtl));
+        assert!(line.runs.iter().any(|run| run.font == 0 && !run.rtl));
+        let missing = text.paragraph("\u{10ffff}", 20., 1., 200.);
+        assert_eq!(missing.missing, 1);
+        assert!(missing.ink.is_some());
+        let empty = text.paragraph("", 20., 1., 200.);
+        assert_eq!(empty.size.width, 0.);
+        assert!(empty.ink.is_none());
+    }
+    #[test]
+    fn reflow_reuses_shaping_and_matches_fresh_layout() {
+        let mut text = engine(65536);
+        let full = text.paragraph("abcd", 20., 1., 300.);
+        let exact = text.paragraph("abcd", 20., 1., full.size.width);
+        assert_eq!(exact.lines.len(), 1);
+        let narrow = text.paragraph("abcd", 20., 1., full.size.width - 1.);
+        assert_eq!(narrow.lines.len(), 2);
+        assert_eq!(text.stats().shapes, 1);
+        assert_eq!(
+            narrow,
+            engine(0).paragraph("abcd", 20., 1., full.size.width - 1.)
+        );
+        let scaled = text.paragraph("abcd", 20., 2., 300.);
+        assert_eq!(scaled, engine(0).paragraph("abcd", 20., 2., 300.));
+        assert_eq!(text.stats().shapes, 2);
+        assert!(Arc::ptr_eq(&scaled, &text.paragraph("abcd", 20., 2., 300.)));
+        assert_eq!(text.stats().hits, 1);
+        for index in 0..100 {
+            text.paragraph(&index.to_string(), 20., 1., 200.);
+        }
+        assert!(text.stats().evictions > 0);
+        assert!(text.stats().bytes <= 65536);
+    }
+}

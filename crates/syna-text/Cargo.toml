@@ -1,0 +1,18 @@
+[package]
+name = "syna-text"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+parley = { version = "0.14.0", default-features = false, features = ["std", "complex-scripts"] }
+ttf-parser = "0.25.1"
+syna-layout.workspace = true
+
+[dev-dependencies]
+dejavu = "2.37.0"
+epaint_default_fonts = "0.36.2"
+
+[[bench]]
+name = "paragraph"
+harness = false
