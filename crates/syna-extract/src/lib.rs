@@ -8,6 +8,7 @@ use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, Visua
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum VisualRole {
     Background,
+    Image,
     Text { font: usize, occurrence: usize },
 }
 type Roles = BTreeMap<VisualRole, VisualId>;
@@ -97,7 +98,7 @@ impl Extractor {
                     .copied()
             });
             for (role, mut visual) in visuals {
-                if matches!(role, VisualRole::Text { .. })
+                if matches!(role, VisualRole::Text { .. } | VisualRole::Image)
                     && let Some(&background) = roles.get(&VisualRole::Background)
                 {
                     visual.parent = Some(background);
@@ -215,6 +216,25 @@ fn collect(
                 translation,
                 color: tint(fill.value.color),
                 paint: Paint::Solid,
+            },
+        ));
+    }
+    if let Some(bitmap) = world.resolve(entity, PaintStyle::BITMAP) {
+        let image = bitmap.value;
+        visuals.push((
+            VisualRole::Image,
+            Visual {
+                parent,
+                order,
+                bounds,
+                clip,
+                translation,
+                color: tint(0xffffffff),
+                paint: Paint::Image {
+                    width: image.width,
+                    height: image.height,
+                    pixels: image.pixels,
+                },
             },
         ));
     }

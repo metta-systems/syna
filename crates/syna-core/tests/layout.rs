@@ -414,3 +414,63 @@ fn window_sizing_stops_at_fixed_viewports_and_ignores_resize() {
     world.despawn(root);
     assert_eq!(layout.window_size(&world, root), None);
 }
+
+#[test]
+fn scrolling_clears_departed_bindings_and_preserves_overlapping_rows() {
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut list = VirtualList::new(&mut world, 20.);
+    let bounds = Rect {
+        size: Size {
+            width: 120.,
+            height: 40.,
+        },
+        ..Default::default()
+    };
+    let signal = world.signal(1u32);
+    let mut show = |world: &mut World, offset| {
+        list.show(world, &mut layout, 100_000, bounds.size, offset, |index| {
+            Label::new(index.to_string())
+        });
+        layout.update(world, bounds, Duration::ZERO).unwrap();
+        world.children(list.viewport).collect::<Vec<_>>()
+    };
+    let initial = show(&mut world, 0.);
+    for &entity in &initial {
+        world
+            .bind(entity, TextStyle::COLOR, move |context| {
+                context.read(signal)
+            })
+            .unwrap();
+    }
+    assert_eq!(show(&mut world, 0.), initial);
+    assert_eq!(world.binding_stats().edges, 2);
+
+    let shifted = show(&mut world, 20.);
+    assert_eq!(shifted.len(), 2);
+    assert_eq!(shifted[0], initial[1]);
+    assert!(!world.contains(initial[0]));
+    assert_eq!(world.binding_stats().edges, 1);
+    world.set_signal(signal, 2).unwrap();
+    world.commit().unwrap();
+    assert_eq!(world.binding_stats().evaluations, 1);
+    assert_eq!(
+        world.resolve(shifted[0], TextStyle::COLOR).unwrap().value,
+        2
+    );
+    assert_eq!(world.get::<Label>(shifted[1]).unwrap().text(), "2");
+    assert_eq!(
+        world.resolve(shifted[1], TextStyle::COLOR).unwrap().value,
+        0xff
+    );
+
+    let last = show(&mut world, 1_999_960.);
+    assert_eq!(last.len(), 2);
+    assert_eq!(world.get::<Label>(last[1]).unwrap().text(), "99999");
+    assert_eq!(world.binding_stats().edges, 0);
+    let restored = show(&mut world, 0.);
+    assert_ne!(restored, initial);
+    world.set_signal(signal, 3).unwrap();
+    world.commit().unwrap();
+    assert_eq!(world.binding_stats().evaluations, 0);
+}

@@ -5,7 +5,7 @@ mod flex;
 pub use flex::*;
 
 mod paint;
-pub use paint::{Background, PaintGeometry, PaintStyle};
+pub use paint::{Background, Bitmap, PaintGeometry, PaintStyle};
 mod layout;
 pub use layout::{FrameStats, LabelOutput, Layout, UpdateError, VirtualList};
 pub use syna_layout::{Constraints, Measurement, Rect, Size, WindowSize};

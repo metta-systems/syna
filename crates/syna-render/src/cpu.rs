@@ -6,6 +6,33 @@ use vello_cpu::{
     peniko::{Blob, FontData},
 };
 
+/// Shared mapping from source pixels to snapped, unclipped physical bounds.
+pub fn image_brush(
+    width: u16,
+    height: u16,
+    pixels: &Arc<[u8]>,
+    color: u32,
+    bounds: vello_cpu::kurbo::Rect,
+) -> (vello_cpu::peniko::ImageBrush, vello_cpu::kurbo::Affine) {
+    use vello_cpu::{
+        kurbo::Affine,
+        peniko::{ImageAlphaType, ImageBrush, ImageData, ImageFormat},
+    };
+    let image = ImageBrush::new(ImageData {
+        width: width.into(),
+        height: height.into(),
+        data: Blob::new(Arc::new(pixels.clone())),
+        format: ImageFormat::Rgba8,
+        alpha_type: ImageAlphaType::Alpha,
+    })
+    .with_alpha((color & 255) as f32 / 255.);
+    let transform = Affine::translate((bounds.x0, bounds.y0))
+        * Affine::scale_non_uniform(
+            bounds.width() / f64::from(width),
+            bounds.height() / f64::from(height),
+        );
+    (image, transform)
+}
 pub fn font_data(bytes: &Arc<[u8]>) -> FontData {
     FontData::new(Blob::new(Arc::new(bytes.clone())), 0)
 }
@@ -44,6 +71,29 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
         match &item.visual.paint {
             // Both the fill and clip are axis-aligned with snapped edges.
             Paint::Solid => context.fill_rect(&clip),
+            Paint::Image {
+                width,
+                height,
+                pixels,
+            } => {
+                if clip.is_zero_area() {
+                    continue;
+                }
+                let (brush, transform) = image_brush(
+                    *width,
+                    *height,
+                    pixels,
+                    item.visual.color,
+                    raster_rect(item.bounds, scale),
+                );
+                context.set_paint(vello_cpu::Image {
+                    image: vello_cpu::ImageSource::from_peniko_image_data(&brush.image),
+                    sampler: brush.sampler,
+                });
+                context.set_paint_transform(transform);
+                context.fill_rect(&clip);
+                context.set_paint_transform(vello_cpu::kurbo::Affine::IDENTITY);
+            }
             Paint::Glyphs { font, size, glyphs } => {
                 context.push_clip_layer(&clip.to_path(0.1));
                 let font = font_data(scene.font(*font));

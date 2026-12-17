@@ -36,10 +36,16 @@ pub struct FrameStats {
 }
 
 #[derive(Clone, Copy, PartialEq)]
+enum Rows {
+    Fixed(f32),
+    Variable,
+}
+
+#[derive(Clone, Copy, PartialEq)]
 struct Viewport {
     size: Size,
     scroll: f32,
-    row_height: Option<f32>,
+    rows: Option<Rows>,
 }
 
 #[derive(Default)]
@@ -149,7 +155,7 @@ impl Layout {
             Viewport {
                 size,
                 scroll,
-                row_height: None,
+                rows: None,
             },
         );
     }
@@ -162,7 +168,19 @@ impl Layout {
             Viewport {
                 size,
                 scroll,
-                row_height: Some(height),
+                rows: Some(Rows::Fixed(height)),
+            },
+        );
+    }
+
+    /// Stack children using their explicit flex basis as height (zero if absent).
+    pub fn variable_rows(&mut self, entity: Entity, size: Size, scroll: f32) {
+        self.configure(
+            entity,
+            Viewport {
+                size,
+                scroll,
+                rows: Some(Rows::Variable),
             },
         );
     }
@@ -497,7 +515,16 @@ impl State {
                 let mut row_y = slot.y;
                 while let Some(child) = children.next() {
                     let child_slot = if let Some(viewport) = viewport {
-                        if let Some(height) = viewport.row_height {
+                        if let Some(rows) = viewport.rows {
+                            let height = match rows {
+                                Rows::Fixed(height) => height,
+                                Rows::Variable => world
+                                    .resolve(child, LayoutStyle::ITEM)
+                                    .unwrap()
+                                    .value
+                                    .basis
+                                    .unwrap_or_default(),
+                            };
                             let row = Rect {
                                 x: slot.x,
                                 y: row_y - viewport.scroll,
@@ -521,7 +548,7 @@ impl State {
                         take_column(&mut remaining, width)
                     };
                     let region = match viewport {
-                        Some(viewport) if viewport.row_height.is_none() => remaining,
+                        Some(viewport) if viewport.rows.is_none() => remaining,
                         _ => child_slot,
                     };
                     let child_clip = region.clipped_to(clip);

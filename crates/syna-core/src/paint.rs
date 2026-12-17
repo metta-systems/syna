@@ -7,9 +7,18 @@ pub struct Background {
     pub bounds: Option<Rect>,
 }
 
+/// Straight-alpha sRGB pixels, tightly packed RGBA8.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bitmap {
+    pub width: u16,
+    pub height: u16,
+    pub pixels: alloc::sync::Arc<[u8]>,
+}
+
 /// The clip applies before translation. Both affect the logical subtree.
 #[derive(Default, Clone, Debug)]
 pub struct PaintStyle {
+    pub bitmap: Local<Bitmap>,
     pub background: Local<Background>,
     pub clip: Local<Rect>,
     pub translation: Local<[f32; 2]>,
@@ -25,6 +34,7 @@ fn valid(rect: &Rect) -> bool {
 }
 impl Component for PaintStyle {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
+        registry.register(Self::BITMAP);
         registry.register(Self::BACKGROUND);
         registry.register(Self::CLIP);
         registry.register(Self::TRANSLATION);
@@ -82,7 +92,24 @@ static OPACITY: Property<PaintStyle, f32> = Property {
     equal: PartialEq::eq,
     affects: passes::EXTRACT,
 };
+static BITMAP: Property<PaintStyle, Bitmap> = Property {
+    name: "bitmap",
+    read: |style| &style.bitmap,
+    write: |style| &mut style.bitmap,
+    inherit: false,
+    default: None,
+    validate: |image| {
+        image.width > 0
+            && image.height > 0
+            && (usize::from(image.width) * usize::from(image.height)).checked_mul(4)
+                == Some(image.pixels.len())
+    },
+    equal: PartialEq::eq,
+    affects: passes::EXTRACT,
+};
 impl PaintStyle {
+    /// Stretch a bitmap over this entity's arranged background.
+    pub const BITMAP: &'static Property<Self, Bitmap> = &BITMAP;
     /// Presentation offset added to the authored translation.
     pub const OFFSET: &'static Property<Self, [f32; 2]> = &OFFSET;
     /// Multiplies the alpha of this entity's visuals.

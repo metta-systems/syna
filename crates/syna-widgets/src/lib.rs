@@ -1,4 +1,6 @@
 //! Retained controls. The host owns extraction and presentation.
+extern crate alloc;
+pub mod list;
 mod motion;
 use core::time::Duration;
 use motion::ButtonMotion;
@@ -127,6 +129,7 @@ pub struct Ui {
     input: Dispatcher,
     dirty: Vec<Entity>,
     widget_visits: usize,
+    binding_evaluations: usize,
     pub reduced_motion: bool,
 }
 impl Ui {
@@ -154,6 +157,11 @@ impl Ui {
     }
     pub fn input(&self) -> &Dispatcher {
         &self.input
+    }
+
+    /// Evaluations in the binding commit preceding the last layout.
+    pub fn binding_evaluations(&self) -> usize {
+        self.binding_evaluations
     }
 
     /// Buttons styled and label reveals sampled during the last update.
@@ -184,6 +192,7 @@ impl Ui {
         let now = frame.now;
         // Include binding outputs before layout consumes property changes.
         self.world.commit().map_err(UpdateError::Binding)?;
+        self.binding_evaluations = self.world.binding_stats().evaluations;
         for change in self.world.pending_property_changes() {
             if !change.value_changed {
                 continue;

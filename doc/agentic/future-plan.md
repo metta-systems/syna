@@ -1,4 +1,11 @@
-# Future plan — Vesper surfaces, input and composition
+# Future plan — Toolkit adapters, accessibility and Vesper
+
+## Toolkit and accessibility adapters
+
+- Explore separate `Widget` traits in toolkit-adapter libraries. One tentative idea is `syna-flutters`, which could emulate Flutter-style widgets and behavior over Syna’s retained ECS. The name, APIs and crate boundaries remain open. See [ADR 0022](adr/0022-accessible-list.md).
+- Near term, evaluate Linux accessibility toolkit integration independently of the Vesper schedule. Test the AccessKit Unix bridge with AT-SPI and Orca on the chat demo. Check focus, virtual item counts, offscreen navigation, activation and announcements before choosing any additional toolkit.
+
+## Vesper surfaces, input and composition
 
 **Deferred indefinitely** under [ADR 0011](adr/0011-host-ui.md). This is a backlog of integration work. Recheck all interface names, limitations and target assumptions against the current Vesper checkout when this work resumes.
 

@@ -58,6 +58,12 @@ pub struct Glyph {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Paint {
     Solid,
+    /// Straight-alpha sRGB RGBA8 stretched over the visual bounds.
+    Image {
+        width: u16,
+        height: u16,
+        pixels: Arc<[u8]>,
+    },
     Glyphs {
         font: u64,
         size: f32,
@@ -99,6 +105,7 @@ impl Op {
             + match self {
                 Op::Create(_, visual) | Op::Set(_, visual) => match &visual.paint {
                     Paint::Glyphs { glyphs, .. } => size_of_val(glyphs.as_ref()),
+                    Paint::Image { pixels, .. } => pixels.len(),
                     _ => 0,
                 },
                 Op::Load(_, bytes) => bytes.len(),
@@ -256,6 +263,18 @@ impl Scene {
         self.flatten().expect("validated scene")
     }
     fn resolve<'a>(&self, id: VisualId, visual: &'a Visual) -> Result<Item<'a>, Error> {
+        if let Paint::Image {
+            width,
+            height,
+            pixels,
+        } = &visual.paint
+            && (*width == 0
+                || *height == 0
+                || (usize::from(*width) * usize::from(*height)).checked_mul(4)
+                    != Some(pixels.len()))
+        {
+            return Err(Error::Resource);
+        }
         if let Paint::Glyphs { font, size, glyphs } = &visual.paint {
             if !self.fonts.contains_key(font) {
                 return Err(Error::Resource);

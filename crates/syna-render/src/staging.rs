@@ -47,11 +47,20 @@ impl Transfer {
         if journal.ops.is_empty() {
             return header;
         }
-        let element = journal.ops.iter().map(|op| match op {
-            Op::Load(_, bytes) if !bytes.is_empty() => 1,
-            Op::Create(_, visual) | Op::Set(_, visual) if matches!(&visual.paint, Paint::Glyphs { glyphs, .. } if !glyphs.is_empty()) => size_of::<Glyph>(),
-            _ => 0,
-        }).max().unwrap_or_default();
+        let element = journal
+            .ops
+            .iter()
+            .map(|op| match op {
+                Op::Create(_, visual) | Op::Set(_, visual) => match &visual.paint {
+                    Paint::Image { pixels, .. } if !pixels.is_empty() => 1,
+                    Paint::Glyphs { glyphs, .. } if !glyphs.is_empty() => size_of::<Glyph>(),
+                    _ => 0,
+                },
+                Op::Load(_, bytes) if !bytes.is_empty() => 1,
+                _ => 0,
+            })
+            .max()
+            .unwrap_or_default();
         header + size_of::<Op>() + element
     }
 
@@ -82,7 +91,21 @@ impl Transfer {
             let mut op = self.ops.as_slice()[0].clone();
             let space = available - size_of::<Op>();
             remaining = match &mut op {
-                Op::Load(_, data) => split(data, &mut self.offset, space),
+                Op::Create(
+                    _,
+                    Visual {
+                        paint: Paint::Image { pixels: data, .. },
+                        ..
+                    },
+                )
+                | Op::Set(
+                    _,
+                    Visual {
+                        paint: Paint::Image { pixels: data, .. },
+                        ..
+                    },
+                )
+                | Op::Load(_, data) => split(data, &mut self.offset, space),
                 Op::Create(
                     _,
                     Visual {
@@ -131,18 +154,32 @@ fn split<T: Copy>(data: &mut Arc<[T]>, offset: &mut usize, space: usize) -> usiz
 #[derive(Default)]
 pub(super) struct Assembly {
     ops: Vec<Op>,
-    font: Vec<u8>,
+    bytes: Vec<u8>,
     glyphs: Vec<Glyph>,
 }
 
 impl Assembly {
     pub fn push(&mut self, mut chunk: Chunk) -> Option<Transaction> {
-        if chunk.last && self.ops.is_empty() && self.font.is_empty() && self.glyphs.is_empty() {
+        if chunk.last && self.ops.is_empty() && self.bytes.is_empty() && self.glyphs.is_empty() {
             return Some(chunk.journal);
         }
-        if chunk.remaining != 0 || !self.font.is_empty() || !self.glyphs.is_empty() {
+        if chunk.remaining != 0 || !self.bytes.is_empty() || !self.glyphs.is_empty() {
             match &mut chunk.journal.ops[0] {
-                Op::Load(_, data) => append(&mut self.font, data, chunk.remaining),
+                Op::Create(
+                    _,
+                    Visual {
+                        paint: Paint::Image { pixels: data, .. },
+                        ..
+                    },
+                )
+                | Op::Set(
+                    _,
+                    Visual {
+                        paint: Paint::Image { pixels: data, .. },
+                        ..
+                    },
+                )
+                | Op::Load(_, data) => append(&mut self.bytes, data, chunk.remaining),
                 Op::Create(
                     _,
                     Visual {
@@ -214,6 +251,17 @@ fn mixed_payloads_round_trip_at_uneven_chunk_boundaries() {
         ops: vec![
             Op::Load(1, (0..251).collect()),
             Op::Create(id, visual.clone()),
+            Op::Set(
+                id,
+                Visual {
+                    paint: Paint::Image {
+                        width: 7,
+                        height: 9,
+                        pixels: (0..252).collect(),
+                    },
+                    ..visual.clone()
+                },
+            ),
             Op::Animate(id, 17),
             Op::Set(id, visual),
             Op::Animate(id, 23),

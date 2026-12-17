@@ -52,6 +52,7 @@ pub mod prelude {
         Button as PointerButton, Event as InputEvent, Input, Key, Modifiers, PointerChange,
     };
     pub use crate::layout::{Align, Axis, Flex, FlexItem, Insets, Justify, Rect, Size};
+    pub use crate::widgets::list::{KeyedList, ListAction, ListSemantics};
     pub use crate::widgets::{
         Action, Button, ButtonStyle, Column, Container, LabelHandle, Palette, Role, Semantics, Ui,
     };

@@ -15,6 +15,7 @@ members = [
     "crates/syna-world",
     "examples/counter",
     "examples/counter-window",
+    "examples/list-window",
 ]
 resolver = "3"
 

@@ -36,6 +36,25 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene 
         let brush = color(item.visual.color);
         match &item.visual.paint {
             Paint::Solid => output.fill(Fill::NonZero, Affine::IDENTITY, brush, None, &clip),
+            Paint::Image {
+                width,
+                height,
+                pixels,
+            } => {
+                if clip.is_zero_area() {
+                    continue;
+                }
+                let (image, transform) = syna_render::image_brush(
+                    *width,
+                    *height,
+                    pixels,
+                    item.visual.color,
+                    raster_rect(item.bounds, scale),
+                );
+                output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+                output.draw_image(&image, transform);
+                output.pop_layer();
+            }
             Paint::Glyphs { font, size, glyphs } => {
                 output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
                 let font = font_data(scene.font(*font));
