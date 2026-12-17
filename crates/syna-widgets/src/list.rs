@@ -190,12 +190,48 @@ impl KeyedList {
         ui.layout.variable_rows(self.root.0, self.size, scroll);
     }
 
-    /// Coordinates are local to the list. A release must hit the same mounted generation.
-    pub fn pointer(&mut self, [x, y]: [f32; 2], down: bool) -> Option<u64> {
-        let hit = (x >= 0. && x < self.size.width && y >= 0. && y < self.size.height)
+    pub fn contains(&self, key: u64) -> bool {
+        self.indices.contains_key(&key)
+    }
+
+    /// Remove one model key, keeping the previous top row anchored if possible.
+    /// The next reconciliation tears down its subtree.
+    pub fn remove(&mut self, key: u64) -> bool {
+        let Some(index) = self.indices.remove(&key) else {
+            return false;
+        };
+        let anchor = self.anchor();
+        self.keys.remove(index);
+        let height = self.edges[index + 1] - self.edges[index];
+        self.edges.remove(index + 1);
+        for position in self.indices.values_mut() {
+            if *position > index {
+                *position -= 1;
+            }
+        }
+        for edge in &mut self.edges[index + 1..] {
+            *edge -= height;
+        }
+        if self.selected == Some(key) {
+            self.selected = self.keys.get(index).or_else(|| self.keys.last()).copied();
+        }
+        self.pressed = None;
+        self.restore(anchor);
+        true
+    }
+
+    pub fn key_at(&self, [x, y]: [f32; 2]) -> Option<u64> {
+        (x >= 0. && x < self.size.width && y >= 0. && y < self.size.height)
             .then(|| self.index_at(self.offset + f64::from(y)))
             .and_then(|index| self.keys.get(index))
-            .and_then(|key| Some((*key, *self.mounted.get(key)?)));
+            .copied()
+    }
+
+    /// Coordinates are local to the list. A release must hit the same mounted generation.
+    pub fn pointer(&mut self, [x, y]: [f32; 2], down: bool) -> Option<u64> {
+        let hit = self
+            .key_at([x, y])
+            .and_then(|key| Some((key, *self.mounted.get(&key)?)));
         let pressed = self.pressed.take();
         if down {
             self.pressed = hit;

@@ -27,6 +27,7 @@
 //! the windowing backend.
 
 pub use syna_animation as animation;
+pub use syna_commands as commands;
 pub use syna_core as core;
 pub use syna_extract as extract;
 pub use syna_input as input;
@@ -44,6 +45,7 @@ pub use syna_world as world;
 /// Common application types. [`Button`] is a widget and [`PointerButton`]
 /// identifies a physical button. [`InputEvent`] carries window input.
 pub mod prelude {
+    pub use crate::commands::{Command, Responder};
     pub use crate::core::{
         Background, Component, Entity, Label, Layout, LayoutStyle, PaintStyle, Signal, TextStyle,
         WindowSize, World,

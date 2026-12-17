@@ -61,6 +61,7 @@ struct Node {
     slot: Rect,
     viewport: Option<Viewport>,
     resized: bool,
+    overlay_root: Option<Entity>,
 }
 
 #[derive(Default)]
@@ -140,6 +141,9 @@ impl Layout {
 
     pub fn font(&self, index: usize) -> Option<&Arc<[u8]>> {
         self.state.text.as_ref()?.0.font(index)
+    }
+    pub(crate) fn overlay_root(&self, entity: Entity) -> Option<Entity> {
+        self.state.nodes.get(&entity)?.overlay_root
     }
     pub fn geometry(&self, entity: Entity) -> Option<(Rect, Rect)> {
         self.state.geometry(entity)
@@ -273,7 +277,8 @@ impl Layout {
                 self.sizing = None;
             }
             // Flex sizing belongs to the parent even at a fixed boundary.
-            if change.property == LayoutStyle::ITEM.id()
+            if (change.property == LayoutStyle::ITEM.id()
+                || change.property == LayoutStyle::OVERLAY.id())
                 && let Some(node) = state.nodes.get_mut(&change.entity)
                 && node.viewport.is_some()
             {
@@ -353,6 +358,7 @@ impl State {
         if let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER) {
             let children = world
                 .children(entity)
+                .filter(|&child| world.resolve(child, LayoutStyle::OVERLAY).is_none())
                 .map(|child| {
                     let item = world.resolve(child, LayoutStyle::ITEM).unwrap().value;
                     (item, self.intrinsic(world, child))
@@ -456,8 +462,16 @@ impl State {
             while let Some((entity, slot, clip)) = slots.pop() {
                 stats.arranged += 1;
                 let previous = self.geometry(entity);
+                let overlay_root = world.parent(entity).and_then(|owner| {
+                    if world.resolve(entity, LayoutStyle::OVERLAY).is_some() {
+                        Some(entity)
+                    } else {
+                        self.nodes.get(&owner).and_then(|node| node.overlay_root)
+                    }
+                });
                 self.measure(world, entity, slot.size, stats);
                 let node = self.nodes.get_mut(&entity).unwrap();
+                node.overlay_root = overlay_root;
                 node.arranged = node.measured.size;
                 node.slot = slot;
                 node.clip = clip;
@@ -489,6 +503,23 @@ impl State {
                     size: measured.size,
                     ..slot
                 };
+                for child in world.children(entity) {
+                    if let Some(overlay) = world.resolve(child, LayoutStyle::OVERLAY) {
+                        let mut rect = overlay.value;
+                        rect.size.width = rect.size.width.min(bounds.size.width);
+                        rect.size.height = rect.size.height.min(bounds.size.height);
+                        rect.x = bounds.x
+                            + (slot.x - bounds.x + rect.x)
+                                .clamp(0., bounds.size.width - rect.size.width);
+                        rect.y = bounds.y
+                            + (slot.y - bounds.y + rect.y)
+                                .clamp(0., bounds.size.height - rect.size.height);
+                        slots.push((child, rect, rect));
+                    }
+                }
+                let flow = world
+                    .children(entity)
+                    .filter(|&child| world.resolve(child, LayoutStyle::OVERLAY).is_none());
                 if viewport.is_none()
                     && let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER)
                 {
@@ -504,14 +535,14 @@ impl State {
                         },
                     }
                     .clipped_to(clip);
-                    for (child, mut placement) in world.children(entity).zip(placements) {
+                    for (child, mut placement) in flow.zip(placements) {
                         placement.x += slot.x;
                         placement.y += slot.y;
                         slots.push((child, placement, placement.clipped_to(inner)));
                     }
                     continue;
                 }
-                let mut children = world.children(entity).peekable();
+                let mut children = flow.peekable();
                 let mut row_y = slot.y;
                 while let Some(child) = children.next() {
                     let child_slot = if let Some(viewport) = viewport {
@@ -567,7 +598,10 @@ impl State {
         available: Size,
         stats: &mut FrameStats,
     ) -> (Measurement, Vec<Rect>) {
-        let children: Vec<_> = world.children(entity).collect();
+        let children: Vec<_> = world
+            .children(entity)
+            .filter(|&child| world.resolve(child, LayoutStyle::OVERLAY).is_none())
+            .collect();
         let items: Vec<_> = children
             .iter()
             .map(|&child| world.resolve(child, LayoutStyle::ITEM).unwrap().value)

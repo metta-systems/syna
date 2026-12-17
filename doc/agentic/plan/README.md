@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-Continue with [phase 18](../implementation-plan.md#18-add-overlays-and-routed-commands). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Continue with [phase 19](../implementation-plan.md#19-edit-list-labels). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Completed host milestones
 
@@ -26,6 +26,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [15. Incremental UI](15-incremental-ui.md) | Skip geometry publication and widget scans on color edits |
 | [16. Render work](16-render-work.md) | Cull GPU commands and simplify clipped solid fills |
 | [17. Accessible virtualized list](17-accessible-list.md) | Scroll keyed chat rows with images, animation and host semantics |
+| [18. Overlays and routed commands](18-overlays-and-commands.md) | Open a scoped context menu and route shared and custom actions |
 
 ## Decisions
 

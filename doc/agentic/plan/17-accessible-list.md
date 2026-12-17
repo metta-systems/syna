@@ -43,6 +43,12 @@ Each run checks one binding edge per live row and no animation deadline or submi
 
 Run `cargo run --release -p list-window -- --gpu-replay` for 200 scrolls after one warm-up frame at 100,000 messages. Synchronous UI through offscreen Metal completion took 1.45 / 2.58 / 2.70 ms at 1× and 1.31 / 1.52 / 2.28 ms at 1.5× (p50 / p95 / p99). The final retained frame matched a full redraw within one level per channel, the variation observed between repeated full draws. These runs exclude native presentation, resize, initial indexing and assistive technology. They establish headroom against 8.33 ms for this workload. Actual display cadence remains unmeasured.
 
-## Pending native checks
+## Native checks
 
-Run `cargo run --release -p list-window -- --smoke` on an unlocked desktop. It waits for presentation before navigating to the last message. The test timed out with the macOS session locked and the surface occluded. Verify VoiceOver navigation and announcements separately. Linux AT-SPI and Orca testing is tracked in the [future plan](../future-plan.md).
+Run `cargo run --release -p list-window -- --smoke` on an unlocked desktop. It waits for presentation before navigating to the last message. The first run timed out with the session locked. On the unlocked desktop the first frame presented before input in 229 ms and navigation passed. Linux AT-SPI and Orca testing is tracked in the [future plan](../future-plan.md).
+
+### VoiceOver numbering
+
+The user confirmed that VoiceOver reads messages but announced “item 1 of 7” for a viewport with seven rows. The macOS adapter in `accesskit_macos` 0.22.2 builds `accessibilityRows` from published children and ignores the model count and index.
+
+The [host fallback](../../../examples/list-window/src/accessibility.rs) exposes a group of actionable message buttons on macOS. Their labels include the one-based model position, total and selection. This trades native list navigation for explicit numbering while keeping the tree bounded. Other hosts retain list box roles. Tests check the first and last labels and renumbering after deletion. Verify the revised speech and navigation with VoiceOver. Revisit the fallback when the adapter supports virtual row counts.

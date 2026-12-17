@@ -9,6 +9,11 @@ use syna::{
     text::Text,
 };
 
+pub mod menu;
+use menu::{Menu, MessageCommand};
+fn summary(count: usize) -> String {
+    format!("{count} messages    ·    Right-click for actions")
+}
 pub const HEADER: f32 = 68.;
 const MESSAGES: [(&str, &str, Option<usize>); 8] = [
     (
@@ -72,6 +77,7 @@ fn label(ui: &mut Ui, parent: Container, text: &str, size: f32, color: u32) -> E
 
 #[derive(Clone, Copy, Debug)]
 struct MessageRow {
+    key: u64,
     photo: Option<Entity>,
     avatar: Entity,
     title: Entity,
@@ -179,6 +185,7 @@ fn mount(
         .insert(
             row.0,
             MessageRow {
+                key,
                 photo,
                 avatar: avatar.0,
                 title,
@@ -195,8 +202,11 @@ pub struct Chat {
     pub extractor: Extractor,
     pub deadline: Option<Duration>,
     size: Size,
-
     count: usize,
+    summary: Entity,
+    pub menu: Option<Menu>,
+    pending_menu: Option<(u64, [f32; 2])>,
+    menu_serial: u64,
     selection: Signal<Option<u64>>,
     saved: BTreeSet<u64>,
     activated: Option<u64>,
@@ -225,15 +235,12 @@ impl Chat {
         item(&mut ui, header.0, FlexItem::fixed(HEADER));
         fill(&mut ui, header.0, 0x0b1320ff);
         label(&mut ui, header, "#  field-notes", 20., 0x88e4cfff);
-        label(
-            &mut ui,
-            header,
-            &format!("{count} messages    ·    Click or Enter to save"),
-            12.,
-            0xa7bad0ff,
-        );
+        let summary = label(&mut ui, header, &summary(count), 12., 0xa7bad0ff);
         let list = KeyedList::new(&mut ui);
         ui.world.attach(root.0, list.root.0).unwrap();
+        ui.world
+            .insert(list.root.0, syna::input::Interactive::default())
+            .unwrap();
         item(&mut ui, list.root.0, FlexItem::weighted(1.));
         let selection = ui.world.signal(None);
         Self {
@@ -243,6 +250,10 @@ impl Chat {
             deadline: None,
             size: Size::default(),
             count,
+            summary,
+            menu: None,
+            pending_menu: None,
+            menu_serial: 0,
             selection,
             saved: BTreeSet::new(),
             activated: None,
@@ -280,7 +291,25 @@ impl Chat {
         }
         self.size = size;
     }
+    pub fn window_focus(&mut self, focused: bool, at: Duration) {
+        self.action(ListAction::Focus(focused));
+        self.ui.dispatch(&InputEvent {
+            at,
+            modifiers: Modifiers::default(),
+            input: Input::Focus(focused),
+        });
+        if focused && self.menu.is_none() {
+            self.ui
+                .change_focus(|input, world| input.focus_entity(world, self.list.root.0));
+        }
+    }
     pub fn action(&mut self, action: ListAction) {
+        if matches!(action, ListAction::Focus(false)) {
+            self.dismiss();
+        }
+        if self.menu.is_some() && !matches!(action, ListAction::Scroll(_)) {
+            return;
+        }
         let activation = self.list.apply(action);
         self.activate(activation);
     }
@@ -290,10 +319,12 @@ impl Chat {
     }
     fn activate(&mut self, activation: Option<u64>) {
         if let Some(key) = activation {
-            if !self.saved.insert(key) {
-                self.saved.remove(&key);
-            }
-            self.activated = Some(key);
+            let operation = if self.saved.contains(&key) {
+                Command::Custom(MessageCommand::RemoveSaved)
+            } else {
+                Command::Save
+            };
+            self.run_command(operation);
         }
     }
     pub fn semantics(&self) -> ListSemantics {
@@ -318,6 +349,7 @@ impl Chat {
         self.list.reconcile(&mut self.ui, |ui, key| {
             mount(ui, key, &self.images, selection, now)
         });
+        self.reconcile_menu();
         let mut frame = Frame::new(now, self.ui.reduced_motion);
         for (key, entity) in self.list.rows() {
             let mut row = *self.ui.world.get::<MessageRow>(entity).unwrap();

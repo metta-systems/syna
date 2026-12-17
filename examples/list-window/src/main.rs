@@ -13,7 +13,7 @@ use core::{
 };
 use std::time::Instant;
 use syna::{
-    ListAction, Size,
+    Command, ListAction, PointerButton, PointerChange, Size,
     render::{Event, OfferError, Worker},
     wgpu::Gpu,
 };
@@ -22,7 +22,7 @@ use winit::{
     dpi::LogicalSize,
     event::{MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::{Key, NamedKey},
+    keyboard::{Key, ModifiersState, NamedKey},
     window::{Window, WindowId},
 };
 
@@ -59,6 +59,53 @@ fn keyboard(key: &Key, repeat: bool) -> Option<ListAction> {
     })
 }
 
+fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersState) {
+    use NamedKey::*;
+    if !repeat {
+        match key {
+            Key::Character(letter)
+                if (modifiers.super_key() || modifiers.control_key())
+                    && letter.eq_ignore_ascii_case("s") =>
+            {
+                let command = if modifiers.shift_key() {
+                    Command::Custom(chat::menu::MessageCommand::RemoveSaved)
+                } else {
+                    Command::Save
+                };
+                chat.run_command(command);
+                return;
+            }
+            Key::Named(Delete) => {
+                chat.run_command(Command::Delete);
+                return;
+            }
+            Key::Named(ContextMenu) | Key::Named(F10)
+                if *key == Key::Named(ContextMenu) || modifiers.shift_key() =>
+            {
+                if chat.menu.is_none()
+                    && let Some(key) = chat.list.selected()
+                {
+                    chat.context_for(key)
+                }
+                return;
+            }
+            _ => {}
+        }
+    }
+    if chat.menu.is_some() {
+        match key {
+            Key::Named(Escape) => chat.dismiss(),
+            Key::Named(ArrowUp) => chat.menu_step(true),
+            Key::Named(ArrowDown) => chat.menu_step(false),
+            Key::Named(Tab) => chat.menu_step(modifiers.shift_key()),
+            Key::Named(Enter | Space) if !repeat => chat.menu_activate(),
+            _ => {}
+        }
+    } else if let Some(action) = keyboard(key, repeat) {
+        chat.action(action)
+    }
+}
+
 struct App {
     chat: Chat,
     window: Option<Arc<Window>>,
@@ -68,6 +115,7 @@ struct App {
     physical: Arc<AtomicU64>,
     recover: bool,
     cursor: [f32; 2],
+    modifiers: ModifiersState,
     start: Instant,
     smoke: bool,
     presented: bool,
@@ -102,7 +150,7 @@ impl App {
         self.adapter
             .as_mut()
             .unwrap()
-            .update_if_active(|| accessibility::tree(self.chat.semantics(), scale));
+            .update_if_active(|| accessibility::tree(&self.chat, scale));
         if self.recover && worker.queued() != 0 {
             return;
         }
@@ -228,6 +276,7 @@ impl ApplicationHandler<Wake> for App {
                 if self.smoke {
                     println!("Presented before input at {:?}", self.start.elapsed());
                     self.chat.action(ListAction::Last);
+                    self.chat.context_for(99_999);
                     self.draw(false);
                     let proxy = self.proxy.clone();
                     std::thread::spawn(move || {
@@ -257,10 +306,8 @@ impl ApplicationHandler<Wake> for App {
             }
             Wake::Access(AccessEvent::InitialTreeRequested) => self.draw(false),
             Wake::Access(AccessEvent::ActionRequested(request)) => {
-                if let Some(action) = accessibility::route(request.target, request.action) {
-                    self.chat.action(action);
-                    self.draw(false);
-                }
+                accessibility::handle(&mut self.chat, request.target, request.action);
+                self.draw(false);
             }
             Wake::Timeout | Wake::Finish => self.shutdown(),
             _ => {}
@@ -283,17 +330,44 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::RedrawRequested
             | WindowEvent::Resized(_)
             | WindowEvent::ScaleFactorChanged { .. } => return self.draw(true),
-            WindowEvent::Focused(focused) => self.chat.action(ListAction::Focus(focused)),
+            WindowEvent::Focused(focused) => self.chat.window_focus(focused, self.start.elapsed()),
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
-                if let Some(action) = keyboard(&event.logical_key, event.repeat) {
-                    self.chat.action(action)
-                } else {
-                    return;
-                }
+                key_pressed(
+                    &mut self.chat,
+                    &event.logical_key,
+                    event.repeat,
+                    self.modifiers,
+                );
+            }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = modifiers.state();
+                return;
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = position.to_logical::<f32>(scale).into();
-                return;
+                if self.chat.menu.is_none() {
+                    return;
+                }
+                self.chat
+                    .menu_pointer(self.cursor, PointerChange::Move, self.start.elapsed());
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Right,
+                state,
+                ..
+            } if state.is_pressed() => self.chat.context_at(self.cursor),
+            WindowEvent::MouseInput {
+                button: MouseButton::Left,
+                state,
+                ..
+            } if self.chat.menu.is_some() => {
+                let change = if state.is_pressed() {
+                    PointerChange::Down(PointerButton::Primary)
+                } else {
+                    PointerChange::Up(PointerButton::Primary)
+                };
+                self.chat
+                    .menu_pointer(self.cursor, change, self.start.elapsed());
             }
             WindowEvent::MouseInput {
                 button: MouseButton::Left,
@@ -365,6 +439,7 @@ fn main() {
         physical: Arc::default(),
         recover: false,
         cursor: [0.; 2],
+        modifiers: ModifiersState::default(),
         start: Instant::now(),
         presented: false,
         smoke: argument.as_deref() == Some("--smoke"),
@@ -376,6 +451,7 @@ fn main() {
         assert!(app.presented, "missing startup frame");
         assert_eq!(app.chat.list.selected(), Some(99999));
         assert!(app.chat.deadline.is_some());
+        assert!(app.chat.menu.is_some());
     }
 }
 
@@ -392,7 +468,7 @@ mod tests {
         });
         chat.action(ListAction::Focus(true));
         chat.frame(Duration::ZERO);
-        let tree = accessibility::tree(chat.semantics(), 1.5);
+        let tree = accessibility::tree(&chat, 1.5);
         let node = |id| {
             &tree
                 .nodes
@@ -402,6 +478,20 @@ mod tests {
                 .1
         };
         assert_eq!(node(1).size_of_set(), Some(100_000));
+        assert_eq!(node(1).children().len(), chat.list.rows().count());
+        if cfg!(target_os = "macos") {
+            assert_eq!(node(1).role(), accesskit::Role::Group);
+            assert_eq!(node(2).role(), accesskit::Role::Button);
+            assert!(
+                node(2)
+                    .label()
+                    .unwrap()
+                    .starts_with("Message 1 of 100000. Selected.")
+            );
+        } else {
+            assert_eq!(node(1).role(), accesskit::Role::ListBox);
+            assert_eq!(node(2).role(), accesskit::Role::ListBoxOption);
+        }
         assert_eq!(node(2).position_in_set(), Some(0));
         assert_eq!(node(2).is_selected(), Some(true));
         assert_eq!(node(2).bounds().unwrap().y0, 102.);
@@ -414,10 +504,17 @@ mod tests {
         assert!(chat.list.selected().unwrap() > 0);
         chat.action(keyboard(&Key::Named(NamedKey::End), false).unwrap());
         chat.frame(Duration::from_secs(1));
-        let end = accessibility::tree(chat.semantics(), 1.);
+        let end = accessibility::tree(&chat, 1.);
         assert_eq!(end.focus, NodeId(100001));
         let last = &end.nodes.iter().find(|(id, _)| *id == end.focus).unwrap().1;
         assert_eq!(last.position_in_set(), Some(99999));
+        if cfg!(target_os = "macos") {
+            assert!(
+                last.label()
+                    .unwrap()
+                    .starts_with("Message 100000 of 100000.")
+            );
+        }
         assert_eq!(last.is_selected(), Some(true));
         chat.action(accessibility::route(NodeId(2), Action::Focus).unwrap());
         chat.frame(Duration::from_secs(2));
@@ -459,5 +556,205 @@ mod tests {
         assert_eq!(pixel(67), [11, 19, 32, 255]);
         assert_ne!(pixel(70), pixel(67));
         assert!(chat.frame(Duration::from_secs(4)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+    use accesskit::{Action, NodeId, Role};
+    use syna::commands::Status;
+
+    fn start() -> Chat {
+        let mut chat = Chat::new(100_000);
+        chat.ui.reduced_motion = true;
+        chat.resize(Size {
+            width: 640.,
+            height: 760.,
+        });
+        chat.action(ListAction::Focus(true));
+        chat.frame(Duration::ZERO);
+        chat
+    }
+    fn press(chat: &mut Chat, key: NamedKey) {
+        key_pressed(chat, &Key::Named(key), false, ModifiersState::default());
+    }
+
+    #[test]
+    fn overlay_paints_and_accepts_input_above_list_clip() {
+        let mut chat = start();
+        let original = chat.semantics();
+        let before = syna::render::cpu_frame_scaled(chat.extractor.scene(), 960, 1140, 1.5);
+        chat.context_at([220., 74.]);
+        chat.frame(Duration::ZERO);
+        let menu = chat.menu.unwrap();
+        let bounds = chat.ui.layout.geometry(menu.root.0).unwrap().0;
+        assert_eq!(bounds.y, 10.);
+        assert_eq!(original.items, chat.semantics().items);
+        let after = syna::render::cpu_frame_scaled(chat.extractor.scene(), 960, 1140, 1.5);
+        let index = (45 * 960 + 360) * 4;
+        assert_ne!(
+            before.data_as_u8_slice()[index..index + 4],
+            after.data_as_u8_slice()[index..index + 4]
+        );
+        for change in [
+            PointerChange::Down(PointerButton::Primary),
+            PointerChange::Up(PointerButton::Primary),
+        ] {
+            chat.menu_pointer([240., 30.], change, Duration::ZERO);
+        }
+        assert!(chat.menu.is_none());
+        assert!(chat.semantics().items[0].name.ends_with("Saved"));
+        chat.frame(Duration::ZERO);
+        assert_eq!(chat.ui.input().focus(), Some(chat.list.root.0));
+        let closed = syna::render::cpu_frame_scaled(chat.extractor.scene(), 960, 1140, 1.5);
+        assert_eq!(
+            before.data_as_u8_slice()[index..index + 4],
+            closed.data_as_u8_slice()[index..index + 4]
+        );
+    }
+
+    #[test]
+    fn menu_rechecks_disabled_commands_and_rejects_stale_accessibility_actions() {
+        let mut chat = start();
+        press(&mut chat, NamedKey::ContextMenu);
+        chat.frame(Duration::ZERO);
+        let menu = chat.menu.unwrap();
+        let tree = accessibility::tree(&chat, 1.5);
+        let entries = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == Role::MenuItem)
+            .collect::<Vec<_>>();
+        assert_eq!(entries.len(), 3);
+        assert_eq!(tree.focus, entries[0].0);
+        assert!(entries[1].1.is_disabled());
+        press(&mut chat, NamedKey::ArrowDown);
+        assert_eq!(chat.ui.input().focus(), Some(menu.buttons[2].0));
+        press(&mut chat, NamedKey::Tab);
+        assert_eq!(chat.ui.input().focus(), Some(menu.buttons[0].0));
+        let disabled = chat.ui.layout.geometry(menu.buttons[1].0).unwrap().0;
+        for change in [
+            PointerChange::Down(PointerButton::Primary),
+            PointerChange::Up(PointerButton::Primary),
+        ] {
+            chat.menu_pointer([disabled.x + 5., disabled.y + 4.], change, Duration::ZERO);
+        }
+        accessibility::handle(&mut chat, entries[1].0, Action::Click);
+        key_pressed(
+            &mut chat,
+            &Key::Character("s".into()),
+            false,
+            ModifiersState::CONTROL | ModifiersState::SHIFT,
+        );
+        assert_eq!(chat.run_command(chat::menu::ITEMS[1].0), Status::Disabled);
+        assert!(chat.menu.is_some());
+        assert!(chat.semantics().items[0].name.ends_with("Unsaved"));
+        press(&mut chat, NamedKey::Escape);
+        assert_eq!(chat.ui.input().focus(), Some(chat.list.root.0));
+        accessibility::handle(&mut chat, NodeId(3), Action::ShowContextMenu);
+        chat.frame(Duration::ZERO);
+        accessibility::handle(&mut chat, entries[2].0, Action::Click);
+        assert_eq!(chat.semantics().total, 100_000);
+        press(&mut chat, NamedKey::Enter);
+        assert!(chat.semantics().items[1].name.ends_with("Saved"));
+        assert_eq!(chat.list.selected(), Some(0));
+        chat.context_for(1);
+        chat.frame(Duration::ZERO);
+        let tree = accessibility::tree(&chat, 1.);
+        accessibility::handle(&mut chat, tree.focus, Action::Click);
+        assert!(chat.semantics().items[1].name.ends_with("Unsaved"));
+        assert!(chat.menu.is_none());
+    }
+
+    #[test]
+    fn outside_press_cannot_activate_a_row_and_focus_loss_cancels_capture() {
+        let mut chat = start();
+        chat.context_at([350., 120.]);
+        chat.frame(Duration::ZERO);
+        chat.menu_pointer(
+            [30., 90.],
+            PointerChange::Down(PointerButton::Primary),
+            Duration::ZERO,
+        );
+        chat.pointer(30., 90., false);
+        assert!(chat.menu.is_none());
+        assert!(chat.semantics().items[0].name.ends_with("Unsaved"));
+        key_pressed(
+            &mut chat,
+            &Key::Named(NamedKey::F10),
+            false,
+            ModifiersState::SHIFT,
+        );
+        chat.frame(Duration::ZERO);
+        chat.menu_pointer(
+            [80., 48.],
+            PointerChange::Down(PointerButton::Primary),
+            Duration::ZERO,
+        );
+        assert!(chat.ui.input().capture(0).is_some());
+        chat.window_focus(false, Duration::ZERO);
+        assert_eq!(chat.ui.input().focus(), None);
+        chat.frame(Duration::ZERO);
+        assert!(chat.ui.input().capture(0).is_none());
+        assert!(chat.menu.is_none());
+        assert!(!chat.semantics().focused);
+    }
+
+    #[test]
+    fn anchored_menu_clamps_tracks_scroll_and_dies_with_owner() {
+        let mut chat = start();
+        chat.context_at([639., 759.]);
+        chat.frame(Duration::ZERO);
+        let menu = chat.menu.unwrap();
+        let bounds = chat.ui.layout.geometry(menu.root.0).unwrap().0;
+        assert_eq!(bounds.x + bounds.size.width, 640.);
+        assert_eq!(bounds.y + bounds.size.height, 760.);
+        chat.resize(Size {
+            width: 360.,
+            height: 500.,
+        });
+        chat.frame(Duration::ZERO);
+        assert!(chat.menu.is_none());
+        assert!(!chat.ui.world.contains(menu.root.0));
+        chat.context_at([350., 175.]);
+        chat.frame(Duration::ZERO);
+        let menu = chat.menu.unwrap();
+        let bounds = chat.ui.layout.geometry(menu.root.0).unwrap().0;
+        assert_eq!(bounds.x + bounds.size.width, 360.);
+        chat.action(ListAction::Scroll(20.));
+        chat.frame(Duration::ZERO);
+        assert_eq!(
+            chat.ui.layout.geometry(menu.root.0).unwrap().0.y,
+            bounds.y - 20.
+        );
+        press(&mut chat, NamedKey::Delete);
+        chat.frame(Duration::ZERO);
+        assert_eq!(chat.list.selected(), Some(1));
+        assert_eq!(chat.semantics().total, 99_999);
+        let tree = accessibility::tree(&chat, 1.);
+        let first = &tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == NodeId(3))
+            .unwrap()
+            .1;
+        assert_eq!(first.position_in_set(), Some(0));
+        if cfg!(target_os = "macos") {
+            assert!(first.label().unwrap().starts_with("Message 1 of 99999."));
+        }
+        assert!(!chat.ui.world.contains(menu.root.0));
+        assert!(chat.menu.is_none());
+        assert_eq!(chat.ui.input().scope(), None);
+        assert_eq!(
+            chat.ui.world.binding_stats().edges,
+            chat.list.rows().count()
+        );
+        chat.context_for(1);
+        chat.frame(Duration::ZERO);
+        chat.action(ListAction::Scroll(10000.));
+        chat.frame(Duration::ZERO);
+        assert!(chat.menu.is_none());
+        assert!(chat.semantics().focused);
     }
 }

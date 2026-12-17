@@ -90,24 +90,42 @@ pub fn gpu() {
                 );
             }
         }
-        let retained = gpu.readback().unwrap();
-        gpu.draw_scaled(&scene, None, scale).unwrap();
-        // Repeated Metal full redraws can differ by one quantization step.
-        let full = gpu.readback().unwrap();
-        let error = retained
-            .iter()
-            .zip(&full)
-            .map(|(left, right)| left.abs_diff(*right))
-            .max()
-            .unwrap();
-        assert!(
-            error <= 1,
-            "retained frame differs by {error} channel levels"
-        );
+        check_retained(&mut gpu, &scene, scale);
+        // Keep popup checks outside the scroll timings.
+        chat.context_at([width - 10., 75.]);
+        for step in 0..3 {
+            match step {
+                1 => chat.action(ListAction::Scroll(4.)),
+                2 => chat.dismiss(),
+                _ => {}
+            }
+            let journal = chat.frame(Duration::from_secs(2 + step)).unwrap();
+            assert_eq!(chat.menu.is_some(), step != 2);
+            let damage = scene.apply(&journal).unwrap();
+            gpu.draw_scaled(&scene, Some(&damage), scale).unwrap();
+            check_retained(&mut gpu, &scene, scale);
+        }
         timings.sort_unstable();
         println!(
             "{width}x{height} @{scale} UI through GPU completion p50 {:?} p95 {:?} p99 {:?}",
             timings[99], timings[189], timings[197]
         );
     }
+}
+
+fn check_retained(gpu: &mut syna::wgpu::Gpu, scene: &syna::scene::Scene, scale: f32) {
+    let retained = gpu.readback().unwrap();
+    gpu.draw_scaled(scene, None, scale).unwrap();
+    // Repeated Metal full redraws can differ by one quantization step.
+    let full = gpu.readback().unwrap();
+    let error = retained
+        .iter()
+        .zip(&full)
+        .map(|(left, right)| left.abs_diff(*right))
+        .max()
+        .unwrap();
+    assert!(
+        error <= 1,
+        "retained frame differs by {error} channel levels"
+    );
 }

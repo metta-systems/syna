@@ -2589,6 +2589,7 @@ name = "syna"
 version = "0.1.0"
 dependencies = [
  "syna-animation",
+ "syna-commands",
  "syna-core",
  "syna-extract",
  "syna-input",
@@ -2605,6 +2606,13 @@ dependencies = [
 [[package]]
 name = "syna-animation"
 version = "0.1.0"
+
+[[package]]
+name = "syna-commands"
+version = "0.1.0"
+dependencies = [
+ "syna-world",
+]
 
 [[package]]
 name = "syna-core"

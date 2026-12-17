@@ -24,6 +24,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0020 — Bounded atomic render staging](0020-bounded-staging.md) — Accepted. Split transactions using the worker budget.
 - [0021 — Incremental UI](0021-incremental-ui.md) — Accepted. Reuse committed hit geometry and update dirty widgets.
 - [0022 — Keyed rows and portable list semantics](0022-accessible-list.md) — Accepted. Compose custom rows with ECS and adapt semantics on the host.
+- [0023 — Window overlays, commands and focus scopes](0023-overlays-and-commands.md) — Accepted. Route shared and custom commands through logical owners.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

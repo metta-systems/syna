@@ -2,7 +2,7 @@
 
 [Phases 1–12](plan/README.md) delivered the retained counter and the public Syna facade followed in [ADR 0019](adr/0019-syna-facade.md). The [research review](research-coverage.md) found two immediate problems. Large snapshots can prevent recovery, and a small edit can still trigger work across the entire UI.
 
-[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. [Phase 15](plan/15-incremental-ui.md) removed this work for color edits. [Phase 16](plan/16-render-work.md) reduced drawing costs. [Phase 17](plan/17-accessible-list.md) added the virtual chat timeline. Continue with phase 18. Target smooth 120 Hz updates within 8.33 ms per frame. Extend the chat example with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
+[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. [Phase 15](plan/15-incremental-ui.md) removed this work for color edits. [Phase 16](plan/16-render-work.md) reduced drawing costs. [Phase 17](plan/17-accessible-list.md) added the virtual chat timeline. [Phase 18](plan/18-overlays-and-commands.md) added a context menu and routed commands. Continue with phase 19. Target smooth 120 Hz updates within 8.33 ms per frame. Extend the chat example with editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
 
 The following phases are proposed. Before implementing each one, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
 
@@ -52,7 +52,7 @@ Implemented under [ADR 0022](adr/0022-accessible-list.md). See the [demo, measur
 
 ## 18. Add overlays and routed commands
 
-Open a context menu outside the list clip while retaining logical ownership. Define visual parenting, focus scopes and command availability. Route shortcuts, menu selection and semantic actions through the same command handling.
+Implemented under [ADR 0023](adr/0023-overlays-and-commands.md). See [controls and checks](plan/18-overlays-and-commands.md).
 
 **Done when** the menu remains correctly positioned and hit-tested. Escape restores focus, deleting its owner closes it safely, and disabled commands cannot run through any input path.
 

@@ -409,3 +409,50 @@ fn pending_offset_and_a_new_layout_cannot_reuse_old_hits() {
     assert_eq!(fixture.input.commit_visits(), 1);
     assert_eq!(fixture.send(pointer(0, 80., Move)).target, None);
 }
+
+#[test]
+fn overlay_escapes_clip_bubbles_logically_and_nested_scopes_restore_focus() {
+    use syna_core::LayoutStyle;
+    let mut fixture = Fixture::default();
+    let owner = fixture.control();
+    let other = fixture.control();
+    let popup = fixture.control();
+    fixture.world.attach(owner, popup).unwrap();
+    fixture
+        .world
+        .set(owner, PaintStyle::CLIP, rect(15.))
+        .unwrap();
+    fixture
+        .world
+        .set(
+            popup,
+            LayoutStyle::OVERLAY,
+            Rect {
+                x: 88.,
+                ..rect(40.)
+            },
+        )
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.layout.geometry(popup).unwrap().0.x, 60.);
+    let mut bubbled = false;
+    let result = fixture.route(pointer(0, 70., Move), false, |_, event, _| {
+        bubbled |= event.phase == Phase::Bubble && event.current == owner
+    });
+    assert_eq!(result.target, Some(popup));
+    assert!(bubbled);
+    assert!(fixture.input.focus_entity(&fixture.world, other));
+    assert!(fixture.input.push_scope(&fixture.world, owner));
+    assert_eq!(fixture.input.focus(), Some(owner));
+    assert!(fixture.input.push_scope(&fixture.world, popup));
+    fixture.send(key(Key::Tab, true));
+    assert_eq!(fixture.input.focus(), Some(popup));
+    assert_eq!(fixture.send(pointer(0, 5., Move)).target, None);
+    fixture.send(pointer(0, 70., Down(Button::Primary)));
+    fixture.world.despawn(popup);
+    fixture.commit();
+    assert_eq!(fixture.input.capture(0), None);
+    assert_eq!(fixture.input.focus(), Some(owner));
+    assert_eq!(fixture.input.pop_scope(&fixture.world), Some(owner));
+    assert_eq!(fixture.input.focus(), Some(other));
+}

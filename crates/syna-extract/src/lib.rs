@@ -200,6 +200,7 @@ fn collect(
         clip,
         translation,
         parent,
+        ..
     } = geometry;
     let parent = parent.and_then(anchor);
     let order = geometry.order(index);

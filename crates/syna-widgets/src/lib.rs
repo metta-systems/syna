@@ -159,6 +159,14 @@ impl Ui {
         &self.input
     }
 
+    /// Update focus through the dispatcher and restyle both old and new targets.
+    pub fn change_focus<T>(&mut self, change: impl FnOnce(&mut Dispatcher, &World) -> T) -> T {
+        self.dirty.extend(self.input.interaction_targets());
+        let result = change(&mut self.input, &self.world);
+        self.dirty.extend(self.input.interaction_targets());
+        result
+    }
+
     /// Evaluations in the binding commit preceding the last layout.
     pub fn binding_evaluations(&self) -> usize {
         self.binding_evaluations

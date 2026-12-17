@@ -127,11 +127,12 @@ pub struct PaintGeometry {
     pub clip: Rect,
     pub translation: [f32; 2],
     pub parent: Option<Entity>,
+    pub overlay: bool,
 }
 impl PaintGeometry {
     /// Reserve the lower bits for the visual roles of a single entity.
     pub fn order(&self, preorder: usize) -> u64 {
-        (preorder as u64) << 32
+        (u64::from(self.overlay) << 63) | ((preorder as u64) << 32)
     }
 
     /// Apply a previously resolved parent placement to obtain window geometry.
@@ -159,6 +160,7 @@ impl Layout {
     pub fn paint_geometry(&self, world: &World, entity: Entity) -> Option<PaintGeometry> {
         let (bounds, mut clip) = self.geometry(entity)?;
         let mut translation = [0., 0.];
+        let overlay_root = self.overlay_root(entity);
         let mut cursor = Some(entity);
         while let Some(node) = cursor {
             if node != entity && world.resolve(node, PaintStyle::BACKGROUND).is_some() {
@@ -177,13 +179,18 @@ impl Layout {
                 translation[0] += value.value[0];
                 translation[1] += value.value[1];
             }
-            cursor = world.parent(node);
+            cursor = if Some(node) == overlay_root {
+                None
+            } else {
+                world.parent(node)
+            };
         }
         Some(PaintGeometry {
             bounds,
             clip,
             translation,
             parent: cursor,
+            overlay: overlay_root.is_some(),
         })
     }
 }

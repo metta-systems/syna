@@ -11,6 +11,7 @@ wgpu = ["render", "dep:syna-wgpu"]
 
 [dependencies]
 syna-animation.workspace = true
+syna-commands.workspace = true
 syna-core.workspace = true
 syna-extract.workspace = true
 syna-input.workspace = true

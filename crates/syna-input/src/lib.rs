@@ -122,6 +122,7 @@ pub struct Dispatcher {
     nodes: HashMap<Entity, Node>,
     targets: Vec<(Entity, Rect)>,
     focus: Option<Entity>,
+    scopes: Vec<(Entity, Option<Entity>)>,
     captured: HashMap<u64, Entity>,
     positions: HashMap<u64, [f32; 2]>,
     hovered: Option<Entity>,
@@ -131,7 +132,57 @@ pub struct Dispatcher {
     commit_visits: usize,
     refresh_after_capture: bool,
 }
+fn within(world: &World, root: Option<Entity>, entity: Entity) -> bool {
+    root.is_none_or(|root| {
+        core::iter::successors(Some(entity), |&node| world.parent(node)).any(|node| node == root)
+    })
+}
 impl Dispatcher {
+    pub fn scope(&self) -> Option<Entity> {
+        self.scopes.last().map(|entry| entry.0)
+    }
+
+    /// Constrain targeting and traversal to a logical subtree. A newly mounted
+    /// scope receives its first eligible focus target on the next commit.
+    pub fn push_scope(&mut self, world: &World, root: Entity) -> bool {
+        if !world.contains(root) || self.scopes.iter().any(|entry| entry.0 == root) {
+            return false;
+        }
+        self.scopes.push((root, self.focus));
+        self.captured.clear();
+        self.armed = None;
+        self.set_focus(None);
+        self.reconcile(world);
+        self.refresh_hover(world);
+        true
+    }
+
+    pub fn pop_scope(&mut self, world: &World) -> Option<Entity> {
+        let (root, previous) = self.scopes.pop()?;
+        self.captured.clear();
+        self.armed = None;
+        self.set_focus(previous);
+        self.reconcile(world);
+        self.refresh_hover(world);
+        Some(root)
+    }
+    pub fn focus_entity(&mut self, world: &World, entity: Entity) -> bool {
+        if self.inactive
+            || !focusable(world, entity)
+            || !within(world, self.scope(), entity)
+            || !self.nodes.get(&entity).is_some_and(|node| node.visible)
+        {
+            return false;
+        }
+        self.set_focus(Some(entity));
+        true
+    }
+    pub fn traverse_focus(&mut self, world: &World, reverse: bool) {
+        if !self.inactive {
+            self.traverse(world, reverse)
+        }
+    }
+
     pub fn focus(&self) -> Option<Entity> {
         self.focus
     }
@@ -206,6 +257,7 @@ impl Dispatcher {
         self.published = revision;
         self.nodes.clear();
         self.targets.clear();
+        let mut overlays = Vec::new();
         for visit in world.traversal().preorder() {
             self.commit_visits += 1;
             let entity = visit.entity;
@@ -226,20 +278,33 @@ impl Dispatcher {
                     visible: region.is_some(),
                 },
             );
-            // Preorder is also the scene's entity painter order. Ignore decorations.
+            // Match the two paint layers while keeping logical paths for delivery.
             if let Some(region) = region
                 && enabled(world, entity)
             {
-                self.targets.push((entity, region))
+                if placement.overlay {
+                    overlays.push((entity, region))
+                } else {
+                    self.targets.push((entity, region))
+                }
             }
         }
+        self.targets.extend(overlays);
         self.reconcile(world);
         self.refresh_hover(world);
     }
 
     fn reconcile(&mut self, world: &World) {
+        while self.scope().is_some_and(|root| !world.contains(root)) {
+            let (_, previous) = self.scopes.pop().unwrap();
+            self.set_focus(previous);
+            self.captured.clear();
+        }
+        let scope = self.scope();
         let valid = |id: &Entity| {
-            self.nodes.get(id).is_some_and(|node| node.visible) && enabled(world, *id)
+            self.nodes.get(id).is_some_and(|node| node.visible)
+                && enabled(world, *id)
+                && within(world, scope, *id)
         };
         self.captured.retain(|_, id| valid(id));
         self.positions
@@ -249,6 +314,9 @@ impl Dispatcher {
             .is_some_and(|id| !valid(&id) || !focusable(world, id))
         {
             self.set_focus(None);
+        }
+        if scope.is_some() && self.focus.is_none() && !self.inactive {
+            self.traverse(world, false);
         }
     }
     fn set_focus(&mut self, next: Option<Entity>) {
@@ -262,7 +330,7 @@ impl Dispatcher {
             .targets
             .iter()
             .map(|&(entity, _)| entity)
-            .filter(|id| focusable(world, *id))
+            .filter(|id| focusable(world, *id) && within(world, self.scope(), *id))
             .collect::<Vec<_>>();
         if reverse {
             order.reverse();
@@ -281,7 +349,7 @@ impl Dispatcher {
             .rev()
             .find(|(id, region)| {
                 *visits += 1;
-                contains(*region, point) && enabled(world, *id)
+                contains(*region, point) && enabled(world, *id) && within(world, self.scope(), *id)
             })
             .map(|&(entity, _)| entity)
     }
@@ -366,6 +434,7 @@ impl Dispatcher {
             Input::Focus(focused) => {
                 self.inactive = !*focused;
                 if !focused {
+                    self.scopes.clear();
                     self.captured.clear();
                     self.positions.clear();
                     self.hovered = None;
