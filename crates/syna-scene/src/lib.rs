@@ -6,6 +6,7 @@ use alloc::{
     sync::Arc,
 };
 pub use syna_layout::{Rect, Size};
+pub use syna_paint::{Brush, Layer, PathEl, Shape};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct VisualId {
@@ -57,6 +58,9 @@ pub struct Glyph {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Paint {
+    Layer(Arc<Layer>),
+    /// A non-drawing subtree anchor.
+    Clip(Arc<Shape>),
     Solid,
     /// Straight-alpha sRGB RGBA8 stretched over the visual bounds.
     Image {
@@ -98,16 +102,49 @@ pub struct Transaction {
     pub epoch: u64,
     pub ops: Vec<Op>,
 }
+impl Paint {
+    pub fn path_mut(&mut self) -> Option<&mut Arc<[PathEl]>> {
+        let shape = match self {
+            Self::Clip(shape) => Arc::make_mut(shape),
+            Self::Layer(layer) => match Arc::make_mut(layer) {
+                Layer::Fill { shape, .. } | Layer::Stroke { shape, .. } => shape,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        if let Shape::Path(elements) = shape {
+            Some(elements)
+        } else {
+            None
+        }
+    }
+
+    pub fn extra_bytes(&self) -> usize {
+        let path = |shape: &Shape| match shape {
+            Shape::Path(elements) => size_of_val(elements.as_ref()),
+            _ => 0,
+        };
+        match self {
+            Self::Clip(shape) => size_of::<Shape>() + path(shape),
+            Self::Layer(layer) => {
+                size_of::<Layer>()
+                    + match layer.as_ref() {
+                        Layer::Fill { shape, .. } | Layer::Stroke { shape, .. } => path(shape),
+                        _ => 0,
+                    }
+            }
+            Self::Glyphs { glyphs, .. } => size_of_val(glyphs.as_ref()),
+            Self::Image { pixels, .. } => pixels.len(),
+            Self::Solid => 0,
+        }
+    }
+}
 impl Op {
     /// Inline operation plus the immutable payload charged to the queue.
     pub fn bytes(&self) -> usize {
         size_of::<Self>()
             + match self {
-                Op::Create(_, visual) | Op::Set(_, visual) => match &visual.paint {
-                    Paint::Glyphs { glyphs, .. } => size_of_val(glyphs.as_ref()),
-                    Paint::Image { pixels, .. } => pixels.len(),
-                    _ => 0,
-                },
+                Op::Create(_, visual) | Op::Set(_, visual) => visual.paint.extra_bytes(),
                 Op::Load(_, bytes) => bytes.len(),
                 _ => 0,
             }
@@ -184,7 +221,9 @@ impl Scene {
             && transaction.ops.iter().all(|op| {
                 let Op::Set(id, new) = op else { return false };
                 self.visuals.get(id).is_some_and(|old| {
-                    old.parent == new.parent
+                    !matches!(old.paint, Paint::Clip(_))
+                        && !matches!(new.paint, Paint::Clip(_))
+                        && old.parent == new.parent
                         && old.order == new.order
                         && old.translation == new.translation
                         && old.clip == new.clip
@@ -288,6 +327,12 @@ impl Scene {
                 return Err(Error::Geometry);
             }
         }
+        match &visual.paint {
+            Paint::Layer(layer) if !layer.valid() => return Err(Error::Geometry),
+            Paint::Clip(shape) if !shape.valid(true) => return Err(Error::Geometry),
+            _ => {}
+        }
+        let mut clips: Vec<PositionedClip> = Vec::new();
         let mut path = Vec::new();
         let mut current = Some(id);
         let mut bounds = visual.bounds;
@@ -302,6 +347,16 @@ impl Scene {
                 self.visuals.get(&ancestor).ok_or(Error::Visual)?
             };
             path.push((node.order, ancestor));
+            if let Paint::Clip(shape) = &node.paint {
+                clips.push(PositionedClip {
+                    shape: shape.clone(),
+                    origin: [node.bounds.x, node.bounds.y],
+                });
+            }
+            for region in &mut clips {
+                region.origin[0] += node.translation[0];
+                region.origin[1] += node.translation[1];
+            }
             if !valid(node.clip) || !valid(node.bounds) {
                 return Err(Error::Geometry);
             }
@@ -315,8 +370,23 @@ impl Scene {
             }
             current = node.parent;
         }
+        let origin = [bounds.x, bounds.y];
+        if let Paint::Layer(layer) = &visual.paint {
+            let ink = layer.ink();
+            bounds.x += ink.x0 as f32;
+            bounds.y += ink.y0 as f32;
+            bounds.size = Size {
+                width: ink.width() as f32,
+                height: ink.height() as f32,
+            };
+            if !valid(bounds) {
+                return Err(Error::Geometry);
+            }
+        }
         path.reverse();
         Ok(Item {
+            origin,
+            clips,
             path,
             bounds,
             clip,
@@ -341,8 +411,15 @@ impl Scene {
 }
 
 #[derive(PartialEq)]
+pub struct PositionedClip {
+    pub shape: Arc<Shape>,
+    pub origin: [f32; 2],
+}
+#[derive(PartialEq)]
 pub struct Item<'scene> {
     path: Vec<(u64, VisualId)>,
+    pub origin: [f32; 2],
+    pub clips: Vec<PositionedClip>,
     pub bounds: Rect,
     pub clip: Rect,
     pub visual: &'scene Visual,

@@ -1,4 +1,6 @@
 use crate::{Component, Entity, Layout, Local, Property, PropertyRegistry, Rect, World, passes};
+use alloc::sync::Arc;
+use syna_paint::{Layer, Shape};
 
 /// RGBA fill in layout coordinates. None uses the arranged bounds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,6 +20,8 @@ pub struct Bitmap {
 /// The clip applies before translation. Both affect the logical subtree.
 #[derive(Default, Clone, Debug)]
 pub struct PaintStyle {
+    pub layers: Local<Arc<[Layer]>>,
+    pub shape_clip: Local<Arc<Shape>>,
     pub bitmap: Local<Bitmap>,
     pub background: Local<Background>,
     pub clip: Local<Rect>,
@@ -35,6 +39,8 @@ fn valid(rect: &Rect) -> bool {
 impl Component for PaintStyle {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
         registry.register(Self::BITMAP);
+        registry.register(Self::LAYERS);
+        registry.register(Self::SHAPE_CLIP);
         registry.register(Self::BACKGROUND);
         registry.register(Self::CLIP);
         registry.register(Self::TRANSLATION);
@@ -107,7 +113,32 @@ static BITMAP: Property<PaintStyle, Bitmap> = Property {
     equal: PartialEq::eq,
     affects: passes::EXTRACT,
 };
+static LAYERS: Property<PaintStyle, Arc<[Layer]>> = Property {
+    name: "layers",
+    read: |style| &style.layers,
+    write: |style| &mut style.layers,
+    inherit: false,
+    default: None,
+    validate: |layers| layers.iter().all(Layer::valid),
+    equal: PartialEq::eq,
+    affects: passes::EXTRACT,
+};
+static SHAPE_CLIP: Property<PaintStyle, Arc<Shape>> = Property {
+    name: "shape_clip",
+    read: |style| &style.shape_clip,
+    write: |style| &mut style.shape_clip,
+    inherit: false,
+    default: None,
+    validate: |shape| shape.valid(true),
+    equal: PartialEq::eq,
+    affects: passes::EXTRACT | passes::HIT_TEST,
+};
 impl PaintStyle {
+    /// Back to front after the solid background and before image and text content.
+    pub const LAYERS: &'static Property<Self, Arc<[Layer]>> = &LAYERS;
+    /// Local to the arranged box. Applies to this entity and its descendants.
+    pub const SHAPE_CLIP: &'static Property<Self, Arc<Shape>> = &SHAPE_CLIP;
+
     /// Stretch a bitmap over this entity's arranged background.
     pub const BITMAP: &'static Property<Self, Bitmap> = &BITMAP;
     /// Presentation offset added to the authored translation.
@@ -119,7 +150,7 @@ impl PaintStyle {
     pub const TRANSLATION: &'static Property<Self, [f32; 2]> = &TRANSLATION;
 }
 
-/// Placement relative to the nearest ancestor with a background, matching
+/// Placement relative to the nearest ancestor with a background or shaped clip, matching
 /// the scene's visual hierarchy even through non-painting containers.
 #[derive(Clone, Copy, Debug)]
 pub struct PaintGeometry {
@@ -163,7 +194,10 @@ impl Layout {
         let overlay_root = self.overlay_root(entity);
         let mut cursor = Some(entity);
         while let Some(node) = cursor {
-            if node != entity && world.resolve(node, PaintStyle::BACKGROUND).is_some() {
+            if node != entity
+                && (world.resolve(node, PaintStyle::BACKGROUND).is_some()
+                    || world.resolve(node, PaintStyle::SHAPE_CLIP).is_some())
+            {
                 break;
             }
             if let Some(value) = world.resolve(node, PaintStyle::CLIP) {

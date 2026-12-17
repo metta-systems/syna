@@ -456,3 +456,61 @@ fn overlay_escapes_clip_bubbles_logically_and_nested_scopes_restore_focus() {
     assert_eq!(fixture.input.pop_scope(&fixture.world), Some(owner));
     assert_eq!(fixture.input.focus(), Some(other));
 }
+
+#[test]
+fn nested_translated_clips_reject_corners_and_holes_until_removed() {
+    use syna_core::painting::{PathEl::*, Rect as BoxRect, Shape};
+    let mut fixture = Fixture::default();
+    let behind = fixture.control();
+    let outer = fixture.world.spawn();
+    let inner = fixture.world.spawn();
+    let target = fixture.control();
+    fixture.world.attach(outer, inner).unwrap();
+    fixture.world.attach(inner, target).unwrap();
+    fixture
+        .world
+        .set(outer, PaintStyle::TRANSLATION, [10., 0.])
+        .unwrap();
+    fixture
+        .world
+        .set(
+            outer,
+            PaintStyle::SHAPE_CLIP,
+            Shape::Rounded {
+                rect: BoxRect::new(0., 0., 60., 50.),
+                radius: 25.,
+            }
+            .into(),
+        )
+        .unwrap();
+    let path = Shape::Path(
+        [
+            MoveTo((0., 0.).into()),
+            LineTo((60., 0.).into()),
+            LineTo((60., 50.).into()),
+            LineTo((0., 50.).into()),
+            ClosePath,
+            MoveTo((20., 5.).into()),
+            LineTo((20., 20.).into()),
+            LineTo((30., 20.).into()),
+            LineTo((30., 5.).into()),
+            ClosePath,
+        ]
+        .into(),
+    );
+    fixture
+        .world
+        .set(inner, PaintStyle::SHAPE_CLIP, path.into())
+        .unwrap();
+    fixture.commit();
+    for (x, expected) in [(11., behind), (26., target), (35., behind), (48., target)] {
+        assert_eq!(
+            fixture.send(pointer(1, x, Move)).target,
+            Some(expected),
+            "at {x}"
+        );
+    }
+    fixture.world.clear(inner, PaintStyle::SHAPE_CLIP).unwrap();
+    fixture.commit();
+    assert_eq!(fixture.send(pointer(1, 35., Move)).target, Some(target));
+}

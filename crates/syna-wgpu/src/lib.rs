@@ -1,6 +1,6 @@
 //! Vello rendering into a persistent RGBA8 image with optional window output.
 use syna_render::{Retirement, color, font_data, raster_rect};
-use syna_scene::{Paint, Rect, Scene};
+use syna_scene::{Layer, Paint, Rect, Scene};
 use vello::{
     AaConfig, RenderParams, Renderer,
     kurbo::{Affine, Rect as PixelRect},
@@ -26,24 +26,65 @@ fn copy_bounds(rect: Rect, scale: f32) -> PixelRect {
 fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene {
     let mut output = vello::Scene::new();
     for item in scene.items() {
-        let Some(clip) = item.bounds.intersect(item.clip) else {
+        let Some(clip) = syna_render::raster_clip(&item, scale) else {
             continue;
         };
-        let clip = raster_rect(clip, scale);
         if damage.is_some_and(|region| region.intersect(clip).is_zero_area()) {
             continue;
         }
+        for region in &item.clips {
+            output.push_clip_layer(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                &syna_render::clip_path(region, scale),
+            );
+        }
         let brush = color(item.visual.color);
         match &item.visual.paint {
+            Paint::Clip(_) => unreachable!(),
+            Paint::Layer(layer) => {
+                output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+                let transform = syna_render::transform(item.origin, scale);
+                match layer.as_ref() {
+                    Layer::Shadow {
+                        rect,
+                        radius,
+                        sigma,
+                        color,
+                    } => output.draw_blurred_rounded_rect(
+                        transform,
+                        *rect,
+                        syna_render::tinted(*color, item.visual.color),
+                        *radius,
+                        *sigma,
+                    ),
+                    Layer::Fill { shape, brush } => output.fill(
+                        Fill::NonZero,
+                        transform,
+                        &syna_render::layer_brush(*brush, item.visual.color),
+                        None,
+                        &shape.path(),
+                    ),
+                    Layer::Stroke {
+                        shape,
+                        brush,
+                        width,
+                    } => output.stroke(
+                        &syna_render::stroke(*width),
+                        transform,
+                        &syna_render::layer_brush(*brush, item.visual.color),
+                        None,
+                        &shape.path(),
+                    ),
+                }
+                output.pop_layer();
+            }
             Paint::Solid => output.fill(Fill::NonZero, Affine::IDENTITY, brush, None, &clip),
             Paint::Image {
                 width,
                 height,
                 pixels,
             } => {
-                if clip.is_zero_area() {
-                    continue;
-                }
                 let (image, transform) = syna_render::image_brush(
                     *width,
                     *height,
@@ -72,6 +113,9 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene 
                     );
                 output.pop_layer();
             }
+        }
+        for _ in &item.clips {
+            output.pop_layer();
         }
     }
     output

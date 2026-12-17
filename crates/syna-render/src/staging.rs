@@ -1,6 +1,6 @@
 //! Private, ordered transfer. Only a complete transaction reaches Scene::apply.
 use alloc::{sync::Arc, vec::IntoIter};
-use syna_scene::{Glyph, Op, Paint, Transaction, Visual};
+use syna_scene::{Glyph, Layer, Op, Paint, PathEl, Shape, Transaction, Visual};
 
 pub(super) struct Chunk {
     pub journal: Transaction,
@@ -52,6 +52,15 @@ impl Transfer {
             .iter()
             .map(|op| match op {
                 Op::Create(_, visual) | Op::Set(_, visual) => match &visual.paint {
+                    paint @ (Paint::Layer(_) | Paint::Clip(_)) => {
+                        let header = rich_header(paint);
+                        header
+                            + if paint.extra_bytes() > header {
+                                size_of::<PathEl>()
+                            } else {
+                                0
+                            }
+                    }
                     Paint::Image { pixels, .. } if !pixels.is_empty() => 1,
                     Paint::Glyphs { glyphs, .. } if !glyphs.is_empty() => size_of::<Glyph>(),
                     _ => 0,
@@ -120,6 +129,14 @@ impl Transfer {
                         ..
                     },
                 ) => split(glyphs, &mut self.offset, space),
+                Op::Create(_, visual) | Op::Set(_, visual) => {
+                    let header = rich_header(&visual.paint);
+                    split(
+                        visual.paint.path_mut().unwrap(),
+                        &mut self.offset,
+                        space - header,
+                    )
+                }
                 _ => unreachable!("a fixed-size op fits the minimum transfer budget"),
             };
             if remaining == 0 {
@@ -143,6 +160,14 @@ impl Transfer {
     }
 }
 
+fn rich_header(paint: &Paint) -> usize {
+    match paint {
+        Paint::Layer(_) => size_of::<Layer>(),
+        Paint::Clip(_) => size_of::<Shape>(),
+        _ => unreachable!(),
+    }
+}
+
 fn split<T: Copy>(data: &mut Arc<[T]>, offset: &mut usize, space: usize) -> usize {
     let end = (*offset + space / size_of::<T>()).min(data.len());
     let remaining = data.len() - end;
@@ -156,14 +181,24 @@ pub(super) struct Assembly {
     ops: Vec<Op>,
     bytes: Vec<u8>,
     glyphs: Vec<Glyph>,
+    path: Vec<PathEl>,
 }
 
 impl Assembly {
     pub fn push(&mut self, mut chunk: Chunk) -> Option<Transaction> {
-        if chunk.last && self.ops.is_empty() && self.bytes.is_empty() && self.glyphs.is_empty() {
+        if chunk.last
+            && self.ops.is_empty()
+            && self.bytes.is_empty()
+            && self.glyphs.is_empty()
+            && self.path.is_empty()
+        {
             return Some(chunk.journal);
         }
-        if chunk.remaining != 0 || !self.bytes.is_empty() || !self.glyphs.is_empty() {
+        if chunk.remaining != 0
+            || !self.bytes.is_empty()
+            || !self.glyphs.is_empty()
+            || !self.path.is_empty()
+        {
             match &mut chunk.journal.ops[0] {
                 Op::Create(
                     _,
@@ -194,6 +229,11 @@ impl Assembly {
                         ..
                     },
                 ) => append(&mut self.glyphs, glyphs, chunk.remaining),
+                Op::Create(_, visual) | Op::Set(_, visual) => append(
+                    &mut self.path,
+                    visual.paint.path_mut().unwrap(),
+                    chunk.remaining,
+                ),
                 _ => unreachable!("expected continuation of a payload"),
             }
             if chunk.remaining != 0 {
@@ -283,4 +323,69 @@ fn mixed_payloads_round_trip_at_uneven_chunk_boundaries() {
             }
         }
     }
+}
+
+#[test]
+fn oversized_paths_and_clips_restart_without_publishing_a_prefix() {
+    use syna_scene::{Brush, Ids, Scene};
+    let mut ids = Ids::default();
+    let parent = ids.allocate();
+    let child = ids.allocate();
+    let mut elements = vec![PathEl::MoveTo((0., 0.).into())];
+    elements.extend(
+        (0..4000).map(|index| PathEl::LineTo(((index % 100) as f64, (index / 100) as f64).into())),
+    );
+    elements.push(PathEl::ClosePath);
+    let shape = Shape::Path(elements.into());
+    let clip = Visual {
+        parent: None,
+        order: 0,
+        bounds: Default::default(),
+        clip: Default::default(),
+        translation: [0., 0.],
+        color: 0,
+        paint: Paint::Clip(shape.clone().into()),
+    };
+    let layer = Visual {
+        parent: Some(parent),
+        paint: Paint::Layer(
+            Layer::Fill {
+                shape,
+                brush: Brush::Solid(255),
+            }
+            .into(),
+        ),
+        ..clip.clone()
+    };
+    let journal = Transaction {
+        epoch: 3,
+        base: None,
+        ops: vec![Op::Create(parent, clip), Op::Create(child, layer)],
+    };
+    let limit = 1024;
+    assert!(journal.bytes() > 100 * limit);
+    let mut scene = Scene::default();
+    for interrupted in [true, false] {
+        let mut transfer = Transfer::new(journal.clone());
+        let mut assembly = Assembly::default();
+        for index in 0.. {
+            if interrupted && index == 5 {
+                break;
+            }
+            let chunk = transfer.next(limit);
+            assert!(chunk.journal.bytes() <= limit);
+            if let Some(snapshot) = assembly.push(chunk) {
+                assert!(transfer.finished());
+                assert_eq!(snapshot.ops, journal.ops);
+                let mut invalid = snapshot.clone();
+                invalid.ops.push(Op::Destroy(parent));
+                assert!(scene.apply(&invalid).is_err());
+                assert_eq!(scene.epoch, 0);
+                scene.apply(&snapshot).unwrap();
+                break;
+            }
+            assert_eq!(scene.epoch, 0);
+        }
+    }
+    assert_eq!(scene.epoch, 3);
 }

@@ -33,6 +33,7 @@ pub use syna_edit as edit;
 pub use syna_extract as extract;
 pub use syna_input as input;
 pub use syna_layout as layout;
+pub use syna_paint as paint;
 pub use syna_reactive as reactive;
 #[cfg(feature = "render")]
 pub use syna_render as render;

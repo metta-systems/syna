@@ -299,3 +299,111 @@ fn invalid_local_edit_cannot_publish_a_prefix() {
     let damage = scene.apply(&batch).unwrap();
     assert!(damage.contains(&region(2., 8.)));
 }
+
+#[test]
+fn shaped_clip_constrains_background_and_child_bitmap_across_translations() {
+    use syna_core::{
+        Bitmap,
+        painting::{Rect as BoxRect, Shape},
+    };
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let root = world.spawn();
+    let child = world.spawn();
+    world.attach(root, child).unwrap();
+    fill(&mut world, root, 0xff0000ff);
+    world
+        .set(
+            root,
+            PaintStyle::SHAPE_CLIP,
+            Shape::Rounded {
+                rect: BoxRect::new(0., 0., 16., 16.),
+                radius: 8.,
+            }
+            .into(),
+        )
+        .unwrap();
+    world.set(root, PaintStyle::TRANSLATION, [4., 0.]).unwrap();
+    world.set(child, PaintStyle::TRANSLATION, [8., 0.]).unwrap();
+    world
+        .set(
+            child,
+            PaintStyle::BITMAP,
+            Bitmap {
+                width: 1,
+                height: 1,
+                pixels: [0, 255, 0, 255].into(),
+            },
+        )
+        .unwrap();
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    let frame = cpu_frame(extractor.scene(), 32, 16);
+    let sample = |x: usize, y: usize| frame.data_as_u8_slice().as_chunks::<4>().0[y * 32 + x];
+    assert_eq!(sample(4, 0), [0; 4]);
+    assert_eq!(sample(9, 8), [255, 0, 0, 255]);
+    assert_eq!(sample(15, 8), [0, 255, 0, 255]);
+    assert_eq!(sample(21, 8), [0; 4]);
+}
+
+#[test]
+fn changing_shadow_damages_old_and_new_ink_and_removal_clears_the_tail() {
+    use syna_core::painting::{Layer, Rect as BoxRect};
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let mut scene = Scene::default();
+    let entity = world.spawn();
+    for offset in [0., 12.] {
+        world
+            .set(
+                entity,
+                PaintStyle::LAYERS,
+                [Layer::Shadow {
+                    rect: BoxRect::new(5. + offset, 5., 12. + offset, 11.),
+                    radius: 1.,
+                    sigma: 2.,
+                    color: 0xff,
+                }]
+                .into(),
+            )
+            .unwrap();
+        let delta = extract(&mut world, &mut layout, &mut extractor).unwrap();
+        let damage = scene.apply(&delta).unwrap();
+        if offset > 0. {
+            assert_eq!(damage, [region(0., 17.), region(12., 17.)]);
+        }
+    }
+    world.clear(entity, PaintStyle::LAYERS).unwrap();
+    let delta = extract(&mut world, &mut layout, &mut extractor).unwrap();
+    assert_eq!(scene.apply(&delta).unwrap(), [region(12., 17.)]);
+    assert!(scene.items().is_empty());
+}
+
+#[test]
+fn thin_stroke_keeps_partial_pixel_coverage_and_layer_order() {
+    use syna_core::painting::{Brush, Layer, PathEl::*, Shape};
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let entity = world.spawn();
+    let shape = Shape::Path([MoveTo((2., 8.).into()), LineTo((30., 8.).into())].into());
+    let stroke = |color| Layer::Stroke {
+        shape: shape.clone(),
+        width: 0.6,
+        brush: Brush::Solid(color),
+    };
+    world
+        .set(
+            entity,
+            PaintStyle::LAYERS,
+            [stroke(0xff0000ff), stroke(0x0000ffff)].into(),
+        )
+        .unwrap();
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    let frame = cpu_frame(extractor.scene(), 32, 16);
+    for row in [7, 8] {
+        let [red, _, blue, alpha] = frame.data_as_u8_slice().as_chunks::<4>().0[row * 32 + 16];
+        assert!(blue > red && red > 0 && alpha < 255);
+    }
+}

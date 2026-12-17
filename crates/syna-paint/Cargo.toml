@@ -1,0 +1,8 @@
+[package]
+name = "syna-paint"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+kurbo = { version = "0.13.1", default-features = false, features = ["libm"] }

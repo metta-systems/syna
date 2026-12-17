@@ -49,6 +49,25 @@ pub fn raster_rect(rect: Rect, scale: f32) -> vello_cpu::kurbo::Rect {
         edge(rect.y + rect.size.height),
     )
 }
+/// Preserve partial coverage on thin vector strokes while snapping hard clip edges.
+pub fn raster_clip(item: &syna_scene::Item<'_>, scale: f32) -> Option<vello_cpu::kurbo::Rect> {
+    if matches!(item.visual.paint, Paint::Clip(_)) {
+        return None;
+    }
+    let area = item.bounds.intersect(item.clip)?;
+    let pixels = if matches!(item.visual.paint, Paint::Layer(_)) {
+        vello_cpu::kurbo::Rect::new(
+            (area.x * scale).floor().into(),
+            (area.y * scale).floor().into(),
+            ((area.x + area.size.width) * scale).ceil().into(),
+            ((area.y + area.size.height) * scale).ceil().into(),
+        )
+        .intersect(raster_rect(item.clip, scale))
+    } else {
+        raster_rect(area, scale)
+    };
+    (!pixels.is_zero_area()).then_some(pixels)
+}
 pub fn color(value: u32) -> vello_cpu::peniko::Color {
     let [red, green, blue, alpha] = value.to_be_bytes();
     vello_cpu::peniko::Color::from_rgba8(red, green, blue, alpha)
@@ -63,12 +82,50 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
     let mut context = RenderContext::new(width, height);
     let mut resources = Resources::new();
     for item in scene.items() {
-        let Some(clip) = item.bounds.intersect(item.clip) else {
+        let Some(clip) = raster_clip(&item, scale) else {
             continue;
         };
-        let clip = raster_rect(clip, scale);
+        for region in &item.clips {
+            context.push_clip_layer(&clip_path(region, scale));
+        }
         context.set_paint(color(item.visual.color));
         match &item.visual.paint {
+            Paint::Clip(_) => unreachable!(),
+            Paint::Layer(layer) => {
+                context.push_clip_layer(&clip.to_path(0.1));
+                context.set_transform(transform(item.origin, scale));
+                match layer.as_ref() {
+                    Layer::Shadow {
+                        rect,
+                        radius,
+                        sigma,
+                        color,
+                    } => {
+                        context.set_paint(tinted(*color, item.visual.color));
+                        context.fill_blurred_rounded_rect(
+                            rect,
+                            *radius as f32,
+                            *sigma as f32,
+                            false,
+                        );
+                    }
+                    Layer::Fill { shape, brush } | Layer::Stroke { shape, brush, .. } => {
+                        match layer_brush(*brush, item.visual.color) {
+                            Brush::Solid(color) => context.set_paint(color),
+                            Brush::Gradient(gradient) => context.set_paint(gradient),
+                            _ => unreachable!(),
+                        }
+                        if let Layer::Stroke { width, .. } = layer.as_ref() {
+                            context.set_stroke(stroke(*width));
+                            context.stroke_path(&shape.path());
+                        } else {
+                            context.fill_path(&shape.path());
+                        }
+                    }
+                }
+                context.set_transform(Affine::IDENTITY);
+                context.pop_layer();
+            }
             // Both the fill and clip are axis-aligned with snapped edges.
             Paint::Solid => context.fill_rect(&clip),
             Paint::Image {
@@ -76,9 +133,6 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                 height,
                 pixels,
             } => {
-                if clip.is_zero_area() {
-                    continue;
-                }
                 let (brush, transform) = image_brush(
                     *width,
                     *height,
@@ -109,9 +163,46 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                 context.pop_layer();
             }
         }
+        for _ in &item.clips {
+            context.pop_layer();
+        }
     }
     let mut image = Pixmap::new(width, height);
     context.flush();
     context.render(&mut image, &mut resources);
     image
+}
+
+use syna_scene::{Layer, PositionedClip};
+use vello_cpu::kurbo::{Affine, Cap, Join, Stroke};
+use vello_cpu::peniko::{Brush, Gradient};
+
+pub fn transform(origin: [f32; 2], scale: f32) -> Affine {
+    Affine::scale(scale.into()) * Affine::translate((origin[0] as f64, origin[1] as f64))
+}
+pub fn clip_path(region: &PositionedClip, scale: f32) -> vello_cpu::kurbo::BezPath {
+    transform(region.origin, scale) * region.shape.path()
+}
+
+pub fn stroke(width: f64) -> Stroke {
+    Stroke::new(width)
+        .with_join(Join::Round)
+        .with_caps(Cap::Round)
+}
+pub fn tinted(value: u32, tint: u32) -> vello_cpu::peniko::Color {
+    color((value & 0xffffff00) | (((value & 255) * (tint & 255) + 127) / 255))
+}
+pub fn layer_brush(brush: syna_scene::Brush, tint: u32) -> Brush {
+    let stops = |colors: [u32; 2]| colors.map(|value| tinted(value, tint));
+    match brush {
+        syna_scene::Brush::Solid(value) => Brush::Solid(tinted(value, tint)),
+        syna_scene::Brush::Linear { start, end, colors } => {
+            Brush::Gradient(Gradient::new_linear(start, end).with_stops(stops(colors)))
+        }
+        syna_scene::Brush::Radial {
+            center,
+            radius,
+            colors,
+        } => Brush::Gradient(Gradient::new_radial(center, radius).with_stops(stops(colors))),
+    }
 }

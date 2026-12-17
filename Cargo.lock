@@ -1396,6 +1396,7 @@ checksum = "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2"
 dependencies = [
  "arrayvec",
  "euclid",
+ "libm",
  "polycool",
  "smallvec",
 ]
@@ -2167,6 +2168,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6"
 dependencies = [
  "arrayvec",
+ "libm",
 ]
 
 [[package]]
@@ -2641,6 +2643,7 @@ dependencies = [
  "syna-extract",
  "syna-input",
  "syna-layout",
+ "syna-paint",
  "syna-reactive",
  "syna-render",
  "syna-scene",
@@ -2666,6 +2669,7 @@ name = "syna-core"
 version = "0.1.0"
 dependencies = [
  "syna-layout",
+ "syna-paint",
  "syna-text",
  "syna-world",
 ]
@@ -2701,6 +2705,13 @@ name = "syna-layout"
 version = "0.1.0"
 
 [[package]]
+name = "syna-paint"
+version = "0.1.0"
+dependencies = [
+ "kurbo",
+]
+
+[[package]]
 name = "syna-reactive"
 version = "0.1.0"
 
@@ -2717,6 +2728,7 @@ name = "syna-scene"
 version = "0.1.0"
 dependencies = [
  "syna-layout",
+ "syna-paint",
  "ttf-parser",
 ]
 

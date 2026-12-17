@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Start with **phase 20**. Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 21](#21-transforms-and-compositing). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -10,6 +10,8 @@ Start with **phase 20**. Use one [Markdown viewer and editor](adr/0025-markdown-
 - Target 120 Hz (8.33 ms per frame). Report UI, GPU completion and presentation separately where measurable. Collect startup, memory and binary size baselines before adding new dependencies.
 
 ## 20. Rich painting
+
+Completed under [ADR 0026](adr/0026-rich-painting.md). See the [fixture and measurements](plan/20-rich-painting.md#results).
 
 Extend retained scene operations with rounded rectangles, borders, gradients, shadows, vector paths and shaped clips. Account for stroke and shadow extents in damage, culling and removal. Exercise bounded staging and recovery with large paths.
 

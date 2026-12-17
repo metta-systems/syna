@@ -1,4 +1,5 @@
 //! Window-local routing over the latest committed UI geometry.
+extern crate alloc;
 use core::time::Duration;
 use std::collections::HashMap;
 use syna_core::{Component, Entity, Layout, PaintGeometry, Rect, World};
@@ -113,6 +114,8 @@ pub struct Outcome {
     pub mutated: bool,
 }
 struct Node {
+    shape: Option<alloc::sync::Arc<syna_core::painting::Shape>>,
+    clip_parent: Option<Entity>,
     parent: Option<Entity>,
     placement: PaintGeometry,
     visible: bool,
@@ -214,7 +217,9 @@ impl Dispatcher {
                         placement
                             .bounds
                             .intersect(placement.clip)
-                            .is_some_and(|region| contains(region, *point))
+                            .is_some_and(|region| {
+                                contains(region, *point) && self.inside_clips(*target, *point)
+                            })
                     })
             })
     }
@@ -268,12 +273,24 @@ impl Dispatcher {
                 .parent
                 .and_then(|id| self.nodes.get(&id))
                 .map(|node| &node.placement);
+            let clip_parent = relative.parent.and_then(|ancestor| {
+                let node = self.nodes.get(&ancestor)?;
+                if node.shape.is_some() {
+                    Some(ancestor)
+                } else {
+                    node.clip_parent
+                }
+            });
             let placement = relative.in_window(parent);
             let region = placement.bounds.intersect(placement.clip);
             self.nodes.insert(
                 entity,
                 Node {
                     parent: world.parent(entity),
+                    shape: world
+                        .resolve(entity, syna_core::PaintStyle::SHAPE_CLIP)
+                        .map(|value| value.value),
+                    clip_parent,
                     placement,
                     visible: region.is_some(),
                 },
@@ -343,13 +360,31 @@ impl Dispatcher {
             .copied();
         self.set_focus(next);
     }
+    fn inside_clips(&self, entity: Entity, point: [f32; 2]) -> bool {
+        let mut current = Some(entity);
+        while let Some(id) = current {
+            let node = &self.nodes[&id];
+            let bounds = node.placement.bounds;
+            if let Some(shape) = &node.shape
+                && !shape
+                    .contains(((point[0] - bounds.x) as f64, (point[1] - bounds.y) as f64).into())
+            {
+                return false;
+            }
+            current = node.clip_parent;
+        }
+        true
+    }
     fn hit(&self, world: &World, point: [f32; 2], visits: &mut usize) -> Option<Entity> {
         self.targets
             .iter()
             .rev()
             .find(|(id, region)| {
                 *visits += 1;
-                contains(*region, point) && enabled(world, *id) && within(world, self.scope(), *id)
+                contains(*region, point)
+                    && self.inside_clips(*id, point)
+                    && enabled(world, *id)
+                    && within(world, self.scope(), *id)
             })
             .map(|&(entity, _)| entity)
     }

@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-Host phases 1–19 are complete. Start with [phase 20 in the host roadmap](../implementation-plan.md#20-rich-painting). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases 1–20 are complete. Continue with [phase 21 — transforms and compositing](../implementation-plan.md#21-transforms-and-compositing). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Completed host milestones
 
@@ -28,6 +28,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [17. Accessible virtualized list](17-accessible-list.md) | Scroll keyed chat rows with images, animation and host semantics |
 | [18. Overlays and routed commands](18-overlays-and-commands.md) | Open a scoped context menu and route shared and custom actions |
 | [19. Inline editing](19-text-editing.md) | Edit a keyed message with application-defined bindings and preserve its draft across recycling |
+| [20. Rich painting](20-rich-painting.md) | Draw ordered layers and apply shaped subtree clips to rendering and input |
 
 ## Decisions
 

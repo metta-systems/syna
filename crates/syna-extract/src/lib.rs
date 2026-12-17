@@ -7,6 +7,8 @@ use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, Visua
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum VisualRole {
+    Clip,
+    Layer(usize),
     Background,
     Image,
     Decoration(usize),
@@ -92,15 +94,18 @@ impl Extractor {
             let entity = tree.preorder()[index].entity;
             let mut roles = Roles::new();
             let visuals = collect(world, layout, entity, index, |ancestor| {
-                replacements
+                let roles = replacements
                     .get(&ancestor)
-                    .or_else(|| self.roles.get(&ancestor))?
+                    .or_else(|| self.roles.get(&ancestor))?;
+                roles
                     .get(&VisualRole::Background)
+                    .or_else(|| roles.get(&VisualRole::Clip))
                     .copied()
             });
             for (role, mut visual) in visuals {
-                if role != VisualRole::Background
-                    && let Some(&background) = roles.get(&VisualRole::Background)
+                if let Some(&background) = roles
+                    .get(&VisualRole::Background)
+                    .or_else(|| roles.get(&VisualRole::Clip))
                 {
                     visual.parent = Some(background);
                     visual.translation = [0., 0.];
@@ -207,6 +212,20 @@ fn collect(
     let order = geometry.order(index);
     let opacity = world.resolve(entity, PaintStyle::OPACITY).unwrap().value;
     let tint = |color: u32| (color & 0xffffff00) | ((color & 255) as f32 * opacity).round() as u32;
+    if let Some(shape) = world.resolve(entity, PaintStyle::SHAPE_CLIP) {
+        visuals.push((
+            VisualRole::Clip,
+            Visual {
+                parent,
+                order,
+                bounds,
+                clip,
+                translation,
+                color: 0,
+                paint: Paint::Clip(shape.value),
+            },
+        ));
+    }
     if let Some(fill) = world.resolve(entity, PaintStyle::BACKGROUND) {
         visuals.push((
             VisualRole::Background,
@@ -220,6 +239,24 @@ fn collect(
                 paint: Paint::Solid,
             },
         ));
+    }
+    let mut order = order + 1;
+    if let Some(layers) = world.resolve(entity, PaintStyle::LAYERS) {
+        for (index, layer) in layers.value.iter().enumerate() {
+            visuals.push((
+                VisualRole::Layer(index),
+                Visual {
+                    parent,
+                    order,
+                    bounds,
+                    clip,
+                    translation,
+                    color: tint(0xffffffff),
+                    paint: Paint::Layer(alloc::sync::Arc::new(layer.clone())),
+                },
+            ));
+            order += 1;
+        }
     }
     if let Some(bitmap) = world.resolve(entity, PaintStyle::BITMAP) {
         let image = bitmap.value;

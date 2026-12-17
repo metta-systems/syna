@@ -8,6 +8,7 @@ members = [
     "crates/syna-extract",
     "crates/syna-input",
     "crates/syna-layout",
+    "crates/syna-paint",
     "crates/syna-reactive",
     "crates/syna-render",
     "crates/syna-scene",
@@ -35,6 +36,7 @@ syna-edit = { path = "crates/syna-edit" }
 syna-extract = { path = "crates/syna-extract" }
 syna-input = { path = "crates/syna-input" }
 syna-layout = { path = "crates/syna-layout" }
+syna-paint = { path = "crates/syna-paint" }
 syna-reactive = { path = "crates/syna-reactive" }
 syna-widgets = { path = "crates/syna-widgets" }
 syna-world = { path = "crates/syna-world" }

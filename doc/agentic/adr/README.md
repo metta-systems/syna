@@ -27,6 +27,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0023 — Window overlays, commands and focus scopes](0023-overlays-and-commands.md) — Accepted. Route shared and custom commands through logical owners.
 - [0024 — Portable editing sessions and application key bindings](0024-editor-commands.md) — Accepted. Route editing commands to a keyed draft and let applications bind Enter.
 - [0025 — One Markdown viewer and editor](0025-markdown-demo.md) — Accepted. Exercise reading and inline editing in the same application.
+- [0026 — Paint layers and subtree clips](0026-rich-painting.md) — Accepted. Share portable geometry, draw ordered layers and clip pointer targets.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
