@@ -127,6 +127,9 @@ pub struct Dispatcher {
     hovered: Option<Entity>,
     armed: Option<(Key, Entity)>,
     inactive: bool,
+    published: Option<(u64, u64)>,
+    commit_visits: usize,
+    refresh_after_capture: bool,
 }
 impl Dispatcher {
     pub fn focus(&self) -> Option<Entity> {
@@ -173,12 +176,38 @@ impl Dispatcher {
             .filter(|target| self.capture(0).is_none_or(|captured| captured == *target));
     }
 
+    /// Entities whose presentation can depend on current input state.
+    pub fn interaction_targets(&self) -> impl Iterator<Item = Entity> + '_ {
+        self.focus
+            .into_iter()
+            .chain(self.hovered)
+            .chain(self.captured.values().copied())
+    }
+
+    /// Number of tree entries visited by the most recent commit.
+    pub fn commit_visits(&self) -> usize {
+        self.commit_visits
+    }
+
     /// Refresh after a successful UI commit. A rejected frame leaves the
     /// previous target tree intact.
     pub fn commit(&mut self, world: &World, layout: &Layout) {
+        self.commit_visits = 0;
+        let revision = layout
+            .geometry_revision(world)
+            .map(|geometry| (geometry, world.component_revision::<Interactive>()));
+        let refresh = core::mem::take(&mut self.refresh_after_capture);
+        if revision.is_some() && self.published == revision {
+            if refresh {
+                self.refresh_hover(world);
+            }
+            return;
+        }
+        self.published = revision;
         self.nodes.clear();
         self.targets.clear();
         for visit in world.traversal().preorder() {
+            self.commit_visits += 1;
             let entity = visit.entity;
             let Some(relative) = layout.paint_geometry(world, entity) else {
                 continue;

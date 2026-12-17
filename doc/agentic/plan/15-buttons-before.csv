@@ -1,0 +1,7 @@
+case,entities,samples,metric,p50,p95,p99
+buttons,1000,101,ui_update_ns,484666,727625,845750
+buttons,1000,101,allocations,252,252,252
+buttons,10000,101,ui_update_ns,3739000,3935125,4054667
+buttons,10000,101,allocations,2502,2502,2502
+buttons,100000,101,ui_update_ns,47496167,49675917,50242875
+buttons,100000,101,allocations,25002,25002,25002

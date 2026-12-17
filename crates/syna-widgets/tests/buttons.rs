@@ -165,3 +165,139 @@ fn numeric_transition_remeasures_only_when_the_layout_property_changes() {
         assert_eq!(stats.next_deadline.is_some(), millis < 100);
     }
 }
+
+#[test]
+fn paint_skips_widgets_and_input_while_bound_text_restyles_only_its_owner() {
+    use syna_core::{Background, Label};
+    let mut ui = Ui::default();
+    let column = ui.column();
+    let first = column.button(&mut ui, "First");
+    let second = column.button(&mut ui, "Second");
+    let face = ui.world.children(first.0).next().unwrap();
+    let text = ui.world.children(face).next().unwrap();
+    let value = ui.world.signal(1u32);
+    ui.world
+        .bind(text, Label::TEXT, move |context| {
+            Ok(context.read(value)?.to_string())
+        })
+        .unwrap();
+    let bounds = Rect {
+        size: Size {
+            width: 300.,
+            height: 200.,
+        },
+        ..Default::default()
+    };
+    let update = |ui: &mut Ui| ui.update(bounds, Duration::ZERO).unwrap();
+    update(&mut ui);
+    assert_eq!(ui.widget_visits(), 2);
+    ui.world
+        .set(
+            face,
+            PaintStyle::BACKGROUND,
+            Background {
+                bounds: None,
+                color: 123,
+            },
+        )
+        .unwrap();
+    update(&mut ui);
+    assert_eq!((ui.input().commit_visits(), ui.widget_visits()), (0, 0));
+    ui.world.set_signal(value, 2).unwrap();
+    update(&mut ui);
+    assert_eq!(ui.widget_visits(), 1);
+    assert_eq!(ui.semantics(first.0).unwrap().name, "2");
+    assert_eq!(ui.semantics(second.0).unwrap().name, "Second");
+    ui.world
+        .set(
+            column.0,
+            ButtonStyle::PALETTE,
+            Palette {
+                normal: 0xff,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    ui.reduced_motion = true;
+    update(&mut ui);
+    assert_eq!(ui.widget_visits(), 2);
+    assert_eq!(
+        ui.world
+            .resolve(face, PaintStyle::BACKGROUND)
+            .unwrap()
+            .value
+            .color,
+        0xff
+    );
+    assert_eq!(update(&mut ui).next_deadline, None);
+    assert_eq!((ui.input().commit_visits(), ui.widget_visits()), (0, 0));
+}
+
+#[test]
+fn only_active_reveals_resample_and_the_last_offset_stays_cached() {
+    use syna_core::Label;
+    let mut ui = Ui::default();
+    let column = ui.column();
+    let first = column.label(&mut ui, "one");
+    let second = column.label(&mut ui, "two");
+    first.reveal_on_change(&mut ui);
+    second.reveal_on_change(&mut ui);
+    let bounds = Rect {
+        size: Size {
+            width: 160.,
+            height: 120.,
+        },
+        ..Default::default()
+    };
+    let update = |ui: &mut Ui, ms| ui.update(bounds, Duration::from_millis(ms)).unwrap();
+    update(&mut ui, 0);
+    ui.world
+        .set(first.0, Label::TEXT, "new".to_owned())
+        .unwrap();
+    for time in [10, 70, 130] {
+        assert!(update(&mut ui, time).next_deadline.is_some());
+        assert_eq!(ui.widget_visits(), 1);
+        assert!(ui.input().commit_visits() > 0);
+    }
+    assert_eq!(update(&mut ui, 190).next_deadline, None);
+    assert_eq!(update(&mut ui, 200).next_deadline, None);
+    assert_eq!((ui.input().commit_visits(), ui.widget_visits()), (0, 0));
+}
+
+#[test]
+fn keyboard_focus_updates_both_buttons_without_rebuilding_hit_geometry() {
+    use syna_input::Key;
+    let mut ui = Ui::default();
+    ui.reduced_motion = true;
+    let column = ui.column();
+    let first = column.button(&mut ui, "First");
+    let second = column.button(&mut ui, "Second");
+    let bounds = Rect {
+        size: Size {
+            width: 240.,
+            height: 180.,
+        },
+        ..Default::default()
+    };
+    let update = |ui: &mut Ui| ui.update(bounds, Duration::ZERO).unwrap();
+    let tab = Event {
+        at: Duration::ZERO,
+        input: Input::Key {
+            key: Key::Tab,
+            pressed: true,
+            repeat: false,
+        },
+        modifiers: Default::default(),
+    };
+    update(&mut ui);
+    ui.dispatch(&tab);
+    update(&mut ui);
+    assert!(ui.semantics(first.0).unwrap().focused);
+    ui.dispatch(&tab);
+    update(&mut ui);
+    assert!(!ui.semantics(first.0).unwrap().focused);
+    assert!(ui.semantics(second.0).unwrap().focused);
+    assert_eq!((ui.input().commit_visits(), ui.widget_visits()), (0, 2));
+    assert_eq!(update(&mut ui).next_deadline, None);
+    assert_eq!((ui.input().commit_visits(), ui.widget_visits()), (0, 0));
+}

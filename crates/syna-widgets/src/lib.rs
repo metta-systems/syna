@@ -116,11 +116,17 @@ struct Content {
 }
 impl Component for Content {}
 
+#[derive(Debug)]
+struct ButtonLabel(Entity);
+impl Component for ButtonLabel {}
+
 #[derive(Default)]
 pub struct Ui {
     pub world: World,
     pub layout: Layout,
     input: Dispatcher,
+    dirty: Vec<Entity>,
+    widget_visits: usize,
     pub reduced_motion: bool,
 }
 impl Ui {
@@ -150,12 +156,17 @@ impl Ui {
         &self.input
     }
 
+    /// Buttons styled and label reveals sampled during the last update.
+    pub fn widget_visits(&self) -> usize {
+        self.widget_visits
+    }
+
     /// Dispatch against the last committed geometry. Update after applying the action.
     pub fn dispatch(&mut self, event: &Event) -> Option<Action> {
-        let target = self
-            .input
-            .dispatch(&mut self.world, event, |_, _, _| {})
-            .activated?;
+        self.dirty.extend(self.input.interaction_targets());
+        let outcome = self.input.dispatch(&mut self.world, event, |_, _, _| {});
+        self.dirty.extend(self.input.interaction_targets());
+        let target = outcome.activated?;
         self.semantics(target)?.action
     }
 
@@ -171,14 +182,39 @@ impl Ui {
         mut frame: Frame,
     ) -> Result<FrameStats, UpdateError> {
         let now = frame.now;
+        // Include binding outputs before layout consumes property changes.
+        self.world.commit().map_err(UpdateError::Binding)?;
+        for change in self.world.pending_property_changes() {
+            if !change.value_changed {
+                continue;
+            }
+            if change.property == ButtonStyle::ENABLED.id()
+                || change.property == ButtonStyle::PALETTE.id()
+            {
+                self.dirty.push(change.entity);
+            } else if change.property == Label::TEXT.id() {
+                self.dirty.push(
+                    self.world
+                        .get::<ButtonLabel>(change.entity)
+                        .map_or(change.entity, |owner| owner.0),
+                );
+            }
+        }
         let mut stats = self.layout.update(&mut self.world, bounds, now)?;
-        self.sample_labels(&mut frame);
-        let controls: Vec<_> = self
-            .world
-            .iter::<Content>()
-            .map(|(entity, content)| (entity, *content))
-            .collect();
-        for &(entity, _) in &controls {
+        self.widget_visits = 0;
+        let mut controls = core::mem::take(&mut self.dirty);
+        controls.sort_unstable();
+        controls.dedup();
+        controls.retain(|&entity| {
+            if self.world.get::<Content>(entity).is_some() {
+                return true;
+            }
+            if self.sample_label(entity, &mut frame) {
+                self.dirty.push(entity);
+            }
+            false
+        });
+        for &entity in &controls {
             let enabled = self
                 .world
                 .resolve(entity, ButtonStyle::ENABLED)
@@ -206,11 +242,44 @@ impl Ui {
                 &mut frame,
             );
         }
+        // Publish sampled offsets before hit testing, including the final
+        // sample. This leaves the revision reusable on the next idle frame.
+        if self.layout.geometry_revision(&self.world).is_none() {
+            let motion = self.layout.update(&mut self.world, bounds, now)?;
+            for (total, visits) in stats.passes.iter_mut().zip(motion.passes) {
+                *total += visits;
+            }
+            stats.changed.extend(motion.changed);
+        }
         // Resolve hover and capture against the new geometry before painting.
+        let dirty_count = controls.len();
+        let previous_hover = self.input.hovered();
+        controls.extend(self.input.interaction_targets());
         self.input.commit(&self.world, &self.layout);
-        for (entity, content) in controls {
-            let enabled = self.world.get::<Interactive>(entity).unwrap().enabled;
+        if self.input.commit_visits() != 0 || previous_hover != self.input.hovered() {
+            controls.extend(self.input.interaction_targets());
+            controls.sort_unstable();
+            controls.dedup();
+        } else {
+            controls.truncate(dirty_count);
+        }
+        for entity in controls {
+            let Some(content) = self.world.get::<Content>(entity).copied() else {
+                continue;
+            };
+            let enabled = self
+                .world
+                .get::<Interactive>(entity)
+                .is_some_and(|input| input.enabled);
             self.style(entity, content, enabled, &mut frame);
+            self.widget_visits += 1;
+            if self
+                .world
+                .get::<ButtonMotion>(entity)
+                .is_some_and(ButtonMotion::active)
+            {
+                self.dirty.push(entity);
+            }
         }
         self.layout.set_animation_deadline(frame.deadline());
         // Commit presentation changes without invalidating measurement.
@@ -338,6 +407,22 @@ impl Container {
         ui.world.attach(face, label).unwrap();
         ui.world.insert(label, Label::new(text)).unwrap();
         ui.world.insert(entity, Content { face, label }).unwrap();
+        ui.world.insert(label, ButtonLabel(entity)).unwrap();
+        ui.dirty.push(entity);
+        // Establish both clip anchors before the first input publication.
+        // Styling supplies their colors after resolving hover and focus.
+        for part in [entity, face] {
+            ui.world
+                .set(
+                    part,
+                    PaintStyle::BACKGROUND,
+                    Background {
+                        bounds: None,
+                        color: 0,
+                    },
+                )
+                .unwrap();
+        }
         ui.world
             .set(
                 entity,

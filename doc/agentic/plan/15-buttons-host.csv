@@ -1,0 +1,13 @@
+case,entities,samples,metric,p50,p95,p99
+buttons,1000,101,ui_update_ns,791,834,916
+buttons,1000,101,allocations,1,1,1
+buttons,1000,101,geometry_visits,0,0,0
+buttons,1000,101,widget_visits,0,0,0
+buttons,10000,101,ui_update_ns,375,417,458
+buttons,10000,101,allocations,1,1,1
+buttons,10000,101,geometry_visits,0,0,0
+buttons,10000,101,widget_visits,0,0,0
+buttons,100000,101,ui_update_ns,292,375,375
+buttons,100000,101,allocations,1,1,1
+buttons,100000,101,geometry_visits,0,0,0
+buttons,100000,101,widget_visits,0,0,0

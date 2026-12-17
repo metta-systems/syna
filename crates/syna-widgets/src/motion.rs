@@ -9,6 +9,10 @@ pub(crate) struct ButtonMotion {
 }
 impl Component for ButtonMotion {}
 impl ButtonMotion {
+    pub fn active(&self) -> bool {
+        self.fill.is_active() || self.offset.is_active()
+    }
+
     pub fn translate(world: &mut World, entity: Entity, held: bool, frame: &mut Frame) {
         let Some(mut motion) = world.get::<Self>(entity).copied() else {
             return;
@@ -52,6 +56,7 @@ impl Component for Reveal {}
 impl LabelHandle {
     /// Fade in changed text and move it up to its resting baseline.
     pub fn reveal_on_change(self, ui: &mut Ui) {
+        ui.dirty.push(self.0);
         ui.world
             .insert(
                 self.0,
@@ -64,32 +69,30 @@ impl LabelHandle {
     }
 }
 impl Ui {
-    pub(crate) fn sample_labels(&mut self, frame: &mut Frame) {
-        let labels: Vec<_> = self
-            .world
-            .iter::<Reveal>()
-            .map(|(entity, reveal)| (entity, *reveal))
-            .collect();
-        for (entity, mut reveal) in labels {
-            let Some(label) = self.layout.label(entity) else {
-                continue;
-            };
-            let changed = self
-                .semantics(entity)
-                .is_some_and(|previous| previous.name != label.accessible_name);
-            if reveal.initialized && changed && reveal.progress.value(frame.now) == 1. {
-                reveal.progress = Transition::settled(0.);
-                reveal.progress.retarget(frame.now, 1., Timing::millis(180));
-            }
-            reveal.initialized = true;
-            let progress = frame.sample(&mut reveal.progress);
-            self.world
-                .set(entity, PaintStyle::OPACITY, 0.25 + 0.75 * progress)
-                .unwrap();
-            self.world
-                .set(entity, PaintStyle::OFFSET, [0., 5. * (1. - progress)])
-                .unwrap();
-            self.world.insert(entity, reveal).unwrap();
+    pub(crate) fn sample_label(&mut self, entity: Entity, frame: &mut Frame) -> bool {
+        let Some(mut reveal) = self.world.get::<Reveal>(entity).copied() else {
+            return false;
+        };
+        let Some(label) = self.layout.label(entity) else {
+            return false;
+        };
+        self.widget_visits += 1;
+        let changed = self
+            .semantics(entity)
+            .is_some_and(|previous| previous.name != label.accessible_name);
+        if reveal.initialized && changed && reveal.progress.value(frame.now) == 1. {
+            reveal.progress = Transition::settled(0.);
+            reveal.progress.retarget(frame.now, 1., Timing::millis(180));
         }
+        reveal.initialized = true;
+        let progress = frame.sample(&mut reveal.progress);
+        self.world
+            .set(entity, PaintStyle::OPACITY, 0.25 + 0.75 * progress)
+            .unwrap();
+        self.world
+            .set(entity, PaintStyle::OFFSET, [0., 5. * (1. - progress)])
+            .unwrap();
+        self.world.insert(entity, reveal).unwrap();
+        reveal.progress.is_active()
     }
 }

@@ -66,6 +66,12 @@ impl<T: Interpolate> Transition<T> {
             timing: Timing::default(),
         }
     }
+    /// After sampling, a live transition needs another frame even if the
+    /// interpolated value has already rounded to its target.
+    pub fn is_active(&self) -> bool {
+        self.from != self.target
+    }
+
     pub fn target(&self) -> T {
         self.target
     }

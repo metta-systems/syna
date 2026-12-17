@@ -148,3 +148,25 @@ fn seeded_mutations_match_reference_after_every_operation() {
         replay::<16>(seed);
     }
 }
+
+#[test]
+fn revisions_track_successful_writes_per_type_including_subtree_removal() {
+    let mut world = World::new();
+    let parent = world.spawn();
+    let child = world.spawn();
+    world.attach(parent, child).unwrap();
+    assert_eq!(world.component_revision::<Visible>(), 0);
+    world.insert(child, Visible).unwrap();
+    world.insert(child, Visible).unwrap();
+    world.insert(parent, Value::<256>(1)).unwrap();
+    assert_eq!(world.component_revision::<Visible>(), 2);
+    assert_eq!(world.component_revision::<Value<256>>(), 1);
+    world.remove::<Visible>(child).unwrap();
+    assert_eq!(world.remove::<Visible>(child), None);
+    assert_eq!(world.component_revision::<Visible>(), 3);
+    world.insert(child, Visible).unwrap();
+    world.despawn(parent);
+    assert!(world.insert(child, Visible).is_err());
+    assert_eq!(world.component_revision::<Visible>(), 5);
+    assert_eq!(world.component_revision::<Value<256>>(), 2);
+}

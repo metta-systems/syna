@@ -171,7 +171,10 @@ pub(super) trait ErasedStore: core::any::Any {
     fn detach(&mut self, entity: Entity);
 }
 
-pub(super) struct Store<T>(Backing<T>);
+pub(super) struct Store<T> {
+    backing: Backing<T>,
+    pub(super) revision: u64,
+}
 
 enum Backing<T> {
     Sparse(SparseSet<T>),
@@ -187,32 +190,36 @@ impl<T: Component> ErasedStore for Store<T> {
 
 impl<T: Component> Store<T> {
     pub(super) fn new() -> Self {
-        Self(match T::STORAGE {
-            Storage::Sparse => Backing::Sparse(SparseSet::flat()),
-            Storage::Paged { page_size } => Backing::Sparse(SparseSet::paged(page_size)),
-            Storage::Marker => {
-                assert_eq!(size_of::<T>(), 0, "marker components must be zero-sized");
-                Backing::Markers(Markers::default(), Vec::new())
-            }
-        })
+        Self {
+            revision: 0,
+            backing: match T::STORAGE {
+                Storage::Sparse => Backing::Sparse(SparseSet::flat()),
+                Storage::Paged { page_size } => Backing::Sparse(SparseSet::paged(page_size)),
+                Storage::Marker => {
+                    assert_eq!(size_of::<T>(), 0, "marker components must be zero-sized");
+                    Backing::Markers(Markers::default(), Vec::new())
+                }
+            },
+        }
     }
 
     pub(super) fn len(&self) -> usize {
-        match &self.0 {
+        match &self.backing {
             Backing::Sparse(set) => set.values.len(),
             Backing::Markers(_, values) => values.len(),
         }
     }
 
     pub(super) fn get(&self, entity: Entity) -> Option<&T> {
-        match &self.0 {
+        match &self.backing {
             Backing::Sparse(set) => set.get(entity),
             Backing::Markers(bits, values) => bits.contains(entity).then(|| &values[0]),
         }
     }
 
     pub(super) fn insert(&mut self, entity: Entity, value: T) -> Option<T> {
-        match &mut self.0 {
+        self.revision += 1;
+        match &mut self.backing {
             Backing::Sparse(set) => set.insert(entity, value),
             Backing::Markers(bits, values) => {
                 if bits.insert(entity) {
@@ -226,17 +233,21 @@ impl<T: Component> Store<T> {
     }
 
     pub(super) fn remove(&mut self, entity: Entity) -> Option<T> {
-        match &mut self.0 {
+        let removed = match &mut self.backing {
             Backing::Sparse(set) => set.remove(entity),
             Backing::Markers(bits, values) => bits.remove(entity).then(|| values.pop().unwrap()),
+        };
+        if removed.is_some() {
+            self.revision += 1;
         }
+        removed
     }
 
     pub(super) fn iter<'a>(
         &'a self,
         registry: &'a Registry,
     ) -> impl Iterator<Item = (Entity, &'a T)> {
-        let (sparse, markers) = match &self.0 {
+        let (sparse, markers) = match &self.backing {
             Backing::Sparse(set) => (Some(set), None),
             Backing::Markers(bits, values) => (None, Some((bits, values))),
         };

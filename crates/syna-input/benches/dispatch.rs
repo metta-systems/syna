@@ -86,6 +86,7 @@ fn main() {
             assert_eq!((result.visits, result.depth), (count, 1));
             let [edit, layout, extraction, geometry] =
                 commit(&mut world, &mut dispatcher, iteration << 8 | 0xff);
+            assert_eq!(dispatcher.commit_visits(), 0);
             samples.push([
                 dispatch,
                 edit,

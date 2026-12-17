@@ -22,6 +22,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0018 — UI-driven transitions](0018-animation.md) — Accepted. Use typed tracks and sleep between animation deadlines.
 - [0019 — Syna application crate](0019-syna-facade.md) — Accepted. Expose a prelude and subsystem modules through one dependency.
 - [0020 — Bounded atomic render staging](0020-bounded-staging.md) — Accepted. Split transactions using the worker budget.
+- [0021 — Incremental UI](0021-incremental-ui.md) — Accepted. Reuse committed hit geometry and update dirty widgets.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

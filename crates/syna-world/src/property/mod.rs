@@ -155,6 +155,11 @@ impl World {
         Ok(visits)
     }
 
+    /// Inspect pending transitions without consuming the layout driver's work.
+    pub fn pending_property_changes(&self) -> &[PropertyChange] {
+        &self.changes.events
+    }
+
     /// Drain committed transitions, including source-only changes. A queued
     /// entity may have despawned since the write. Check liveness before use.
     pub fn drain_property_changes(&mut self) -> impl Iterator<Item = PropertyChange> + '_ {

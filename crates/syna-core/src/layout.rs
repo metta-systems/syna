@@ -79,9 +79,27 @@ pub struct Layout {
     scheduler: Scheduler,
     bounds: Option<Rect>,
     sizing: Option<(Entity, WindowSize)>,
+    geometry_revision: u64,
+}
+
+// A background starts a new clip/transform parent only when it appears or disappears.
+fn changes_hit_geometry(change: &crate::PropertyChange) -> bool {
+    change.affects & HIT_TEST != 0
+        || (change.property == crate::PaintStyle::BACKGROUND.id()
+            && change.previous.is_some() != change.current.is_some())
 }
 
 impl Layout {
+    /// A pending presentation edit can move a control before the next layout pass.
+    /// In that interval, consumers must read live placements without caching them.
+    pub fn geometry_revision(&self, world: &World) -> Option<u64> {
+        (!world
+            .pending_property_changes()
+            .iter()
+            .any(changes_hit_geometry))
+        .then_some(self.geometry_revision)
+    }
+
     /// Query after committing initial bindings or after a successful update.
     /// The host chooses the content root, excluding independent backdrop layers.
     pub fn window_size(&mut self, world: &World, root: Entity) -> Option<WindowSize> {
@@ -230,7 +248,9 @@ impl Layout {
                 }
             }
         }
+        let mut hit_changed = false;
         for change in world.drain_property_changes() {
+            hit_changed |= changes_hit_geometry(&change);
             if change.affects & (MEASURE | TEXT) != 0 {
                 self.sizing = None;
             }
@@ -290,6 +310,16 @@ impl Layout {
                 }
             })
             .map_err(UpdateError::Schedule)?;
+        if hit_changed
+            || stats.tree_changed
+            || !stats.geometry_changed.is_empty()
+            || self.geometry_revision == 0
+        {
+            // Distinguish fresh layout drivers even when their first frame is identical.
+            use core::sync::atomic::{AtomicU64, Ordering};
+            static NEXT: AtomicU64 = AtomicU64::new(1);
+            self.geometry_revision = NEXT.fetch_add(1, Ordering::Relaxed);
+        }
         Ok(stats)
     }
 }

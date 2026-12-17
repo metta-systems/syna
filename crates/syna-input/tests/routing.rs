@@ -278,3 +278,134 @@ fn keyboard_traversal_skips_disabled_and_unfocusable_controls() {
     assert_eq!(fixture.input.focus(), None);
     assert_eq!(fixture.send(key(Key::Space, false)).activated, None);
 }
+
+#[test]
+fn cached_commits_match_full_publication_through_focus_capture_and_tree_edits() {
+    #[derive(Debug, PartialEq)]
+    struct Snapshot {
+        target: Option<Entity>,
+        focus: Option<Entity>,
+        capture: Option<Entity>,
+        hovered: Option<Entity>,
+        pressed: bool,
+    }
+
+    fn replay(force: bool) -> Vec<Snapshot> {
+        let mut fixture = Fixture::default();
+        let back = fixture.control();
+        let group = fixture.world.spawn();
+        let front = fixture.control();
+        fixture.world.attach(group, front).unwrap();
+        let mut trace = Vec::new();
+        for step in 0..=14 {
+            match step {
+                0 | 3 | 10 => {}
+                1 | 2 => {
+                    fixture
+                        .world
+                        .set(
+                            group,
+                            PaintStyle::BACKGROUND,
+                            Background {
+                                bounds: None,
+                                color: step,
+                            },
+                        )
+                        .unwrap();
+                }
+                4 => {
+                    fixture
+                        .world
+                        .set(group, PaintStyle::TRANSLATION, [40., 0.])
+                        .unwrap();
+                }
+                5 => {
+                    fixture
+                        .world
+                        .set(group, PaintStyle::CLIP, rect(5.))
+                        .unwrap();
+                }
+                6 => {
+                    fixture.world.clear(group, PaintStyle::CLIP).unwrap();
+                }
+                7 => {
+                    fixture.world.reparent(group, None, Some(back)).unwrap();
+                }
+                8 => {
+                    fixture.world.attach(back, front).unwrap();
+                }
+                9 => {
+                    fixture.world.remove::<Interactive>(front).unwrap();
+                }
+                11 => {
+                    fixture.world.insert(front, Interactive::default()).unwrap();
+                }
+                12 => {
+                    fixture
+                        .world
+                        .insert(
+                            front,
+                            Interactive {
+                                focusable: false,
+                                enabled: true,
+                            },
+                        )
+                        .unwrap();
+                }
+                13 => {
+                    fixture.world.despawn(front);
+                }
+                14 => {
+                    fixture.layout.viewport(back, rect(5.).size, 0.);
+                }
+                _ => unreachable!(),
+            }
+            // An equal replacement deliberately forces a full publication.
+            if force {
+                fixture.world.insert(back, Interactive::default()).unwrap();
+            }
+            fixture.commit();
+            if !force && matches!(step, 2 | 3 | 10) {
+                assert_eq!(fixture.input.commit_visits(), 0);
+            } else {
+                assert!(fixture.input.commit_visits() > 0, "step {step}");
+            }
+            let change = match step {
+                0 | 8 | 11 => Down(Button::Primary),
+                5 | 10 | 14 => Up(Button::Primary),
+                _ => Move,
+            };
+            let result = fixture.send(pointer(0, 10., change));
+            trace.push(Snapshot {
+                target: result.target,
+                focus: fixture.input.focus(),
+                capture: fixture.input.capture(0),
+                hovered: fixture.input.hovered(),
+                pressed: fixture.input.pressed(front),
+            });
+        }
+        trace
+    }
+    assert_eq!(replay(false), replay(true));
+}
+
+#[test]
+fn pending_offset_and_a_new_layout_cannot_reuse_old_hits() {
+    let mut fixture = Fixture::default();
+    let entity = fixture.control();
+    fixture.commit();
+    fixture
+        .world
+        .set(entity, PaintStyle::OFFSET, [60., 0.])
+        .unwrap();
+    fixture.input.commit(&fixture.world, &fixture.layout);
+    assert_eq!(fixture.send(pointer(0, 10., Move)).target, None);
+    fixture.commit();
+    fixture.commit();
+    assert_eq!(fixture.input.commit_visits(), 0);
+    fixture.layout = Layout::default();
+    fixture.layout.viewport(entity, rect(5.).size, 0.);
+    fixture.commit();
+    assert_eq!(fixture.input.commit_visits(), 1);
+    assert_eq!(fixture.send(pointer(0, 80., Move)).target, None);
+}

@@ -1,0 +1,10 @@
+case,entities,samples,metric,p50,p95,p99
+bindings,1000,101,visible,20,20,20
+bindings,1000,101,evaluations,1000,1000,1000
+bindings,1000,101,commit_ns,755916,1450791,1891625
+bindings,10000,101,visible,20,20,20
+bindings,10000,101,evaluations,10000,10000,10000
+bindings,10000,101,commit_ns,7507375,8486875,8956500
+bindings,100000,101,visible,20,20,20
+bindings,100000,101,evaluations,100000,100000,100000
+bindings,100000,101,commit_ns,112013125,116993667,123638667

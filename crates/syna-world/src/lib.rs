@@ -173,6 +173,12 @@ impl World {
         Ok(previous)
     }
 
+    /// World-local write counter. Includes replacements, removals and despawns.
+    /// Equal replacements still count. Compare only within the same world.
+    pub fn component_revision<T: Component>(&self) -> u64 {
+        self.store::<T>().map_or(0, |store| store.revision)
+    }
+
     /// Borrow a component from a live entity.
     pub fn get<T: Component>(&self, entity: Entity) -> Option<&T> {
         if !self.contains(entity) {

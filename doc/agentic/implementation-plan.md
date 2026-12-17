@@ -2,7 +2,7 @@
 
 [Phases 1–12](plan/README.md) delivered the retained counter and the public Syna facade followed in [ADR 0019](adr/0019-syna-facade.md). The [research review](research-coverage.md) found two immediate problems. Large snapshots can prevent recovery, and a small edit can still trigger work across the entire UI.
 
-[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. Continue with phase 15. Target smooth 120 Hz updates within 8.33 ms per frame. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
+[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. [Phase 15](plan/15-incremental-ui.md) removed this work for color edits. Continue with phase 16. Target smooth 120 Hz updates within 8.33 ms per frame. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
 
 The following phases are proposed. Before implementing each one, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
 
@@ -27,6 +27,8 @@ Completed on the host. See [measurements and limitations](plan/14-frame-measurem
 **Done when** the [39.9 ms release-to-commit result](research-coverage.md) can be attributed to individual stages on a comparable workload. Publish p50/p95/p99 with sample counts and hardware. Label submission or commit timings separately when display timestamps are unavailable.
 
 ## 15. Limit work to changed UI state
+
+Completed under [ADR 0021](adr/0021-incremental-ui.md). See [measurements and remaining costs](plan/15-incremental-ui.md).
 
 - Reuse hit geometry across paint-only commits. Invalidate it on changes to bounds, transforms, clipping, order or interaction state.
 - Visit dirty widgets and active transitions. Measure binding evaluations for offscreen consumers before changing evaluation policy.

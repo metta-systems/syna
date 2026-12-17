@@ -157,7 +157,7 @@ impl Trace {
         visits
     }
 
-    fn frame(&mut self, case: &str, step: u32) -> [usize; 16] {
+    fn frame(&mut self, case: &str, step: u32) -> [usize; 17] {
         heap::reset();
         let start = Instant::now();
         let hit_visits = self.edit(case, step);
@@ -207,6 +207,7 @@ impl Trace {
             allocations,
             peak,
             usize::from(stats.next_deadline.is_some()),
+            self.dispatcher.commit_visits(),
         ]
     }
 }
@@ -255,6 +256,7 @@ fn replay(count: usize, samples: u32) {
                 "allocations",
                 "peak_heap_bytes",
                 "deadlines",
+                "geometry_visits",
             ],
             &mut rows,
         );
@@ -266,6 +268,16 @@ fn main() {
     let samples = std::env::var("SYNA_SAMPLES").map_or(101, |value| value.parse().unwrap());
     assert!(samples >= 2);
     match std::env::var("SYNA_TRACE").as_deref() {
+        Ok("buttons") => {
+            for count in [1_000, 10_000, 100_000] {
+                unrelated_buttons(count, samples);
+            }
+        }
+        Ok("bindings") => {
+            for count in [1_000, 10_000, 100_000] {
+                clipped_bindings(count, samples);
+            }
+        }
         Ok("gpu") => widgets(samples, true),
         Ok("worker") => {
             widgets(samples, false);
@@ -461,6 +473,120 @@ fn stall(samples: u32) {
             "wakeups",
             "allocations",
             "peak_heap_bytes",
+        ],
+        &mut rows,
+    );
+}
+
+/// Keep every consumer mounted so clipping is the only visibility difference.
+fn clipped_bindings(count: usize, samples: u32) {
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let viewport = world.spawn();
+    let bounds = Rect {
+        size: Size {
+            width: 320.,
+            height: 400.,
+        },
+        ..Default::default()
+    };
+    layout.fixed_rows(viewport, bounds.size, 20., 0.);
+    let signal = world.signal(0u32);
+    for _ in 0..count {
+        let row = world.spawn();
+        world.attach(viewport, row).unwrap();
+        world
+            .bind(row, TextStyle::COLOR, move |context| context.read(signal))
+            .unwrap();
+    }
+    layout.update(&mut world, bounds, Duration::ZERO).unwrap();
+    let visible = world
+        .children(viewport)
+        .filter(|&entity| {
+            let (bounds, clip) = layout.geometry(entity).unwrap();
+            bounds.intersect(clip).is_some()
+        })
+        .count();
+    assert_eq!(visible, 20);
+    let mut rows = Vec::with_capacity(samples as usize);
+    for step in 1..=samples {
+        world.set_signal(signal, step).unwrap();
+        let start = Instant::now();
+        world.commit().unwrap();
+        let elapsed = start.elapsed();
+        let stats = world.binding_stats();
+        assert_eq!(world.drain_property_changes().count(), stats.evaluations);
+        rows.push([visible, stats.evaluations, elapsed.as_nanos() as usize]);
+    }
+    report(
+        "bindings",
+        count,
+        ["visible", "evaluations", "commit_ns"],
+        &mut rows,
+    );
+}
+
+/// Change only one container's fill. Every button should keep its style.
+fn unrelated_buttons(count: usize, samples: u32) {
+    let mut ui = Ui::default();
+    ui.reduced_motion = true;
+    let bounds = Rect {
+        size: Size {
+            width: 320.,
+            height: 180.,
+        },
+        ..Default::default()
+    };
+    let mut target = None;
+    for _ in 0..count / 4 {
+        let column = ui.column();
+        column.button(&mut ui, "Press");
+        target.get_or_insert(column.0);
+    }
+    let target = target.unwrap();
+    let mut rows = Vec::with_capacity(samples as usize);
+    for step in 0..=samples {
+        ui.world
+            .set(
+                target,
+                PaintStyle::BACKGROUND,
+                Background {
+                    bounds: None,
+                    color: 0xff + ((step % 2) << 8),
+                },
+            )
+            .unwrap();
+        heap::reset();
+        let start = Instant::now();
+        let stats = ui.update(bounds, Duration::ZERO).unwrap();
+        let elapsed = start.elapsed();
+        let (allocations, _) = heap::counters();
+        if step == 0 {
+            assert_eq!(ui.world.traversal().preorder().len(), count);
+            continue;
+        }
+        assert_eq!(stats.changed, [target]);
+        assert_eq!(
+            (stats.measured, stats.arranged, stats.next_deadline),
+            (0, 0, None)
+        );
+        assert_eq!(ui.input().commit_visits(), 0);
+        assert_eq!(ui.widget_visits(), 0);
+        rows.push([
+            elapsed.as_nanos() as usize,
+            allocations,
+            ui.input().commit_visits(),
+            ui.widget_visits(),
+        ]);
+    }
+    report(
+        "buttons",
+        count,
+        [
+            "ui_update_ns",
+            "allocations",
+            "geometry_visits",
+            "widget_visits",
         ],
         &mut rows,
     );
