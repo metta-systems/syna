@@ -123,6 +123,9 @@ fn replay(gpu: bool) -> Result<(), String> {
 
 enum Action {
     Credit,
+    FirstDraw,
+    Presented,
+    Retry,
     Replay,
     Resize,
     Minimize,
@@ -138,6 +141,7 @@ struct App {
     count: u64,
     recover: bool,
     hidden: bool,
+    presented: bool,
     start: Instant,
     input: HostInput,
     physical: Arc<AtomicU64>,
@@ -207,6 +211,7 @@ impl ApplicationHandler<Action> for App {
             events
                 .create_window(
                     Window::default_attributes()
+                        .with_visible(false)
                         .with_title("Syna · Counter")
                         .with_inner_size(LogicalSize::new(WIDTH, HEIGHT)),
                 )
@@ -219,6 +224,9 @@ impl ApplicationHandler<Action> for App {
             Gpu::window(window.clone(), extent.0, extent.1).expect("initialize Vello surface");
         let proxy = self.proxy.clone();
         let physical = self.physical.clone();
+        let display = proxy.clone();
+        let mut first_draw = true;
+        let mut awaiting_presentation = true;
         let worker = Worker::spawn_with_retirement(
             2,
             2 * 1024 * 1024,
@@ -235,8 +243,22 @@ impl ApplicationHandler<Action> for App {
                 let size = physical.load(Ordering::Relaxed);
                 gpu.size_surface((size >> 32) as u32, size as u32);
                 let retired = gpu.draw(scene, Some(damage))?;
-                if smoke {
-                    println!("Rendered epoch {} at {extent:?}", scene.epoch);
+                if first_draw {
+                    first_draw = false;
+                    if smoke {
+                        check_pixels(&gpu.readback()?);
+                    }
+                    let _ = display.send_event(Action::FirstDraw);
+                } else if gpu.last_draw_presented() {
+                    if awaiting_presentation {
+                        awaiting_presentation = false;
+                        let _ = display.send_event(Action::Presented);
+                    }
+                    if smoke {
+                        println!("Presented epoch {} at {extent:?}", scene.epoch);
+                    }
+                } else {
+                    let _ = display.send_event(Action::Retry);
                 }
                 Ok(retired)
             },
@@ -273,7 +295,17 @@ impl ApplicationHandler<Action> for App {
         let window = self.window.as_ref().unwrap();
         match action {
             Action::Credit | Action::Stopped => {}
+            Action::FirstDraw => {
+                // A hidden surface may not supply a drawable. Re-present the
+                // retained image once the native window has been mapped.
+                window.set_visible(true);
+                window.request_redraw();
+            }
+            Action::Retry if !self.hidden => window.request_redraw(),
+            Action::Retry => {}
+            Action::Presented => self.presented = true,
             Action::Replay => {
+                assert!(self.presented, "no startup frame presented before input");
                 for (event, expected) in input::trace(window.scale_factor()) {
                     self.route(&event);
                     assert_eq!(self.count, expected);
@@ -363,6 +395,7 @@ fn main() -> Result<(), String> {
         count: 0,
         recover: false,
         hidden: false,
+        presented: false,
     };
     events.run_app(&mut app).map_err(|error| error.to_string())
 }

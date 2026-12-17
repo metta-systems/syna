@@ -116,10 +116,8 @@ impl Gpu {
             first: true,
         })
     }
+    /// Resize only the logical image. The drawable stays at its physical size.
     pub fn resize(&mut self, width: u32, height: u32) {
-        if let Some(surface) = &mut self.surface {
-            self.context.resize_surface(surface, width, height)
-        }
         let device = &self.context.devices[0].device;
         self.image = texture(device, width, height);
         self.scratch = texture(device, width, height);
@@ -228,6 +226,11 @@ impl Gpu {
         // now completed, including those preceding a recovery snapshot.
         self.frames.retired().for_each(drop);
         Ok(scene.epoch.checked_sub(1))
+    }
+
+    /// A successful draw can still skip presentation on timeout or occlusion.
+    pub fn last_draw_presented(&self) -> bool {
+        self.frames.submitted != 0 && self.frames.presented == self.frames.submitted
     }
 
     pub fn readback(&self) -> Result<Vec<u8>, String> {
