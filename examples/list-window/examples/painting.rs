@@ -4,7 +4,7 @@ use std::time::Instant;
 use syna::{
     core::{Background, Label, Layout, PaintStyle, Rect as Bounds, Size, TextStyle, World},
     extract::Extractor,
-    paint::{Brush, Layer, PathEl::*, Rect, Shape},
+    paint::{Affine, Brush, Layer, PathEl::*, Rect, Shape},
     scene::Scene,
     text::Text,
     wgpu::Gpu,
@@ -120,6 +120,7 @@ fn replay(scale: f32, use_gpu: bool) {
     let mask = world.spawn();
     let illustration = world.spawn();
     world.attach(mask, illustration).unwrap();
+    let mut heading = None;
     for (x, y, size, color, text) in [
         (44., 24., 12., 0x12675fff, "FIELD NOTES   /   01"),
         (44., 45., 28., 0x193448ff, "The western ridge"),
@@ -134,6 +135,9 @@ fn replay(scale: f32, use_gpu: bool) {
         (66., 379., 15., 0xfaf7eaff, "route.return_before(sunset);"),
     ] {
         let label = world.spawn();
+        if size == 28. {
+            heading = Some(label);
+        }
         world.insert(label, Label::new(text)).unwrap();
         world.set(label, TextStyle::SIZE, size).unwrap();
         world.set(label, TextStyle::COLOR, color).unwrap();
@@ -144,8 +148,17 @@ fn replay(scale: f32, use_gpu: bool) {
     let mut gpu = use_gpu.then(|| Gpu::offscreen(width.into(), height.into()).unwrap());
     let mut extractor = Extractor::default();
     let mut scene = Scene::default();
-    let mut timings = Vec::new();
-    for step in 0..if use_gpu { 105 } else { 5 } {
+    let mut shadows = Vec::new();
+    let mut groups = Vec::new();
+    let pivot = (300., 172.);
+    let tilt = Affine::rotate_about(-0.055, pivot) * Affine::scale_about(0.94, pivot);
+    for step in 0..210 {
+        if !use_gpu && (5..105).contains(&step) {
+            continue;
+        }
+        if !use_gpu && step >= 110 {
+            break;
+        }
         let start = Instant::now();
         match step {
             0 | 1 => {
@@ -190,6 +203,58 @@ fn replay(scale: f32, use_gpu: bool) {
                 world.clear(page, PaintStyle::LAYERS).unwrap();
                 world.clear(illustration, PaintStyle::LAYERS).unwrap();
             }
+            105 => {
+                world
+                    .set(page, PaintStyle::LAYERS, panel(0.).into())
+                    .unwrap();
+                world
+                    .set(
+                        mask,
+                        PaintStyle::SHAPE_CLIP,
+                        rounded(Rect::new(44., 96., 556., 247.), 18.).into(),
+                    )
+                    .unwrap();
+                world.set(mask, PaintStyle::TRANSFORM, tilt).unwrap();
+                world.set(mask, PaintStyle::GROUP_OPACITY, 0.8).unwrap();
+                world
+                    .set(illustration, PaintStyle::LAYERS, landscape(0.).into())
+                    .unwrap();
+                world
+                    .set(
+                        heading.unwrap(),
+                        PaintStyle::TRANSFORM,
+                        Affine::rotate(-0.025),
+                    )
+                    .unwrap();
+            }
+            106 => {
+                world.set(mask, PaintStyle::GROUP_OPACITY, 0.5).unwrap();
+            }
+            107 => {
+                world
+                    .set(illustration, PaintStyle::GROUP_OPACITY, 0.65)
+                    .unwrap();
+            }
+            108 => {
+                world
+                    .set(mask, PaintStyle::TRANSFORM, Affine::scale(0.))
+                    .unwrap();
+            }
+            109 => {
+                world.set(mask, PaintStyle::TRANSFORM, tilt).unwrap();
+                world
+                    .clear(illustration, PaintStyle::GROUP_OPACITY)
+                    .unwrap();
+            }
+            110.. => {
+                world
+                    .set(
+                        mask,
+                        PaintStyle::GROUP_OPACITY,
+                        0.55 + 0.004 * (step - 110) as f32,
+                    )
+                    .unwrap();
+            }
             _ => {
                 world
                     .set(page, PaintStyle::LAYERS, panel((step % 10) as f64).into())
@@ -204,9 +269,13 @@ fn replay(scale: f32, use_gpu: bool) {
         }
         let elapsed = start.elapsed();
         extractor.retire_through(scene.epoch);
-        if step >= 5 {
-            timings.push(elapsed);
-            if step != 104 {
+        if (5..105).contains(&step) || step >= 110 {
+            if step < 105 {
+                shadows.push(elapsed)
+            } else {
+                groups.push(elapsed)
+            }
+            if step != 104 && step != 209 {
                 continue;
             }
         }
@@ -240,18 +309,22 @@ fn replay(scale: f32, use_gpu: bool) {
             println!("CPU/GPU pixels differing by >12 levels: {different}");
             assert!(different * 1000 < usize::from(width) * usize::from(height));
         }
-        if step == 0 {
+        if step == 0 || step == 105 {
+            let name = if step == 0 { "document" } else { "transformed" };
             std::fs::write(
-                format!("target/document-{scale}.png"),
+                format!("target/{name}-{scale}.png"),
                 image.into_png().unwrap(),
             )
             .unwrap();
         }
     }
-    if use_gpu {
+    for (name, mut timings) in [("shadow", shadows), ("group", groups)] {
+        if !use_gpu {
+            break;
+        }
         timings.sort_unstable();
         println!(
-            "{scale}x shadow UI through GPU completion p50 {:?} p95 {:?} p99 {:?}",
+            "{scale}x {name} UI through GPU completion p50 {:?} p95 {:?} p99 {:?}",
             timings[49], timings[94], timings[98]
         );
     }

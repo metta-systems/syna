@@ -7,6 +7,7 @@ use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, Visua
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum VisualRole {
+    Group,
     Clip,
     Layer(usize),
     Background,
@@ -100,14 +101,16 @@ impl Extractor {
                 roles
                     .get(&VisualRole::Background)
                     .or_else(|| roles.get(&VisualRole::Clip))
+                    .or_else(|| roles.get(&VisualRole::Group))
                     .copied()
             });
             for (role, mut visual) in visuals {
-                if let Some(&background) = roles
+                if let Some(&anchor) = roles
                     .get(&VisualRole::Background)
                     .or_else(|| roles.get(&VisualRole::Clip))
+                    .or_else(|| roles.get(&VisualRole::Group))
                 {
-                    visual.parent = Some(background);
+                    visual.parent = Some(anchor);
                     visual.translation = [0., 0.];
                 }
                 let id = if let Some(id) = self.id(entity, role) {
@@ -188,8 +191,7 @@ impl Extractor {
     }
 }
 
-// A background anchors its descendants. Fold intervening non-painting
-// ancestors into the clip and translation, without allocating dummy visuals.
+// Group and clip anchors enclose the background, content and descendants.
 fn collect(
     world: &World,
     layout: &Layout,
@@ -212,6 +214,30 @@ fn collect(
     let order = geometry.order(index);
     let opacity = world.resolve(entity, PaintStyle::OPACITY).unwrap().value;
     let tint = |color: u32| (color & 0xffffff00) | ((color & 255) as f32 * opacity).round() as u32;
+    let transform = world.resolve(entity, PaintStyle::TRANSFORM);
+    let alpha = world.resolve(entity, PaintStyle::GROUP_OPACITY);
+    // A clip above a rotated child stays in the parent's coordinate space.
+    let needs_clip_anchor = world.resolve(entity, PaintStyle::CLIP).is_some()
+        && world.resolve(entity, PaintStyle::BACKGROUND).is_none()
+        && world.resolve(entity, PaintStyle::SHAPE_CLIP).is_none();
+    if transform.is_some() || alpha.is_some() || needs_clip_anchor {
+        let group = syna_scene::Group {
+            transform: transform.map_or(syna_scene::Affine::IDENTITY, |value| value.value),
+            opacity: alpha.map_or(1., |value| value.value),
+        };
+        visuals.push((
+            VisualRole::Group,
+            Visual {
+                parent,
+                order,
+                bounds,
+                clip,
+                translation,
+                color: 0,
+                paint: Paint::Group(group.into()),
+            },
+        ));
+    }
     if let Some(shape) = world.resolve(entity, PaintStyle::SHAPE_CLIP) {
         visuals.push((
             VisualRole::Clip,

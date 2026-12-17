@@ -51,11 +51,11 @@ pub fn raster_rect(rect: Rect, scale: f32) -> vello_cpu::kurbo::Rect {
 }
 /// Preserve partial coverage on thin vector strokes while snapping hard clip edges.
 pub fn raster_clip(item: &syna_scene::Item<'_>, scale: f32) -> Option<vello_cpu::kurbo::Rect> {
-    if matches!(item.visual.paint, Paint::Clip(_)) {
+    if matches!(item.visual.paint, Paint::Clip(_) | Paint::Group(_)) {
         return None;
     }
     let area = item.bounds.intersect(item.clip)?;
-    let pixels = if matches!(item.visual.paint, Paint::Layer(_)) {
+    let pixels = if transformed(item) || matches!(item.visual.paint, Paint::Layer(_)) {
         vello_cpu::kurbo::Rect::new(
             (area.x * scale).floor().into(),
             (area.y * scale).floor().into(),
@@ -81,19 +81,27 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
     assert!(scale.is_finite() && scale > 0.);
     let mut context = RenderContext::new(width, height);
     let mut resources = Resources::new();
+    let mut groups = GroupStack::default();
     for item in scene.items() {
         let Some(clip) = raster_clip(&item, scale) else {
             continue;
         };
+        let (close, open) = groups.transition(&item.groups);
+        for _ in 0..close {
+            context.pop_layer();
+        }
+        for &(_, opacity) in open {
+            context.push_layer(None, None, Some(opacity), None, None);
+        }
         for region in &item.clips {
             context.push_clip_layer(&clip_path(region, scale));
         }
         context.set_paint(color(item.visual.color));
         match &item.visual.paint {
-            Paint::Clip(_) => unreachable!(),
+            Paint::Clip(_) | Paint::Group(_) => unreachable!(),
             Paint::Layer(layer) => {
                 context.push_clip_layer(&clip.to_path(0.1));
-                context.set_transform(transform(item.origin, scale));
+                context.set_transform(layer_transform(&item, scale));
                 match layer.as_ref() {
                     Layer::Shadow {
                         rect,
@@ -126,6 +134,13 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                 context.set_transform(Affine::IDENTITY);
                 context.pop_layer();
             }
+            Paint::Solid if transformed(&item) => {
+                context.push_clip_layer(&clip.to_path(0.1));
+                context.set_transform(pixel_mapping(&item, scale));
+                context.fill_rect(&item.visual.bounds.outline());
+                context.set_transform(Affine::IDENTITY);
+                context.pop_layer();
+            }
             // Both the fill and clip are axis-aligned with snapped edges.
             Paint::Solid => context.fill_rect(&clip),
             Paint::Image {
@@ -138,34 +153,48 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                     *height,
                     pixels,
                     item.visual.color,
-                    raster_rect(item.bounds, scale),
+                    image_bounds(&item, scale),
                 );
                 context.set_paint(vello_cpu::Image {
                     image: vello_cpu::ImageSource::from_peniko_image_data(&brush.image),
                     sampler: brush.sampler,
                 });
-                context.set_paint_transform(transform);
-                context.fill_rect(&clip);
+                if transformed(&item) {
+                    context.push_clip_layer(&clip.to_path(0.1));
+                    context.set_transform(pixel_mapping(&item, scale));
+                    context.set_paint_transform(transform);
+                    context.fill_rect(&item.visual.bounds.outline());
+                    context.set_transform(Affine::IDENTITY);
+                    context.pop_layer();
+                } else {
+                    context.set_paint_transform(transform);
+                    context.fill_rect(&clip);
+                }
                 context.set_paint_transform(vello_cpu::kurbo::Affine::IDENTITY);
             }
             Paint::Glyphs { font, size, glyphs } => {
                 context.push_clip_layer(&clip.to_path(0.1));
+                context.set_transform(layer_transform(&item, scale));
                 let font = font_data(scene.font(*font));
                 context
                     .glyph_run(&mut resources, &font)
-                    .font_size(*size * scale)
+                    .font_size(*size)
                     .hint(false)
                     .fill_glyphs(glyphs.iter().map(|glyph| vello_cpu::Glyph {
                         id: glyph.id,
-                        x: (glyph.x + item.bounds.x) * scale,
-                        y: (glyph.y + item.bounds.y) * scale,
+                        x: glyph.x,
+                        y: glyph.y,
                     }));
+                context.set_transform(Affine::IDENTITY);
                 context.pop_layer();
             }
         }
         for _ in &item.clips {
             context.pop_layer();
         }
+    }
+    for _ in 0..groups.depth() {
+        context.pop_layer();
     }
     let mut image = Pixmap::new(width, height);
     context.flush();
@@ -177,11 +206,52 @@ use syna_scene::{Layer, PositionedClip};
 use vello_cpu::kurbo::{Affine, Cap, Join, Stroke};
 use vello_cpu::peniko::{Brush, Gradient};
 
+use syna_scene::{Item, VisualId};
+
+/// Maintain a common prefix of isolated groups across adjacent visible draws.
+#[derive(Default)]
+pub struct GroupStack(Vec<(VisualId, f32)>);
+impl GroupStack {
+    pub fn transition<'a>(
+        &mut self,
+        next: &'a [(VisualId, f32)],
+    ) -> (usize, &'a [(VisualId, f32)]) {
+        let common = self
+            .0
+            .iter()
+            .zip(next)
+            .take_while(|(left, right)| left == right)
+            .count();
+        let close = self.0.len() - common;
+        self.0.truncate(common);
+        self.0.extend_from_slice(&next[common..]);
+        (close, &next[common..])
+    }
+    pub fn depth(&self) -> usize {
+        self.0.len()
+    }
+}
+pub fn transformed(item: &Item<'_>) -> bool {
+    item.mapping.as_coeffs()[..4] != [1., 0., 0., 1.]
+}
+pub fn image_bounds(item: &Item<'_>, scale: f32) -> vello_cpu::kurbo::Rect {
+    if transformed(item) {
+        item.visual.bounds.outline()
+    } else {
+        raster_rect(item.bounds, scale)
+    }
+}
+pub fn pixel_mapping(item: &Item<'_>, scale: f32) -> Affine {
+    Affine::scale(scale.into()) * item.mapping
+}
+pub fn layer_transform(item: &Item<'_>, scale: f32) -> Affine {
+    pixel_mapping(item, scale) * transform(item.origin, 1.)
+}
 pub fn transform(origin: [f32; 2], scale: f32) -> Affine {
     Affine::scale(scale.into()) * Affine::translate((origin[0] as f64, origin[1] as f64))
 }
 pub fn clip_path(region: &PositionedClip, scale: f32) -> vello_cpu::kurbo::BezPath {
-    transform(region.origin, scale) * region.shape.path()
+    Affine::scale(scale.into()) * region.mapping * region.shape.path()
 }
 
 pub fn stroke(width: f64) -> Stroke {

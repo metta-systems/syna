@@ -514,3 +514,71 @@ fn nested_translated_clips_reject_corners_and_holes_until_removed() {
     fixture.commit();
     assert_eq!(fixture.send(pointer(1, 35., Move)).target, Some(target));
 }
+
+#[test]
+fn affine_local_coordinates_exact_clips_and_singular_capture_recovery() {
+    use syna_core::painting::Affine;
+    let mut fixture = Fixture::default();
+    let behind = fixture.control();
+    let owner = fixture.world.spawn();
+    let leaf = fixture.control();
+    fixture.world.attach(owner, leaf).unwrap();
+    let matrix = Affine::new([1., 0., 0.5, 1., 0., 0.]);
+    fixture
+        .world
+        .set(owner, PaintStyle::TRANSFORM, matrix)
+        .unwrap();
+    fixture
+        .world
+        .set(owner, PaintStyle::TRANSLATION, [5., 0.])
+        .unwrap();
+    fixture
+        .world
+        .set(owner, PaintStyle::OFFSET, [3., 0.])
+        .unwrap();
+    fixture
+        .world
+        .set(owner, PaintStyle::CLIP, rect(40.))
+        .unwrap();
+    fixture
+        .world
+        .set(
+            leaf,
+            PaintStyle::TRANSFORM,
+            Affine::new([-0.5, 0., 0., 2., 50., 0.]),
+        )
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.send(pointer(1, 54., Move)).target, Some(behind));
+    let event = pointer(1, 33., Down(Button::Primary));
+    let outcome = fixture.route(event, false, |_, delivery, _| {
+        let expected = if delivery.current == leaf {
+            [60., 5.]
+        } else {
+            [20., 10.]
+        };
+        assert_eq!(delivery.local, Some(expected));
+    });
+    assert_eq!(outcome.target, Some(leaf));
+    assert_eq!(fixture.input.capture(1), Some(leaf));
+    assert!(
+        fixture
+            .world
+            .set(owner, PaintStyle::TRANSFORM, Affine::scale(f64::NAN))
+            .is_err()
+    );
+    fixture
+        .world
+        .set(owner, PaintStyle::TRANSFORM, Affine::scale(0.))
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.input.capture(1), None);
+    assert_eq!(fixture.input.focus(), None);
+    assert_eq!(fixture.send(pointer(1, 33., Move)).target, Some(behind));
+    fixture
+        .world
+        .set(owner, PaintStyle::TRANSFORM, matrix)
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.send(pointer(1, 33., Move)).target, Some(leaf));
+}

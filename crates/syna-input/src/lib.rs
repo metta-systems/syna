@@ -218,7 +218,7 @@ impl Dispatcher {
                             .bounds
                             .intersect(placement.clip)
                             .is_some_and(|region| {
-                                contains(region, *point) && self.inside_clips(*target, *point)
+                                contains(region, *point) && self.contains_point(*target, *point)
                             })
                     })
             })
@@ -275,7 +275,9 @@ impl Dispatcher {
                 .map(|node| &node.placement);
             let clip_parent = relative.parent.and_then(|ancestor| {
                 let node = self.nodes.get(&ancestor)?;
-                if node.shape.is_some() {
+                if node.shape.is_some()
+                    || node.placement.mapping.as_coeffs()[..4] != [1., 0., 0., 1.]
+                {
                     Some(ancestor)
                 } else {
                     node.clip_parent
@@ -360,14 +362,48 @@ impl Dispatcher {
             .copied();
         self.set_focus(next);
     }
-    fn inside_clips(&self, entity: Entity, point: [f32; 2]) -> bool {
+    /// Last committed window placement. Collapsed subtrees have no placement.
+    pub fn placement(&self, entity: Entity) -> Option<PaintGeometry> {
+        let node = self.nodes.get(&entity)?;
+        node.placement
+            .mapping
+            .inverse()
+            .is_finite()
+            .then_some(node.placement)
+    }
+    pub fn contains_point(&self, entity: Entity, point: [f32; 2]) -> bool {
+        self.nodes.get(&entity).is_some_and(|node| {
+            let placement = node.placement;
+            placement.local(point).is_some_and(|[x, y]| {
+                x >= 0.
+                    && y >= 0.
+                    && x < placement.source.size.width
+                    && y < placement.source.size.height
+            }) && self.inside_clips(entity, point)
+        })
+    }
+    /// Test the clip chain independently of the entity's intrinsic size.
+    pub fn inside_clips(&self, entity: Entity, point: [f32; 2]) -> bool {
+        if !self
+            .nodes
+            .get(&entity)
+            .is_some_and(|node| contains(node.placement.clip, point))
+        {
+            return false;
+        }
         let mut current = Some(entity);
         while let Some(id) = current {
             let node = &self.nodes[&id];
-            let bounds = node.placement.bounds;
-            if let Some(shape) = &node.shape
-                && !shape
-                    .contains(((point[0] - bounds.x) as f64, (point[1] - bounds.y) as f64).into())
+            let placement = &node.placement;
+            let Some([x, y]) = placement.local(point) else {
+                return false;
+            };
+            let source = [x + placement.source.x, y + placement.source.y];
+            if !contains(placement.source_clip, source)
+                || node
+                    .shape
+                    .as_ref()
+                    .is_some_and(|shape| !shape.contains((x as f64, y as f64).into()))
             {
                 return false;
             }
@@ -382,7 +418,7 @@ impl Dispatcher {
             .find(|(id, region)| {
                 *visits += 1;
                 contains(*region, point)
-                    && self.inside_clips(*id, point)
+                    && self.contains_point(*id, point)
                     && enabled(world, *id)
                     && within(world, self.scope(), *id)
             })
@@ -440,8 +476,7 @@ impl Dispatcher {
                 .chain([(Phase::Target, target)])
                 .chain(path.iter().map(|&id| (Phase::Bubble, id)));
             for (phase, current) in route {
-                let bounds = self.nodes[&current].placement.bounds;
-                let local = position.map(|[x, y]| [x - bounds.x, y - bounds.y]);
+                let local = position.and_then(|point| self.nodes[&current].placement.local(point));
                 handler(
                     world,
                     Delivery {

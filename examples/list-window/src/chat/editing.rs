@@ -131,39 +131,51 @@ impl Chat {
         self.refresh_edit(!text.is_empty());
     }
 
+    pub fn editor_placement(&self) -> Option<syna::core::PaintGeometry> {
+        self.ui.input().placement(self.session.as_ref()?.label?)
+    }
+    pub fn editor_local_bounds(&self) -> Option<Rect> {
+        let mut size = self.editor_placement()?.source.size;
+        size.width = (self.size.width - 90.).max(1.);
+        Some(Rect {
+            size,
+            ..Default::default()
+        })
+    }
     pub fn editor_bounds(&self) -> Option<Rect> {
-        let session = self.session.as_ref()?;
-        let label = session.label?;
-        let mut bounds = self.ui.layout.geometry(label)?.0;
-        bounds.size.width = (self.size.width - 90.).max(1.);
-        Some(bounds)
+        Some(
+            self.editor_placement()?
+                .project(self.editor_local_bounds()?),
+        )
     }
 
     pub fn caret_bounds(&self) -> Option<Rect> {
-        let bounds = self.editor_bounds()?;
-        let mut caret = self.session.as_ref()?.view.caret;
-        caret.x += bounds.x;
-        caret.y += bounds.y;
-        Some(caret)
+        let placement = self.editor_placement()?;
+        Some(placement.project(self.session.as_ref()?.view.caret))
     }
 
-    pub fn edit_pointer(&mut self, [x, y]: [f32; 2], down: Option<bool>, shift: bool) {
-        let Some(bounds) = self.editor_bounds() else {
+    pub fn edit_pointer(&mut self, point: [f32; 2], down: Option<bool>, shift: bool) {
+        let Some([x, y]) = self
+            .editor_placement()
+            .and_then(|placement| placement.local(point))
+        else {
             return;
         };
+        let bounds = self.editor_local_bounds().unwrap();
         let session = self.session.as_mut().unwrap();
         if let Some(pressed) = down {
             session.dragging = pressed
-                && x >= bounds.x
-                && x < bounds.x + bounds.size.width
-                && y >= bounds.y.max(HEADER)
-                && y < bounds.y + bounds.size.height;
+                && x >= 0.
+                && x < bounds.size.width
+                && y >= 0.
+                && y < bounds.size.height
+                && self.ui.input().inside_clips(session.label.unwrap(), point);
         }
         if session.dragging {
             let scroll = session.view.decorations.scroll;
             self.edit(Command::Custom(Edit::Point {
-                x: x - bounds.x + scroll,
-                y: y - bounds.y,
+                x: x + scroll,
+                y,
                 extend: shift || down.is_none(),
             }));
         }

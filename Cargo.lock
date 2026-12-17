@@ -2703,6 +2703,9 @@ dependencies = [
 [[package]]
 name = "syna-layout"
 version = "0.1.0"
+dependencies = [
+ "syna-paint",
+]
 
 [[package]]
 name = "syna-paint"

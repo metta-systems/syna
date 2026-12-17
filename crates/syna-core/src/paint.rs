@@ -1,6 +1,6 @@
 use crate::{Component, Entity, Layout, Local, Property, PropertyRegistry, Rect, World, passes};
 use alloc::sync::Arc;
-use syna_paint::{Layer, Shape};
+use syna_paint::{Affine, Layer, Shape};
 
 /// RGBA fill in layout coordinates. None uses the arranged bounds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +20,8 @@ pub struct Bitmap {
 /// The clip applies before translation. Both affect the logical subtree.
 #[derive(Default, Clone, Debug)]
 pub struct PaintStyle {
+    pub transform: Local<Affine>,
+    pub group_opacity: Local<f32>,
     pub layers: Local<Arc<[Layer]>>,
     pub shape_clip: Local<Arc<Shape>>,
     pub bitmap: Local<Bitmap>,
@@ -38,6 +40,8 @@ fn valid(rect: &Rect) -> bool {
 }
 impl Component for PaintStyle {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
+        registry.register(Self::TRANSFORM);
+        registry.register(Self::GROUP_OPACITY);
         registry.register(Self::BITMAP);
         registry.register(Self::LAYERS);
         registry.register(Self::SHAPE_CLIP);
@@ -88,6 +92,26 @@ static OFFSET: Property<PaintStyle, [f32; 2]> = Property {
     equal: PartialEq::eq,
     affects: passes::EXTRACT | passes::HIT_TEST,
 };
+static TRANSFORM: Property<PaintStyle, Affine> = Property {
+    name: "transform",
+    read: |style| &style.transform,
+    write: |style| &mut style.transform,
+    inherit: false,
+    default: None,
+    validate: Affine::is_finite,
+    equal: PartialEq::eq,
+    affects: passes::EXTRACT | passes::HIT_TEST | passes::SEMANTICS,
+};
+static GROUP_OPACITY: Property<PaintStyle, f32> = Property {
+    name: "group_opacity",
+    read: |style| &style.group_opacity,
+    write: |style| &mut style.group_opacity,
+    inherit: false,
+    default: None,
+    validate: |value| (0.0..=1.0).contains(value),
+    equal: PartialEq::eq,
+    affects: passes::EXTRACT,
+};
 static OPACITY: Property<PaintStyle, f32> = Property {
     name: "opacity",
     read: |style| &style.opacity,
@@ -134,6 +158,10 @@ static SHAPE_CLIP: Property<PaintStyle, Arc<Shape>> = Property {
     affects: passes::EXTRACT | passes::HIT_TEST,
 };
 impl PaintStyle {
+    /// Local affine about the arranged top-left, before translation and offset.
+    pub const TRANSFORM: &'static Property<Self, Affine> = &TRANSFORM;
+    /// Fade the composited subtree once. Independent of per-visual OPACITY.
+    pub const GROUP_OPACITY: &'static Property<Self, f32> = &GROUP_OPACITY;
     /// Back to front after the solid background and before image and text content.
     pub const LAYERS: &'static Property<Self, Arc<[Layer]>> = &LAYERS;
     /// Local to the arranged box. Applies to this entity and its descendants.
@@ -150,10 +178,14 @@ impl PaintStyle {
     pub const TRANSLATION: &'static Property<Self, [f32; 2]> = &TRANSLATION;
 }
 
-/// Placement relative to the nearest ancestor with a background or shaped clip, matching
+/// Placement relative to the nearest visual anchor, matching
 /// the scene's visual hierarchy even through non-painting containers.
 #[derive(Clone, Copy, Debug)]
 pub struct PaintGeometry {
+    /// Maps untransformed layout coordinates into the parent or window.
+    pub mapping: Affine,
+    pub source: Rect,
+    pub source_clip: Rect,
     pub bounds: Rect,
     pub clip: Rect,
     pub translation: [f32; 2],
@@ -161,6 +193,26 @@ pub struct PaintGeometry {
     pub overlay: bool,
 }
 impl PaintGeometry {
+    /// Convert a window point to box-local coordinates, including during capture.
+    pub fn local(&self, point: [f32; 2]) -> Option<[f32; 2]> {
+        let inverse = self.mapping.inverse();
+        if !inverse.is_finite() {
+            return None;
+        }
+        let local = inverse * syna_paint::Point::new(point[0].into(), point[1].into());
+        Some([
+            (local.x - self.source.x as f64) as f32,
+            (local.y - self.source.y as f64) as f32,
+        ])
+    }
+
+    /// Map an entity-local rectangle to its window-aligned bounding box.
+    pub fn project(&self, mut rect: Rect) -> Rect {
+        rect.x += self.source.x;
+        rect.y += self.source.y;
+        rect.transformed(self.mapping)
+    }
+
     /// Reserve the lower bits for the visual roles of a single entity.
     pub fn order(&self, preorder: usize) -> u64 {
         (u64::from(self.overlay) << 63) | ((preorder as u64) << 32)
@@ -169,16 +221,17 @@ impl PaintGeometry {
     /// Apply a previously resolved parent placement to obtain window geometry.
     pub fn in_window(self, parent: Option<&Self>) -> Self {
         let mut absolute = self;
-        let [x, y] = self.translation;
-        for rect in [&mut absolute.bounds, &mut absolute.clip] {
-            rect.x += x;
-            rect.y += y;
-        }
+        absolute.mapping = parent.map_or(self.mapping, |parent| parent.mapping * self.mapping);
+        absolute.bounds = self.source.transformed(absolute.mapping);
+        absolute.clip = if self.source_clip.size.width > 0.
+            && self.source_clip.size.height > 0.
+            && absolute.mapping.inverse().is_finite()
+        {
+            self.source_clip.transformed(absolute.mapping)
+        } else {
+            Rect::default()
+        };
         if let Some(parent) = parent {
-            for rect in [&mut absolute.bounds, &mut absolute.clip] {
-                rect.x += parent.translation[0];
-                rect.y += parent.translation[1];
-            }
             absolute.clip = absolute.clip.clipped_to(parent.clip);
             absolute.translation[0] += parent.translation[0];
             absolute.translation[1] += parent.translation[1];
@@ -196,7 +249,10 @@ impl Layout {
         while let Some(node) = cursor {
             if node != entity
                 && (world.resolve(node, PaintStyle::BACKGROUND).is_some()
-                    || world.resolve(node, PaintStyle::SHAPE_CLIP).is_some())
+                    || world.resolve(node, PaintStyle::SHAPE_CLIP).is_some()
+                    || world.resolve(node, PaintStyle::CLIP).is_some()
+                    || world.resolve(node, PaintStyle::TRANSFORM).is_some()
+                    || world.resolve(node, PaintStyle::GROUP_OPACITY).is_some())
             {
                 break;
             }
@@ -219,7 +275,13 @@ impl Layout {
                 world.parent(node)
             };
         }
+        let local = world
+            .resolve(entity, PaintStyle::TRANSFORM)
+            .map_or(Affine::IDENTITY, |value| value.value);
         Some(PaintGeometry {
+            mapping: bounds.placement(local, translation),
+            source: bounds,
+            source_clip: clip,
             bounds,
             clip,
             translation,

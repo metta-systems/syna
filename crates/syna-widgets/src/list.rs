@@ -147,6 +147,9 @@ impl KeyedList {
     pub fn selected(&self) -> Option<u64> {
         self.selected
     }
+    pub fn mounted(&self, key: u64) -> Option<Entity> {
+        self.mounted.get(&key).copied()
+    }
     pub fn rows(&self) -> impl Iterator<Item = (u64, Entity)> + '_ {
         self.visible().filter_map(|index| {
             let key = self.keys[index];
@@ -259,9 +262,11 @@ impl KeyedList {
 
     /// Coordinates are local to the list. A release must hit the same mounted generation.
     pub fn pointer(&mut self, [x, y]: [f32; 2], down: bool) -> Option<u64> {
-        let hit = self
-            .key_at([x, y])
-            .and_then(|key| Some((key, *self.mounted.get(&key)?)));
+        self.pointer_on(self.key_at([x, y]), down)
+    }
+    /// For hosts that resolve transformed row hits in window space.
+    pub fn pointer_on(&mut self, key: Option<u64>, down: bool) -> Option<u64> {
+        let hit = key.and_then(|key| Some((key, *self.mounted.get(&key)?)));
         let pressed = self.pressed.take();
         if down {
             self.pressed = hit;

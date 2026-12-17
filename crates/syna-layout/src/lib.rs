@@ -16,6 +16,46 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// Apply a local transform about this box, then translate in parent space.
+    pub fn placement(self, local: syna_paint::Affine, translation: [f32; 2]) -> syna_paint::Affine {
+        use syna_paint::Affine;
+        let shift = Affine::translate((translation[0] as f64, translation[1] as f64));
+        if local == Affine::IDENTITY {
+            return shift;
+        }
+        let origin = Affine::translate((self.x as f64, self.y as f64));
+        shift * origin * local * Affine::translate((-(self.x as f64), -(self.y as f64)))
+    }
+
+    pub fn transformed(self, matrix: syna_paint::Affine) -> Self {
+        if matrix.as_coeffs()[..4] == [1., 0., 0., 1.] {
+            let offset = matrix.translation();
+            return Self {
+                x: self.x + offset.x as f32,
+                y: self.y + offset.y as f32,
+                ..self
+            };
+        }
+        let rect = matrix.transform_rect_bbox(self.outline());
+        Self {
+            x: rect.x0 as f32,
+            y: rect.y0 as f32,
+            size: Size {
+                width: rect.width() as f32,
+                height: rect.height() as f32,
+            },
+        }
+    }
+
+    pub fn outline(self) -> syna_paint::Rect {
+        syna_paint::Rect::new(
+            self.x.into(),
+            self.y.into(),
+            self.x as f64 + self.size.width as f64,
+            self.y as f64 + self.size.height as f64,
+        )
+    }
+
     pub fn clipped_to(self, other: Self) -> Self {
         let x = self.x.max(other.x);
         let y = self.y.max(other.y);

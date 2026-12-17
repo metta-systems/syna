@@ -1,5 +1,5 @@
 //! Vello rendering into a persistent RGBA8 image with optional window output.
-use syna_render::{Retirement, color, font_data, raster_rect};
+use syna_render::{Retirement, color, font_data};
 use syna_scene::{Layer, Paint, Rect, Scene};
 use vello::{
     AaConfig, RenderParams, Renderer,
@@ -23,14 +23,28 @@ fn copy_bounds(rect: Rect, scale: f32) -> PixelRect {
     .inflate(1., 1.)
 }
 
-fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene {
+fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>, target: PixelRect) -> vello::Scene {
     let mut output = vello::Scene::new();
+    let mut groups = syna_render::GroupStack::default();
     for item in scene.items() {
         let Some(clip) = syna_render::raster_clip(&item, scale) else {
             continue;
         };
         if damage.is_some_and(|region| region.intersect(clip).is_zero_area()) {
             continue;
+        }
+        let (close, open) = groups.transition(&item.groups);
+        for _ in 0..close {
+            output.pop_layer();
+        }
+        for &(_, opacity) in open {
+            output.push_layer(
+                Fill::NonZero,
+                vello::peniko::Mix::Normal,
+                opacity,
+                Affine::IDENTITY,
+                &target,
+            );
         }
         for region in &item.clips {
             output.push_clip_layer(
@@ -41,10 +55,10 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene 
         }
         let brush = color(item.visual.color);
         match &item.visual.paint {
-            Paint::Clip(_) => unreachable!(),
+            Paint::Group(_) | Paint::Clip(_) => unreachable!(),
             Paint::Layer(layer) => {
                 output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
-                let transform = syna_render::transform(item.origin, scale);
+                let transform = syna_render::layer_transform(&item, scale);
                 match layer.as_ref() {
                     Layer::Shadow {
                         rect,
@@ -79,6 +93,17 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene 
                 }
                 output.pop_layer();
             }
+            Paint::Solid if syna_render::transformed(&item) => {
+                output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+                output.fill(
+                    Fill::NonZero,
+                    syna_render::pixel_mapping(&item, scale),
+                    brush,
+                    None,
+                    &item.visual.bounds.outline(),
+                );
+                output.pop_layer();
+            }
             Paint::Solid => output.fill(Fill::NonZero, Affine::IDENTITY, brush, None, &clip),
             Paint::Image {
                 width,
@@ -90,9 +115,14 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene 
                     *height,
                     pixels,
                     item.visual.color,
-                    raster_rect(item.bounds, scale),
+                    syna_render::image_bounds(&item, scale),
                 );
                 output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+                let transform = if syna_render::transformed(&item) {
+                    syna_render::pixel_mapping(&item, scale) * transform
+                } else {
+                    transform
+                };
                 output.draw_image(&image, transform);
                 output.pop_layer();
             }
@@ -101,14 +131,15 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene 
                 let font = font_data(scene.font(*font));
                 output
                     .draw_glyphs(&font)
-                    .font_size(*size * scale)
+                    .transform(syna_render::layer_transform(&item, scale))
+                    .font_size(*size)
                     .brush(brush)
                     .draw(
                         Fill::NonZero,
                         glyphs.iter().map(|glyph| vello::Glyph {
                             id: glyph.id,
-                            x: (glyph.x + item.bounds.x) * scale,
-                            y: (glyph.y + item.bounds.y) * scale,
+                            x: glyph.x,
+                            y: glyph.y,
                         }),
                     );
                 output.pop_layer();
@@ -117,6 +148,9 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene 
         for _ in &item.clips {
             output.pop_layer();
         }
+    }
+    for _ in 0..groups.depth() {
+        output.pop_layer();
     }
     output
 }
@@ -245,7 +279,12 @@ impl Gpu {
                 .iter()
                 .map(|&area| copy_bounds(area, scale));
             let region = copies.clone().reduce(|bounds, next| bounds.union(next));
-            let commands = encode(scene, scale, region.map(|area| area.inflate(1., 1.)));
+            let commands = encode(
+                scene,
+                scale,
+                region.map(|area| area.inflate(1., 1.)),
+                PixelRect::new(0., 0., width.into(), height.into()),
+            );
             let encoded = start.map(|_| std::time::Instant::now());
             self.renderer
                 .render_to_texture(

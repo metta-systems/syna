@@ -50,10 +50,7 @@ impl Chat {
 
     pub fn context_at(&mut self, [x, y]: [f32; 2]) {
         self.dismiss();
-        let Some(key) = self.list.key_at([x, y - HEADER]) else {
-            return;
-        };
-        let Some((_, entity)) = self.list.rows().find(|(id, _)| *id == key) else {
+        let Some((key, entity)) = self.row_at([x, y]) else {
             return;
         };
         let Some((bounds, _)) = self.ui.layout.geometry(entity) else {
@@ -147,17 +144,7 @@ impl Chat {
     pub fn menu_pointer(&mut self, position: [f32; 2], change: PointerChange, at: Duration) {
         let Some(menu) = self.menu else { return };
         if matches!(change, PointerChange::Down(_)) {
-            let [x, y] = position;
-            let inside = self
-                .ui
-                .layout
-                .geometry(menu.root.0)
-                .is_some_and(|(bounds, _)| {
-                    x >= bounds.x
-                        && y >= bounds.y
-                        && x < bounds.x + bounds.size.width
-                        && y < bounds.y + bounds.size.height
-                });
+            let inside = self.ui.input().contains_point(menu.root.0, position);
             if !inside {
                 self.dismiss();
                 return;

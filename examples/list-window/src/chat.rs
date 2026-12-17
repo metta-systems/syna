@@ -342,12 +342,19 @@ impl Chat {
         let activation = self.list.apply(action);
         self.activate(activation);
     }
+    fn row_at(&self, point: [f32; 2]) -> Option<(u64, Entity)> {
+        self.list
+            .rows()
+            .filter(|(_, entity)| self.ui.input().contains_point(*entity, point))
+            .last()
+    }
     pub fn pointer(&mut self, x: f32, y: f32, down: bool) {
         if self.session.is_some() {
             self.edit_pointer([x, y], Some(down), false);
             return;
         }
-        let activation = self.list.pointer([x, y - HEADER], down);
+        let key = self.row_at([x, y]).map(|(key, _)| key);
+        let activation = self.list.pointer_on(key, down);
         self.activate(activation);
     }
     fn activate(&mut self, activation: Option<u64>) {

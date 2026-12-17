@@ -52,6 +52,7 @@ impl Transfer {
             .iter()
             .map(|op| match op {
                 Op::Create(_, visual) | Op::Set(_, visual) => match &visual.paint {
+                    Paint::Group(_) => size_of::<syna_scene::Group>(),
                     paint @ (Paint::Layer(_) | Paint::Clip(_)) => {
                         let header = rich_header(paint);
                         header

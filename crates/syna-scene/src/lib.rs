@@ -6,7 +6,7 @@ use alloc::{
     sync::Arc,
 };
 pub use syna_layout::{Rect, Size};
-pub use syna_paint::{Brush, Layer, PathEl, Shape};
+pub use syna_paint::{Affine, Brush, Layer, PathEl, Shape};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct VisualId {
@@ -57,7 +57,13 @@ pub struct Glyph {
     pub y: f32,
 }
 #[derive(Clone, Debug, PartialEq)]
+pub struct Group {
+    pub transform: Affine,
+    pub opacity: f32,
+}
+#[derive(Clone, Debug, PartialEq)]
 pub enum Paint {
+    Group(Arc<Group>),
     Layer(Arc<Layer>),
     /// A non-drawing subtree anchor.
     Clip(Arc<Shape>),
@@ -125,6 +131,7 @@ impl Paint {
             _ => 0,
         };
         match self {
+            Self::Group(_) => size_of::<Group>(),
             Self::Clip(shape) => size_of::<Shape>() + path(shape),
             Self::Layer(layer) => {
                 size_of::<Layer>()
@@ -221,8 +228,8 @@ impl Scene {
             && transaction.ops.iter().all(|op| {
                 let Op::Set(id, new) = op else { return false };
                 self.visuals.get(id).is_some_and(|old| {
-                    !matches!(old.paint, Paint::Clip(_))
-                        && !matches!(new.paint, Paint::Clip(_))
+                    !matches!(old.paint, Paint::Clip(_) | Paint::Group(_))
+                        && !matches!(new.paint, Paint::Clip(_) | Paint::Group(_))
                         && old.parent == new.parent
                         && old.order == new.order
                         && old.translation == new.translation
@@ -234,8 +241,7 @@ impl Scene {
             for op in &transaction.ops {
                 let Op::Set(id, new) = op else { unreachable!() };
                 for visual in [&self.visuals[id], new] {
-                    let item = self.resolve(*id, visual)?;
-                    if let Some(area) = item.bounds.intersect(item.clip) {
+                    if let Some(area) = self.footprint(*id, visual)? {
                         damage.push(area);
                     }
                 }
@@ -279,6 +285,19 @@ impl Scene {
             }
         }
         next.epoch = transaction.epoch;
+        if self.visuals.is_empty() {
+            // Every footprint is new. Validate the entire scene, but avoid
+            // allocating and sorting a display list solely to report damage.
+            let mut damage = Vec::with_capacity(next.visuals.len());
+            for entry in next.checked_visuals() {
+                let (id, visual) = entry?;
+                if let Some(area) = next.footprint(id, visual)? {
+                    damage.push(area);
+                }
+            }
+            *self = next;
+            return Ok(damage);
+        }
         let after = next.flatten()?;
         let before = self.flatten()?;
         let mut damage = Vec::new();
@@ -300,6 +319,23 @@ impl Scene {
     }
     pub fn items(&self) -> Vec<Item<'_>> {
         self.flatten().expect("validated scene")
+    }
+    fn footprint(&self, id: VisualId, visual: &Visual) -> Result<Option<Rect>, Error> {
+        if visual.parent.is_none()
+            && visual.translation == [0., 0.]
+            && matches!(visual.paint, Paint::Solid)
+        {
+            if !valid(visual.bounds) || !valid(visual.clip) {
+                return Err(Error::Geometry);
+            }
+            return Ok(visual.bounds.intersect(visual.clip));
+        }
+        let item = self.resolve(id, visual)?;
+        Ok(if matches!(visual.paint, Paint::Group(_)) {
+            None
+        } else {
+            item.bounds.intersect(item.clip)
+        })
     }
     fn resolve<'a>(&self, id: VisualId, visual: &'a Visual) -> Result<Item<'a>, Error> {
         if let Paint::Image {
@@ -333,6 +369,9 @@ impl Scene {
             _ => {}
         }
         let mut clips: Vec<PositionedClip> = Vec::new();
+        let mut collapsed = false;
+        let mut mapping = Affine::IDENTITY;
+        let mut groups = Vec::new();
         let mut path = Vec::new();
         let mut current = Some(id);
         let mut bounds = visual.bounds;
@@ -350,25 +389,53 @@ impl Scene {
             if let Paint::Clip(shape) = &node.paint {
                 clips.push(PositionedClip {
                     shape: shape.clone(),
-                    origin: [node.bounds.x, node.bounds.y],
+                    mapping: Affine::translate((node.bounds.x as f64, node.bounds.y as f64)),
                 });
-            }
-            for region in &mut clips {
-                region.origin[0] += node.translation[0];
-                region.origin[1] += node.translation[1];
             }
             if !valid(node.clip) || !valid(node.bounds) {
                 return Err(Error::Geometry);
             }
             clip = clip.clipped_to(node.clip);
-            for rect in [&mut bounds, &mut clip] {
-                rect.x += node.translation[0];
-                rect.y += node.translation[1];
+            let local = if let Paint::Group(group) = &node.paint {
+                if !group.transform.is_finite() || !(0.0..=1.0).contains(&group.opacity) {
+                    return Err(Error::Geometry);
+                }
+                if group.opacity < 1. {
+                    groups.push((ancestor, group.opacity));
+                }
+                if group.transform.as_coeffs()[..4] != [1., 0., 0., 1.]
+                    && clip.size.width > 0.
+                    && clip.size.height > 0.
+                {
+                    // Preserve the exact intersection before changing coordinate spaces.
+                    clips.push(PositionedClip {
+                        shape: Arc::new(Shape::Rounded {
+                            rect: clip.outline(),
+                            radius: 0.,
+                        }),
+                        mapping: Affine::IDENTITY,
+                    });
+                }
+                group.transform
+            } else {
+                Affine::IDENTITY
+            };
+            collapsed |=
+                clip.size.width == 0. || clip.size.height == 0. || local.determinant() == 0.;
+            let step = node.bounds.placement(local, node.translation);
+            mapping = step * mapping;
+            for region in &mut clips {
+                region.mapping = step * region.mapping;
             }
-            if !valid(bounds) || !valid(clip) {
+            clip = clip.transformed(step);
+            if !mapping.is_finite() || !valid(clip) {
                 return Err(Error::Geometry);
             }
             current = node.parent;
+        }
+        groups.reverse();
+        if collapsed || !mapping.inverse().is_finite() {
+            clip = Rect::default();
         }
         let origin = [bounds.x, bounds.y];
         if let Paint::Layer(layer) = &visual.paint {
@@ -383,8 +450,14 @@ impl Scene {
                 return Err(Error::Geometry);
             }
         }
+        bounds = bounds.transformed(mapping);
+        if !valid(bounds) {
+            return Err(Error::Geometry);
+        }
         path.reverse();
         Ok(Item {
+            mapping,
+            groups,
             origin,
             clips,
             path,
@@ -394,16 +467,27 @@ impl Scene {
         })
     }
 
+    fn checked_visuals(&self) -> impl Iterator<Item = Result<(VisualId, &Visual), Error>> {
+        // Generations of the same slot are adjacent in the ordered map.
+        let mut previous_slot = None;
+        self.visuals.iter().map(move |(&id, visual)| {
+            if previous_slot.replace(id.slot) == Some(id.slot) {
+                Err(Error::Visual)
+            } else {
+                Ok((id, visual))
+            }
+        })
+    }
+
     fn flatten(&self) -> Result<Vec<Item<'_>>, Error> {
         let mut items = Vec::with_capacity(self.visuals.len());
-        // VisualId sorts by slot first. Different generations of the same
-        // slot must be adjacent in the ordered map.
-        let mut previous_slot = None;
-        for (&id, visual) in &self.visuals {
-            if previous_slot.replace(id.slot) == Some(id.slot) {
-                return Err(Error::Visual);
+        for entry in self.checked_visuals() {
+            let (id, visual) = entry?;
+            let item = self.resolve(id, visual)?;
+            // Group damage comes from the resolved descendants, never the container box.
+            if !matches!(visual.paint, Paint::Group(_)) {
+                items.push(item);
             }
-            items.push(self.resolve(id, visual)?);
         }
         items.sort_by(|left, right| left.path.cmp(&right.path));
         Ok(items)
@@ -413,7 +497,7 @@ impl Scene {
 #[derive(PartialEq)]
 pub struct PositionedClip {
     pub shape: Arc<Shape>,
-    pub origin: [f32; 2],
+    pub mapping: Affine,
 }
 #[derive(PartialEq)]
 pub struct Item<'scene> {
@@ -423,4 +507,6 @@ pub struct Item<'scene> {
     pub bounds: Rect,
     pub clip: Rect,
     pub visual: &'scene Visual,
+    pub mapping: Affine,
+    pub groups: Vec<(VisualId, f32)>,
 }

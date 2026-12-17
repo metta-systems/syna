@@ -89,10 +89,11 @@ pub struct Layout {
     geometry_revision: u64,
 }
 
-// A background starts a new clip/transform parent only when it appears or disappears.
+// Adding or removing a visual anchor changes the placement chain.
 fn changes_hit_geometry(change: &crate::PropertyChange) -> bool {
     change.affects & HIT_TEST != 0
-        || (change.property == crate::PaintStyle::BACKGROUND.id()
+        || ((change.property == crate::PaintStyle::BACKGROUND.id()
+            || change.property == crate::PaintStyle::GROUP_OPACITY.id())
             && change.previous.is_some() != change.current.is_some())
 }
 

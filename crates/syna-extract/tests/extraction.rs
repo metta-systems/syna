@@ -1,3 +1,4 @@
+extern crate alloc;
 use core::time::Duration;
 use std::sync::mpsc;
 use syna_core::{Background, Entity, Layout, PaintStyle, Rect, Size, World};
@@ -406,4 +407,164 @@ fn thin_stroke_keeps_partial_pixel_coverage_and_layer_order() {
         let [red, _, blue, alpha] = frame.data_as_u8_slice().as_chunks::<4>().0[row * 32 + 16];
         assert!(blue > red && red > 0 && alpha < 255);
     }
+}
+
+#[test]
+fn opacity_is_applied_once_across_overlaps_and_nested_groups() {
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let root = world.spawn();
+    let child = world.spawn();
+    let neighbor = world.spawn();
+    world.attach(root, child).unwrap();
+    world.set(root, PaintStyle::GROUP_OPACITY, 0.5).unwrap();
+    for (entity, x, color) in [
+        (root, 0., 0xff0000ff),
+        (child, 8., 0x00ff00ff),
+        (neighbor, 24., 0x0000ffff),
+    ] {
+        world
+            .set(
+                entity,
+                PaintStyle::BACKGROUND,
+                Background {
+                    bounds: Some(region(x, 16.)),
+                    color,
+                },
+            )
+            .unwrap();
+    }
+    assert!(world.set(root, PaintStyle::GROUP_OPACITY, 1.1).is_err());
+    for nested in [false, true] {
+        if nested {
+            world.set(child, PaintStyle::GROUP_OPACITY, 0.5).unwrap();
+        }
+        extract(&mut world, &mut layout, &mut extractor).unwrap();
+        let image = cpu_frame(extractor.scene(), 32, 16);
+        let sample = |x: usize| image.data_as_u8_slice().as_chunks::<4>().0[32 * 8 + x];
+        assert!(sample(2)[3].abs_diff(128) <= 1);
+        assert!(sample(12)[3].abs_diff(128) <= 1, "{:?}", sample(12));
+        assert!(sample(20)[3].abs_diff(if nested { 64 } else { 128 }) <= 1);
+        assert_eq!(sample(28), [0, 0, 255, 255]);
+    }
+}
+
+#[test]
+fn rotated_bitmap_damage_collapse_rejection_and_snapshot_recovery() {
+    use syna_core::{Bitmap, painting::Affine};
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let mut scene = Scene::default();
+    let root = world.spawn();
+    let child = world.spawn();
+    world.attach(root, child).unwrap();
+    world
+        .set(
+            child,
+            PaintStyle::BITMAP,
+            Bitmap {
+                width: 2,
+                height: 1,
+                pixels: [255, 0, 0, 255, 0, 255, 0, 255].into(),
+            },
+        )
+        .unwrap();
+    let turn = Affine::new([0., 0.5, -0.5, 0., 14., 0.]);
+    for (index, matrix) in [turn, Affine::scale(0.), turn].into_iter().enumerate() {
+        world.set(root, PaintStyle::TRANSFORM, matrix).unwrap();
+        let delta = extract(&mut world, &mut layout, &mut extractor).unwrap();
+        if index == 2 {
+            let mut invalid = delta.clone();
+            invalid.base = Some(0);
+            assert!(scene.apply(&invalid).is_err());
+            assert_eq!(scene.epoch, 2);
+            scene.apply(&extractor.scene().snapshot()).unwrap();
+        } else {
+            let damage = scene.apply(&delta).unwrap();
+            assert!(damage.contains(&region(6., 8.)));
+        }
+        let image = cpu_frame(&scene, 32, 16);
+        let sample = |x: usize, y: usize| image.data_as_u8_slice().as_chunks::<4>().0[32 * y + x];
+        if index == 1 {
+            assert!(image.data_as_u8_slice().iter().all(|value| *value == 0));
+        } else {
+            assert!(sample(10, 2)[0] > 200, "{:?}", sample(10, 2));
+            assert!(sample(10, 13)[1] > 200);
+            assert_eq!(sample(15, 5), [0; 4]);
+        }
+    }
+}
+
+#[test]
+fn parent_clip_stays_fixed_and_empty_intersections_stay_empty_under_shear() {
+    use syna_core::painting::Affine;
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let parent = world.spawn();
+    let child = world.spawn();
+    world.attach(parent, child).unwrap();
+    fill(&mut world, child, 0xffffffff);
+    world
+        .set(parent, PaintStyle::CLIP, region(0., 15.))
+        .unwrap();
+    world
+        .set(child, PaintStyle::TRANSFORM, Affine::skew(0.5, 0.))
+        .unwrap();
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    let frame = cpu_frame(extractor.scene(), 32, 16);
+    let alpha = |x: usize| frame.data_as_u8_slice().as_chunks::<4>().0[8 * 32 + x][3];
+    assert_eq!((alpha(2), alpha(10), alpha(17)), (0, 255, 0));
+    world.set(child, PaintStyle::CLIP, region(0., 0.)).unwrap();
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    assert!(
+        cpu_frame(extractor.scene(), 32, 16)
+            .data_as_u8_slice()
+            .iter()
+            .all(|value| *value == 0)
+    );
+}
+
+#[test]
+fn sibling_overlap_is_not_darker_and_opacity_edits_reuse_hits() {
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let root = world.spawn();
+    let first = world.spawn();
+    let second = world.spawn();
+    for child in [first, second] {
+        world.attach(root, child).unwrap();
+        layout.viewport(child, region(0., 16.).size, 0.);
+        fill(&mut world, child, 0xffffffff);
+    }
+    world
+        .set(second, PaintStyle::TRANSLATION, [-8., 0.])
+        .unwrap();
+    world.set(root, PaintStyle::GROUP_OPACITY, 0.5).unwrap();
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    let image = cpu_frame(extractor.scene(), 32, 16);
+    let sample = |x: usize| image.data_as_u8_slice().as_chunks::<4>().0[32 * 8 + x];
+    assert!(sample(2)[3].abs_diff(128) <= 1);
+    assert_eq!(sample(2), sample(10));
+    assert_eq!(sample(2), sample(19));
+    assert_eq!(sample(28), [0; 4]);
+    let revision = layout.geometry_revision(&world).unwrap();
+    world.set(root, PaintStyle::GROUP_OPACITY, 0.75).unwrap();
+    let delta = extract(&mut world, &mut layout, &mut extractor).unwrap();
+    assert_eq!(layout.geometry_revision(&world), Some(revision));
+    assert_eq!(delta.ops.len(), 1);
+    let mut invalid = extractor.scene().snapshot();
+    for op in &mut invalid.ops {
+        if let Op::Create(_, visual) = op
+            && let syna_scene::Paint::Group(group) = &mut visual.paint
+        {
+            alloc::sync::Arc::make_mut(group).transform = syna_scene::Affine::scale(f64::INFINITY);
+        }
+    }
+    let mut scene = Scene::default();
+    assert_eq!(scene.apply(&invalid), Err(Error::Geometry));
+    assert_eq!(scene.epoch, 0);
 }

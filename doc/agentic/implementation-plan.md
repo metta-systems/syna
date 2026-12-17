@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Continue with [phase 21](#21-transforms-and-compositing). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 22](#22-layout-containers). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -18,6 +18,8 @@ Extend retained scene operations with rounded rectangles, borders, gradients, sh
 **Check** a document fixture with code panels, quote bars and clipped illustrations. Compare incremental and full redraws on both renderers after changing and removing each effect.
 
 ## 21. Transforms and compositing
+
+Completed under [ADR 0027](adr/0027-transforms-and-compositing.md). See the [fixture and measurements](plan/21-transforms-and-compositing.md#verification).
 
 Compose affine transforms through the hierarchy. Apply opacity to a group as a whole. Share transformed geometry across clipping, hit testing, caret placement and accessibility. Define behavior for singular transforms.
 

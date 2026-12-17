@@ -1,4 +1,3 @@
-use super::chat::HEADER;
 use super::chat::{Chat, menu::ITEMS};
 use accesskit::{
     Action, ActionData, Node, NodeId, Rect, Role, TextPosition, TextSelection, Tree, TreeUpdate,
@@ -52,18 +51,22 @@ pub fn tree(chat: &Chat, scale: f64) -> TreeUpdate {
     list.set_scroll_y(state.offset * scale);
     list.set_scroll_y_min(0.);
     list.set_scroll_y_max(state.max_offset * scale);
-    list.set_bounds(Rect {
-        x0: 0.,
-        y0: f64::from(HEADER) * scale,
-        x1: f64::from(state.viewport.width) * scale,
-        y1: f64::from(HEADER + state.viewport.height) * scale,
-    });
+    let input = chat.ui.input();
+    if let Some(placement) = input.placement(chat.list.root.0) {
+        list.set_bounds(screen(placement.bounds.clipped_to(placement.clip), scale));
+    }
     for action in [Action::Focus, Action::ScrollDown, Action::ScrollUp] {
         list.add_action(action)
     }
     let mut nodes = vec![(WINDOW, root)];
     let mut focus = if state.focused { LIST } else { WINDOW };
     for item in state.items {
+        let Some(row) = chat.list.mounted(item.key) else {
+            continue;
+        };
+        let Some(row) = input.placement(row) else {
+            continue;
+        };
         if let Some(session) = &chat.session
             && session.key == item.key
             && let Some(bounds) = chat.editor_bounds()
@@ -87,7 +90,8 @@ pub fn tree(chat: &Chat, scale: f64) -> TreeUpdate {
             }
             let text = session.editor.display();
             let lines = &session.view.shape.paragraph.lines;
-            let mut top = bounds.y;
+            let placement = chat.editor_placement().unwrap();
+            let mut top = 0.;
             for (index, line) in lines.iter().enumerate() {
                 let run_id = NodeId(id.0 + 1 + index as u64);
                 let mut run = Node::new(Role::TextRun);
@@ -105,11 +109,11 @@ pub fn tree(chat: &Chat, scale: f64) -> TreeUpdate {
                     }
                 }
                 run.set_word_lengths(words);
-                let mut rect = bounds;
+                let mut rect = chat.editor_local_bounds().unwrap();
                 rect.y = top;
                 rect.size.height = line.height;
                 top += line.height;
-                run.set_bounds(screen(rect, scale));
+                run.set_bounds(screen(placement.project(rect), scale));
                 field.push_child(run_id);
                 nodes.push((run_id, run));
             }
@@ -158,13 +162,7 @@ pub fn tree(chat: &Chat, scale: f64) -> TreeUpdate {
         };
         node.set_position_in_set(item.index);
         node.set_selected(selected);
-        let bounds = item.bounds;
-        node.set_bounds(Rect {
-            x0: 0.,
-            x1: f64::from(bounds.size.width) * scale,
-            y0: f64::from(HEADER + bounds.y) * scale,
-            y1: f64::from(HEADER + bounds.y + bounds.size.height) * scale,
-        });
+        node.set_bounds(screen(row.bounds.clipped_to(row.clip), scale));
         for action in [
             Action::Focus,
             Action::Click,
@@ -185,7 +183,10 @@ pub fn tree(chat: &Chat, scale: f64) -> TreeUpdate {
         let mut popup = Node::new(Role::Menu);
         popup.set_label("Message actions");
         popup.set_bounds(screen(
-            chat.ui.layout.geometry(menu.root.0).unwrap().0,
+            input
+                .placement(menu.root.0)
+                .map(|p| p.bounds)
+                .unwrap_or_default(),
             scale,
         ));
         nodes[0].1.push_child(NodeId(id));
@@ -195,7 +196,13 @@ pub fn tree(chat: &Chat, scale: f64) -> TreeUpdate {
             let (command, label) = ITEMS[index];
             let mut item = Node::new(Role::MenuItem);
             item.set_label(label);
-            item.set_bounds(screen(chat.ui.layout.geometry(button.0).unwrap().0, scale));
+            item.set_bounds(screen(
+                input
+                    .placement(button.0)
+                    .map(|p| p.bounds)
+                    .unwrap_or_default(),
+                scale,
+            ));
             if commands::status(chat, button.0, &command) == Status::Enabled {
                 item.add_action(Action::Focus);
                 item.add_action(Action::Click);

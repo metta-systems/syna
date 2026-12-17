@@ -321,3 +321,60 @@ fn check_mark_emoji_has_ink_in_the_painted_message() {
     assert!(paragraph.ink.is_some());
     assert_eq!(paragraph, &session.view.shape.paragraph);
 }
+
+#[test]
+fn transformed_editor_projects_runs_caret_and_selection_after_scrolling() {
+    use syna::{core::PaintStyle, paint::Affine};
+    let mut chat = start();
+    let root = chat.list.root.0;
+    let original = chat.editor_bounds().unwrap();
+    let original_caret = chat.caret_bounds().unwrap();
+    let transform = Affine::scale_non_uniform(0.75, 0.8);
+    chat.ui
+        .world
+        .set(root, PaintStyle::TRANSFORM, transform)
+        .unwrap();
+    chat.action(ListAction::Scroll(8.));
+    chat.frame(Duration::ZERO);
+    let bounds = chat.editor_bounds().unwrap();
+    let caret = chat.caret_bounds().unwrap();
+    let check = |actual: f32, expected: f32| {
+        assert!((actual - expected).abs() < 0.01, "{actual} vs {expected}")
+    };
+    let project_y = |y: f32| chat::HEADER + (y - chat::HEADER - 8.) * 0.8;
+    check(bounds.x, original.x * 0.75);
+    check(bounds.y, project_y(original.y));
+    check(caret.x, original_caret.x * 0.75);
+    check(caret.y, project_y(original_caret.y));
+    check(caret.size.height, original_caret.size.height * 0.8);
+    let tree = accessibility::tree(&chat, 1.5);
+    let field = &tree
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == tree.focus)
+        .unwrap()
+        .1;
+    let line = &tree
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == field.children()[0])
+        .unwrap()
+        .1;
+    check(field.bounds().unwrap().x0 as f32, bounds.x * 1.5);
+    check(line.bounds().unwrap().y0 as f32, bounds.y * 1.5);
+    chat.edit_pointer([bounds.x + 1., bounds.y + 2.], Some(true), false);
+    assert_eq!(chat.session.as_ref().unwrap().editor.selection().1.byte, 0);
+    chat.edit_pointer([bounds.x + 36., bounds.y + 2.], None, false);
+    let selection = chat.session.as_ref().unwrap().editor.selection();
+    assert_ne!(selection.0, selection.1);
+    chat.ui
+        .world
+        .set(root, PaintStyle::TRANSFORM, Affine::scale(0.))
+        .unwrap();
+    chat.frame(Duration::ZERO);
+    assert!(chat.caret_bounds().is_none());
+    chat.ui.world.clear(root, PaintStyle::TRANSFORM).unwrap();
+    chat.frame(Duration::ZERO);
+    assert_eq!(chat.session.as_ref().unwrap().editor.selection(), selection);
+    assert!(chat.caret_bounds().is_some());
+}

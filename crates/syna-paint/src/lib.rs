@@ -3,7 +3,7 @@
 #![no_std]
 extern crate alloc;
 use alloc::sync::Arc;
-pub use kurbo::{PathEl, Point, Rect};
+pub use kurbo::{Affine, PathEl, Point, Rect};
 use kurbo::{RoundedRect, Shape as _};
 
 #[derive(Clone, Debug, PartialEq)]

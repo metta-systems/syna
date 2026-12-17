@@ -3,3 +3,6 @@ name = "syna-layout"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+syna-paint.workspace = true
