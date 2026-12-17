@@ -6,10 +6,10 @@ use counter::Counter;
 use input::HostInput;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{sync::Arc, time::Instant};
-use syna_input::{Input, Key};
-use syna_render::{Event, Worker, cpu_frame};
-use syna_scene::Scene;
-use syna_wgpu::Gpu;
+use syna::input::{Input, Key};
+use syna::render::{Event, Worker, cpu_frame};
+use syna::scene::Scene;
+use syna::wgpu::Gpu;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -142,7 +142,7 @@ struct ClientBounds {
     max: Option<LogicalSize<f64>>,
 }
 impl ClientBounds {
-    fn new(size: syna_core::WindowSize) -> Self {
+    fn new(size: syna::core::WindowSize) -> Self {
         let min = LogicalSize::new(
             f64::from(size.minimum.width.ceil().min(size.maximum.width)),
             f64::from(size.minimum.height.ceil().min(size.maximum.height)),
@@ -158,7 +158,7 @@ impl ClientBounds {
         });
         Self { min, max }
     }
-    fn attributes(self, preferred: syna_core::Size) -> winit::window::WindowAttributes {
+    fn attributes(self, preferred: syna::core::Size) -> winit::window::WindowAttributes {
         let mut attributes = Window::default_attributes()
             .with_min_inner_size(self.min)
             .with_inner_size(LogicalSize::new(preferred.width, preferred.height));
@@ -194,7 +194,7 @@ struct App {
     worker: Option<Worker>,
     counter: WidgetCounter,
     recover: bool,
-    commands: syna_render::AnimationCommands,
+    commands: syna::render::AnimationCommands,
     smoke: bool,
     hidden: bool,
     presented: bool,
@@ -215,7 +215,7 @@ impl App {
         }
     }
 
-    fn route(&mut self, event: &syna_input::Event) {
+    fn route(&mut self, event: &syna::input::Event) {
         if matches!(
             event.input,
             Input::Key {
@@ -546,7 +546,7 @@ fn cpu_replay() {
 #[test]
 fn recorded_frames_survive_a_rejected_delta() {
     use std::io::Cursor;
-    use syna_scene::{Error, Op};
+    use syna::scene::{Error, Op};
     let mut counter = Counter::default();
     let mut consumer = Scene::default();
     let frames = [

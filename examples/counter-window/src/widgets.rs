@@ -1,19 +1,12 @@
 pub mod animation;
 use std::{sync::Arc, time::Duration};
-use syna_core::{Background, FrameStats, Label, PaintStyle, Rect, Signal, Size, TextStyle};
-use syna_extract::Extractor;
-use syna_input::Event;
-use syna_scene::Transaction;
-use syna_text::Text;
-use syna_widgets::{
-    Action, Align, Button, ButtonStyle, Flex, FlexItem, Insets, Justify, LayoutStyle, Ui,
-};
+use syna::{core::FrameStats, extract::Extractor, prelude::*, scene::Transaction, text::Text};
 
 pub struct WidgetCounter {
     ui: Ui,
-    root: syna_widgets::Container,
+    root: Container,
     #[cfg(test)]
-    column: syna_widgets::Column,
+    column: Column,
     increment: Button,
     reset: Button,
     count: Signal<u64>,
@@ -112,7 +105,7 @@ impl WidgetCounter {
         counter.ui.reduced_motion = reduced_motion;
         counter
     }
-    pub fn window_size(&mut self) -> syna_core::WindowSize {
+    pub fn window_size(&mut self) -> WindowSize {
         self.ui
             .layout
             .window_size(&self.ui.world, self.root.0)
@@ -126,7 +119,7 @@ impl WidgetCounter {
     pub fn count(&self) -> u64 {
         *self.ui.world.signal_value(self.count).unwrap()
     }
-    pub fn input(&mut self, event: &Event) {
+    pub fn input(&mut self, event: &InputEvent) {
         if let Some(Action::Activate(button)) = self.ui.dispatch(event) {
             let next = if button == self.increment {
                 self.count() + 1
@@ -181,9 +174,9 @@ pub fn check_startup(data: &[u8], width: u32, scale: f32) {
 pub fn replay(gpu: bool) -> Result<(), String> {
     use crate::{HEIGHT, WIDTH, input};
     let mut counter = WidgetCounter::default();
-    let mut scene = syna_scene::Scene::default();
+    let mut scene = syna::scene::Scene::default();
     let mut renderer = if gpu {
-        Some(syna_wgpu::Gpu::offscreen(WIDTH, HEIGHT)?)
+        Some(syna::wgpu::Gpu::offscreen(WIDTH, HEIGHT)?)
     } else {
         None
     };
@@ -214,9 +207,9 @@ pub fn replay(gpu: bool) -> Result<(), String> {
                 .filter(|op| {
                     matches!(
                         op,
-                        syna_scene::Op::Create(..)
-                            | syna_scene::Op::Set(..)
-                            | syna_scene::Op::Destroy(..)
+                        syna::scene::Op::Create(..)
+                            | syna::scene::Op::Set(..)
+                            | syna::scene::Op::Destroy(..)
                     )
                 })
                 .count()
@@ -228,7 +221,7 @@ pub fn replay(gpu: bool) -> Result<(), String> {
         let Some(journal) = transaction else { continue };
         let damage = scene.apply(&journal).unwrap();
         assert_eq!(&scene, counter.extractor.scene());
-        let cpu = syna_render::cpu_frame(&scene, WIDTH as u16, HEIGHT as u16);
+        let cpu = syna::render::cpu_frame(&scene, WIDTH as u16, HEIGHT as u16);
         let pixels = cpu.data_as_u8_slice();
         if step == 0 {
             check_startup(pixels, WIDTH, 1.);
@@ -291,8 +284,7 @@ fn widget_cpu_trace() {
 mod tests {
     use super::*;
     use crate::{HEIGHT, WIDTH, input};
-    use syna_extract::VisualRole;
-    use syna_widgets::Role;
+    use syna::extract::VisualRole;
 
     #[test]
     fn focus_and_identity_survive_increment_and_reset_clears_disabled_focus() {
@@ -328,7 +320,7 @@ mod tests {
                 assert_eq!(counter.ui.input().focus(), None);
                 assert_eq!(counter.ui.semantics(reset).unwrap().action, None);
             }
-            if matches!(event.input, syna_input::Input::Key { repeat: true, .. }) {
+            if matches!(event.input, Input::Key { repeat: true, .. }) {
                 assert!(transaction.is_none());
             }
         }
@@ -397,7 +389,6 @@ mod tests {
 
 /// Replay deterministic resizes and property edits against independently built trees.
 pub fn resize_trace() {
-    use syna_input::{Input, PointerChange};
     let mut counter = WidgetCounter::default();
     let mut seed = 0x5a17_u32;
     let (mut width, mut height, mut count, mut gap) = (640., 360., 0, 12.);
@@ -427,7 +418,7 @@ pub fn resize_trace() {
                     row,
                     LayoutStyle::CONTAINER,
                     Flex {
-                        axis: syna_widgets::Axis::Row,
+                        axis: Axis::Row,
                         gap,
                         ..Default::default()
                     },
@@ -490,7 +481,7 @@ pub fn resize_trace() {
                 region.x + region.size.width / 2.,
                 region.x + region.size.width,
             ] {
-                let event = Event {
+                let event = InputEvent {
                     input: Input::Pointer {
                         id: 0,
                         position: [x, region.y + region.size.height / 2.],
@@ -510,7 +501,7 @@ pub fn resize_trace() {
             }
         }
         // Keep the next step independent of cursor placement.
-        counter.ui.dispatch(&Event {
+        counter.ui.dispatch(&InputEvent {
             input: Input::Pointer {
                 id: 0,
                 position: [0., 0.],
@@ -530,7 +521,7 @@ fn incremental_layout_matches_fresh() {
 pub fn scaled_frames(gpu: bool) -> Result<(), String> {
     let mut counter = WidgetCounter::default();
     let mut renderer = if gpu {
-        Some(syna_wgpu::Gpu::offscreen(640, 360)?)
+        Some(syna::wgpu::Gpu::offscreen(640, 360)?)
     } else {
         None
     };
@@ -542,7 +533,7 @@ pub fn scaled_frames(gpu: bool) -> Result<(), String> {
     ] {
         counter.update(width as f32 / scale, height as f32 / scale);
         let scene = counter.extractor.scene();
-        let image = syna_render::cpu_frame_scaled(scene, width as u16, height as u16, scale);
+        let image = syna::render::cpu_frame_scaled(scene, width as u16, height as u16, scale);
         let cpu = image.data_as_u8_slice();
         let readback = if let Some(renderer) = &mut renderer {
             renderer.resize(width, height);
@@ -556,7 +547,7 @@ pub fn scaled_frames(gpu: bool) -> Result<(), String> {
             (counter.reset, [32, 44, 59, 255]),
         ] {
             let (bounds, clip) = counter.ui.layout.geometry(button.0).unwrap();
-            let rect = syna_render::raster_rect(bounds.intersect(clip).unwrap(), scale);
+            let rect = syna::render::raster_rect(bounds.intersect(clip).unwrap(), scale);
             let x = rect.x0 as usize;
             let y = rect.y0 as usize + 1;
             let offset = (y * width as usize + x) * 4;
@@ -578,7 +569,7 @@ fn physical_frames_match_fractional_layout() {
 fn wrapped_label_remeasures_at_row_width() {
     let mut counter = WidgetCounter::default();
     let row = counter.ui.world.parent(counter.increment.0).unwrap();
-    let label = syna_widgets::Container(row).label(&mut counter.ui, "one two three four five");
+    let label = Container(row).label(&mut counter.ui, "one two three four five");
     counter.update(700., 480.);
     let lines = |app: &WidgetCounter| {
         app.ui

@@ -1,7 +1,5 @@
 use std::time::Duration;
-use syna_core::{
-    Component, Entity, Label, LabelOutput, Layout, Rect, Size, Storage, TextStyle, World,
-};
+use syna::{core::LabelOutput, prelude::*, world::Storage};
 
 #[derive(Debug)]
 struct Visible;

@@ -1,8 +1,7 @@
 use super::*;
-use syna_input::{Button as PointerButton, Input, PointerChange};
 
-fn pointer(at: Duration, change: PointerChange, position: [f32; 2]) -> Event {
-    Event {
+fn pointer(at: Duration, change: PointerChange, position: [f32; 2]) -> InputEvent {
+    InputEvent {
         at,
         modifiers: Default::default(),
         input: Input::Pointer {
@@ -16,9 +15,9 @@ fn pointer(at: Duration, change: PointerChange, position: [f32; 2]) -> Event {
 /// Drive the same UI with synthetic deadlines, independent of rasterization time.
 pub fn replay(gpu: bool) -> Result<(), String> {
     let mut counter = WidgetCounter::live(false);
-    let mut scene = syna_scene::Scene::default();
+    let mut scene = syna::scene::Scene::default();
     let mut renderer = if gpu {
-        Some(syna_wgpu::Gpu::offscreen(640, 360)?)
+        Some(syna::wgpu::Gpu::offscreen(640, 360)?)
     } else {
         None
     };
@@ -97,7 +96,7 @@ pub fn replay(gpu: bool) -> Result<(), String> {
         let Some(transaction) = journal else { continue };
         let damage = scene.apply(&transaction).unwrap();
         assert_eq!(&scene, counter.extractor.scene());
-        let cpu = syna_render::cpu_frame(&scene, width as u16, height as u16);
+        let cpu = syna::render::cpu_frame(&scene, width as u16, height as u16);
         let pixels = cpu.data_as_u8_slice();
         let geometry = counter
             .ui
@@ -145,8 +144,8 @@ fn animated_input_and_resize() {
 #[test]
 fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
     use std::sync::mpsc;
-    use syna_render::{AnimationCommands, Worker};
-    use syna_scene::Op;
+    use syna::render::{AnimationCommands, Worker};
+    use syna::scene::Op;
     let (release, gate) = mpsc::channel();
     let (sent, received) = mpsc::channel();
     let (wake, events) = mpsc::channel();
@@ -178,7 +177,7 @@ fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
     let mut initial = counter.update_at(640., 360., Duration::ZERO).1.unwrap();
     let id = counter
         .extractor
-        .id(counter.increment.0, syna_extract::VisualRole::Background)
+        .id(counter.increment.0, syna::extract::VisualRole::Background)
         .unwrap();
     initial.ops.push(Op::Animate(id, 1));
     commands.record(&initial);
@@ -210,7 +209,7 @@ fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
     release.send(()).unwrap();
     for success in [true, false, true] {
         events.recv_timeout(timeout).unwrap();
-        let Some(syna_render::Event::Applied { epoch, result, .. }) = worker.poll() else {
+        let Some(syna::render::Event::Applied { epoch, result, .. }) = worker.poll() else {
             panic!("missing credit")
         };
         assert_eq!(result.is_ok(), success);

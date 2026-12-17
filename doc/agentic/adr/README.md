@@ -20,6 +20,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0016 — Flexible rows and columns](0016-flex-layout.md) — Accepted. Use weighted sizing and snap edges at rasterization.
 - [0017 — Window sizing](0017-window-sizing.md) — Accepted. Derive portable client bounds and negotiate them with the host.
 - [0018 — UI-driven transitions](0018-animation.md) — Accepted. Use typed tracks and sleep between animation deadlines.
+- [0019 — Syna application crate](0019-syna-facade.md) — Accepted. Expose a prelude and subsystem modules through one dependency.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

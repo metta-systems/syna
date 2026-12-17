@@ -1,5 +1,5 @@
 use std::time::Duration;
-use syna_input::{Button, Event, Input, Key, Modifiers, PointerChange};
+use syna::input::{Button, Event, Input, Key, Modifiers, PointerChange};
 use winit::{
     dpi::PhysicalPosition,
     event::{MouseButton, TouchPhase, WindowEvent},

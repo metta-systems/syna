@@ -1,0 +1,60 @@
+//! Build retained interfaces with a single Syna dependency.
+//!
+//! Import [`prelude`] for application code or select individual types such
+//! as [`Ui`] and [`Flex`] from the crate root. Each subsystem is also
+//! available under its short name, for example [`animation::Transition`]
+//! and [`extract::Extractor`].
+//!
+//! ```
+//! use std::time::Duration;
+//! use syna::prelude::*;
+//!
+//! let mut ui = Ui::default();
+//! let column = ui.column();
+//! let label = column.label(&mut ui, "Ready");
+//! let button = column.button(&mut ui, "Start");
+//! let bounds = Rect {
+//!     size: Size { width: 320., height: 180. },
+//!     ..Default::default()
+//! };
+//! ui.update(bounds, Duration::ZERO).unwrap();
+//! assert_eq!(ui.semantics(label.0).unwrap().name, "Ready");
+//! assert_eq!(ui.semantics(button.0).unwrap().action, Some(Action::Activate(button)));
+//! ```
+//!
+//! The default API includes scene extraction. Enable `render` for the CPU
+//! renderer and worker, or `wgpu` for both renderers. The application owns
+//! the windowing backend.
+
+pub use syna_animation as animation;
+pub use syna_core as core;
+pub use syna_extract as extract;
+pub use syna_input as input;
+pub use syna_layout as layout;
+pub use syna_reactive as reactive;
+#[cfg(feature = "render")]
+pub use syna_render as render;
+pub use syna_scene as scene;
+pub use syna_text as text;
+#[cfg(feature = "wgpu")]
+pub use syna_wgpu as wgpu;
+pub use syna_widgets as widgets;
+pub use syna_world as world;
+
+/// Common application types. [`Button`] is a widget and [`PointerButton`]
+/// identifies a physical button. [`InputEvent`] carries window input.
+pub mod prelude {
+    pub use crate::core::{
+        Background, Component, Entity, Label, Layout, LayoutStyle, PaintStyle, Signal, TextStyle,
+        WindowSize, World,
+    };
+    pub use crate::input::{
+        Button as PointerButton, Event as InputEvent, Input, Key, Modifiers, PointerChange,
+    };
+    pub use crate::layout::{Align, Axis, Flex, FlexItem, Insets, Justify, Rect, Size};
+    pub use crate::widgets::{
+        Action, Button, ButtonStyle, Column, Container, LabelHandle, Palette, Role, Semantics, Ui,
+    };
+}
+
+pub use prelude::*;

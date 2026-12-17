@@ -1,10 +1,10 @@
 use std::{sync::Arc, time::Duration};
-use syna_core::{Background, PaintStyle, Rect, Size};
-use syna_core::{Entity, Label, Layout, Signal, TextStyle, World};
-use syna_extract::Extractor;
-use syna_input::{Dispatcher, Interactive};
-use syna_scene::Transaction;
-use syna_text::Text;
+use syna::core::{Background, PaintStyle, Rect, Size};
+use syna::core::{Entity, Label, Layout, Signal, TextStyle, World};
+use syna::extract::Extractor;
+use syna::input::{Dispatcher, Interactive};
+use syna::scene::Transaction;
+use syna::text::Text;
 
 fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
     Rect {
@@ -106,7 +106,7 @@ impl Counter {
         counter
     }
     #[cfg(test)]
-    pub fn input(&mut self, event: &syna_input::Event) -> (bool, bool) {
+    pub fn input(&mut self, event: &syna::input::Event) -> (bool, bool) {
         let before = self.dispatcher.focus();
         let outcome = self
             .dispatcher
@@ -293,14 +293,17 @@ fn mixed_runs_preserve_logical_accessibility_text() {
             .scene()
             .items()
             .iter()
-            .any(|item| matches!(item.visual.paint, syna_scene::Paint::Glyphs { font: 2, .. }))
+            .any(|item| matches!(
+                item.visual.paint,
+                syna::scene::Paint::Glyphs { font: 2, .. }
+            ))
     );
 }
 
 #[test]
 fn removing_accents_and_switching_fonts_preserves_the_count() {
-    use syna_extract::VisualRole;
-    use syna_scene::Op;
+    use syna::extract::VisualRole;
+    use syna::scene::Op;
     let mut counter = Counter::default();
     let first = counter.update(0, 640, 360).unwrap();
     assert_eq!(
@@ -336,7 +339,7 @@ fn removing_accents_and_switching_fonts_preserves_the_count() {
     let mut fresh = Counter::default();
     fresh.mixed_heading();
     fresh.update(1, 188, 360).unwrap();
-    let pixels = |app: &Counter| syna_render::cpu_frame(app.extractor.scene(), 188, 360);
+    let pixels = |app: &Counter| syna::render::cpu_frame(app.extractor.scene(), 188, 360);
     assert_eq!(pixels(&counter).data(), pixels(&fresh).data());
     counter
         .world
@@ -366,7 +369,7 @@ fn physical_cursor_hits_the_same_local_point_at_both_scales() {
         let result = counter
             .dispatcher
             .dispatch(&mut counter.world, &event, |_, delivery, _| {
-                if delivery.phase == syna_input::Phase::Target {
+                if delivery.phase == syna::input::Phase::Target {
                     local = delivery.local;
                 }
             });

@@ -1,0 +1,24 @@
+[package]
+name = "syna"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Application-facing API for Syna retained user interfaces"
+
+[features]
+render = ["dep:syna-render"]
+wgpu = ["render", "dep:syna-wgpu"]
+
+[dependencies]
+syna-animation.workspace = true
+syna-core.workspace = true
+syna-extract.workspace = true
+syna-input.workspace = true
+syna-layout.workspace = true
+syna-reactive.workspace = true
+syna-render = { workspace = true, optional = true }
+syna-scene.workspace = true
+syna-text.workspace = true
+syna-wgpu = { workspace = true, optional = true }
+syna-widgets.workspace = true
+syna-world.workspace = true

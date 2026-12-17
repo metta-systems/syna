@@ -327,7 +327,7 @@ dependencies = [
 name = "counter"
 version = "0.1.0"
 dependencies = [
- "syna-core",
+ "syna",
 ]
 
 [[package]]
@@ -336,14 +336,7 @@ version = "0.1.0"
 dependencies = [
  "dejavu",
  "epaint_default_fonts",
- "syna-core",
- "syna-extract",
- "syna-input",
- "syna-render",
- "syna-scene",
- "syna-text",
- "syna-wgpu",
- "syna-widgets",
+ "syna",
  "vello_cpu",
  "winit",
 ]
@@ -2131,6 +2124,24 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "syna"
+version = "0.1.0"
+dependencies = [
+ "syna-animation",
+ "syna-core",
+ "syna-extract",
+ "syna-input",
+ "syna-layout",
+ "syna-reactive",
+ "syna-render",
+ "syna-scene",
+ "syna-text",
+ "syna-wgpu",
+ "syna-widgets",
+ "syna-world",
 ]
 
 [[package]]
