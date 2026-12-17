@@ -14,6 +14,6 @@ Starting with Vesper integration would make basic experiments depend on a partic
 
 - [Phases 1–5](../plan/README.md) can run headlessly. The driver supplies edits, time, constraints and text metrics. The core returns observable state, changes and scheduling requests. Leave allocator policy, threading and any `no_std` requirement open.
 - [Phase 6](../plan/06-render-isolation.md) adds an optional host renderer. Keep window handles and GPU objects outside the shared model and scene journal.
-- [Phase 7](../plan/07-vesper-integration.md) compares the host example with Vesper’s actual services. Revisit assumptions about allocation, timing and resource lifetimes there. Host results alone cannot establish target compatibility.
+- [Deferred Vesper integration](../plan/phase-some-day-later.md) compares the host example with Vesper’s actual services. Revisit assumptions about allocation, timing and resource lifetimes there. Host results alone cannot establish target compatibility.
 
 The [native graphics API decision](0001-vesper-graphics-api.md) still applies to Vesper integration.

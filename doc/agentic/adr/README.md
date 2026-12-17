@@ -12,6 +12,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0008 — Incremental layout and deterministic scheduling](0008-layout-and-scheduling.md) — Accepted. Fixed boundaries isolate work and the host owns time.
 - [0009 — Transactional reactive bindings](0009-reactive-bindings.md) — Accepted. Stage derived values and subscriptions together.
 - [0010 — Retained rendering and host backends](0010-render-isolation.md) — Accepted. Use Vello and vello_cpu with shared glyph runs.
+- [0011 — Continue UI development on the host](0011-host-ui.md) — Accepted. Phases 7–12 remain on the host. Vesper integration is unscheduled.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

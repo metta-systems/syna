@@ -2,7 +2,7 @@
 
 See the [per-phase implementation steps](plan/README.md) and [architecture decision records](adr/README.md).
 
-Build the core around data and explicit inputs. The first demonstration is a headless counter whose text, bounds and invalidations can be inspected after each scripted edit. A host window comes next. Platform integration follows once the prototype shows which services it needs. See [ADR 0002](adr/0002-portable-core.md).
+Build the core around data and explicit inputs. The first demonstration is a headless counter whose text, bounds and invalidations can be inspected after each scripted edit. A host window comes next. Continue building UI mechanisms on the host under [ADR 0011](adr/0011-host-ui.md). See [ADR 0002](adr/0002-portable-core.md).
 
 ## Host prototype
 
@@ -15,33 +15,27 @@ Phases 1–5 run with a Rust toolchain and this repository alone. Phase 6 adds a
 | 3 | Property descriptors and tracked mutation | Field-specific invalidation; insert/remove; inheritance overrides; custom metadata; unchanged writes |
 | 4 | Dirty worklists, deterministic passes and cached layout | No idle work; repeated invalidation; boundary isolation; compare incremental output with full rebuild |
 | 5 | Reactive graph | Conditional subscription replacement; diamonds; cycle diagnostics; deletion; batched writes; unchanged outputs |
-| 6 | Retained scene and render thread with proposed wgpu host target | Offscreen and windowed replay, atomic deltas, replay vs snapshot, queue saturation, resource retirement, stalled renderer |
+| 6 | Retained scene and render thread with Vello and vello_cpu | Offscreen and windowed replay, atomic deltas, replay vs snapshot, queue saturation, resource retirement, stalled renderer |
 
-## Later platform integration
+## Host UI foundations
 
-[Phase 7](plan/07-vesper-integration.md) ports the demonstrated behaviour to Vesper. Inspect the runtime, allocation, graphics and capability lifetimes at that point. Replay host traces and check multiple clients, placement, resize, embedding, fences and input during animation.
+Extend the interactive counter through six milestones. Keep the existing headless example usable. The final demonstration uses the public UI API for a responsive, animated counter with increment and reset buttons, keyboard focus and pointer input. Compare CPU and GPU replay using the same scripted actions.
 
-Suggested modules: entity, registry, storage/{sparse_set,paged_array,dense,bitset}, hierarchy/{forest,traversal}, property/{descriptor,registry,resolution}, reactive/{graph,signal,binding}, invalidation/{dirty,worklist}, schedule/{system,scheduler}, transaction. Keep standalone world library a possibility, not a mandatory abstraction before a working UI.
+| Phase | Deliverable | Acceptance tests |
+|---|---|---|
+| [7. Text shaping and measurement](plan/07-text.md) | Measure and render shared glyph runs with font fallback | Mixed scripts, wrapping, cache invalidation and CPU/GPU placement |
+| [8. Scene extraction](plan/08-scene-extraction.md) | Generate retained visuals from committed components | Full extraction comparison, stable IDs, ordering and recovery |
+| [9. Input dispatch](plan/09-input-dispatch.md) | Route pointer and keyboard events to focused or captured controls | Hit testing, propagation, cancellation and focus traversal |
+| [10. Widgets](plan/10-widgets.md) | Compose a bound label, buttons and a container through public APIs | Single activation, disabled state, semantics and teardown |
+| [11. Flexible layout](plan/11-flexible-layout.md) | Resize rows and columns with padding, gaps, alignment and flexible children | Wrapping, min/max limits, rounding and incremental layout |
+| [12. Animation](plan/12-animation.md) | Animate interaction feedback and return to idle | Deterministic easing, interruption, input during motion and wakeups |
 
 ## Benchmarks
 
-Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and direct indexed hot fields. Measure bytes/entity, peak memory, cache misses where available, allocations, mutation and traversal time. Use 1k/10k/100k entities; vary component density and dirty fraction. Workloads: static tree, one changing label, inherited theme change with overrides, virtual list scrolling, repeated reparenting, bursty input, stalled render thread, window resize, independent animations. Measure p50/p95/p99 input-to-present latency, visited entities, graph nodes/edges, emitted bytes, queue depth, CPU/GPU time and idle wakeups. Compare incremental output against a full recomputation oracle. Collect the host baseline as each mechanism becomes usable. Repeat comparable workloads on Raspberry Pi during phase 7.
+Compare flat and paged sparse sets (256/512/1024 entries), archetype ECS and direct indexed hot fields. Measure bytes/entity, peak memory, cache misses where available, allocations, mutation and traversal time. Use 1k/10k/100k entities; vary component density and dirty fraction. Workloads: static tree, one changing label, inherited theme change with overrides, virtual list scrolling, repeated reparenting, bursty input, stalled render thread, window resize, independent animations. Measure p50/p95/p99 input-to-present latency, visited entities, graph nodes/edges, emitted bytes, queue depth, CPU/GPU time and idle wakeups. Compare incremental output against a full recomputation oracle. Collect the host baseline as each mechanism becomes usable.
 
-## Platform context for phase 7
+## Decisions and deferred work
 
-[ADR 0001](adr/0001-vesper-graphics-api.md) establishes Vesper’s native graphics API, modelled on wgpu. The host prototype can use wgpu directly. A compatibility shim on Vesper is likely but remains tentative.
+Each milestone lists choices to resolve before implementation. Record accepted crate boundaries, APIs and policies in the [ADR index](adr/README.md). Treat Parley and the proposed `syna-text` crate as candidates for phase 7.
 
-## Open decisions
-
-- Storage policy, component granularity, hierarchy cache rebuild cost.
-- Binding failure semantics and equality policies for future resource types. See [ADR 0007](adr/0007-typed-properties.md) for field resolution.
-- Thresholds for dense scans and parallel execution. See [ADR 0008](adr/0008-layout-and-scheduling.md) for layout boundaries and scheduling.
-- Visual identity mapping, transaction recovery, resource lifetime and backpressure.
-
-Defer these questions to phase 7.
-
-- Whether Syna should call Vesper directly or use a future wgpu compatibility shim.
-- Presentation-state input routing and compositor animation ownership.
-- Vesper surface/capability protocol and GPU service integration.
-
-All API sketches and complexity targets are hypotheses. Do not treat them as benchmark results or approved requirements. Record decisions and alternatives in ADRs after inspecting actual code.
+[Vesper integration](plan/phase-some-day-later.md) is unscheduled. Preserve the host traces for later comparison on Raspberry Pi. Revisit native graphics and the possible wgpu shim under [ADR 0001](adr/0001-vesper-graphics-api.md) alongside surface lifetimes, placement, embedding and compositor animation ownership.

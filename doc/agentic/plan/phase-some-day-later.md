@@ -1,4 +1,6 @@
-# Phase 7 — Vesper surfaces, input and composition
+# Some day later — Vesper surfaces, input and composition
+
+**Deferred indefinitely** under [ADR 0011](../adr/0011-host-ui.md). This is a backlog of integration work. Recheck all interface names, limitations and target assumptions against the current Vesper checkout when this work resumes.
 
 [Plan](README.md) · [Render isolation](06-render-isolation.md) · [Architecture](../architecture.md)
 

@@ -28,7 +28,7 @@
 1. Keep the scene, journal and layout independent of platform types. Put wgpu device, queue, pipelines, textures and submission tracking in the host renderer. Keep the headless example runnable with the graphics dependencies disabled.
 2. Render the counter into a persistent offscreen texture. Draw the background, clipped glyphs and overlapping translucent rectangles. Read back selected frames for comparison with a fresh full redraw. Keep readback outside the timed presentation path.
 3. Add a windowed host example using winit and wgpu. Forward input and size changes to the UI owner. Present the retained image on redraw, skip zero-sized windows and rebuild size-dependent targets on restore. Force a full repaint after recreation.
-4. Save the input trace, expected scene and reference frames for [later integration](07-vesper-integration.md). Keep window creation, event translation and GPU submission in the host example and renderer as described in [ADR 0002](../adr/0002-portable-core.md).
+4. Save the input trace, expected scene and reference frames for [later integration](phase-some-day-later.md). Keep window creation, event translation and GPU submission in the host example and renderer as described in [ADR 0002](../adr/0002-portable-core.md).
 
 ## Replay baseline
 
@@ -67,4 +67,4 @@ The [stall tests](../../../crates/syna-render/tests/replay.rs) independently sat
 
 ## Limits
 
-The prototype stages a scene clone for atomicity. Vello rasterises a full scratch image and copies damaged regions into the persistent texture. Only translation, rectangular clips, solid fills and simple Latin glyph runs are implemented. The worker passes ordered animation commands to its consumer without an animation engine. GPU completion uses a blocking device poll on the worker. Compositor release is simulated one submission later. Native Vesper presentation and CPU performance remain [phase 7](07-vesper-integration.md) work.
+The prototype stages a scene clone for atomicity. Vello rasterises a full scratch image and copies damaged regions into the persistent texture. Only translation, rectangular clips, solid fills and simple Latin glyph runs are implemented. The worker passes ordered animation commands to its consumer without an animation engine. GPU completion uses a blocking device poll on the worker. Compositor release is simulated one submission later. Native Vesper presentation and CPU performance remain [deferred integration](phase-some-day-later.md) work.
