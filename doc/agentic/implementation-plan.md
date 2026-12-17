@@ -2,7 +2,7 @@
 
 [Phases 1–12](plan/README.md) delivered the retained counter and the public Syna facade followed in [ADR 0019](adr/0019-syna-facade.md). The [research review](research-coverage.md) found two immediate problems. Large snapshots can prevent recovery, and a small edit can still trigger work across the entire UI.
 
-[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. [Phase 15](plan/15-incremental-ui.md) removed this work for color edits. Continue with phase 16. Target smooth 120 Hz updates within 8.33 ms per frame. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
+[Phase 13](plan/13-render-recovery.md) completed recovery. [Phase 14](plan/14-frame-measurements.md) identified input geometry publication as the largest cost for a paint edit. [Phase 15](plan/15-incremental-ui.md) removed this work for color edits. [Phase 16](plan/16-render-work.md) reduced drawing costs. Continue with phase 17. Target smooth 120 Hz updates within 8.33 ms per frame. Then build a second host example, a keyboard-accessible virtualized list with a context menu and editable labels. Keep the counter as a regression fixture. [Vesper integration](future-plan.md) remains unscheduled.
 
 The following phases are proposed. Before implementing each one, agree on unresolved public APIs, crate boundaries and policies with the user and record decisions in [ADRs](adr/README.md).
 
@@ -37,6 +37,8 @@ Completed under [ADR 0021](adr/0021-incremental-ui.md). See [measurements and re
 **Done when** one color edit avoids rebuilding input geometry and scanning unrelated widgets. Report visits and latency against phase 14. Idle UI schedules no work.
 
 ## 16. Reduce render work for small edits
+
+Completed on the host. See [measurements and pixel checks](plan/16-render-work.md).
 
 Use phase 14 traces to select the most expensive scene or raster operation. Measure cloning, flattening, scratch rendering and damaged copies separately. Preserve atomic publication and resource retirement. Evaluate caching only where reuse offsets memory cost.
 

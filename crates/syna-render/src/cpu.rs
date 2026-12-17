@@ -39,11 +39,13 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
         let Some(clip) = item.bounds.intersect(item.clip) else {
             continue;
         };
-        context.push_clip_layer(&raster_rect(clip, scale).to_path(0.1));
+        let clip = raster_rect(clip, scale);
         context.set_paint(color(item.visual.color));
         match &item.visual.paint {
-            Paint::Solid => context.fill_rect(&raster_rect(item.bounds, scale)),
+            // Both the fill and clip are axis-aligned with snapped edges.
+            Paint::Solid => context.fill_rect(&clip),
             Paint::Glyphs { font, size, glyphs } => {
+                context.push_clip_layer(&clip.to_path(0.1));
                 let font = font_data(scene.font(*font));
                 context
                     .glyph_run(&mut resources, &font)
@@ -54,9 +56,9 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                         x: (glyph.x + item.bounds.x) * scale,
                         y: (glyph.y + item.bounds.y) * scale,
                     }));
+                context.pop_layer();
             }
         }
-        context.pop_layer();
     }
     let mut image = Pixmap::new(width, height);
     context.flush();

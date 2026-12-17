@@ -437,3 +437,24 @@ fn command_overflow_rejects_the_entire_batch_until_acknowledged() {
     commands.acknowledge(1);
     commands.record(&batch, limit).unwrap();
 }
+
+#[test]
+fn a_new_generation_cannot_alias_a_live_slot_in_a_transaction() {
+    let mut ids = Ids::default();
+    let first = ids.allocate();
+    let other = ids.allocate();
+    ids.retire(first);
+    let replacement = ids.allocate();
+    assert!(first.same_slot(replacement));
+    let mut scene = Scene::default();
+    let collision = delta(
+        1,
+        vec![
+            Op::Create(first, panel(1)),
+            Op::Create(other, panel(2)),
+            Op::Create(replacement, panel(3)),
+        ],
+    );
+    assert_eq!(scene.apply(&collision), Err(Error::Visual));
+    assert_eq!(scene, Scene::default());
+}

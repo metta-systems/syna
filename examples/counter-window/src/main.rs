@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod counter;
+mod damage;
 mod widgets;
 use widgets::WidgetCounter;
 mod input;
@@ -553,6 +554,7 @@ fn main() -> Result<(), String> {
         }
         Some("--cpu") => return widgets::replay(false),
         Some("--offscreen") => {
+            damage::replay(Some(Gpu::offscreen(64, 48)?))?;
             replay(true)?;
             widgets::scaled_frames(true)?;
             widgets::animation::replay(true)?;

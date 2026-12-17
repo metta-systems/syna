@@ -3,29 +3,41 @@ use syna_render::{Retirement, color, font_data, raster_rect};
 use syna_scene::{Paint, Rect, Scene};
 use vello::{
     AaConfig, RenderParams, Renderer,
-    kurbo::Affine,
+    kurbo::{Affine, Rect as PixelRect},
     peniko::Fill,
     util::{RenderContext, RenderSurface},
     wgpu::*,
 };
 
-fn encode(scene: &Scene, scale: f32) -> vello::Scene {
+// Include every pixel copied from scratch, even at fractional scale. A
+// single enclosing rectangle keeps culling linear for many damage regions.
+// Vello can retain RGB in zero-alpha edge pixels. Include that fringe both
+// when clearing the old footprint and selecting nearby visuals to replay.
+fn copy_bounds(rect: Rect, scale: f32) -> PixelRect {
+    PixelRect::new(
+        (rect.x * scale).floor() as f64,
+        (rect.y * scale).floor() as f64,
+        ((rect.x + rect.size.width) * scale).ceil() as f64,
+        ((rect.y + rect.size.height) * scale).ceil() as f64,
+    )
+    .inflate(1., 1.)
+}
+
+fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>) -> vello::Scene {
     let mut output = vello::Scene::new();
     for item in scene.items() {
         let Some(clip) = item.bounds.intersect(item.clip) else {
             continue;
         };
-        output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &raster_rect(clip, scale));
+        let clip = raster_rect(clip, scale);
+        if damage.is_some_and(|region| region.intersect(clip).is_zero_area()) {
+            continue;
+        }
         let brush = color(item.visual.color);
         match &item.visual.paint {
-            Paint::Solid => output.fill(
-                Fill::NonZero,
-                Affine::IDENTITY,
-                brush,
-                None,
-                &raster_rect(item.bounds, scale),
-            ),
+            Paint::Solid => output.fill(Fill::NonZero, Affine::IDENTITY, brush, None, &clip),
             Paint::Glyphs { font, size, glyphs } => {
+                output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
                 let font = font_data(scene.font(*font));
                 output
                     .draw_glyphs(&font)
@@ -39,9 +51,9 @@ fn encode(scene: &Scene, scale: f32) -> vello::Scene {
                             y: (glyph.y + item.bounds.y) * scale,
                         }),
                     );
+                output.pop_layer();
             }
         }
-        output.pop_layer();
     }
     output
 }
@@ -54,6 +66,7 @@ pub struct Gpu {
     scratch: Texture,
     frames: Retirement<Scene>,
     trace_present: bool,
+    trace_render: bool,
     first: bool,
     scale: f32,
 }
@@ -115,6 +128,7 @@ impl Gpu {
             context,
             surface,
             frames: Retirement::default(),
+            trace_render: std::env::var_os("SYNA_TRACE_RENDER").is_some(),
             trace_present: std::env::var_os("SYNA_TRACE_PRESENT").is_some(),
             first: true,
             scale: 1.,
@@ -135,7 +149,7 @@ impl Gpu {
             self.context.resize_surface(surface, width, height);
         }
     }
-    /// Vello rasterizes a full scratch frame. Only damaged pixels replace
+    /// Encode overlapping visuals in painter order. Only damaged pixels replace
     /// the retained image. None forces an independent full redraw.
     pub fn draw(&mut self, scene: &Scene, damage: Option<&[Rect]>) -> Result<Option<u64>, String> {
         self.draw_scaled(scene, damage, 1.)
@@ -162,11 +176,19 @@ impl Gpu {
             } else {
                 &self.image
             };
+            let start = self.trace_render.then(std::time::Instant::now);
+            let copies = damage
+                .unwrap_or_default()
+                .iter()
+                .map(|&area| copy_bounds(area, scale));
+            let region = copies.clone().reduce(|bounds, next| bounds.union(next));
+            let commands = encode(scene, scale, region.map(|area| area.inflate(1., 1.)));
+            let encoded = start.map(|_| std::time::Instant::now());
             self.renderer
                 .render_to_texture(
                     device,
                     queue,
-                    &encode(scene, scale),
+                    &commands,
                     &target.create_view(&Default::default()),
                     &RenderParams {
                         base_color: color(0),
@@ -176,14 +198,30 @@ impl Gpu {
                     },
                 )
                 .map_err(message)?;
-            for rect in damage.unwrap_or_default() {
-                let x = (rect.x * scale).floor() as u32;
-                let y = (rect.y * scale).floor() as u32;
-                let right = (((rect.x + rect.size.width) * scale).ceil() as u32).min(width);
-                let bottom = (((rect.y + rect.size.height) * scale).ceil() as u32).min(height);
+            // Only the diagnostic run serializes scratch and copy work.
+            let rasterized = if self.trace_render {
+                device
+                    .poll(PollType::wait_indefinitely())
+                    .map_err(message)?;
+                Some(std::time::Instant::now())
+            } else {
+                None
+            };
+            // Color changes commonly report identical old and new coverage.
+            let mut previous = None;
+            let mut copy_count = 0;
+            for rect in copies {
+                if previous.replace(rect) == Some(rect) {
+                    continue;
+                }
+                let x = rect.x0 as u32;
+                let y = rect.y0 as u32;
+                let right = (rect.x1 as u32).min(width);
+                let bottom = (rect.y1 as u32).min(height);
                 if right <= x || bottom <= y {
                     continue;
                 }
+                copy_count += 1;
                 let origin = Origin3d { x, y, z: 0 };
                 encoder.copy_texture_to_texture(
                     TexelCopyTextureInfo {
@@ -200,6 +238,23 @@ impl Gpu {
                         depth_or_array_layers: 1,
                     },
                 );
+            }
+            if let (Some(start), Some(encoded), Some(rasterized), Some(_)) =
+                (start, encoded, rasterized, damage)
+            {
+                queue.submit([encoder.finish()]);
+                device
+                    .poll(PollType::wait_indefinitely())
+                    .map_err(message)?;
+                eprintln!(
+                    "render,{},{},{},{},{}",
+                    scene.epoch,
+                    copy_count,
+                    (encoded - start).as_nanos(),
+                    (rasterized - encoded).as_nanos(),
+                    rasterized.elapsed().as_nanos()
+                );
+                encoder = device.create_command_encoder(&Default::default());
             }
             self.first = false;
         }

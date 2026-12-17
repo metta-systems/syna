@@ -306,10 +306,12 @@ impl Scene {
     }
 
     fn flatten(&self) -> Result<Vec<Item<'_>>, Error> {
-        let mut items = Vec::new();
-        let mut slots = BTreeSet::new();
+        let mut items = Vec::with_capacity(self.visuals.len());
+        // VisualId sorts by slot first. Different generations of the same
+        // slot must be adjacent in the ordered map.
+        let mut previous_slot = None;
         for (&id, visual) in &self.visuals {
-            if !slots.insert(id.slot) {
+            if previous_slot.replace(id.slot) == Some(id.slot) {
                 return Err(Error::Visual);
             }
             items.push(self.resolve(id, visual)?);

@@ -1,5 +1,6 @@
 //! Deterministic host replay. See doc/agentic/plan/14-frame-measurements.md.
 mod heap;
+mod painted;
 use core::{hint::black_box, time::Duration};
 use std::time::Instant;
 use syna::{
@@ -278,6 +279,8 @@ fn main() {
                 clipped_bindings(count, samples);
             }
         }
+        Ok("painted") => painted::run(samples, false),
+        Ok("painted-gpu") => painted::run(samples, true),
         Ok("gpu") => widgets(samples, true),
         Ok("worker") => {
             widgets(samples, false);
