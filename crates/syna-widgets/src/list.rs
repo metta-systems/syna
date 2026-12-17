@@ -3,7 +3,7 @@
 use super::{Container, Ui};
 use alloc::collections::BTreeMap;
 use core::ops::Range;
-use syna_core::{Entity, FlexItem, LayoutStyle, Rect, Size};
+use syna_core::{Entity, LayoutStyle, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ListAction {
@@ -126,6 +126,10 @@ impl KeyedList {
         }
         self.offset = self.offset.min(self.max_offset());
     }
+    /// Current vertical scroll position in logical pixels.
+    pub fn offset(&self) -> f64 {
+        self.offset
+    }
     fn max_offset(&self) -> f64 {
         (self.edges.last().unwrap() - f64::from(self.size.height)).max(0.)
     }
@@ -178,7 +182,7 @@ impl KeyedList {
             let entity = *self.mounted.entry(key).or_insert_with(|| build(ui, key).0);
             let height = (self.edges[index + 1] - self.edges[index]) as f32;
             ui.world
-                .set(entity, LayoutStyle::ITEM, FlexItem::fixed(height))
+                .set(entity, LayoutStyle::ROW_HEIGHT, height)
                 .unwrap();
             ui.world
                 .reparent(entity, Some(self.root.0), before)

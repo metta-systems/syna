@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-Host phases 1–21 are complete. Continue with [phase 22 — layout containers](../implementation-plan.md#22-layout-containers). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases 1–22 are complete. Continue with [phase 23 — custom components](../implementation-plan.md#23-custom-components). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Completed host milestones
 
@@ -30,6 +30,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [19. Inline editing](19-text-editing.md) | Edit a keyed message with application-defined bindings and preserve its draft across recycling |
 | [20. Rich painting](20-rich-painting.md) | Draw ordered layers and apply shaped subtree clips to rendering and input |
 | [21. Transforms and compositing](21-transforms-and-compositing.md) | Transform subtrees, isolate opacity and map pointer and editor geometry |
+| [22. Layout containers](22-layout-containers.md) | Compose independent algorithms with attached properties and read a virtualized Markdown document |
 
 ## Decisions
 

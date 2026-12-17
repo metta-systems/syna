@@ -7,12 +7,13 @@ mod motion;
 use core::time::Duration;
 use motion::ButtonMotion;
 use syna_animation::{Frame, Timing};
-pub use syna_core::{Align, Axis, Flex, FlexItem, Insets, Justify, LayoutStyle};
+pub use syna_core::{Attached, LayoutAlgorithm, LayoutStyle};
 use syna_core::{
     Background, Component, Entity, FrameStats, Label, Layout, Local, PaintStyle, Property,
     PropertyRegistry, Rect, TextStyle, UpdateError, World, passes,
 };
 use syna_input::{Dispatcher, Event, Interactive};
+pub use syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Container(pub Entity);
@@ -144,10 +145,10 @@ impl Ui {
             ..Default::default()
         })
     }
-    pub fn container(&mut self, flex: Flex) -> Container {
+    pub fn container(&mut self, algorithm: impl LayoutAlgorithm) -> Container {
         let entity = self.world.spawn();
         self.world
-            .set(entity, LayoutStyle::CONTAINER, flex)
+            .set(entity, LayoutStyle::CONTAINER, algorithm.into())
             .unwrap();
         self.world
             .insert(entity, Semantics::new(Role::Group))
@@ -393,8 +394,8 @@ impl Ui {
     }
 }
 impl Container {
-    pub fn child(self, ui: &mut Ui, flex: Flex) -> Container {
-        let child = ui.container(flex);
+    pub fn child(self, ui: &mut Ui, algorithm: impl LayoutAlgorithm) -> Container {
+        let child = ui.container(algorithm);
         ui.world.attach(self.0, child.0).unwrap();
         child
     }
@@ -449,13 +450,14 @@ impl Container {
                 Flex {
                     padding: Insets::all(2.),
                     ..Default::default()
-                },
+                }
+                .into(),
             )
             .unwrap();
         ui.world
             .set(
                 face,
-                LayoutStyle::ITEM,
+                Attached::<FlexItem>::VALUE,
                 FlexItem {
                     grow: 1.,
                     ..Default::default()
@@ -476,7 +478,8 @@ impl Container {
                     justify: Justify::Center,
                     align: Align::Center,
                     ..Default::default()
-                },
+                }
+                .into(),
             )
             .unwrap();
         Button(entity)

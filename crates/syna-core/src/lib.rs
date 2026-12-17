@@ -1,8 +1,8 @@
 //! Platform-independent state for Syna's retained UI.
 extern crate alloc;
 
-mod flex;
-pub use flex::*;
+mod container;
+pub use container::*;
 
 mod paint;
 pub use paint::{Background, Bitmap, PaintGeometry, PaintStyle};

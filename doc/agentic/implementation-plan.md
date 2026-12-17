@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Continue with [phase 22](#22-layout-containers). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 23](#23-custom-components). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -26,6 +26,8 @@ Compose affine transforms through the hierarchy. Apply opacity to a group as a w
 **Check** overlapping translucent children and a rotated, scaled illustration. Verify old and new damage, pointer targeting and accessible bounds after scrolling.
 
 ## 22. Layout containers
+
+Completed under [ADR 0028](adr/0028-markdown-model.md) and [ADR 0029](adr/0029-independent-layouts.md). See the [reader and measurements](plan/22-layout-containers.md#verification).
 
 Add grid, stack, absolute positioning and intrinsic sizing. Use these to compose a document outline, reading column and floating controls. Lay out a read-only Markdown fixture with headings, paragraphs, lists, links and fenced code. Track source ranges for later editing.
 

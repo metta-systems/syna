@@ -1,0 +1,8 @@
+[package]
+name = "syna-layout-grid"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-layout.workspace = true

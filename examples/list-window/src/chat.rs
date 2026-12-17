@@ -72,7 +72,9 @@ fn fill(ui: &mut Ui, entity: Entity, color: u32) {
         .unwrap();
 }
 fn item(ui: &mut Ui, entity: Entity, style: FlexItem) {
-    ui.world.set(entity, LayoutStyle::ITEM, style).unwrap();
+    ui.world
+        .set(entity, Attached::<FlexItem>::VALUE, style)
+        .unwrap();
 }
 fn label(ui: &mut Ui, parent: Container, text: &str, size: f32, color: u32) -> Entity {
     let entity = parent.label(ui, text).0;

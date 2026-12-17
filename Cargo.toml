@@ -8,6 +8,11 @@ members = [
     "crates/syna-extract",
     "crates/syna-input",
     "crates/syna-layout",
+    "crates/syna-markdown",
+    "crates/syna-layout-absolute",
+    "crates/syna-layout-stack",
+    "crates/syna-layout-grid",
+    "crates/syna-layout-flex",
     "crates/syna-paint",
     "crates/syna-reactive",
     "crates/syna-render",
@@ -19,6 +24,7 @@ members = [
     "examples/counter",
     "examples/counter-window",
     "examples/list-window",
+    "examples/markdown-window",
 ]
 resolver = "3"
 
@@ -36,6 +42,11 @@ syna-edit = { path = "crates/syna-edit" }
 syna-extract = { path = "crates/syna-extract" }
 syna-input = { path = "crates/syna-input" }
 syna-layout = { path = "crates/syna-layout" }
+syna-markdown = { path = "crates/syna-markdown" }
+syna-layout-absolute = { path = "crates/syna-layout-absolute" }
+syna-layout-stack = { path = "crates/syna-layout-stack" }
+syna-layout-grid = { path = "crates/syna-layout-grid" }
+syna-layout-flex = { path = "crates/syna-layout-flex" }
 syna-paint = { path = "crates/syna-paint" }
 syna-reactive = { path = "crates/syna-reactive" }
 syna-widgets = { path = "crates/syna-widgets" }

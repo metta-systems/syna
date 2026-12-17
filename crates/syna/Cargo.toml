@@ -10,6 +10,10 @@ render = ["dep:syna-render"]
 wgpu = ["render", "dep:syna-wgpu"]
 
 [dependencies]
+syna-layout-absolute.workspace = true
+syna-layout-stack.workspace = true
+syna-layout-grid.workspace = true
+syna-layout-flex.workspace = true
 syna-paint.workspace = true
 syna-animation.workspace = true
 syna-commands.workspace = true

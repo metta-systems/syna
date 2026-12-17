@@ -1,6 +1,6 @@
 use crate::{
-    Constraints, Entity, Flex, Label, LayoutStyle, Measurement, NonConvergent, Rect, Scheduler,
-    Size, TextStyle, World, passes::*,
+    Algorithm, Constraints, Entity, Label, LayoutStyle, Measurement, NonConvergent, Rect,
+    Scheduler, Size, TextStyle, World, passes::*,
 };
 use alloc::sync::Arc;
 use core::time::Duration;
@@ -111,7 +111,7 @@ impl Layout {
     /// Query after committing initial bindings or after a successful update.
     /// The host chooses the content root, excluding independent backdrop layers.
     pub fn window_size(&mut self, world: &World, root: Entity) -> Option<WindowSize> {
-        let limits = world.resolve(root, LayoutStyle::ITEM)?.value;
+        let limits = world.resolve(root, LayoutStyle::LIMITS)?.value;
         if let Some((entity, size)) = self.sizing
             && root == entity
         {
@@ -278,13 +278,27 @@ impl Layout {
             }
         }
         let mut hit_changed = false;
-        for change in world.drain_property_changes() {
+        for mut change in world.pending_property_changes().iter().cloned() {
+            let placement = change.affects & PLACEMENT != 0;
+            if placement {
+                let Some(container) = world
+                    .parent(change.entity)
+                    .and_then(|parent| world.resolve(parent, LayoutStyle::CONTAINER))
+                else {
+                    continue;
+                };
+                if change.property != container.value.0.placement() {
+                    continue;
+                }
+                change.affects = MEASURE;
+            }
             hit_changed |= changes_hit_geometry(&change);
             if change.affects & (MEASURE | TEXT) != 0 {
                 self.sizing = None;
             }
-            // Flex sizing belongs to the parent even at a fixed boundary.
-            if (change.property == LayoutStyle::ITEM.id()
+            // Placement belongs to the parent even at a fixed boundary.
+            if (placement
+                || change.property == LayoutStyle::ROW_HEIGHT.id()
                 || change.property == LayoutStyle::OVERLAY.id())
                 && let Some(node) = state.nodes.get_mut(&change.entity)
                 && node.viewport.is_some()
@@ -296,6 +310,7 @@ impl Layout {
                 stats.metadata.push(change);
             }
         }
+        drop(world.drain_property_changes());
         stats.next_deadline = scheduler
             .run(world, now, |entity, pass, work| {
                 if pass == TEXT && world.get::<Label>(entity).is_none() {
@@ -366,12 +381,12 @@ impl State {
             let children = world
                 .children(entity)
                 .filter(|&child| world.resolve(child, LayoutStyle::OVERLAY).is_none())
-                .map(|child| {
-                    let item = world.resolve(child, LayoutStyle::ITEM).unwrap().value;
-                    (item, self.intrinsic(world, child))
-                })
                 .collect::<Vec<_>>();
-            return container.value.intrinsic(&children);
+            let metrics = children
+                .iter()
+                .map(|&child| self.intrinsic(world, child))
+                .collect::<Vec<_>>();
+            return container.value.0.intrinsic(world, &children, &metrics);
         }
         if let Some(label) = world.resolve(entity, Label::TEXT) {
             let font = world.resolve(entity, TextStyle::SIZE).unwrap().value;
@@ -530,9 +545,10 @@ impl State {
                 if viewport.is_none()
                     && let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER)
                 {
-                    let flex = container.value;
-                    let (_, placements) = self.flex(world, entity, flex, measured.size, stats);
-                    let padding = flex.padding;
+                    let padding = container.value.0.padding();
+                    let (_, placements) =
+                        self.solve(world, entity, container.value, measured.size, stats);
+
                     let inner = Rect {
                         x: slot.x + padding.left,
                         y: slot.y + padding.top,
@@ -556,12 +572,9 @@ impl State {
                         if let Some(rows) = viewport.rows {
                             let height = match rows {
                                 Rows::Fixed(height) => height,
-                                Rows::Variable => world
-                                    .resolve(child, LayoutStyle::ITEM)
-                                    .unwrap()
-                                    .value
-                                    .basis
-                                    .unwrap_or_default(),
+                                Rows::Variable => {
+                                    world.resolve(child, LayoutStyle::ROW_HEIGHT).unwrap().value
+                                }
                             };
                             let row = Rect {
                                 x: slot.x,
@@ -597,11 +610,11 @@ impl State {
         self.dirty.clear();
     }
 
-    fn flex(
+    fn solve(
         &mut self,
         world: &World,
         entity: Entity,
-        flex: Flex,
+        algorithm: Algorithm,
         available: Size,
         stats: &mut FrameStats,
     ) -> (Measurement, Vec<Rect>) {
@@ -609,13 +622,17 @@ impl State {
             .children(entity)
             .filter(|&child| world.resolve(child, LayoutStyle::OVERLAY).is_none())
             .collect();
-        let items: Vec<_> = children
-            .iter()
-            .map(|&child| world.resolve(child, LayoutStyle::ITEM).unwrap().value)
-            .collect();
-        flex.solve(available, &items, |index, width| {
-            self.preferred(world, children[index], width, stats)
-        })
+        let result = algorithm
+            .0
+            .arrange(world, &children, available, &mut |index, width| {
+                self.preferred(world, children[index], width, stats)
+            });
+        assert_eq!(
+            result.1.len(),
+            children.len(),
+            "layout must place every child"
+        );
+        result
     }
 
     fn preferred(
@@ -642,7 +659,7 @@ impl State {
         };
         let metric = if let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER) {
             stats.measured += 1;
-            self.flex(world, entity, container.value, available, stats)
+            self.solve(world, entity, container.value, available, stats)
                 .0
         } else if world.get::<Label>(entity).is_some() {
             self.measure(world, entity, available, stats)

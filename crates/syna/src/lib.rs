@@ -22,6 +22,21 @@
 //! assert_eq!(ui.semantics(button.0).unwrap().action, Some(Action::Activate(button)));
 //! ```
 //!
+//! Set the parent algorithm and the child's placement independently. Moving
+//! the child keeps the property available for any future grid parent.
+//!
+//! ```
+//! use syna::prelude::*;
+//! let mut world = World::new();
+//! let panel = world.spawn();
+//! let child = world.spawn();
+//! world.attach(panel, child).unwrap();
+//! let grid = Grid::new([Track::Auto, Track::Fraction(1.)], [Track::Auto]);
+//! world.set(panel, LayoutStyle::CONTAINER, grid.into()).unwrap();
+//! world.set(child, Attached::<GridPlacement>::VALUE, GridPlacement::cell(0, 1)).unwrap();
+//! world.set(child, LayoutStyle::CONTAINER, Flex::default().into()).unwrap();
+//! ```
+//!
 //! The default API includes scene extraction. Enable `render` for the CPU
 //! renderer and worker, or `wgpu` for both renderers. The application owns
 //! the windowing backend.
@@ -33,6 +48,10 @@ pub use syna_edit as edit;
 pub use syna_extract as extract;
 pub use syna_input as input;
 pub use syna_layout as layout;
+pub use syna_layout_absolute as absolute;
+pub use syna_layout_flex as flex;
+pub use syna_layout_grid as grid;
+pub use syna_layout_stack as stack;
 pub use syna_paint as paint;
 pub use syna_reactive as reactive;
 #[cfg(feature = "render")]
@@ -47,15 +66,20 @@ pub use syna_world as world;
 /// Common application types. [`Button`] is a widget and [`PointerButton`]
 /// identifies a physical button. [`InputEvent`] carries window input.
 pub mod prelude {
+    pub use crate::absolute::{Absolute, AbsolutePlacement};
     pub use crate::commands::{Command, Responder};
+    pub use crate::core::{Algorithm, Attached};
     pub use crate::core::{
         Background, Component, Entity, Label, Layout, LayoutStyle, PaintStyle, Signal, TextStyle,
         WindowSize, World,
     };
+    pub use crate::flex::{Axis, Flex, FlexItem, Justify};
+    pub use crate::grid::{Grid, GridPlacement, Track};
     pub use crate::input::{
         Button as PointerButton, Event as InputEvent, Input, Key, Modifiers, PointerChange,
     };
-    pub use crate::layout::{Align, Axis, Flex, FlexItem, Insets, Justify, Rect, Size};
+    pub use crate::layout::{Align, Insets, LayoutAlgorithm, Placement, Rect, Size};
+    pub use crate::stack::{Stack, StackPlacement};
     pub use crate::widgets::list::{KeyedList, ListAction, ListSemantics};
     pub use crate::widgets::{
         Action, Button, ButtonStyle, Column, Container, LabelHandle, Palette, Role, Semantics, Ui,

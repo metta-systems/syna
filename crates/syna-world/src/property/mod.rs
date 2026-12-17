@@ -77,7 +77,7 @@ impl World {
             return Err(PropertyError::Stale);
         }
         self.properties.register::<C>();
-        self.properties.field(property)?;
+        let property = self.properties.field(property)?.descriptor;
         let current = self.get::<C>(entity);
         if current.is_none() && matches!(local, Local::Inherit) {
             self.bindings.replace((entity, property.id()));
@@ -124,14 +124,16 @@ impl World {
         property: &'static Property<C, T>,
         theme: Option<T>,
     ) -> Result<usize, PropertyError> {
+        self.properties.register::<C>();
+        let current = self.properties.field(property)?;
+        let property = current.descriptor;
         if theme
             .as_ref()
             .is_some_and(|value| !(property.validate)(value))
         {
             return Err(PropertyError::InvalidValue);
         }
-        self.properties.register::<C>();
-        let current = self.properties.field(property)?;
+
         match (&current.theme, &theme) {
             (None, None) => return Ok(0),
             (Some(old), Some(new)) if (property.equal)(old, new) => return Ok(0),

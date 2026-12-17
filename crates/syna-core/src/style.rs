@@ -1,6 +1,7 @@
 use crate::{Component, Local, Property, PropertyRegistry, Storage};
 
 pub mod passes {
+    pub const PLACEMENT: u32 = 1 << 7;
     pub const TEXT: u32 = 1;
     pub const MEASURE: u32 = 1 << 1;
     pub const ARRANGE: u32 = 1 << 2;
@@ -105,6 +106,7 @@ impl Component for Tooltip {
 }
 
 impl Tooltip {
+    pub const PLACEMENT: u32 = 1 << 7;
     pub const TEXT: &'static Property<Self, String> = &TOOLTIP_TEXT;
 }
 

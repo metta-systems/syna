@@ -1,0 +1,11 @@
+[package]
+name = "syna-layout-flex"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-layout.workspace = true
+
+[dev-dependencies]
+syna-core.workspace = true

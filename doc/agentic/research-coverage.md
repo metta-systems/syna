@@ -40,7 +40,7 @@ Local rerun with `cargo bench --offline -p syna-input --bench dispatch`. Medians
 | Idea | Working today | Missing or limited |
 | --- | --- | --- |
 | Native retained widgets | [Ui](../../crates/syna-widgets/src/lib.rs), typed handles, labels, buttons, containers, styling and semantic metadata | A supported way to define custom controls with measurement, paint, input and accessibility behavior. Replaceable templates and a platform accessibility bridge are absent. |
-| Layout and text | [Flex](../../crates/syna-layout/src/flex.rs), [cached layout and fixed-row virtualization](../../crates/syna-core/src/layout.rs), window bounds, [Parley shaping](../../crates/syna-text/src/lib.rs) | General scrolling with wheel input, reusable virtualized controls, grid and stacking layouts. Editing needs selection, caret, clipboard and IME. |
+| Layout and text | [Flex](../../crates/syna-layout-flex/src/lib.rs), [cached layout and fixed-row virtualization](../../crates/syna-core/src/layout.rs), window bounds, [Parley shaping](../../crates/syna-text/src/lib.rs) | General scrolling with wheel input, reusable virtualized controls, grid and stacking layouts. Editing needs selection, caret, clipboard and IME. |
 | Graphics API | Independent scene with solid rectangles, glyphs, translation and rectangular clipping | Rounded geometry, paths, images, embedded surfaces, general affine transforms and group opacity. Per-visual alpha cannot reproduce opacity applied to overlapping children as a group. |
 
 ### [02 — Framework deep dive](../research/02-framework-deep-dive.md)

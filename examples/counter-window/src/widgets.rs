@@ -68,7 +68,7 @@ impl Default for WidgetCounter {
             ui.world
                 .set(
                     button.0,
-                    LayoutStyle::ITEM,
+                    Attached::<FlexItem>::VALUE,
                     FlexItem {
                         basis: Some(180.),
                         min: Size {
@@ -422,7 +422,8 @@ pub fn resize_trace() {
                         axis: Axis::Row,
                         gap,
                         ..Default::default()
-                    },
+                    }
+                    .into(),
                 )
                 .unwrap();
             app.ui.world.set_signal(app.count, count).unwrap();
@@ -664,12 +665,15 @@ fn window_limits_follow_content_font_padding_and_root_overrides() {
         .world
         .resolve(counter.root.0, LayoutStyle::CONTAINER)
         .unwrap()
-        .value;
+        .value
+        .get::<Flex>()
+        .copied()
+        .unwrap();
     root.padding = Insets::all(24.);
     counter
         .ui
         .world
-        .set(counter.root.0, LayoutStyle::CONTAINER, root)
+        .set(counter.root.0, LayoutStyle::CONTAINER, root.into())
         .unwrap();
     counter.update(640., 360.);
     let padded = counter.window_size();
@@ -687,12 +691,8 @@ fn window_limits_follow_content_font_padding_and_root_overrides() {
         .world
         .set(
             counter.root.0,
-            LayoutStyle::ITEM,
-            FlexItem {
-                min,
-                max,
-                ..Default::default()
-            },
+            LayoutStyle::LIMITS,
+            syna::core::Constraints::new(min, max),
         )
         .unwrap();
     counter.update(640., 360.);
@@ -713,7 +713,7 @@ fn window_limits_follow_content_font_padding_and_root_overrides() {
     counter
         .ui
         .world
-        .clear(counter.root.0, LayoutStyle::ITEM)
+        .clear(counter.root.0, LayoutStyle::LIMITS)
         .unwrap();
     counter.update(640., 360.);
     assert_eq!(counter.window_size(), padded);

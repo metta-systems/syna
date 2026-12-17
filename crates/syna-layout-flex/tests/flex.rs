@@ -1,4 +1,5 @@
-use syna_layout::{Align, Axis, Flex, FlexItem, Insets, Justify, Measurement, Size};
+use syna_layout::{Measurement, Size};
+use syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify};
 
 fn size(width: f32, height: f32) -> Size {
     Size { width, height }

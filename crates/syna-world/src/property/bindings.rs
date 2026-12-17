@@ -141,7 +141,7 @@ impl World {
             return Err(PropertyError::Stale);
         }
         self.properties.register::<C>();
-        self.properties.field(property)?;
+        let property = self.properties.field(property)?.descriptor;
         let target = (entity, property.id());
         self.bindings.fields.get_mut().insert(property.id());
         self.bindings.graph.bind(

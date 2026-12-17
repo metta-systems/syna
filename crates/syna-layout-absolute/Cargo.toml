@@ -1,0 +1,8 @@
+[package]
+name = "syna-layout-absolute"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-layout.workspace = true

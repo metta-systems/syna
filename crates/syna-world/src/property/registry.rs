@@ -80,7 +80,8 @@ impl Properties {
             .into_iter()
             .flatten()
             .filter_map(|field| (field.as_ref() as &dyn Any).downcast_ref::<Field<C, T>>())
-            .find(|field| core::ptr::eq(field.descriptor, descriptor))
+            // Generic associated constants can have distinct addresses in different crates.
+            .find(|field| field.descriptor.id() == descriptor.id())
             .ok_or(PropertyError::Unregistered)
     }
 

@@ -1,4 +1,5 @@
-use crate::{Measurement, Rect, Size};
+pub use syna_layout::{Align, Insets};
+use syna_layout::{Intrinsic, LayoutAlgorithm, Measurement, Placement, Rect, Size};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
@@ -7,38 +8,11 @@ pub enum Axis {
     Column,
 }
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Align {
-    Start,
-    Center,
-    End,
-    #[default]
-    Stretch,
-    Baseline,
-}
-#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Justify {
     #[default]
     Start,
     Center,
     End,
-}
-
-#[derive(Default, Clone, Copy, Debug, PartialEq)]
-pub struct Insets {
-    pub left: f32,
-    pub top: f32,
-    pub right: f32,
-    pub bottom: f32,
-}
-impl Insets {
-    pub fn all(value: f32) -> Self {
-        Self {
-            left: value,
-            top: value,
-            right: value,
-            bottom: value,
-        }
-    }
 }
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
@@ -301,44 +275,6 @@ fn distribute(axis: Axis, space: f32, items: &[FlexItem], lengths: &mut [f32]) {
     }
 }
 
-/// Client-area measurements in logical pixels. Infinity means an unrestricted axis.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WindowSize {
-    pub minimum: Size,
-    pub preferred: Size,
-    pub maximum: Size,
-}
-impl WindowSize {
-    pub fn with_preferred(mut self, size: Size) -> Self {
-        self.preferred = crate::Constraints::new(self.minimum, self.maximum).constrain(size);
-        self
-    }
-}
-
-/// Intrinsic measurements of a subtree, independent of its assigned slot.
-#[derive(Clone, Copy, Debug)]
-pub struct Intrinsic {
-    pub minimum: Measurement,
-    pub preferred: Measurement,
-}
-impl Intrinsic {
-    pub fn leaf(metric: Measurement) -> Self {
-        Self {
-            minimum: metric,
-            preferred: metric,
-        }
-    }
-    pub fn window_size(self, root: FlexItem) -> WindowSize {
-        let limits = crate::Constraints::new(root.min, root.max);
-        WindowSize {
-            minimum: limits.constrain(self.minimum.size),
-            preferred: self.preferred.size,
-            maximum: root.max,
-        }
-        .with_preferred(self.preferred.size)
-    }
-}
-
 impl Flex {
     /// Invert weighted distribution to find the smallest span where every
     /// child fits. Summing minima alone fails for unequal labels in equal slots.
@@ -391,5 +327,37 @@ impl Flex {
         preferred.size.width = preferred.size.width.max(minimum.size.width);
         preferred.size.height = preferred.size.height.max(minimum.size.height);
         Intrinsic { minimum, preferred }
+    }
+}
+
+impl Placement for FlexItem {
+    fn valid(&self) -> bool {
+        FlexItem::valid(self)
+    }
+}
+impl LayoutAlgorithm for Flex {
+    type Item = FlexItem;
+    fn padding(&self) -> Insets {
+        self.padding
+    }
+    fn valid(&self) -> bool {
+        Flex::valid(self)
+    }
+    fn arrange(
+        &self,
+        available: Size,
+        items: &[FlexItem],
+        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+    ) -> (Measurement, Vec<Rect>) {
+        self.solve(available, items, measure)
+    }
+    fn intrinsic(&self, items: &[FlexItem], children: &[Intrinsic]) -> Intrinsic {
+        self.intrinsic(
+            &items
+                .iter()
+                .copied()
+                .zip(children.iter().copied())
+                .collect::<Vec<_>>(),
+        )
     }
 }

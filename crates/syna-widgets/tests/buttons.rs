@@ -156,7 +156,8 @@ fn numeric_transition_remeasures_only_when_the_layout_property_changes() {
                 Flex {
                     gap: frame.sample(&mut gap),
                     ..Default::default()
-                },
+                }
+                .into(),
             )
             .unwrap();
         let stats = ui.update_frame(bounds, frame).unwrap();

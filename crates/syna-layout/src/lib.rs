@@ -1,6 +1,67 @@
 //! Geometry, measurement and arrangement independent of the UI world.
-mod flex;
-pub use flex::*;
+/// Client-area measurements in logical pixels. Infinity means an unrestricted axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowSize {
+    pub minimum: Size,
+    pub preferred: Size,
+    pub maximum: Size,
+}
+impl WindowSize {
+    pub fn with_preferred(mut self, size: Size) -> Self {
+        self.preferred = crate::Constraints::new(self.minimum, self.maximum).constrain(size);
+        self
+    }
+}
+
+/// Intrinsic measurements of a subtree, independent of its assigned slot.
+#[derive(Clone, Copy, Debug)]
+pub struct Intrinsic {
+    pub minimum: Measurement,
+    pub preferred: Measurement,
+}
+impl Intrinsic {
+    pub fn leaf(metric: Measurement) -> Self {
+        Self {
+            minimum: metric,
+            preferred: metric,
+        }
+    }
+    pub fn window_size(self, limits: Constraints) -> WindowSize {
+        WindowSize {
+            minimum: limits.constrain(self.minimum.size),
+            preferred: self.preferred.size,
+            maximum: limits.max,
+        }
+        .with_preferred(self.preferred.size)
+    }
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Start,
+    Center,
+    End,
+    #[default]
+    Stretch,
+    Baseline,
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct Insets {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+impl Insets {
+    pub fn all(value: f32) -> Self {
+        Self {
+            left: value,
+            top: value,
+            right: value,
+            bottom: value,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Size {
@@ -165,6 +226,86 @@ pub fn visible_rows(
         (((offset + height) / row_height).ceil() as usize).min(count)
     };
     start..end
+}
+
+impl Default for Constraints {
+    fn default() -> Self {
+        Self::new(
+            Size::default(),
+            Size {
+                width: f32::INFINITY,
+                height: f32::INFINITY,
+            },
+        )
+    }
+}
+impl Constraints {
+    pub fn valid(&self) -> bool {
+        self.min.width.is_finite()
+            && self.min.height.is_finite()
+            && self.min.width >= 0.
+            && self.min.height >= 0.
+            && self.max.width >= self.min.width
+            && self.max.height >= self.min.height
+    }
+}
+impl Insets {
+    pub fn valid(&self) -> bool {
+        [self.top, self.bottom, self.left, self.right]
+            .into_iter()
+            .all(|value| value.is_finite() && value >= 0.)
+    }
+    pub fn inner(self, size: Size) -> Size {
+        Size {
+            width: (size.width - self.left - self.right).max(0.),
+            height: (size.height - self.top - self.bottom).max(0.),
+        }
+    }
+    pub fn outer(self, size: Size) -> Size {
+        Size {
+            width: size.width + self.left + self.right,
+            height: size.height + self.top + self.bottom,
+        }
+    }
+}
+
+/// An algorithm's own non-inherited metadata on each direct child.
+pub trait Placement: Clone + Default + PartialEq + 'static {
+    fn valid(&self) -> bool {
+        true
+    }
+}
+impl Placement for () {}
+
+/// Measure children at the requested width and return one local slot per child in order.
+/// Unbounded axes request natural size. The driver owns recursion and caching.
+pub trait LayoutAlgorithm: PartialEq + 'static {
+    type Item: Placement;
+    fn padding(&self) -> Insets {
+        Insets::default()
+    }
+    fn valid(&self) -> bool {
+        self.padding().valid()
+    }
+    fn arrange(
+        &self,
+        available: Size,
+        items: &[Self::Item],
+        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+    ) -> (Measurement, Vec<Rect>);
+    fn intrinsic(&self, items: &[Self::Item], children: &[Intrinsic]) -> Intrinsic {
+        let natural = Size {
+            width: f32::INFINITY,
+            height: f32::INFINITY,
+        };
+        let minimum = self
+            .arrange(natural, items, &mut |index, _| children[index].minimum)
+            .0;
+        let preferred = self
+            .arrange(natural, items, &mut |index, _| children[index].preferred)
+            .0;
+        Intrinsic { minimum, preferred }
+    }
 }
 
 #[cfg(test)]

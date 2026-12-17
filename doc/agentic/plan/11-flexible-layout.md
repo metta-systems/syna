@@ -20,7 +20,7 @@
 
 ## Results
 
-Completed 2026-12-17 under [ADR 0016](../adr/0016-flex-layout.md). [Flex::solve](../../../crates/syna-layout/src/flex.rs) takes child measurement callbacks. The [layout driver](../../../crates/syna-core/src/layout.rs) caches two preferred widths per node and invalidates them along the logical path. Changing a fixed viewport's item limits reaches its parent. A text edit inside that viewport only visited the viewport and label in the isolation test.
+Completed 2026-12-17 under [ADR 0016](../adr/0016-flex-layout.md). [Flex::solve](../../../crates/syna-layout-flex/src/lib.rs) takes child measurement callbacks. The [layout driver](../../../crates/syna-core/src/layout.rs) caches two preferred widths per node and invalidates them along the logical path. Changing a fixed viewport's item limits reaches its parent. A text edit inside that viewport only visited the viewport and label in the isolation test.
 
 The [counter](../../../examples/counter-window/src/widgets.rs) centres a column inside 16 logical pixels of padding. Its button row has a 12-pixel gap, two 180-pixel bases and equal shrink weights. Try `cargo run -p counter-window` and resize the window. Very narrow windows clip content once constraints prevent further shrinkage. Buttons remain on one line of controls.
 

@@ -6,4 +6,6 @@ Use logical f32 pixels and intrinsic, fixed or flexible sizes with minimum and m
 
 Keep fractional coordinates through layout. Round shared edges at rasterization. Support nested rows and columns, padding, gaps, start, centre, end, stretch and row baselines. Defer percentages, wrapping of flex lines, scrolling containers and grid.
 
+[ADR 0029](0029-independent-layouts.md) supersedes the following crate placement.
+
 Keep the algorithm in syna-layout, tracked properties in syna-core and builders in syna-widgets. Preserve [fixed viewport isolation](0008-layout-and-scheduling.md). A fresh layout and a seeded incremental trace must agree on geometry, clips and targets.

@@ -29,6 +29,8 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0025 — One Markdown viewer and editor](0025-markdown-demo.md) — Accepted. Exercise reading and inline editing in the same application.
 - [0026 — Paint layers and subtree clips](0026-rich-painting.md) — Accepted. Share portable geometry, draw ordered layers and clip pointer targets.
 - [0027 — Affine placement and isolated opacity](0027-transforms-and-compositing.md) — Accepted. Compose local matrices and apply group opacity once.
+- [0028 — Markdown document model and dialect](0028-markdown-model.md) — Accepted. Share source mapping and enable four CommonMark extensions.
+- [0029 — Independent layouts](0029-independent-layouts.md) — Accepted. Use separate algorithm crates and typed ECS placement properties.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
