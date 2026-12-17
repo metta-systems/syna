@@ -1,0 +1,280 @@
+use std::time::Duration;
+use syna_core::{Background, Entity, Layout, PaintStyle, Rect, Size, World};
+use syna_input::{
+    Button, Control, Dispatcher, Event, Input, Interactive, Key, Outcome, Phase, PointerChange::*,
+};
+
+fn pointer(id: u64, x: f32, change: syna_input::PointerChange) -> Input {
+    Input::Pointer {
+        id,
+        position: [x, 10.],
+        change,
+    }
+}
+fn key(key: Key, pressed: bool) -> Input {
+    Input::Key {
+        key,
+        pressed,
+        repeat: false,
+    }
+}
+fn rect(width: f32) -> Rect {
+    Rect {
+        size: Size { width, height: 50. },
+        ..Rect::default()
+    }
+}
+#[derive(Default)]
+struct Fixture {
+    world: World,
+    layout: Layout,
+    input: Dispatcher,
+}
+impl Fixture {
+    fn control(&mut self) -> Entity {
+        let entity = self.world.spawn();
+        self.world.insert(entity, Interactive::default()).unwrap();
+        entity
+    }
+    fn commit(&mut self) {
+        self.layout
+            .update(&mut self.world, rect(100.), Duration::ZERO)
+            .unwrap();
+        self.input.commit(&self.world, &self.layout);
+    }
+    fn send(&mut self, input: Input) -> Outcome {
+        self.route(input, false, |_, _, _| {})
+    }
+    fn route(
+        &mut self,
+        input: Input,
+        shift: bool,
+        handler: impl FnMut(&World, syna_input::Delivery<'_>, &mut Control),
+    ) -> Outcome {
+        self.input.dispatch(
+            &mut self.world,
+            &Event {
+                at: Duration::ZERO,
+                modifiers: syna_input::Modifiers {
+                    shift,
+                    ..Default::default()
+                },
+                input,
+            },
+            handler,
+        )
+    }
+}
+#[test]
+fn clipped_scrolled_overlap_and_logical_phases() {
+    let mut fixture = Fixture::default();
+    let behind = fixture.control();
+    let root = fixture.world.spawn();
+    let middle = fixture.world.spawn();
+    let leaf = fixture.control();
+    fixture.world.attach(root, middle).unwrap();
+    fixture.world.attach(middle, leaf).unwrap();
+    fixture
+        .world
+        .set(
+            root,
+            PaintStyle::BACKGROUND,
+            Background {
+                bounds: None,
+                color: 0xff,
+            },
+        )
+        .unwrap();
+    fixture
+        .world
+        .set(root, PaintStyle::TRANSLATION, [20., 0.])
+        .unwrap();
+    fixture
+        .world
+        .set(middle, PaintStyle::TRANSLATION, [3., 0.])
+        .unwrap();
+    fixture
+        .world
+        .set(middle, PaintStyle::CLIP, rect(30.))
+        .unwrap();
+    fixture.layout.viewport(root, rect(60.).size, 5.);
+    fixture.commit();
+    let mut calls = Vec::new();
+    let result = fixture.route(pointer(1, 28., Move), false, |_, delivery, _| {
+        calls.push((delivery.phase, delivery.current, delivery.local.unwrap()));
+    });
+    assert_eq!(result.target, Some(leaf));
+    assert_eq!((result.depth, result.visits), (3, 1));
+    assert_eq!(
+        calls,
+        [
+            (Phase::Capture, root, [8., 10.]),
+            (Phase::Capture, middle, [10., 10.]),
+            (Phase::Target, leaf, [10., 10.]),
+            (Phase::Bubble, middle, [10., 10.]),
+            (Phase::Bubble, root, [8., 10.]),
+        ]
+    );
+    assert_eq!(fixture.send(pointer(1, 53., Move)).target, Some(behind));
+    assert_eq!(fixture.send(pointer(1, 22., Move)).target, Some(behind));
+    assert_eq!(fixture.send(pointer(1, 100., Move)).target, None);
+    fixture.world.reparent(behind, None, None).unwrap();
+    fixture.commit();
+    assert_eq!(fixture.send(pointer(1, 28., Move)).target, Some(behind));
+}
+#[test]
+fn stopping_propagation_is_independent_of_preventing_activation() {
+    let mut fixture = Fixture::default();
+    let parent = fixture.world.spawn();
+    let child = fixture.control();
+    fixture.world.attach(parent, child).unwrap();
+    fixture.commit();
+    let mut calls = 0;
+    fixture.route(
+        pointer(1, 15., Down(Button::Primary)),
+        false,
+        |_, delivery, control| {
+            assert_eq!(delivery.current, parent);
+            calls += 1;
+            control.stop_propagation()
+        },
+    );
+    assert_eq!(calls, 1);
+    assert_eq!(fixture.input.capture(1), Some(child));
+    let mut phases = Vec::new();
+    let release = fixture.route(
+        pointer(1, 15., Up(Button::Primary)),
+        false,
+        |_, delivery, control| {
+            phases.push(delivery.phase);
+            if delivery.phase == Phase::Target {
+                control.prevent_default()
+            }
+        },
+    );
+    assert_eq!(phases, [Phase::Capture, Phase::Target, Phase::Bubble]);
+    assert!(release.prevented);
+    assert_eq!(release.activated, None);
+    assert_eq!(fixture.input.capture(1), None);
+}
+#[test]
+fn capture_is_per_pointer_and_released_even_when_cancelled() {
+    let mut fixture = Fixture::default();
+    let left = fixture.control();
+    let right = fixture.control();
+    fixture
+        .world
+        .set(right, PaintStyle::TRANSLATION, [50., 0.])
+        .unwrap();
+    fixture.commit();
+    fixture.send(pointer(1, 10., Down(Button::Primary)));
+    fixture.send(pointer(2, 70., Down(Button::Primary)));
+    assert_eq!(fixture.send(pointer(1, 70., Move)).target, Some(left));
+    assert_eq!(fixture.send(pointer(1, 70., Cancel)).target, Some(left));
+    assert_eq!(fixture.input.capture(1), None);
+    assert_eq!(fixture.input.capture(2), Some(right));
+    assert_eq!(
+        fixture.send(pointer(2, 70., Up(Button::Primary))).activated,
+        Some(right)
+    );
+    fixture.send(pointer(1, 10., Down(Button::Primary)));
+    fixture.send(Input::Focus(false));
+    assert_eq!(fixture.input.focus(), None);
+    assert_eq!(fixture.input.capture(1), None);
+    fixture.send(Input::Focus(true));
+    assert_eq!(
+        fixture.send(pointer(1, 10., Up(Button::Primary))).activated,
+        None
+    );
+}
+#[test]
+fn removal_is_deferred_until_bubbling_finishes_and_reuse_stays_unarmed() {
+    let mut fixture = Fixture::default();
+    let parent = fixture.world.spawn();
+    let child = fixture.control();
+    fixture.world.attach(parent, child).unwrap();
+    fixture.commit();
+    fixture.send(pointer(1, 10., Down(Button::Primary)));
+    let mut bubbled = false;
+    let result = fixture.route(
+        pointer(1, 10., Up(Button::Primary)),
+        false,
+        |world, delivery, control| {
+            if delivery.phase == Phase::Capture {
+                control.defer(move |world| {
+                    world.despawn(child);
+                });
+            }
+            if delivery.phase == Phase::Bubble {
+                assert!(world.contains(child));
+                bubbled = true;
+            }
+        },
+    );
+    assert!(bubbled && result.mutated);
+    assert_eq!(result.activated, None);
+    let next = fixture.control();
+    assert_ne!(child, next);
+    fixture.commit();
+    assert_eq!(fixture.input.focus(), None);
+    assert_eq!(fixture.input.capture(1), None);
+    assert_eq!(
+        fixture.send(pointer(1, 10., Up(Button::Primary))).activated,
+        None
+    );
+}
+#[test]
+fn keyboard_traversal_skips_disabled_and_unfocusable_controls() {
+    let mut fixture = Fixture::default();
+    let first = fixture.control();
+    let disabled = fixture.control();
+    let pointer_only = fixture.control();
+    let last = fixture.control();
+    fixture
+        .world
+        .insert(
+            disabled,
+            Interactive {
+                enabled: false,
+                focusable: true,
+            },
+        )
+        .unwrap();
+    fixture
+        .world
+        .insert(
+            pointer_only,
+            Interactive {
+                enabled: true,
+                focusable: false,
+            },
+        )
+        .unwrap();
+    fixture.commit();
+    for (reverse, expected) in [(false, first), (false, last), (false, first), (true, last)] {
+        fixture.route(key(Key::Tab, true), reverse, |_, _, _| {});
+        assert_eq!(fixture.input.focus(), Some(expected));
+    }
+    fixture.route(key(Key::Tab, true), false, |_, _, control| {
+        control.prevent_default()
+    });
+    assert_eq!(fixture.input.focus(), Some(last));
+    fixture.send(key(Key::Enter, true));
+    assert_eq!(fixture.send(key(Key::Enter, false)).activated, Some(last));
+    fixture.send(key(Key::Space, true));
+    fixture.send(pointer(1, 10., Down(Button::Primary)));
+    fixture
+        .world
+        .insert(
+            last,
+            Interactive {
+                enabled: false,
+                focusable: true,
+            },
+        )
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.input.capture(1), None);
+    assert_eq!(fixture.input.focus(), None);
+    assert_eq!(fixture.send(key(Key::Space, false)).activated, None);
+}

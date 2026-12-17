@@ -1,0 +1,4 @@
+controls,visits,depth,median_dispatch_us,median_input_to_commit_us
+1000,1000,1,1.208,231.917
+10000,10000,1,5.417,1783.000
+100000,100000,1,53.042,31458.958

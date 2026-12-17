@@ -1,0 +1,358 @@
+//! Window-local routing over the latest committed UI geometry.
+use std::{collections::HashMap, time::Duration};
+use syna_core::{Component, Entity, Layout, PaintGeometry, Rect, World};
+
+/// Attach to opt into hit testing. Disabled controls cannot hold focus or capture.
+#[derive(Clone, Copy, Debug)]
+pub struct Interactive {
+    pub enabled: bool,
+    pub focusable: bool,
+}
+impl Default for Interactive {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            focusable: true,
+        }
+    }
+}
+impl Component for Interactive {}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    pub shift: bool,
+    pub control: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Primary,
+    Secondary,
+    Middle,
+    Other(u16),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerChange {
+    Down(Button),
+    Move,
+    Up(Button),
+    Cancel,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Key {
+    Tab,
+    Space,
+    Enter,
+    Escape,
+    Character(String),
+    Other,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    Pointer {
+        id: u64,
+        position: [f32; 2],
+        change: PointerChange,
+    },
+    Key {
+        key: Key,
+        pressed: bool,
+        repeat: bool,
+    },
+    Focus(bool),
+    Modifiers,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Event {
+    pub at: Duration,
+    pub modifiers: Modifiers,
+    pub input: Input,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Capture,
+    Target,
+    Bubble,
+}
+#[derive(Debug)]
+pub struct Delivery<'a> {
+    pub event: &'a Event,
+    pub phase: Phase,
+    pub target: Entity,
+    pub current: Entity,
+    pub local: Option<[f32; 2]>,
+}
+type Mutation = Box<dyn FnOnce(&mut World)>;
+#[derive(Default)]
+pub struct Control {
+    stopped: bool,
+    prevented: bool,
+    deferred: Vec<Mutation>,
+}
+impl Control {
+    pub fn stop_propagation(&mut self) {
+        self.stopped = true;
+    }
+    pub fn prevent_default(&mut self) {
+        self.prevented = true;
+    }
+    pub fn defer(&mut self, change: impl FnOnce(&mut World) + 'static) {
+        self.deferred.push(Box::new(change));
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct Outcome {
+    pub target: Option<Entity>,
+    pub activated: Option<Entity>,
+    pub prevented: bool,
+    pub visits: usize,
+    pub depth: usize,
+    pub mutated: bool,
+}
+struct Node {
+    parent: Option<Entity>,
+    placement: PaintGeometry,
+    visible: bool,
+}
+#[derive(Default)]
+pub struct Dispatcher {
+    nodes: HashMap<Entity, Node>,
+    targets: Vec<(Entity, Rect)>,
+    focus: Option<Entity>,
+    captured: HashMap<u64, Entity>,
+    armed: Option<(Key, Entity)>,
+    inactive: bool,
+}
+impl Dispatcher {
+    pub fn focus(&self) -> Option<Entity> {
+        self.focus
+    }
+    pub fn capture(&self, id: u64) -> Option<Entity> {
+        self.captured.get(&id).copied()
+    }
+
+    /// Refresh after a successful UI commit. A rejected frame leaves the
+    /// previous target tree intact.
+    pub fn commit(&mut self, world: &World, layout: &Layout) {
+        self.nodes.clear();
+        self.targets.clear();
+        for visit in world.traversal().preorder() {
+            let entity = visit.entity;
+            let Some(relative) = layout.paint_geometry(world, entity) else {
+                continue;
+            };
+            let parent = relative
+                .parent
+                .and_then(|id| self.nodes.get(&id))
+                .map(|node| &node.placement);
+            let placement = relative.in_window(parent);
+            let region = placement.bounds.intersect(placement.clip);
+            self.nodes.insert(
+                entity,
+                Node {
+                    parent: world.parent(entity),
+                    placement,
+                    visible: region.is_some(),
+                },
+            );
+            // Preorder is also the scene's entity painter order. Ignore decorations.
+            if let Some(region) = region
+                && enabled(world, entity)
+            {
+                self.targets.push((entity, region))
+            }
+        }
+        self.reconcile(world);
+    }
+
+    fn reconcile(&mut self, world: &World) {
+        let valid = |id: &Entity| {
+            self.nodes.get(id).is_some_and(|node| node.visible) && enabled(world, *id)
+        };
+        self.captured.retain(|_, id| valid(id));
+        if self
+            .focus
+            .is_some_and(|id| !valid(&id) || !focusable(world, id))
+        {
+            self.set_focus(None);
+        }
+    }
+    fn set_focus(&mut self, next: Option<Entity>) {
+        if self.focus != next {
+            self.armed = None;
+            self.focus = next;
+        }
+    }
+    fn traverse(&mut self, world: &World, reverse: bool) {
+        let mut order = self
+            .targets
+            .iter()
+            .map(|&(entity, _)| entity)
+            .filter(|id| focusable(world, *id))
+            .collect::<Vec<_>>();
+        if reverse {
+            order.reverse();
+        }
+        let next = order
+            .iter()
+            .position(|id| Some(*id) == self.focus)
+            .and_then(|index| order.get(index + 1))
+            .or_else(|| order.first())
+            .copied();
+        self.set_focus(next);
+    }
+    fn hit(&self, world: &World, point: [f32; 2], visits: &mut usize) -> Option<Entity> {
+        self.targets
+            .iter()
+            .rev()
+            .find(|(id, region)| {
+                *visits += 1;
+                point[0] >= region.x
+                    && point[0] < region.x + region.size.width
+                    && point[1] >= region.y
+                    && point[1] < region.y + region.size.height
+                    && enabled(world, *id)
+            })
+            .map(|&(entity, _)| entity)
+    }
+
+    /// The callback sees an immutable world for the whole route. Deferred
+    /// changes run in registration order before the default action.
+    pub fn dispatch(
+        &mut self,
+        world: &mut World,
+        event: &Event,
+        mut handler: impl FnMut(&World, Delivery<'_>, &mut Control),
+    ) -> Outcome {
+        self.reconcile(world);
+        let mut result = Outcome::default();
+        if self.inactive && !matches!(event.input, Input::Focus(true)) {
+            return result;
+        }
+        let mut hit = None;
+        let mut position = None;
+        result.target = match &event.input {
+            Input::Pointer {
+                id,
+                position: point,
+                change,
+            } => {
+                position = Some(*point);
+                let captured = self.capture(*id);
+                if *change != PointerChange::Cancel
+                    && (captured.is_none() || *change == PointerChange::Up(Button::Primary))
+                {
+                    hit = self.hit(world, *point, &mut result.visits);
+                }
+                captured.or(hit)
+            }
+            _ => self.focus,
+        };
+        let mut control = Control::default();
+        if let Some(target) = result.target {
+            let mut path = Vec::new();
+            let mut cursor = self.nodes[&target].parent;
+            while let Some(entity) = cursor {
+                if !world.contains(entity) {
+                    break;
+                }
+                path.push(entity);
+                cursor = self.nodes[&entity].parent;
+            }
+            result.depth = path.len() + 1;
+            let route = path
+                .iter()
+                .rev()
+                .map(|&id| (Phase::Capture, id))
+                .chain([(Phase::Target, target)])
+                .chain(path.iter().map(|&id| (Phase::Bubble, id)));
+            for (phase, current) in route {
+                let bounds = self.nodes[&current].placement.bounds;
+                let local = position.map(|[x, y]| [x - bounds.x, y - bounds.y]);
+                handler(
+                    world,
+                    Delivery {
+                        event,
+                        phase,
+                        target,
+                        current,
+                        local,
+                    },
+                    &mut control,
+                );
+                if control.stopped {
+                    break;
+                }
+            }
+        }
+        result.prevented = control.prevented;
+        result.mutated = !control.deferred.is_empty();
+        for change in control.deferred {
+            change(world);
+        }
+        self.reconcile(world);
+        let target = result.target.filter(|id| enabled(world, *id));
+        match &event.input {
+            Input::Focus(focused) => {
+                self.inactive = !*focused;
+                if !focused {
+                    self.captured.clear();
+                    self.set_focus(None);
+                }
+            }
+            Input::Pointer { id, change, .. } => match change {
+                PointerChange::Cancel => {
+                    self.captured.remove(id);
+                }
+                PointerChange::Down(Button::Primary) if !result.prevented => {
+                    self.set_focus(target.filter(|id| focusable(world, *id)));
+                    if let Some(target) = target {
+                        self.captured.insert(*id, target);
+                    }
+                }
+                PointerChange::Up(Button::Primary) => {
+                    let pressed = self.captured.remove(id);
+                    if !result.prevented && pressed == hit {
+                        result.activated = pressed;
+                    }
+                }
+                _ => {}
+            },
+            Input::Key {
+                key: Key::Tab,
+                pressed: true,
+                repeat: false,
+            } if !result.prevented => self.traverse(world, event.modifiers.shift),
+            Input::Key {
+                key: key @ (Key::Space | Key::Enter),
+                pressed,
+                repeat: false,
+            } => {
+                if *pressed {
+                    self.armed = target
+                        .filter(|id| !result.prevented && self.focus == Some(*id))
+                        .map(|id| (key.clone(), id));
+                } else if self.armed.as_ref().is_some_and(|(armed, _)| armed == key) {
+                    let (_, id) = self.armed.take().unwrap();
+                    if !result.prevented && Some(id) == self.focus {
+                        result.activated = Some(id);
+                    }
+                }
+            }
+            _ => {}
+        }
+        result
+    }
+}
+fn enabled(world: &World, id: Entity) -> bool {
+    world
+        .get::<Interactive>(id)
+        .is_some_and(|control| control.enabled)
+}
+fn focusable(world: &World, id: Entity) -> bool {
+    world
+        .get::<Interactive>(id)
+        .is_some_and(|control| control.enabled && control.focusable)
+}

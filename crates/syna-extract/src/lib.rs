@@ -189,33 +189,17 @@ fn collect(
     anchor: impl Fn(Entity) -> Option<VisualId>,
 ) -> Vec<(VisualRole, Visual)> {
     let mut visuals = Vec::new();
-    let Some((bounds, mut clip)) = layout.geometry(entity) else {
+    let Some(geometry) = layout.paint_geometry(world, entity) else {
         return visuals;
     };
-    let mut translation = [0., 0.];
-    let mut parent = None;
-    let mut cursor = Some(entity);
-    while let Some(node) = cursor {
-        if node != entity
-            && let Some(id) = anchor(node)
-        {
-            parent = Some(id);
-            break;
-        }
-        if let Some(value) = world.resolve(node, PaintStyle::CLIP) {
-            let mut region = value.value;
-            region.x -= translation[0];
-            region.y -= translation[1];
-            clip = clip.clipped_to(region);
-        }
-        if let Some(value) = world.resolve(node, PaintStyle::TRANSLATION) {
-            translation[0] += value.value[0];
-            translation[1] += value.value[1];
-        }
-        cursor = world.parent(node);
-    }
-    // Reserve the low bits for roles so extra runs never renumber siblings.
-    let order = (index as u64) << 32;
+    let syna_core::PaintGeometry {
+        bounds,
+        clip,
+        translation,
+        parent,
+    } = geometry;
+    let parent = parent.and_then(anchor);
+    let order = geometry.order(index);
     if let Some(fill) = world.resolve(entity, PaintStyle::BACKGROUND) {
         visuals.push((
             VisualRole::Background,

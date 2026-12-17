@@ -125,6 +125,15 @@ impl Gpu {
         self.scratch = texture(device, width, height);
         self.first = true;
     }
+    /// The retained texture uses logical pixels. The surface blitter scales
+    /// that image to the physical drawable on high-density displays.
+    pub fn size_surface(&mut self, width: u32, height: u32) {
+        if let Some(surface) = &mut self.surface
+            && (surface.config.width, surface.config.height) != (width, height)
+        {
+            self.context.resize_surface(surface, width, height);
+        }
+    }
     /// Vello rasterizes a full scratch frame. Only damaged pixels replace
     /// the retained image. None forces an independent full redraw.
     pub fn draw(&mut self, scene: &Scene, damage: Option<&[Rect]>) -> Result<Option<u64>, String> {

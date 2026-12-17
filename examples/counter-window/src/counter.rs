@@ -2,6 +2,7 @@ use std::{sync::Arc, time::Duration};
 use syna_core::{Background, PaintStyle, Rect, Size};
 use syna_core::{Entity, Label, Layout, Signal, TextStyle, World};
 use syna_extract::Extractor;
+use syna_input::{Dispatcher, Event, Interactive};
 use syna_scene::Transaction;
 use syna_text::Text;
 
@@ -18,6 +19,8 @@ pub struct Counter {
     label: Entity,
     signal: Signal<u64>,
     heading: Entity,
+    hint: Entity,
+    dispatcher: Dispatcher,
 
     panel: Entity,
     accents: [Entity; 2],
@@ -41,6 +44,7 @@ impl Default for Counter {
         let panel = world.spawn();
         let accents = [world.spawn(), world.spawn()];
         let viewports = std::array::from_fn(|_| world.spawn());
+        world.insert(viewports[1], Interactive::default()).unwrap();
         let label = world.spawn();
         let signal = world.signal(0);
         world
@@ -75,6 +79,8 @@ impl Default for Counter {
             label,
             signal,
             heading,
+            hint,
+            dispatcher: Dispatcher::default(),
 
             panel,
             accents,
@@ -84,6 +90,43 @@ impl Default for Counter {
     }
 }
 impl Counter {
+    pub fn interactive() -> Self {
+        let mut counter = Self::default();
+        counter
+            .world
+            .set(
+                counter.hint,
+                Label::TEXT,
+                "Click count or Tab then Space".into(),
+            )
+            .unwrap();
+        counter
+    }
+    pub fn input(&mut self, event: &Event) -> (bool, bool) {
+        let before = self.dispatcher.focus();
+        let outcome = self
+            .dispatcher
+            .dispatch(&mut self.world, event, |_, _, _| {});
+        let focused = self.dispatcher.focus();
+        if before != focused {
+            self.world
+                .set(
+                    self.label,
+                    TextStyle::COLOR,
+                    if focused.is_some() {
+                        0x70e2ccff
+                    } else {
+                        0xf4f7ffff
+                    },
+                )
+                .unwrap();
+        }
+        (
+            outcome.activated == Some(self.viewports[1]),
+            before != focused,
+        )
+    }
+
     pub fn mixed_heading(&mut self) {
         self.world
             .set(self.heading, Label::TEXT, "Count שלום مرحبا".into())
@@ -165,9 +208,12 @@ impl Counter {
             .layout
             .update(&mut self.world, frame, Duration::ZERO)
             .unwrap();
-        self.extractor
+        let transaction = self
+            .extractor
             .extract(&self.world, &self.layout, &stats)
-            .unwrap()
+            .unwrap();
+        self.dispatcher.commit(&self.world, &self.layout);
+        transaction
     }
 }
 #[test]
@@ -295,4 +341,32 @@ fn removing_accents_and_switching_fonts_preserves_the_count() {
     let restored = counter.update(1, 188, 360).unwrap();
     assert!(restored.ops.iter().any(|op| matches!(op, Op::Release(2))));
     assert_eq!(counter.extractor.id(counter.label, role), Some(count));
+}
+
+#[test]
+fn physical_cursor_hits_the_same_local_point_at_both_scales() {
+    use winit::{
+        dpi::PhysicalPosition,
+        event::{DeviceId, WindowEvent},
+    };
+    let mut counter = Counter::interactive();
+    counter.update(0, 640, 360).unwrap();
+    let mut host = crate::input::HostInput::default();
+    for scale in [1., 2.] {
+        let cursor = WindowEvent::CursorMoved {
+            device_id: DeviceId::dummy(),
+            position: PhysicalPosition::new(208. * scale, 173. * scale),
+        };
+        let event = host.translate(&cursor, scale, Duration::ZERO).unwrap();
+        let mut local = None;
+        let result = counter
+            .dispatcher
+            .dispatch(&mut counter.world, &event, |_, delivery, _| {
+                if delivery.phase == syna_input::Phase::Target {
+                    local = delivery.local;
+                }
+            });
+        assert_eq!(result.target, Some(counter.viewports[1]));
+        assert_eq!(local, Some([10., 10.]));
+    }
 }

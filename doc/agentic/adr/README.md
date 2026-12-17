@@ -15,6 +15,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0011 — Continue UI development on the host](0011-host-ui.md) — Accepted. Phases 7–12 remain on the host. Vesper integration is unscheduled.
 - [0012 — Shared shaped paragraphs](0012-shaped-text.md) — Accepted. Use Parley with explicit fonts and shared line metrics.
 - [0013 — Automatic scene extraction](0013-scene-extraction.md) — Accepted. Preserve visual roles and acknowledge retirement separately.
+- [0014 — Input dispatch and focus](0014-input-dispatch.md) — Accepted. Route events using committed UI geometry.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

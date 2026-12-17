@@ -1,15 +1,18 @@
 mod counter;
+mod input;
 use counter::Counter;
+use input::HostInput;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{sync::Arc, time::Instant};
+use syna_input::{Input, Key};
 use syna_render::{Event, Worker, cpu_frame};
 use syna_scene::Scene;
 use syna_wgpu::Gpu;
 use winit::{
     application::ApplicationHandler,
-    dpi::PhysicalSize,
-    event::{ElementState, MouseButton, WindowEvent},
+    dpi::LogicalSize,
+    event::WindowEvent,
     event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
-    keyboard::{Key, NamedKey},
     window::{Window, WindowId},
 };
 
@@ -120,7 +123,7 @@ fn replay(gpu: bool) -> Result<(), String> {
 
 enum Action {
     Credit,
-    Increment,
+    Replay,
     Resize,
     Minimize,
     Restore,
@@ -135,6 +138,9 @@ struct App {
     count: u64,
     recover: bool,
     hidden: bool,
+    start: Instant,
+    input: HostInput,
+    physical: Arc<AtomicU64>,
 }
 impl App {
     // Window-backed resources can require main-thread callbacks during drop.
@@ -148,11 +154,38 @@ impl App {
         }
     }
 
+    fn route(&mut self, event: &syna_input::Event) {
+        if matches!(
+            event.input,
+            Input::Key {
+                key: Key::Escape,
+                pressed: true,
+                ..
+            }
+        ) {
+            self.shutdown();
+            return;
+        }
+        let (activate, focus_changed) = self.counter.input(event);
+        if activate {
+            self.count += 1;
+        }
+        if activate || focus_changed {
+            self.send(false);
+        }
+    }
+
     fn send(&mut self, expose: bool) {
-        let size = self.window.as_ref().unwrap().inner_size();
+        let window = self.window.as_ref().unwrap();
+        let physical = window.inner_size();
+        let size = physical.to_logical::<u32>(window.scale_factor());
         if self.hidden || size.width == 0 || size.height == 0 {
             return;
         }
+        self.physical.store(
+            (u64::from(physical.width) << 32) | u64::from(physical.height),
+            Ordering::Relaxed,
+        );
         let transaction = self.counter.update(self.count, size.width, size.height);
         if self.recover {
             return;
@@ -175,7 +208,7 @@ impl ApplicationHandler<Action> for App {
                 .create_window(
                     Window::default_attributes()
                         .with_title("Syna · Counter")
-                        .with_inner_size(PhysicalSize::new(WIDTH, HEIGHT)),
+                        .with_inner_size(LogicalSize::new(WIDTH, HEIGHT)),
                 )
                 .unwrap(),
         );
@@ -185,6 +218,7 @@ impl ApplicationHandler<Action> for App {
         let mut gpu =
             Gpu::window(window.clone(), extent.0, extent.1).expect("initialize Vello surface");
         let proxy = self.proxy.clone();
+        let physical = self.physical.clone();
         let worker = Worker::spawn_with_retirement(
             2,
             2 * 1024 * 1024,
@@ -198,6 +232,8 @@ impl ApplicationHandler<Action> for App {
                     gpu.resize(next.0, next.1);
                     extent = next;
                 }
+                let size = physical.load(Ordering::Relaxed);
+                gpu.size_surface((size >> 32) as u32, size as u32);
                 let retired = gpu.draw(scene, Some(damage))?;
                 if smoke {
                     println!("Rendered epoch {} at {extent:?}", scene.epoch);
@@ -209,10 +245,9 @@ impl ApplicationHandler<Action> for App {
             let proxy = self.proxy.clone();
             std::thread::spawn(move || {
                 for action in [
-                    Action::Increment,
+                    Action::Replay,
                     Action::Resize,
                     Action::Minimize,
-                    Action::Increment,
                     Action::Restore,
                     Action::Finish,
                 ] {
@@ -238,12 +273,14 @@ impl ApplicationHandler<Action> for App {
         let window = self.window.as_ref().unwrap();
         match action {
             Action::Credit | Action::Stopped => {}
-            Action::Increment => {
-                self.count += 1;
-                self.send(false);
+            Action::Replay => {
+                for (event, expected) in input::trace(window.scale_factor()) {
+                    self.route(&event);
+                    assert_eq!(self.count, expected);
+                }
             }
             Action::Resize => {
-                let _ = window.request_inner_size(PhysicalSize::new(720, 420));
+                let _ = window.request_inner_size(LogicalSize::new(720, 420));
             }
             Action::Minimize => window.set_minimized(true),
             Action::Restore => {
@@ -296,25 +333,13 @@ impl ApplicationHandler<Action> for App {
                 }
             }
             WindowEvent::Resized(_) | WindowEvent::RedrawRequested => self.send(true),
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                ..
-            } => {
-                self.count += 1;
-                self.send(false)
-            }
-            WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
-                match event.logical_key {
-                    Key::Named(NamedKey::Space) => {
-                        self.count += 1;
-                        self.send(false)
-                    }
-                    Key::Named(NamedKey::Escape) => self.shutdown(),
-                    _ => {}
+            WindowEvent::ScaleFactorChanged { .. } => self.send(true),
+            _ => {
+                let scale = self.window.as_ref().unwrap().scale_factor();
+                if let Some(event) = self.input.translate(&event, scale, self.start.elapsed()) {
+                    self.route(&event);
                 }
             }
-            _ => {}
         }
     }
 }
@@ -331,7 +356,10 @@ fn main() -> Result<(), String> {
         proxy: events.create_proxy(),
         window: None,
         worker: None,
-        counter: Counter::default(),
+        counter: Counter::interactive(),
+        physical: Arc::new(AtomicU64::default()),
+        input: HostInput::default(),
+        start: Instant::now(),
         count: 0,
         recover: false,
         hidden: false,
@@ -395,5 +423,23 @@ fn recorded_frames_survive_a_rejected_delta() {
                 .zip(reference)
                 .all(|(left, right)| left.abs_diff(*right) <= 2)
         );
+    }
+}
+
+#[test]
+fn recorded_input_at_both_scales() {
+    for scale in [1., 2.] {
+        let mut counter = Counter::interactive();
+        let mut count = 0;
+        counter.update(count, WIDTH, HEIGHT).unwrap();
+        for (event, expected) in input::trace(scale) {
+            let (activated, changed) = counter.input(&event);
+            if activated {
+                count += 1;
+            }
+            let delta = counter.update(count, WIDTH, HEIGHT);
+            assert_eq!(delta.is_some(), activated || changed);
+            assert_eq!(count, expected, "{event:?}");
+        }
     }
 }

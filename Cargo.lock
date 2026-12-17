@@ -338,6 +338,7 @@ dependencies = [
  "epaint_default_fonts",
  "syna-core",
  "syna-extract",
+ "syna-input",
  "syna-render",
  "syna-scene",
  "syna-text",
@@ -2147,6 +2148,14 @@ dependencies = [
  "syna-core",
  "syna-render",
  "syna-scene",
+]
+
+[[package]]
+name = "syna-input"
+version = "0.1.0"
+dependencies = [
+ "syna-core",
+ "syna-extract",
 ]
 
 [[package]]
