@@ -1,5 +1,7 @@
 //! Platform-independent state for Syna's retained UI.
 
+mod paint;
+pub use paint::{Background, PaintStyle};
 mod layout;
 pub use layout::{FrameStats, LabelOutput, Layout, UpdateError, VirtualList};
 pub use syna_layout::{Constraints, Measurement, Rect, Size};

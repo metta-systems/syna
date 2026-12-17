@@ -1,0 +1,16 @@
+[package]
+name = "syna-extract"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-core.workspace = true
+syna-scene.workspace = true
+
+[dev-dependencies]
+syna-render.workspace = true
+
+[[bench]]
+name = "extract"
+harness = false

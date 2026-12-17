@@ -11,6 +11,13 @@ pub struct VisualId {
     generation: u32,
 }
 
+impl VisualId {
+    /// Compare allocator slots across generations for lifetime diagnostics.
+    pub fn same_slot(self, other: Self) -> bool {
+        self.slot == other.slot
+    }
+}
+
 #[derive(Default)]
 pub struct Ids {
     next: u32,
@@ -58,7 +65,7 @@ pub enum Paint {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Visual {
     pub parent: Option<VisualId>,
-    pub order: u32,
+    pub order: u64,
     pub bounds: Rect,
     pub clip: Rect,
     pub translation: [f32; 2],
@@ -142,6 +149,9 @@ impl Scene {
             ops,
         }
     }
+    pub fn fonts(&self) -> impl Iterator<Item = (u64, &Arc<[u8]>)> {
+        self.fonts.iter().map(|(&id, data)| (id, data))
+    }
     pub fn font(&self, id: u64) -> &Arc<[u8]> {
         &self.fonts[&id]
     }
@@ -154,6 +164,37 @@ impl Scene {
             || transaction.base.is_some_and(|base| base != self.epoch)
         {
             return Err(Error::Epoch);
+        }
+        // Edits confined to the payload or bounds cannot change descendant
+        // geometry. Validate every edit before writing any of them.
+        if transaction.base.is_some()
+            && transaction.ops.iter().all(|op| {
+                let Op::Set(id, new) = op else { return false };
+                self.visuals.get(id).is_some_and(|old| {
+                    old.parent == new.parent
+                        && old.order == new.order
+                        && old.translation == new.translation
+                        && old.clip == new.clip
+                })
+            })
+        {
+            let mut damage = Vec::new();
+            for op in &transaction.ops {
+                let Op::Set(id, new) = op else { unreachable!() };
+                for visual in [&self.visuals[id], new] {
+                    let item = self.resolve(*id, visual)?;
+                    if let Some(area) = item.bounds.intersect(item.clip) {
+                        damage.push(area);
+                    }
+                }
+            }
+            for op in &transaction.ops {
+                if let Op::Set(id, new) = op {
+                    self.visuals.insert(*id, new.clone());
+                }
+            }
+            self.epoch = transaction.epoch;
+            return Ok(damage);
         }
         let mut next = if transaction.base.is_some() {
             self.clone()
@@ -208,6 +249,56 @@ impl Scene {
     pub fn items(&self) -> Vec<Item<'_>> {
         self.flatten().expect("validated scene")
     }
+    fn resolve<'a>(&self, id: VisualId, visual: &'a Visual) -> Result<Item<'a>, Error> {
+        if let Paint::Glyphs { font, size, glyphs } = &visual.paint {
+            if !self.fonts.contains_key(font) {
+                return Err(Error::Resource);
+            }
+            if !size.is_finite()
+                || *size <= 0.
+                || glyphs
+                    .iter()
+                    .any(|glyph| !glyph.x.is_finite() || !glyph.y.is_finite())
+            {
+                return Err(Error::Geometry);
+            }
+        }
+        let mut path = Vec::new();
+        let mut current = Some(id);
+        let mut bounds = visual.bounds;
+        let mut clip = visual.clip;
+        while let Some(ancestor) = current {
+            if path.len() >= self.visuals.len() {
+                return Err(Error::Cycle);
+            }
+            let node = if ancestor == id {
+                visual
+            } else {
+                self.visuals.get(&ancestor).ok_or(Error::Visual)?
+            };
+            path.push((node.order, ancestor));
+            if !valid(node.clip) || !valid(node.bounds) {
+                return Err(Error::Geometry);
+            }
+            clip = clip.clipped_to(node.clip);
+            for rect in [&mut bounds, &mut clip] {
+                rect.x += node.translation[0];
+                rect.y += node.translation[1];
+            }
+            if !valid(bounds) || !valid(clip) {
+                return Err(Error::Geometry);
+            }
+            current = node.parent;
+        }
+        path.reverse();
+        Ok(Item {
+            path,
+            bounds,
+            clip,
+            visual,
+        })
+    }
+
     fn flatten(&self) -> Result<Vec<Item<'_>>, Error> {
         let mut items = Vec::new();
         let mut slots = BTreeSet::new();
@@ -215,49 +306,7 @@ impl Scene {
             if !slots.insert(id.slot) {
                 return Err(Error::Visual);
             }
-            if let Paint::Glyphs { font, size, glyphs } = &visual.paint {
-                if !self.fonts.contains_key(font) {
-                    return Err(Error::Resource);
-                }
-                if !size.is_finite()
-                    || *size <= 0.
-                    || glyphs
-                        .iter()
-                        .any(|glyph| !glyph.x.is_finite() || !glyph.y.is_finite())
-                {
-                    return Err(Error::Geometry);
-                }
-            }
-            let mut path = Vec::new();
-            let mut current = Some(id);
-            let mut bounds = visual.bounds;
-            let mut clip = visual.clip;
-            while let Some(ancestor) = current {
-                if path.len() >= self.visuals.len() {
-                    return Err(Error::Cycle);
-                }
-                let node = self.visuals.get(&ancestor).ok_or(Error::Visual)?;
-                path.push((node.order, ancestor));
-                if !valid(node.clip) || !valid(node.bounds) {
-                    return Err(Error::Geometry);
-                }
-                clip = clip.clipped_to(node.clip);
-                for rect in [&mut bounds, &mut clip] {
-                    rect.x += node.translation[0];
-                    rect.y += node.translation[1];
-                }
-                if !valid(bounds) || !valid(clip) {
-                    return Err(Error::Geometry);
-                }
-                current = node.parent;
-            }
-            path.reverse();
-            items.push(Item {
-                path,
-                bounds,
-                clip,
-                visual,
-            });
+            items.push(self.resolve(id, visual)?);
         }
         items.sort_by(|left, right| left.path.cmp(&right.path));
         Ok(items)
@@ -266,7 +315,7 @@ impl Scene {
 
 #[derive(PartialEq)]
 pub struct Item<'scene> {
-    path: Vec<(u32, VisualId)>,
+    path: Vec<(u64, VisualId)>,
     pub bounds: Rect,
     pub clip: Rect,
     pub visual: &'scene Visual,

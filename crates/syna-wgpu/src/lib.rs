@@ -127,7 +127,7 @@ impl Gpu {
     }
     /// Vello rasterizes a full scratch frame. Only damaged pixels replace
     /// the retained image. None forces an independent full redraw.
-    pub fn draw(&mut self, scene: &Scene, damage: Option<&[Rect]>) -> Result<(), String> {
+    pub fn draw(&mut self, scene: &Scene, damage: Option<&[Rect]>) -> Result<Option<u64>, String> {
         let handle = &self.context.devices[0];
         let (device, queue) = (&handle.device, &handle.queue);
         let (width, height) = (self.image.width(), self.image.height());
@@ -215,8 +215,10 @@ impl Gpu {
         self.frames.gpu_done(epoch);
         // wgpu owns swapchain lifetimes. Simulate a separate release one frame late.
         self.frames.release(epoch - 1);
+        // The current scene remains in use. All earlier submissions have
+        // now completed, including those preceding a recovery snapshot.
         self.frames.retired().for_each(drop);
-        Ok(())
+        Ok(scene.epoch.checked_sub(1))
     }
 
     pub fn readback(&self) -> Result<Vec<u8>, String> {

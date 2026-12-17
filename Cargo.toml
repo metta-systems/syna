@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/syna-core",
+    "crates/syna-extract",
     "crates/syna-layout",
     "crates/syna-reactive",
     "crates/syna-render",
@@ -20,6 +21,7 @@ publish = false
 
 [workspace.dependencies]
 syna-core = { path = "crates/syna-core" }
+syna-extract = { path = "crates/syna-extract" }
 syna-layout = { path = "crates/syna-layout" }
 syna-reactive = { path = "crates/syna-reactive" }
 syna-world = { path = "crates/syna-world" }

@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-extract.workspace = true
 epaint_default_fonts = "0.36.2"
 syna-text.workspace = true
 dejavu = "2.37.0"

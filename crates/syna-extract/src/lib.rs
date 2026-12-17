@@ -1,0 +1,289 @@
+//! Translate committed UI output into retained scene transactions.
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use syna_core::{Entity, FrameStats, Layout, PaintStyle, World};
+use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, VisualId};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub enum VisualRole {
+    Background,
+    Text { font: usize, occurrence: usize },
+}
+type Roles = BTreeMap<VisualRole, VisualId>;
+
+#[derive(Default)]
+pub struct Extractor {
+    scene: Scene,
+    ids: Ids,
+    roles: BTreeMap<Entity, Roles>,
+    fonts: BTreeMap<u64, usize>,
+    waiting: VecDeque<(u64, VisualId)>,
+    initialized: bool,
+    visited: usize,
+}
+
+impl Extractor {
+    pub fn scene(&self) -> &Scene {
+        &self.scene
+    }
+    pub fn visited(&self) -> usize {
+        self.visited
+    }
+    pub fn id(&self, entity: Entity, role: VisualRole) -> Option<VisualId> {
+        self.roles.get(&entity)?.get(&role).copied()
+    }
+    /// The backend confirms that all uses through this scene epoch ended.
+    pub fn retire_through(&mut self, epoch: u64) {
+        while self.waiting.front().is_some_and(|(last, _)| *last <= epoch) {
+            let (_, id) = self.waiting.pop_front().unwrap();
+            self.ids.retire(id);
+        }
+    }
+    /// Call once after each successful layout commit. A failed extraction
+    /// leaves the previous scene intact and forces a complete retry.
+    pub fn extract(
+        &mut self,
+        world: &World,
+        layout: &Layout,
+        frame: &FrameStats,
+    ) -> Result<Option<Transaction>, Error> {
+        self.visited = 0;
+        let full = !self.initialized || frame.tree_changed;
+        if !full
+            && frame.changed.is_empty()
+            && frame.removed.is_empty()
+            && frame.geometry_changed.is_empty()
+        {
+            return Ok(None);
+        }
+        let tree = world.traversal();
+        let mut indices = BTreeSet::new();
+        let mut replacements = BTreeMap::<Entity, Roles>::new();
+        if full {
+            indices.extend(0..tree.preorder().len());
+            for &entity in self.roles.keys() {
+                if !world.contains(entity) {
+                    replacements.insert(entity, Roles::new());
+                }
+            }
+        } else {
+            for &entity in frame
+                .changed
+                .iter()
+                .chain(&frame.removed)
+                .chain(&frame.geometry_changed)
+            {
+                if let Some(range) = tree.subtree_range(entity) {
+                    indices.extend(range);
+                }
+            }
+        }
+        let base = self.scene.epoch;
+        let mut ops = Vec::new();
+        let mut fonts = self.fonts.clone();
+        let mut allocated = Vec::new();
+        let mut destroyed = Vec::new();
+        self.initialized = false;
+        for index in indices {
+            self.visited += 1;
+            let entity = tree.preorder()[index].entity;
+            let mut roles = Roles::new();
+            let visuals = collect(world, layout, entity, index, |ancestor| {
+                replacements
+                    .get(&ancestor)
+                    .or_else(|| self.roles.get(&ancestor))?
+                    .get(&VisualRole::Background)
+                    .copied()
+            });
+            for (role, mut visual) in visuals {
+                if matches!(role, VisualRole::Text { .. })
+                    && let Some(&background) = roles.get(&VisualRole::Background)
+                {
+                    visual.parent = Some(background);
+                    visual.translation = [0., 0.];
+                }
+                let id = if let Some(id) = self.id(entity, role) {
+                    if self.scene.visual(id) != Some(&visual) {
+                        ops.push(Op::Set(id, visual));
+                    }
+                    id
+                } else {
+                    let id = self.ids.allocate();
+                    allocated.push(id);
+                    if let VisualRole::Text { font, .. } = role {
+                        *fonts.entry(font as u64 + 1).or_default() += 1;
+                    }
+                    ops.push(Op::Create(id, visual));
+                    id
+                };
+                roles.insert(role, id);
+            }
+            replacements.insert(entity, roles);
+        }
+        for (entity, new) in &replacements {
+            if let Some(old) = self.roles.get(entity) {
+                for (role, &id) in old {
+                    if !new.contains_key(role) {
+                        if let VisualRole::Text { font, .. } = role {
+                            *fonts.get_mut(&(*font as u64 + 1)).unwrap() -= 1;
+                        }
+                        destroyed.push(id);
+                        ops.push(Op::Destroy(id));
+                    }
+                }
+            }
+        }
+        fonts.retain(|_, count| *count != 0);
+        let mut resources = Vec::new();
+        for (id, bytes) in self.scene.fonts() {
+            if !fonts.contains_key(&id) || layout.font(id as usize - 1) != Some(bytes) {
+                resources.push(Op::Release(id));
+            }
+        }
+        for &id in fonts.keys() {
+            let bytes = layout.font(id as usize - 1).expect("shaped font");
+            if !self.fonts.contains_key(&id) || self.scene.font(id) != bytes {
+                resources.push(Op::Load(id, bytes.clone()));
+            }
+        }
+        if !resources.is_empty() {
+            resources.append(&mut ops);
+            ops = resources;
+        }
+        if ops.is_empty() {
+            self.initialized = true;
+            return Ok(None);
+        }
+        let transaction = Transaction {
+            base: Some(base),
+            epoch: base + 1,
+            ops,
+        };
+        if let Err(error) = self.scene.apply(&transaction) {
+            for id in allocated {
+                self.ids.retire(id)
+            }
+            return Err(error);
+        }
+        self.waiting
+            .extend(destroyed.into_iter().map(|id| (base, id)));
+        self.fonts = fonts;
+        for (entity, roles) in replacements {
+            if roles.is_empty() {
+                self.roles.remove(&entity);
+            } else {
+                self.roles.insert(entity, roles);
+            }
+        }
+        self.initialized = true;
+        Ok(Some(transaction))
+    }
+}
+
+// A background anchors its descendants. Fold intervening non-painting
+// ancestors into the clip and translation, without allocating dummy visuals.
+fn collect(
+    world: &World,
+    layout: &Layout,
+    entity: Entity,
+    index: usize,
+    anchor: impl Fn(Entity) -> Option<VisualId>,
+) -> Vec<(VisualRole, Visual)> {
+    let mut visuals = Vec::new();
+    let Some((bounds, mut clip)) = layout.geometry(entity) else {
+        return visuals;
+    };
+    let mut translation = [0., 0.];
+    let mut parent = None;
+    let mut cursor = Some(entity);
+    while let Some(node) = cursor {
+        if node != entity
+            && let Some(id) = anchor(node)
+        {
+            parent = Some(id);
+            break;
+        }
+        if let Some(value) = world.resolve(node, PaintStyle::CLIP) {
+            let mut region = value.value;
+            region.x -= translation[0];
+            region.y -= translation[1];
+            clip = clip.clipped_to(region);
+        }
+        if let Some(value) = world.resolve(node, PaintStyle::TRANSLATION) {
+            translation[0] += value.value[0];
+            translation[1] += value.value[1];
+        }
+        cursor = world.parent(node);
+    }
+    // Reserve the low bits for roles so extra runs never renumber siblings.
+    let order = (index as u64) << 32;
+    if let Some(fill) = world.resolve(entity, PaintStyle::BACKGROUND) {
+        visuals.push((
+            VisualRole::Background,
+            Visual {
+                parent,
+                order,
+                bounds: fill.value.bounds.unwrap_or(bounds),
+                clip,
+                translation,
+                color: fill.value.color,
+                paint: Paint::Solid,
+            },
+        ));
+    }
+    let Some(label) = layout.label(entity) else {
+        return visuals;
+    };
+    let Some(paragraph) = &label.paragraph else {
+        return visuals;
+    };
+    let mut area = bounds;
+    if let Some(ink) = paragraph.ink {
+        let left = ink.x.min(0.).floor();
+        let top = ink.y.min(0.).floor();
+        area.x += left;
+        area.y += top;
+        area.size.width = paragraph.size.width.max(ink.x + ink.size.width).ceil() - left;
+        area.size.height = paragraph.size.height.max(ink.y + ink.size.height).ceil() - top;
+    }
+    let mut counts = BTreeMap::<usize, usize>::new();
+    for (position, run) in paragraph
+        .lines
+        .iter()
+        .flat_map(|line| &line.runs)
+        .enumerate()
+    {
+        let occurrence = counts.entry(run.font).or_default();
+        let role = VisualRole::Text {
+            font: run.font,
+            occurrence: *occurrence,
+        };
+        *occurrence += 1;
+        let glyphs = run
+            .glyphs
+            .iter()
+            .map(|glyph| Glyph {
+                id: glyph.id,
+                x: glyph.x + (bounds.x - area.x),
+                y: glyph.y + (bounds.y - area.y),
+            })
+            .collect();
+        let paint = Paint::Glyphs {
+            font: run.font as u64 + 1,
+            size: run.size,
+            glyphs,
+        };
+        visuals.push((
+            role,
+            Visual {
+                parent,
+                order: order + 1 + position as u64,
+                bounds: area,
+                clip,
+                translation,
+                color: label.color,
+                paint,
+            },
+        ));
+    }
+    visuals
+}

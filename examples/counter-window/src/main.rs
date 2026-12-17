@@ -41,13 +41,13 @@ fn replay(gpu: bool) -> Result<(), String> {
         None
     };
     for count in [0, 1, 1] {
-        let Some(transaction) = counter.update(count, WIDTH, HEIGHT, false) else {
+        let Some(transaction) = counter.update(count, WIDTH, HEIGHT) else {
             assert_eq!(scene.epoch, 2);
             println!("idle, no submission");
             continue;
         };
         let damage = scene.apply(&transaction).unwrap();
-        assert_eq!(scene, counter.scene);
+        assert_eq!(&scene, counter.extractor.scene());
         println!("label {:?}", scene.items()[5].bounds);
         let start = Instant::now();
         let pixels = cpu_frame(&scene, WIDTH as u16, HEIGHT as u16);
@@ -81,9 +81,9 @@ fn replay(gpu: bool) -> Result<(), String> {
     }
     counter.mixed_heading();
     let width = 188;
-    let journal = counter.update(1, width, HEIGHT, false).unwrap();
+    let journal = counter.update(1, width, HEIGHT).unwrap();
     let damage = scene.apply(&journal).unwrap();
-    assert_eq!(scene, counter.scene);
+    assert_eq!(&scene, counter.extractor.scene());
     let pixels = cpu_frame(&scene, width as u16, HEIGHT as u16);
     let ink = |data: &[u8]| {
         let mut points = Vec::new();
@@ -153,13 +153,15 @@ impl App {
         if self.hidden || size.width == 0 || size.height == 0 {
             return;
         }
-        if let Some(transaction) = self
-            .counter
-            .update(self.count, size.width, size.height, expose)
-            && !self.recover
-            && self.worker.as_mut().unwrap().offer(transaction).is_err()
-        {
-            self.recover = true
+        let transaction = self.counter.update(self.count, size.width, size.height);
+        if self.recover {
+            return;
+        }
+        let worker = self.worker.as_mut().unwrap();
+        if let Some(transaction) = transaction {
+            self.recover = worker.offer(transaction).is_err();
+        } else if expose {
+            worker.request_redraw();
         }
     }
 }
@@ -183,7 +185,7 @@ impl ApplicationHandler<Action> for App {
         let mut gpu =
             Gpu::window(window.clone(), extent.0, extent.1).expect("initialize Vello surface");
         let proxy = self.proxy.clone();
-        let worker = Worker::spawn(
+        let worker = Worker::spawn_with_retirement(
             2,
             2 * 1024 * 1024,
             move || {
@@ -196,11 +198,11 @@ impl ApplicationHandler<Action> for App {
                     gpu.resize(next.0, next.1);
                     extent = next;
                 }
-                gpu.draw(scene, Some(damage))?;
+                let retired = gpu.draw(scene, Some(damage))?;
                 if smoke {
                     println!("Rendered epoch {} at {extent:?}", scene.epoch);
                 }
-                Ok(())
+                Ok(retired)
             },
         );
         if smoke {
@@ -256,7 +258,7 @@ impl ApplicationHandler<Action> for App {
                     "Restored at {:?}, count {}, epoch {}",
                     window.inner_size(),
                     self.count,
-                    self.counter.scene.epoch
+                    self.counter.extractor.scene().epoch
                 );
                 self.shutdown();
                 return;
@@ -265,6 +267,7 @@ impl ApplicationHandler<Action> for App {
         let worker = self.worker.as_mut().unwrap();
         while let Some(event) = worker.poll() {
             match event {
+                Event::Retired { through } => self.counter.extractor.retire_through(through),
                 Event::Failed(error) => {
                     eprintln!("{error}");
                     self.shutdown();
@@ -275,7 +278,9 @@ impl ApplicationHandler<Action> for App {
             }
         }
         if self.recover && worker.queued() == 0 {
-            self.recover = worker.offer(self.counter.scene.snapshot()).is_err();
+            self.recover = worker
+                .offer(self.counter.extractor.scene().snapshot())
+                .is_err();
         }
     }
     fn window_event(&mut self, _events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -358,13 +363,15 @@ fn recorded_frames_survive_a_rejected_delta() {
         let [width, height, count, epoch, x, y, label_width, label_height] = values[..] else {
             panic!("bad reference")
         };
-        if let Some(mut journal) = counter.update(count.into(), width, height, false) {
+        if let Some(mut journal) = counter.update(count.into(), width, height) {
             if epoch == 2 {
                 let previous = consumer.clone();
                 journal.ops.push(Op::Release(1));
                 assert_eq!(consumer.apply(&journal), Err(Error::Resource));
                 assert_eq!(consumer, previous);
-                consumer.apply(&counter.scene.snapshot()).unwrap();
+                consumer
+                    .apply(&counter.extractor.scene().snapshot())
+                    .unwrap();
             } else {
                 consumer.apply(&journal).unwrap();
             }

@@ -64,6 +64,7 @@ pub struct Text {
     context: LayoutContext<()>,
     families: Vec<FontFamilyName<'static>>,
     sources: Vec<Blob<u8>>,
+    bytes: Vec<Arc<[u8]>>,
     cache: VecDeque<Cached>,
     budget: usize,
     stats: Stats,
@@ -79,7 +80,8 @@ impl Text {
         let mut fonts = FontContext::new();
         let mut families = Vec::new();
         let mut sources = Vec::new();
-        for bytes in stack {
+        let stack: Vec<_> = stack.into_iter().collect();
+        for bytes in stack.iter().cloned() {
             if ttf_parser::fonts_in_collection(&bytes).is_some() {
                 return Err("font collections are unsupported");
             }
@@ -99,10 +101,14 @@ impl Text {
             context: LayoutContext::new(),
             families,
             sources,
+            bytes: stack,
             cache: VecDeque::new(),
             budget,
             stats: Stats::default(),
         })
+    }
+    pub fn font(&self, index: usize) -> Option<&Arc<[u8]>> {
+        self.bytes.get(index)
     }
     pub fn stats(&self) -> Stats {
         self.stats

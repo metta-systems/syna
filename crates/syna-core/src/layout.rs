@@ -25,6 +25,9 @@ pub struct LabelOutput {
 pub struct FrameStats {
     pub passes: [usize; 7],
     pub changed: Vec<Entity>,
+    /// A sibling move can affect paint even if geometry is unchanged.
+    pub tree_changed: bool,
+    pub geometry_changed: Vec<Entity>,
     pub removed: Vec<Entity>,
     pub metadata: Vec<crate::PropertyChange>,
     pub measured: usize,
@@ -94,6 +97,12 @@ impl Layout {
         self.state.text.as_ref().map(|(engine, _)| engine.stats())
     }
 
+    pub fn font(&self, index: usize) -> Option<&Arc<[u8]>> {
+        self.state.text.as_ref()?.0.font(index)
+    }
+    pub fn geometry(&self, entity: Entity) -> Option<(Rect, Rect)> {
+        self.state.geometry(entity)
+    }
     pub fn label(&self, entity: Entity) -> Option<&LabelOutput> {
         self.state.labels.get(&entity)
     }
@@ -162,6 +171,7 @@ impl Layout {
             }
         }
         for edit in world.drain_tree_edits() {
+            stats.tree_changed = true;
             match edit {
                 TreeEdit::Spawn(entity) => scheduler.invalidate(entity, MEASURE),
                 TreeEdit::Move {
@@ -239,6 +249,19 @@ impl Layout {
 }
 
 impl State {
+    fn geometry(&self, entity: Entity) -> Option<(Rect, Rect)> {
+        let node = self.nodes.get(&entity)?;
+        Some((
+            self.labels.get(&entity).map_or(
+                Rect {
+                    size: node.measured.size,
+                    ..node.slot
+                },
+                |output| output.bounds,
+            ),
+            node.clip,
+        ))
+    }
     fn invalidate_path(&mut self, world: &World, entity: Entity) {
         let mut current = entity;
         loop {
@@ -297,6 +320,7 @@ impl State {
             slots.push((root, slot, clip));
             while let Some((entity, slot, clip)) = slots.pop() {
                 stats.arranged += 1;
+                let previous = self.geometry(entity);
                 self.measure(world, entity, slot.size, stats);
                 let node = self.nodes.get_mut(&entity).unwrap();
                 node.slot = slot;
@@ -321,6 +345,9 @@ impl State {
                     }
                 } else if self.labels.remove(&entity).is_some() {
                     stats.removed.push(entity);
+                }
+                if previous != self.geometry(entity) {
+                    stats.geometry_changed.push(entity);
                 }
                 let mut remaining = Rect {
                     size: measured.size,

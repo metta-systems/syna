@@ -11,10 +11,14 @@ pub enum Event {
         bytes: usize,
         result: Result<(), Error>,
     },
+    Retired {
+        through: u64,
+    },
+    Redrawn,
     Failed(String),
 }
 pub struct Worker {
-    sender: Option<mpsc::SyncSender<Transaction>>,
+    sender: Option<mpsc::SyncSender<Option<Transaction>>>,
     events: mpsc::Receiver<Event>,
     thread: Option<thread::JoinHandle<()>>,
     limit: usize,
@@ -22,6 +26,7 @@ pub struct Worker {
     queued: usize,
     bytes: usize,
     pending: Option<Transaction>,
+    redraw: bool,
 }
 
 impl Worker {
@@ -33,28 +38,64 @@ impl Worker {
         wake: impl Fn() + Send + 'static,
         mut render: impl FnMut(&Scene, &[Rect], &[Op]) -> Result<(), String> + Send + 'static,
     ) -> Self {
+        Self::spawn_with_retirement(limit, byte_limit, wake, move |scene, damage, ops| {
+            render(scene, damage, ops)?;
+            Ok(None)
+        })
+    }
+
+    /// The callback reports the last fully retired scene epoch, independently
+    /// of the applied epoch and any backend submission counter.
+    pub fn spawn_with_retirement(
+        limit: usize,
+        byte_limit: usize,
+        wake: impl Fn() + Send + 'static,
+        mut render: impl FnMut(&Scene, &[Rect], &[Op]) -> Result<Option<u64>, String> + Send + 'static,
+    ) -> Self {
         assert!(limit > 0);
-        let (sender, receiver) = mpsc::sync_channel::<Transaction>(limit);
+        // Reserve one control slot for a coalesced window expose.
+        let (sender, receiver) = mpsc::sync_channel::<Option<Transaction>>(limit + 1);
         let (feedback, events) = mpsc::channel();
         let thread = thread::spawn(move || {
             let mut scene = Scene::default();
-            for journal in receiver {
-                let result = scene.apply(&journal);
-                let event = Event::Applied {
-                    epoch: journal.epoch,
-                    bytes: journal.bytes(),
-                    result: result.as_ref().map(|_| ()).map_err(|error| *error),
-                };
-                if feedback.send(event).is_err() {
-                    break;
-                }
-                wake();
-                if let Ok(damage) = result
-                    && let Err(error) = render(&scene, &damage, &journal.ops)
-                {
-                    let _ = feedback.send(Event::Failed(error));
+            let mut retired = 0;
+            for message in receiver {
+                let (damage, ops) = if let Some(journal) = message {
+                    let result = scene.apply(&journal);
+                    let event = Event::Applied {
+                        epoch: journal.epoch,
+                        bytes: journal.bytes(),
+                        result: result.as_ref().map(|_| ()).map_err(|error| *error),
+                    };
+                    if feedback.send(event).is_err() {
+                        break;
+                    }
                     wake();
-                    break;
+                    let Ok(damage) = result else { continue };
+                    (damage, journal.ops)
+                } else {
+                    if feedback.send(Event::Redrawn).is_err() {
+                        break;
+                    }
+                    wake();
+                    if scene.epoch == 0 {
+                        continue;
+                    }
+                    (Vec::new(), Vec::new())
+                };
+                match render(&scene, &damage, &ops) {
+                    Ok(Some(through)) if through > retired => {
+                        assert!(through < scene.epoch);
+                        retired = through;
+                        let _ = feedback.send(Event::Retired { through });
+                        wake();
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        let _ = feedback.send(Event::Failed(error));
+                        wake();
+                        break;
+                    }
                 }
             }
         });
@@ -67,6 +108,7 @@ impl Worker {
             queued: 0,
             bytes: 0,
             pending: None,
+            redraw: false,
         }
     }
 
@@ -75,7 +117,7 @@ impl Worker {
             let bytes = transaction.bytes();
             if self.queued < self.limit && bytes <= self.byte_limit - self.bytes {
                 let message = self.pending.take().unwrap();
-                match self.sender.as_ref().unwrap().try_send(message) {
+                match self.sender.as_ref().unwrap().try_send(Some(message)) {
                     Ok(()) => {
                         self.queued += 1;
                         self.bytes += bytes;
@@ -83,7 +125,7 @@ impl Worker {
                     Err(
                         mpsc::TrySendError::Full(message)
                         | mpsc::TrySendError::Disconnected(message),
-                    ) => self.pending = Some(message),
+                    ) => self.pending = message,
                 }
             }
         }
@@ -110,6 +152,12 @@ impl Worker {
         self.flush();
         Ok(())
     }
+    /// Re-present the retained image without advancing the scene epoch.
+    pub fn request_redraw(&mut self) {
+        if !self.redraw && self.queued == 0 {
+            self.redraw = self.sender.as_ref().unwrap().try_send(None).is_ok();
+        }
+    }
     pub fn queued(&self) -> usize {
         self.queued
     }
@@ -121,6 +169,9 @@ impl Worker {
     }
     pub fn poll(&mut self) -> Option<Event> {
         let event = self.events.try_recv().ok()?;
+        if matches!(event, Event::Redrawn) {
+            self.redraw = false;
+        }
         if let Event::Applied { bytes, .. } = &event {
             self.bytes -= bytes;
             self.queued -= 1;
