@@ -1,0 +1,95 @@
+use crate::{LabelHandle, Ui};
+use syna_animation::{Frame, Rgba, Timing, Transition};
+use syna_core::{Component, Entity, PaintStyle, World};
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ButtonMotion {
+    fill: Transition<Rgba>,
+    offset: Transition<[f32; 2]>,
+}
+impl Component for ButtonMotion {}
+impl ButtonMotion {
+    pub fn translate(world: &mut World, entity: Entity, held: bool, frame: &mut Frame) {
+        let Some(mut motion) = world.get::<Self>(entity).copied() else {
+            return;
+        };
+        let destination = if held { [0., 2.] } else { [0., 0.] };
+        motion.offset.retarget(
+            frame.now,
+            destination,
+            Timing::millis(if held { 80 } else { 120 }),
+        );
+        let offset = frame.sample(&mut motion.offset);
+        if offset != [0., 0.] || world.resolve(entity, PaintStyle::OFFSET).is_some() {
+            world.set(entity, PaintStyle::OFFSET, offset).unwrap();
+        }
+        world.insert(entity, motion).unwrap();
+    }
+    pub fn color(
+        world: &mut World,
+        entity: Entity,
+        target: u32,
+        timing: Timing,
+        frame: &mut Frame,
+    ) -> u32 {
+        let mut motion = world.get::<Self>(entity).copied().unwrap_or(Self {
+            fill: Transition::settled(Rgba(target)),
+            offset: Transition::settled([0., 0.]),
+        });
+        motion.fill.retarget(frame.now, Rgba(target), timing);
+        let color = frame.sample(&mut motion.fill);
+        world.insert(entity, motion).unwrap();
+        color.0
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Reveal {
+    initialized: bool,
+    progress: Transition<f32>,
+}
+impl Component for Reveal {}
+impl LabelHandle {
+    /// Fade in changed text and move it up to its resting baseline.
+    pub fn reveal_on_change(self, ui: &mut Ui) {
+        ui.world
+            .insert(
+                self.0,
+                Reveal {
+                    initialized: false,
+                    progress: Transition::settled(1.),
+                },
+            )
+            .unwrap();
+    }
+}
+impl Ui {
+    pub(crate) fn sample_labels(&mut self, frame: &mut Frame) {
+        let labels: Vec<_> = self
+            .world
+            .iter::<Reveal>()
+            .map(|(entity, reveal)| (entity, *reveal))
+            .collect();
+        for (entity, mut reveal) in labels {
+            let Some(label) = self.layout.label(entity) else {
+                continue;
+            };
+            let changed = self
+                .semantics(entity)
+                .is_some_and(|previous| previous.name != label.accessible_name);
+            if reveal.initialized && changed && reveal.progress.value(frame.now) == 1. {
+                reveal.progress = Transition::settled(0.);
+                reveal.progress.retarget(frame.now, 1., Timing::millis(180));
+            }
+            reveal.initialized = true;
+            let progress = frame.sample(&mut reveal.progress);
+            self.world
+                .set(entity, PaintStyle::OPACITY, 0.25 + 0.75 * progress)
+                .unwrap();
+            self.world
+                .set(entity, PaintStyle::OFFSET, [0., 5. * (1. - progress)])
+                .unwrap();
+            self.world.insert(entity, reveal).unwrap();
+        }
+    }
+}

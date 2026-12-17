@@ -200,6 +200,8 @@ fn collect(
     } = geometry;
     let parent = parent.and_then(anchor);
     let order = geometry.order(index);
+    let opacity = world.resolve(entity, PaintStyle::OPACITY).unwrap().value;
+    let tint = |color: u32| (color & 0xffffff00) | ((color & 255) as f32 * opacity).round() as u32;
     if let Some(fill) = world.resolve(entity, PaintStyle::BACKGROUND) {
         visuals.push((
             VisualRole::Background,
@@ -209,7 +211,7 @@ fn collect(
                 bounds: fill.value.bounds.unwrap_or(bounds),
                 clip,
                 translation,
-                color: fill.value.color,
+                color: tint(fill.value.color),
                 paint: Paint::Solid,
             },
         ));
@@ -264,7 +266,7 @@ fn collect(
                 bounds: area,
                 clip,
                 translation,
-                color: label.color,
+                color: tint(label.color),
                 paint,
             },
         ));

@@ -169,6 +169,10 @@ impl Layout {
         }
     }
 
+    pub fn set_animation_deadline(&mut self, deadline: Option<Duration>) {
+        self.scheduler.set_animation_deadline(deadline);
+    }
+
     pub fn repaint_at(&mut self, entity: Entity, deadline: Duration) {
         self.scheduler.schedule_at(deadline, entity, PAINT);
     }

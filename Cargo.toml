@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/syna-animation",
     "crates/syna-core",
     "crates/syna-extract",
     "crates/syna-input",
@@ -22,6 +23,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+syna-animation = { path = "crates/syna-animation" }
 syna-core = { path = "crates/syna-core" }
 syna-extract = { path = "crates/syna-extract" }
 syna-input = { path = "crates/syna-input" }

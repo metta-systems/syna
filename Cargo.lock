@@ -2134,6 +2134,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-animation"
+version = "0.1.0"
+
+[[package]]
 name = "syna-core"
 version = "0.1.0"
 dependencies = [
@@ -2208,6 +2212,7 @@ dependencies = [
 name = "syna-widgets"
 version = "0.1.0"
 dependencies = [
+ "syna-animation",
  "syna-core",
  "syna-input",
 ]

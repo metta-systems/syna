@@ -13,6 +13,8 @@ pub struct PaintStyle {
     pub background: Local<Background>,
     pub clip: Local<Rect>,
     pub translation: Local<[f32; 2]>,
+    pub offset: Local<[f32; 2]>,
+    pub opacity: Local<f32>,
 }
 
 fn valid(rect: &Rect) -> bool {
@@ -26,6 +28,8 @@ impl Component for PaintStyle {
         registry.register(Self::BACKGROUND);
         registry.register(Self::CLIP);
         registry.register(Self::TRANSLATION);
+        registry.register(Self::OFFSET);
+        registry.register(Self::OPACITY);
     }
 }
 static BACKGROUND: Property<PaintStyle, Background> = Property {
@@ -58,7 +62,31 @@ static TRANSLATION: Property<PaintStyle, [f32; 2]> = Property {
     equal: PartialEq::eq,
     affects: passes::EXTRACT | passes::HIT_TEST,
 };
+static OFFSET: Property<PaintStyle, [f32; 2]> = Property {
+    name: "offset",
+    read: |style| &style.offset,
+    write: |style| &mut style.offset,
+    inherit: false,
+    default: None,
+    validate: |value| value.iter().all(|coordinate| coordinate.is_finite()),
+    equal: PartialEq::eq,
+    affects: passes::EXTRACT | passes::HIT_TEST,
+};
+static OPACITY: Property<PaintStyle, f32> = Property {
+    name: "opacity",
+    read: |style| &style.opacity,
+    write: |style| &mut style.opacity,
+    inherit: false,
+    default: Some(|| 1.),
+    validate: |value| (0.0..=1.0).contains(value),
+    equal: PartialEq::eq,
+    affects: passes::EXTRACT,
+};
 impl PaintStyle {
+    /// Presentation offset added to the authored translation.
+    pub const OFFSET: &'static Property<Self, [f32; 2]> = &OFFSET;
+    /// Multiplies the alpha of this entity's visuals.
+    pub const OPACITY: &'static Property<Self, f32> = &OPACITY;
     pub const BACKGROUND: &'static Property<Self, Background> = &BACKGROUND;
     pub const CLIP: &'static Property<Self, Rect> = &CLIP;
     pub const TRANSLATION: &'static Property<Self, [f32; 2]> = &TRANSLATION;
@@ -115,7 +143,10 @@ impl Layout {
                 region.y -= translation[1];
                 clip = clip.clipped_to(region);
             }
-            if let Some(value) = world.resolve(node, PaintStyle::TRANSLATION) {
+            for property in [PaintStyle::TRANSLATION, PaintStyle::OFFSET] {
+                let Some(value) = world.resolve(node, property) else {
+                    continue;
+                };
                 translation[0] += value.value[0];
                 translation[1] += value.value[1];
             }

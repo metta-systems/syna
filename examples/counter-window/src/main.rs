@@ -14,7 +14,7 @@ use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     event::WindowEvent,
-    event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     window::{Window, WindowId},
 };
 
@@ -194,9 +194,12 @@ struct App {
     worker: Option<Worker>,
     counter: WidgetCounter,
     recover: bool,
+    commands: syna_render::AnimationCommands,
+    smoke: bool,
     hidden: bool,
     presented: bool,
     start: Instant,
+    next_frame: Option<Instant>,
     input: HostInput,
     physical: Arc<AtomicU64>,
 }
@@ -233,16 +236,25 @@ impl App {
         let physical = window.inner_size();
         let size = physical.to_logical::<f32>(window.scale_factor());
         if self.hidden || size.width == 0. || size.height == 0. {
+            self.next_frame = None;
             return;
         }
         self.physical.store(
             (u64::from(physical.width) << 32) | u64::from(physical.height),
             Ordering::Relaxed,
         );
-        let (_, transaction) = self.counter.update(size.width, size.height);
+        let (stats, transaction) =
+            self.counter
+                .update_at(size.width, size.height, self.start.elapsed());
+        self.next_frame = stats
+            .next_deadline
+            .and_then(|deadline| self.start.checked_add(deadline));
         let limits = ClientBounds::new(self.counter.window_size());
         limits.apply(window, self.limits);
         self.limits = Some(limits);
+        if let Some(journal) = &transaction {
+            self.commands.record(journal);
+        }
         if self.recover {
             return;
         }
@@ -255,8 +267,42 @@ impl App {
     }
 }
 impl ApplicationHandler<Action> for App {
+    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        if self.worker.is_none() || self.hidden {
+            events.set_control_flow(ControlFlow::Wait);
+            return;
+        }
+        let now = Instant::now();
+        if let Some(due) = self.next_frame
+            && due <= now
+        {
+            let before = self.counter.extractor.scene().epoch;
+            self.send(false);
+            if self.smoke {
+                println!(
+                    "animation_us,{}, {}, {}",
+                    (now - self.start).as_micros(),
+                    (now - due).as_micros(),
+                    self.counter.extractor.scene().epoch - before
+                );
+            }
+        }
+        events.set_control_flow(
+            self.next_frame
+                .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
+        );
+    }
+    fn suspended(&mut self, events: &ActiveEventLoop) {
+        self.hidden = true;
+        self.next_frame = None;
+        events.set_control_flow(ControlFlow::Wait);
+    }
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.window.is_some() {
+            self.hidden = false;
+            if self.worker.is_some() {
+                self.send(true);
+            }
             return;
         }
         let sizing = self.counter.window_size();
@@ -274,7 +320,7 @@ impl ApplicationHandler<Action> for App {
         );
         let size = window.inner_size();
         let mut extent = (size.width.max(1), size.height.max(1));
-        let smoke = std::env::args().nth(1).as_deref() == Some("--smoke");
+        let smoke = self.smoke;
         let mut gpu =
             Gpu::window(window.clone(), extent.0, extent.1).expect("initialize Vello surface");
         let proxy = self.proxy.clone();
@@ -369,6 +415,7 @@ impl ApplicationHandler<Action> for App {
                 }
             }
             Action::Minimum => {
+                assert!(self.next_frame.is_none(), "animations did not settle");
                 let min = self.limits.unwrap().min;
                 println!("Requesting minimum client size {min:?}");
                 let _ = window.request_inner_size(min);
@@ -409,12 +456,17 @@ impl ApplicationHandler<Action> for App {
                     return;
                 }
                 Event::Applied { result: Err(_), .. } => self.recover = true,
+                Event::Applied {
+                    epoch,
+                    result: Ok(()),
+                    ..
+                } => self.commands.acknowledge(epoch),
                 _ => {}
             }
         }
         if self.recover && worker.queued() == 0 {
             self.recover = worker
-                .offer(self.counter.extractor.scene().snapshot())
+                .offer(self.commands.snapshot(self.counter.extractor.scene()))
                 .is_err();
         }
     }
@@ -450,6 +502,7 @@ fn main() -> Result<(), String> {
             replay(false)?;
             return widgets::replay(false);
         }
+        Some("--motion") => return widgets::animation::replay(false),
         Some("--layout") => {
             widgets::resize_trace();
             return Ok(());
@@ -458,6 +511,7 @@ fn main() -> Result<(), String> {
         Some("--offscreen") => {
             replay(true)?;
             widgets::scaled_frames(true)?;
+            widgets::animation::replay(true)?;
             return widgets::replay(true);
         }
         _ => {}
@@ -470,12 +524,15 @@ fn main() -> Result<(), String> {
         window: None,
         limits: None,
         worker: None,
-        counter: WidgetCounter::default(),
+        counter: WidgetCounter::live(std::env::args().any(|arg| arg == "--reduced-motion")),
         physical: Arc::new(AtomicU64::default()),
         input: HostInput::default(),
         start: Instant::now(),
+        next_frame: None,
 
         recover: false,
+        commands: Default::default(),
+        smoke: std::env::args().nth(1).as_deref() == Some("--smoke"),
         hidden: false,
         presented: false,
     };

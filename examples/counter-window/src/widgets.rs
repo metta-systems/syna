@@ -1,3 +1,4 @@
+pub mod animation;
 use std::{sync::Arc, time::Duration};
 use syna_core::{Background, FrameStats, Label, PaintStyle, Rect, Signal, Size, TextStyle};
 use syna_extract::Extractor;
@@ -21,6 +22,7 @@ pub struct WidgetCounter {
 impl Default for WidgetCounter {
     fn default() -> Self {
         let mut ui = Ui::default();
+        ui.reduced_motion = true;
         let fonts: [Arc<[u8]>; 2] = [
             epaint_default_fonts::HACK_REGULAR.into(),
             dejavu::sans::regular().into(),
@@ -57,6 +59,7 @@ impl Default for WidgetCounter {
             .unwrap();
         let count = ui.world.signal(0u64);
         let label = column.label(&mut ui, "");
+        label.reveal_on_change(&mut ui);
         ui.world.set(label.0, TextStyle::SIZE, 28.).unwrap();
         ui.world.set(label.0, TextStyle::COLOR, 0xf4f7ffff).unwrap();
         ui.world
@@ -104,6 +107,11 @@ impl Default for WidgetCounter {
     }
 }
 impl WidgetCounter {
+    pub fn live(reduced_motion: bool) -> Self {
+        let mut counter = Self::default();
+        counter.ui.reduced_motion = reduced_motion;
+        counter
+    }
     pub fn window_size(&mut self) -> syna_core::WindowSize {
         self.ui
             .layout
@@ -131,6 +139,14 @@ impl WidgetCounter {
         }
     }
     pub fn update(&mut self, width: f32, height: f32) -> (FrameStats, Option<Transaction>) {
+        self.update_at(width, height, Duration::ZERO)
+    }
+    pub fn update_at(
+        &mut self,
+        width: f32,
+        height: f32,
+        now: Duration,
+    ) -> (FrameStats, Option<Transaction>) {
         let size = Size { width, height };
         let stats = self
             .ui
@@ -139,7 +155,7 @@ impl WidgetCounter {
                     size,
                     ..Default::default()
                 },
-                Duration::ZERO,
+                now,
             )
             .unwrap();
         let transaction = self
@@ -218,7 +234,13 @@ pub fn replay(gpu: bool) -> Result<(), String> {
             check_startup(pixels, WIDTH, 1.);
         }
         for button in [counter.increment, counter.reset] {
-            let (bounds, _) = counter.ui.layout.geometry(button.0).unwrap();
+            let bounds = counter
+                .ui
+                .layout
+                .paint_geometry(&counter.ui.world, button.0)
+                .unwrap()
+                .in_window(None)
+                .bounds;
             let offset = (bounds.y.round() as usize * 640 + bounds.x.round() as usize) * 4;
             assert_eq!(
                 pixels[offset..offset + 4] == [112, 226, 204, 255],

@@ -1,5 +1,8 @@
 //! Retained controls. The host owns extraction and presentation.
+mod motion;
+use motion::ButtonMotion;
 use std::time::Duration;
+use syna_animation::{Frame, Timing};
 pub use syna_core::{Align, Axis, Flex, FlexItem, Insets, Justify, LayoutStyle};
 use syna_core::{
     Background, Component, Entity, FrameStats, Label, Layout, Local, PaintStyle, Property,
@@ -118,6 +121,7 @@ pub struct Ui {
     pub world: World,
     pub layout: Layout,
     input: Dispatcher,
+    pub reduced_motion: bool,
 }
 impl Ui {
     pub fn column(&mut self) -> Column {
@@ -156,7 +160,19 @@ impl Ui {
     }
 
     pub fn update(&mut self, bounds: Rect, now: Duration) -> Result<FrameStats, UpdateError> {
+        self.update_frame(bounds, Frame::new(now, self.reduced_motion))
+    }
+
+    /// Supply the same frame used to sample application-owned layout properties
+    /// so their deadlines participate in the host's next wakeup.
+    pub fn update_frame(
+        &mut self,
+        bounds: Rect,
+        mut frame: Frame,
+    ) -> Result<FrameStats, UpdateError> {
+        let now = frame.now;
         let mut stats = self.layout.update(&mut self.world, bounds, now)?;
+        self.sample_labels(&mut frame);
         let controls: Vec<_> = self
             .world
             .iter::<Content>()
@@ -183,15 +199,23 @@ impl Ui {
                     )
                     .unwrap();
             }
+            ButtonMotion::translate(
+                &mut self.world,
+                entity,
+                enabled && self.input.held(entity),
+                &mut frame,
+            );
         }
         // Resolve hover and capture against the new geometry before painting.
         self.input.commit(&self.world, &self.layout);
         for (entity, content) in controls {
             let enabled = self.world.get::<Interactive>(entity).unwrap().enabled;
-            self.style(entity, content, enabled);
+            self.style(entity, content, enabled, &mut frame);
         }
-        // Widget styling only writes backgrounds and text colors.
+        self.layout.set_animation_deadline(frame.deadline());
+        // Commit presentation changes without invalidating measurement.
         let paint = self.layout.update(&mut self.world, bounds, now)?;
+        stats.next_deadline = paint.next_deadline;
         for (total, visits) in stats.passes.iter_mut().zip(paint.passes) {
             *total += visits;
         }
@@ -212,7 +236,7 @@ impl Ui {
         Ok(stats)
     }
 
-    fn style(&mut self, entity: Entity, content: Content, enabled: bool) {
+    fn style(&mut self, entity: Entity, content: Content, enabled: bool, frame: &mut Frame) {
         let mut node = Semantics::new(Role::Button);
         node.name = self
             .world
@@ -238,6 +262,23 @@ impl Ui {
         } else {
             colors.normal
         };
+        let enabling = self
+            .semantics(entity)
+            .is_some_and(|previous| previous.enabled != enabled);
+        let duration = if enabling {
+            150
+        } else if node.pressed {
+            80
+        } else {
+            120
+        };
+        let fill = ButtonMotion::color(
+            &mut self.world,
+            entity,
+            fill,
+            Timing::millis(duration),
+            frame,
+        );
         let border = if node.focused { colors.focus } else { fill };
         for (part, color) in [(entity, border), (content.face, fill)] {
             self.world

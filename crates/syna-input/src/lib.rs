@@ -140,6 +140,14 @@ impl Dispatcher {
         self.hovered
     }
 
+    /// Capture stays active while dragging across a moving button's edge.
+    pub fn held(&self, entity: Entity) -> bool {
+        self.armed
+            .as_ref()
+            .is_some_and(|(_, target)| *target == entity)
+            || self.captured.values().any(|target| *target == entity)
+    }
+
     pub fn pressed(&self, entity: Entity) -> bool {
         self.armed
             .as_ref()

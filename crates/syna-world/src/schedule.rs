@@ -46,12 +46,18 @@ pub struct NonConvergent {
 #[derive(Default)]
 pub struct Scheduler {
     work: Worklists,
+    animation: Option<Duration>,
     timers: BTreeMap<Duration, Vec<(Entity, u32)>>,
 }
 
 impl Scheduler {
     pub fn invalidate(&mut self, entity: Entity, flags: u32) {
         self.work.invalidate(entity, flags);
+    }
+
+    /// Replace the previous frame request, including cancellation on teardown.
+    pub fn set_animation_deadline(&mut self, deadline: Option<Duration>) {
+        self.animation = deadline;
     }
 
     /// Absolute deadline in the caller's monotonic clock.
@@ -104,6 +110,7 @@ impl Scheduler {
                 });
             }
         }
+        self.animation = self.animation.filter(|deadline| *deadline > now);
         // A despawned entity must not keep the host awake.
         while let Some(earliest) = self.timers.first_entry() {
             if earliest
@@ -111,11 +118,14 @@ impl Scheduler {
                 .iter()
                 .any(|(entity, _)| world.contains(*entity))
             {
-                return Ok(Some(*earliest.key()));
+                return Ok(Some(
+                    self.animation
+                        .map_or(*earliest.key(), |frame| frame.min(*earliest.key())),
+                ));
             }
             earliest.remove();
         }
-        Ok(None)
+        Ok(self.animation)
     }
 }
 

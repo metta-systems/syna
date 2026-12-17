@@ -17,6 +17,38 @@ pub enum Event {
     Redrawn,
     Failed(String),
 }
+/// Producer-owned commands survive rejected journals and queue overflow.
+/// A recovery snapshot replaces visual state, but cannot reconstruct commands.
+#[derive(Default)]
+pub struct AnimationCommands(VecDeque<(u64, syna_scene::VisualId, u64)>);
+impl AnimationCommands {
+    pub fn record(&mut self, journal: &Transaction) {
+        for op in &journal.ops {
+            if let Op::Animate(id, command) = op {
+                self.0.push_back((journal.epoch, *id, *command));
+            }
+        }
+    }
+    pub fn acknowledge(&mut self, epoch: u64) {
+        while self
+            .0
+            .front()
+            .is_some_and(|(issued, _, _)| *issued <= epoch)
+        {
+            self.0.pop_front();
+        }
+    }
+    pub fn snapshot(&self, scene: &Scene) -> Transaction {
+        let mut snapshot = scene.snapshot();
+        for &(epoch, id, command) in &self.0 {
+            if epoch <= scene.epoch && scene.visual(id).is_some() {
+                snapshot.ops.push(Op::Animate(id, command));
+            }
+        }
+        snapshot
+    }
+}
+
 pub struct Worker {
     sender: Option<mpsc::SyncSender<Option<Transaction>>>,
     events: mpsc::Receiver<Event>,
