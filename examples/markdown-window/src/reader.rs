@@ -3,7 +3,7 @@ use accesskit::{
 };
 use alloc::sync::Arc;
 use core::time::Duration;
-use syna::edit::{Caret, Clipboard, Edit, Operation, UnicodeSegmentation};
+use syna::edit::{Caret, Clipboard, Edit, Movement, Operation, UnicodeSegmentation};
 use syna::{animation::Timing, extract::VisualRole, render::Presentation};
 use syna::{extract::Extractor, prelude::*, scene::Transaction, text::Text};
 use syna_markdown::{InlineKind, Kind};
@@ -73,6 +73,29 @@ fn columns(side: f32) -> Grid {
 }
 const DOCUMENT: NodeId = NodeId(1);
 const EDITOR: NodeId = NodeId(6);
+const TABLE_PART: u64 = 1 << 58;
+const TABLE_TEXT: u64 = 1 << 57;
+const TABLE_ROW: u64 = 1 << 56;
+const CELL_BITS: u32 = 28;
+const CELL_MASK: u64 = (1 << CELL_BITS) - 1;
+
+fn cell_id(key: u64, index: usize) -> NodeId {
+    NodeId(TABLE_PART | (key << CELL_BITS) | index as u64)
+}
+
+fn cell_text(id: NodeId) -> NodeId {
+    NodeId(id.0 | TABLE_TEXT)
+}
+
+fn cell_position(id: NodeId) -> Option<(u64, usize)> {
+    if id.0 & TABLE_PART == 0 || id.0 & TABLE_ROW != 0 {
+        return None;
+    }
+    Some((
+        (id.0 & !(TABLE_PART | TABLE_TEXT)) >> CELL_BITS,
+        (id.0 & CELL_MASK) as usize,
+    ))
+}
 const STATIC: u64 = 1 << 60;
 const LINE: u64 = 1 << 59;
 const RUN: u64 = 1 << 61;
@@ -415,6 +438,71 @@ impl Reader {
             .map(|item| NodeId(STATIC | item.key));
     }
 
+    fn table_size(&self, key: u64) -> Option<(usize, usize)> {
+        let blocks = &self.view.document().blocks;
+        let index = (0..blocks.len()).find(|&index| self.view.key(index) == key)?;
+        match &blocks[index].kind {
+            Kind::Table { alignments, cells } => Some((alignments.len(), cells.len())),
+            _ => None,
+        }
+    }
+
+    fn reveal_cell(&mut self, key: u64, index: usize) {
+        let Some(top) = self.view.list().row_top(key) else {
+            return;
+        };
+        let Some((rect, _)) = self
+            .view
+            .list()
+            .mounted(key)
+            .and_then(|grid| self.ui.world.children(grid).nth(index))
+            .and_then(|cell| self.ui.layout.geometry(cell))
+        else {
+            self.scroll(top as f32);
+            return;
+        };
+        let height = self.size.height - FOOTER;
+        if rect.y < 0. || rect.size.height > height {
+            self.scroll(rect.y);
+        } else if rect.y + rect.size.height > height {
+            self.scroll(rect.y + rect.size.height - height);
+        }
+    }
+
+    /// Horizontal arrows enter the grid and follow row-major reading order.
+    /// Once inside, vertical arrows keep the column until the table ends.
+    pub fn step_table(&mut self, movement: Movement) -> bool {
+        let Some(focus) = self.reading_focus else {
+            return false;
+        };
+        let (key, current) = if let Some((key, index)) = cell_position(focus) {
+            (key, Some(index))
+        } else if focus.0 & STATIC != 0 && matches!(movement, Movement::Left | Movement::Right) {
+            (focus.0 ^ STATIC, None)
+        } else {
+            return false;
+        };
+        let Some((columns, count)) = self.table_size(key) else {
+            return false;
+        };
+        let next = match (current, movement) {
+            (None, Movement::Right) => Some(0),
+            (None, Movement::Left) => count.checked_sub(1),
+            (Some(index), Movement::Right) => Some(index + 1),
+            (Some(index), Movement::Left) => index.checked_sub(1),
+            (Some(index), Movement::Down) => Some(index + columns),
+            (Some(index), Movement::Up) => index.checked_sub(columns),
+            _ => return false,
+        };
+        if let Some(index) = next.filter(|&index| index < count) {
+            self.reading_focus = Some(cell_text(cell_id(key, index)));
+            self.reveal_cell(key, index);
+        } else {
+            self.step_reading_focus(matches!(movement, Movement::Right | Movement::Down));
+        }
+        true
+    }
+
     // A pixel step can stay in a tall paragraph or skip several short rows.
     // Use the focused key even at the bottom, where scrolling is clamped.
     pub fn step_reading_focus(&mut self, forward: bool) {
@@ -425,6 +513,10 @@ impl Reader {
         };
         let current = visible.items.iter().find(|item| {
             self.reading_focus == Some(NodeId(STATIC | item.key))
+                || self
+                    .reading_focus
+                    .and_then(cell_position)
+                    .is_some_and(|(key, _)| key == item.key)
                 || (self.reading_focus.is_none()
                     && self
                         .view
@@ -754,7 +846,7 @@ impl Reader {
         if editing {
             self.editor_text(&mut document, &mut nodes, bounds);
         } else {
-            focus = self.reading_text(&mut document, &mut nodes, bounds);
+            focus = self.reading_text(&mut document, &mut nodes, bounds, scale);
         }
         let controls = self.control_update(scale, focus);
         for (id, node) in controls.nodes {
@@ -899,6 +991,7 @@ impl Reader {
         document: &mut Node,
         nodes: &mut Vec<(NodeId, Node)>,
         bounds: impl Fn(usize) -> Option<accesskit::Rect>,
+        scale: f64,
     ) -> NodeId {
         let blocks = &self.view.document().blocks;
         let (start, end) = self.view.display_selection();
@@ -934,29 +1027,120 @@ impl Reader {
                     });
                 }
             }
-            // Preserve separators in document ranges without creating silent stops.
-            if block.text.trim().is_empty() {
-                document.push_child(run_id);
+            if let Kind::Table { alignments, cells } = &block.kind {
+                let id = NodeId(STATIC | key);
+                // accesskit_macos 0.22.2 maps both Table and Grid to AXTable,
+                // but only Grid enables accessibilityRows. It enumerates items,
+                // so use TreeItem (AXRow) in place of Row on that adapter.
+                let mut table = Node::new(if cfg!(target_os = "macos") {
+                    Role::Grid
+                } else {
+                    Role::Table
+                });
+                table.set_read_only();
+                table.set_column_count(alignments.len());
+                table.set_row_count(cells.len().div_ceil(alignments.len()));
+                table.add_action(Action::Focus);
+                table.add_action(Action::ScrollIntoView);
+                if self.reading_focus == Some(id) {
+                    focus = id;
+                }
+                if let Some(rect) = bounds(index) {
+                    table.set_bounds(rect);
+                    run.set_bounds(rect);
+                }
+                // One run maintains document offsets. The filtered tree exposes
+                // the row and cell hierarchy with the mounted grid geometry.
+                table.push_child(run_id);
                 nodes.push((run_id, run));
-                continue;
+                let mut mounted = self
+                    .view
+                    .list()
+                    .mounted(key)
+                    .into_iter()
+                    .flat_map(|grid| self.ui.world.children(grid));
+                for (row_index, row_cells) in cells.chunks(alignments.len()).enumerate() {
+                    let row_id = NodeId(TABLE_ROW | cell_id(key, row_index).0);
+                    let mut row = Node::new(if cfg!(target_os = "macos") {
+                        Role::TreeItem
+                    } else {
+                        Role::Row
+                    });
+                    row.set_row_index(row_index);
+                    let mut row_bounds: Option<accesskit::Rect> = None;
+                    for (column, cell) in row_cells.iter().enumerate() {
+                        let cell_id = cell_id(key, row_index * alignments.len() + column);
+                        let mut item = Node::new(if row_index == 0 {
+                            Role::ColumnHeader
+                        } else {
+                            Role::Cell
+                        });
+                        item.set_row_index(row_index);
+                        item.set_column_index(column);
+                        let value = &block.text[cell.display.clone()];
+                        item.set_value(value);
+                        // AXCell is a container. VoiceOver needs a readable child.
+                        // Leave the document's sole TextRun on the table.
+                        let text_id = cell_text(cell_id);
+                        let mut text = Node::new(Role::Label);
+                        text.set_value(value);
+                        if value.is_empty() {
+                            text.set_label("Blank");
+                        }
+                        for target in [&mut item, &mut text] {
+                            target.add_action(Action::Focus);
+                            target.add_action(Action::ScrollIntoView);
+                        }
+                        item.push_child(text_id);
+                        if self.reading_focus == Some(text_id) {
+                            focus = text_id;
+                        }
+                        if let Some((rect, _)) = mounted
+                            .next()
+                            .and_then(|entity| self.ui.layout.geometry(entity))
+                        {
+                            let rect = Self::screen(rect, scale);
+                            item.set_bounds(rect);
+                            text.set_bounds(rect);
+                            row_bounds =
+                                Some(row_bounds.map_or(rect, |previous| previous.union(rect)));
+                        }
+                        row.push_child(cell_id);
+                        nodes.extend([(cell_id, item), (text_id, text)]);
+                    }
+                    if let Some(bounds) = row_bounds {
+                        row.set_bounds(bounds);
+                    }
+                    table.push_child(row_id);
+                    nodes.push((row_id, row));
+                }
+                node.push_child(id);
+                nodes.push((id, table));
+            } else {
+                // Preserve separators in document ranges without creating silent stops.
+                if block.text.trim().is_empty() {
+                    document.push_child(run_id);
+                    nodes.push((run_id, run));
+                    continue;
+                }
+                // macOS filters TextRun nodes. Give each block a static text child.
+                let label_id = NodeId(STATIC | key);
+                let mut label = Node::new(Role::Label);
+                label.set_value(block.text.as_str());
+                label.add_action(Action::Focus);
+                label.add_action(Action::ScrollIntoView);
+                if self.reading_focus == Some(label_id) {
+                    focus = label_id;
+                }
+                label.push_child(run_id);
+                if let Some(rect) = bounds(index) {
+                    node.set_bounds(rect);
+                    label.set_bounds(rect);
+                    run.set_bounds(rect);
+                }
+                node.push_child(label_id);
+                nodes.extend([(run_id, run), (label_id, label)]);
             }
-            // macOS filters TextRun nodes. Give each block a static text child.
-            let label_id = NodeId(STATIC | key);
-            let mut label = Node::new(Role::Label);
-            label.set_value(block.text.as_str());
-            label.add_action(Action::Focus);
-            label.add_action(Action::ScrollIntoView);
-            if self.reading_focus == Some(label_id) {
-                focus = label_id;
-            }
-            label.push_child(run_id);
-            if let Some(rect) = bounds(index) {
-                node.set_bounds(rect);
-                label.set_bounds(rect);
-                run.set_bounds(rect);
-            }
-            node.push_child(label_id);
-            nodes.extend([(run_id, run), (label_id, label)]);
             for (inline_index, inline) in block.inline.iter().enumerate() {
                 if let InlineKind::Link(destination) = &inline.kind {
                     let id = link_id(key, inline_index);
@@ -1043,6 +1227,18 @@ impl Reader {
         self.access(id, action)
     }
     pub fn access(&mut self, id: NodeId, action: Action) {
+        if !self.view.editing()
+            && matches!(action, Action::Focus | Action::ScrollIntoView)
+            && let Some((key, index)) = cell_position(id)
+            && self.table_size(key).is_some_and(|(_, count)| index < count)
+        {
+            if action == Action::Focus {
+                self.view.focus(&mut self.ui);
+                self.reading_focus = Some(cell_text(id));
+            }
+            self.reveal_cell(key, index);
+            return;
+        }
         match (id, action) {
             (_, Action::Focus) if id == self.document_id() => {
                 self.reading_focus = None;
@@ -1379,6 +1575,255 @@ mod editing_tests {
             anchor: Caret::at(start),
             focus: Caret::at(end)
         })));
+    }
+    #[test]
+    fn grid_columns_align_wrap_and_recycle_as_one_block() {
+        let table = crate::SAMPLE
+            .split_once("| Target")
+            .unwrap()
+            .1
+            .split_once("\n\n")
+            .unwrap()
+            .0;
+        let mut reader = setup(&format!("| Target{table}\n\n{}", "More\n\n".repeat(40)));
+        let key = reader.view.key(0);
+        let grid = reader.view.list().mounted(key).unwrap();
+        let geometry = |reader: &Reader| {
+            reader
+                .ui
+                .world
+                .children(grid)
+                .map(|cell| reader.ui.layout.geometry(cell).unwrap().0)
+                .collect::<Vec<_>>()
+        };
+        let wide = geometry(&reader);
+        assert_eq!(wide.len(), 12);
+        for row in wide.chunks(3) {
+            for (cell, header) in row.iter().zip(&wide) {
+                assert_eq!(cell.x, header.x);
+                assert_eq!(cell.size.width, header.size.width);
+            }
+        }
+        let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+        let table = tree
+            .state()
+            .focus()
+            .unwrap()
+            .filtered_children(&accesskit_consumer::common_filter)
+            .find(|node| matches!(node.role(), Role::Table | Role::Grid))
+            .unwrap();
+        assert_eq!(table.data().column_count(), Some(3));
+        assert_eq!(table.data().row_count(), Some(4));
+        let rows: Vec<_> = table
+            .filtered_children(&accesskit_consumer::common_filter)
+            .collect();
+        assert_eq!(rows.len(), 4);
+        for (row_index, row) in rows.iter().enumerate() {
+            assert_eq!(row.children().len(), 3);
+            for (column_index, cell) in row.children().enumerate() {
+                assert_eq!(cell.data().row_index(), Some(row_index));
+                assert_eq!(cell.data().column_index(), Some(column_index));
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            // Mirror both the adapter's AXRows selector guard and enumeration.
+            // Checking filtered_children alone missed the empty native table.
+            assert_eq!(table.role(), Role::Grid);
+            assert!(table.is_container_with_selectable_children());
+            let native_rows = table.items(accesskit_consumer::common_filter);
+            assert!(
+                native_rows
+                    .map(|row| row.id())
+                    .eq(rows.iter().map(|row| row.id()))
+            );
+            assert!(rows.iter().all(|row| row.role() == Role::TreeItem));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(table.role(), Role::Table);
+            assert!(rows.iter().all(|row| row.role() == Role::Row));
+        }
+        assert_eq!(
+            rows[0].children().next().unwrap().role(),
+            Role::ColumnHeader
+        );
+        let south = rows[2].children().nth(1).unwrap();
+        assert_eq!(south.role(), Role::Cell);
+        assert_eq!(south.value().as_deref(), Some("South"));
+        assert_eq!(south.bounding_box().unwrap().x0, f64::from(wide[7].x));
+        if let Some(path) = std::env::var_os("SYNA_TABLE_PREVIEW") {
+            std::fs::write(
+                path,
+                syna::render::cpu_frame(reader.extractor.scene(), 580, 320)
+                    .into_png()
+                    .unwrap(),
+            )
+            .unwrap();
+        }
+        reader.resize(Size {
+            width: 340.,
+            height: 320.,
+        });
+        reader.frame();
+        let narrow = geometry(&reader);
+        assert!(narrow[6].size.height > wide[6].size.height);
+        assert_eq!(narrow[7].size.height, narrow[6].size.height);
+        reader.scroll(f32::MAX);
+        reader.frame();
+        assert!(!reader.ui.world.contains(grid));
+        reader.scroll(-f32::MAX);
+        reader.frame();
+        let remounted = reader.view.list().mounted(key).unwrap();
+        assert_eq!(reader.ui.world.children(remounted).count(), 12);
+    }
+
+    #[test]
+    fn accessible_table_arrows_follow_readable_cell_children() {
+        let mut reader = setup(
+            "Before\n\n| Target | Direction | Instrument |\n|---|---|---|\n| Vega | Overhead | Naked eye |\n| Lagoon Nebula | South | Binoculars |\n\nAfter",
+        );
+        let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+        let document = tree.state().focus().unwrap();
+        let table = document
+            .filtered_children(&accesskit_consumer::common_filter)
+            .nth(1)
+            .unwrap();
+        let first = table
+            .filtered_children(&accesskit_consumer::common_filter)
+            .next()
+            .unwrap()
+            .children()
+            .next()
+            .unwrap();
+        let label = first
+            .filtered_children(&accesskit_consumer::common_filter)
+            .next()
+            .unwrap();
+        assert_eq!(label.role(), Role::Label);
+        assert_eq!(label.value().as_deref(), Some("Target"));
+        assert_eq!(
+            document.document_range().text().matches("Target").count(),
+            1
+        );
+        reader.request(table.id(), Action::Focus, None);
+        reader.frame();
+        let step = |reader: &mut Reader, direction, expected| {
+            assert!(reader.step_table(direction));
+            reader.frame();
+            let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+            let focus = tree.state().focus().unwrap();
+            assert_eq!(focus.role(), Role::Label);
+            assert_eq!(focus.value().as_deref(), Some(expected));
+            assert!(focus.bounding_box().is_some());
+        };
+        use Movement::{Down, Left, Right, Up};
+        step(&mut reader, Right, "Target");
+        reader.request(first.id(), Action::Focus, None);
+        assert_eq!(reader.tree(1.).focus, label.id());
+        for (direction, expected) in [
+            (Right, "Direction"),
+            (Down, "Overhead"),
+            (Up, "Direction"),
+            (Right, "Instrument"),
+            (Right, "Vega"),
+            (Left, "Instrument"),
+            (Down, "Naked eye"),
+            (Right, "Lagoon Nebula"),
+            (Right, "South"),
+            (Right, "Binoculars"),
+            (Right, "After"),
+        ] {
+            step(&mut reader, direction, expected);
+        }
+        assert!(!reader.step_table(Right));
+        reader.request(label.id(), Action::Focus, None);
+        step(&mut reader, Left, "Before");
+    }
+
+    #[test]
+    fn reading_cells_scrolls_tall_tables_and_ignores_stale_requests() {
+        let source = format!(
+            "| A | B |\n|---|---|\n{}",
+            "| First | Second |\n".repeat(32)
+        );
+        let mut reader = setup(&source);
+        reader.step_reading_focus(true);
+        assert!(reader.step_table(Movement::Left));
+        reader.frame();
+        let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+        let last = tree.state().focus().unwrap();
+        assert_eq!(last.value().as_deref(), Some("Second"));
+        assert!(reader.offset() > 0.);
+        assert!(last.bounding_box().unwrap().y1 <= f64::from(reader.size.height - FOOTER) + 0.1);
+        reader.view.replace(&mut reader.ui, "Changed".into());
+        reader.frame();
+        reader.request(last.id(), Action::Focus, None);
+        assert_eq!(reader.tree(1.).focus, DOCUMENT);
+    }
+    #[test]
+    fn table_hit_testing_and_edits_preserve_cell_source() {
+        let source = "| Name | Place |\n|:---|---:|\n| **Vega** | East |\n| Deneb | West |";
+        let mut reader = setup(source);
+        let grid = reader.view.list().mounted(reader.view.key(0)).unwrap();
+        let cell = reader.ui.world.children(grid).nth(3).unwrap();
+        let label = reader.ui.world.children(cell).next().unwrap();
+        let rect = reader.ui.layout.geometry(label).unwrap().0;
+        reader.drag([rect.x + 1., rect.y + 6.], false);
+        let start = source.find("East").unwrap();
+        assert_eq!(reader.view.selection().1.byte, start);
+        reader.toggle();
+        reader.frame();
+        assert!((reader.view.caret().unwrap().x - rect.x).abs() < 2.);
+        select(&mut reader, start, start + 4);
+        reader.edit(Command::Custom(Edit::Insert("北".into())));
+        reader.frame();
+        assert_eq!(
+            reader.view.source().to_string(),
+            source.replace("East", "北")
+        );
+        reader.edit(Command::Undo);
+        reader.toggle();
+        reader.frame();
+        assert_eq!(reader.view.source().to_string(), source);
+    }
+    #[test]
+    fn table_navigation_copy_links_and_empty_cell_insertion() {
+        let source = "| Star | Place |\n|:---|:---:|\n| [Vega](local) | East |\n| Deneb |  |";
+        let mut reader = setup(source);
+        reader.focus_link(false);
+        assert_eq!(reader.view.destination(), Some("local"));
+        let start = source.find("Vega").unwrap();
+        let end = source.find("East").unwrap() + 4;
+        select(&mut reader, start, end);
+        reader.frame();
+        let mut clipboard = Memory(String::new());
+        assert!(
+            reader
+                .view
+                .command(&mut reader.ui, Command::Copy, &mut clipboard)
+        );
+        assert_eq!(clipboard.0, "Vega\tEast");
+        reader.toggle();
+        select(&mut reader, end - 4, end - 4);
+        reader.edit(Command::Custom(Edit::Move {
+            direction: syna::edit::Movement::Down,
+            extend: false,
+        }));
+        reader.frame();
+        let caret = reader.view.selection().1.byte;
+        assert!(
+            source.rfind("  |").unwrap() <= caret && caret < source.len(),
+            "{caret}"
+        );
+        reader.edit(Command::Custom(Edit::Insert("West".into())));
+        reader.frame();
+        reader.toggle();
+        reader.frame();
+        assert_eq!(
+            reader.view.document().blocks[0].text,
+            "Star\tPlace\nVega\tEast\nDeneb\tWest"
+        );
     }
     #[test]
     fn theme_switches_preserve_composition_focus_selection_and_undo() {

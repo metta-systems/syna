@@ -2,8 +2,10 @@
 extern crate alloc;
 mod editing;
 mod projection;
+mod table;
 use alloc::collections::{BTreeMap, VecDeque};
 use core::ops::Range;
+use table::{Shape, TableLayout};
 
 use editing::Snapshot;
 use syna::{
@@ -43,10 +45,8 @@ impl DocumentStyle {
             Kind::Heading(1) => (34., 34., 14., colors.text, colors.surface),
             Kind::Heading(_) => (24., 22., 10., colors.accent, colors.surface),
             Kind::Quote => (17., 15., 15., colors.accent, colors.tint),
-            Kind::Code | Kind::TableHeader => {
-                (15., 12., 12., colors.code_text, colors.code_surface)
-            }
-            Kind::TableRow => (15., 7., 7., colors.text, colors.subtle),
+            Kind::Code => (15., 12., 12., colors.code_text, colors.code_surface),
+            Kind::Table { .. } => (15., 4., 15., colors.text, colors.surface),
             Kind::Item { .. } => (16., 4., 5., colors.text, colors.surface),
             Kind::Footnote | Kind::Rule => (14., 14., 14., colors.emphasis, colors.surface),
             _ => (17., 4., 15., colors.text, colors.surface),
@@ -73,21 +73,31 @@ impl DocumentStyle {
         )
     }
 
-    fn shape(self, ui: &mut Ui, block: &Block, viewport: Size) -> Shaped {
+    fn shape(self, ui: &mut Ui, block: &Block, viewport: Size) -> Shape {
         let (layout, size, ..) = self.block(&block.kind, viewport.width);
-        ui.layout
-            .shape_styled(
-                &block.text,
-                size,
+        if matches!(block.kind, Kind::Table { .. }) {
+            return Shape::Table(TableLayout::new(
+                ui,
+                block,
                 layout.padding.inner(viewport).width.max(1.),
-                &styles(block),
-            )
-            .expect("install fonts before laying out Markdown")
+                size,
+            ));
+        }
+        Shape::Text(
+            ui.layout
+                .shape_styled(
+                    &block.text,
+                    size,
+                    layout.padding.inner(viewport).width.max(1.),
+                    &styles(block),
+                )
+                .expect("install fonts before laying out Markdown"),
+        )
     }
 
     fn height(self, ui: &mut Ui, block: &Block, viewport: Size) -> f32 {
         let padding = self.block(&block.kind, viewport.width).0.padding;
-        self.shape(ui, block, viewport).paragraph.size.height.ceil() + padding.top + padding.bottom
+        self.shape(ui, block, viewport).height().ceil() + padding.top + padding.bottom
     }
 }
 fn styles(block: &Block) -> Vec<StyledRange> {
@@ -195,7 +205,26 @@ impl MarkdownView {
         let new = &document.blocks;
         let same = |(left, right): (&syna_markdown::Block, &syna_markdown::Block)| {
             left.text == right.text
-                && left.kind == right.kind
+                && match (&left.kind, &right.kind) {
+                    // Absolute source offsets shift when text before a table changes.
+                    (
+                        Kind::Table {
+                            alignments: left_columns,
+                            cells: left_cells,
+                        },
+                        Kind::Table {
+                            alignments: right_columns,
+                            cells: right_cells,
+                        },
+                    ) => {
+                        left_columns == right_columns
+                            && left_cells
+                                .iter()
+                                .map(|cell| &cell.display)
+                                .eq(right_cells.iter().map(|cell| &cell.display))
+                    }
+                    _ => left.kind == right.kind,
+                }
                 && left
                     .inline
                     .iter()
@@ -271,6 +300,12 @@ impl MarkdownView {
         self.list
             .resize(viewport, |key| heights[self.indices[&key]]);
         for (key, row) in self.list.rows() {
+            if matches!(
+                self.document.blocks[self.indices[&key]].kind,
+                Kind::Table { .. }
+            ) {
+                continue;
+            }
             let layout = self
                 .style
                 .block(
@@ -341,6 +376,9 @@ impl MarkdownView {
             let block = &self.document.blocks[self.indices[&key]];
             let (layout, ..) = style.block(&block.kind, viewport.width);
             let row = ui.container(layout);
+            if matches!(block.kind, Kind::Table { .. }) {
+                return row;
+            }
             let entity = row.label(ui, &block.text).0;
             let spans = styles(block);
             if !spans.is_empty() {
@@ -359,22 +397,15 @@ impl MarkdownView {
         for (key, row) in self.list.rows() {
             let index = self.indices[&key];
             let block = &self.document.blocks[index];
-            let entity = ui.world.children(row).next().unwrap();
-            let (_, size, color, background) = style.block(&block.kind, viewport.width);
-            if matches!(
-                block.kind,
-                Kind::Quote | Kind::Code | Kind::TableHeader | Kind::TableRow
-            ) {
-                fill(ui, row, background);
-            }
-            ui.world.set_style(entity, TextStyle::SIZE, size).unwrap();
-            ui.world.set_style(entity, TextStyle::COLOR, color).unwrap();
+            let is_table = matches!(block.kind, Kind::Table { .. });
             let (anchor, focus) = self.selection_in(index);
             let mut marks = Decorations::default();
             let show_caret =
                 self.editing && index == active && ui.input().focus() == Some(self.root());
-            if show_caret || !block.inline.is_empty() || anchor.byte != focus.byte {
-                let shaped = style.shape(ui, block, viewport);
+            let shape =
+                (is_table || show_caret || !block.inline.is_empty() || anchor.byte != focus.byte)
+                    .then(|| style.shape(ui, block, viewport));
+            if let Some(shaped) = &shape {
                 for inline in &block.inline {
                     for mut rect in shaped.selection(
                         Caret::at(inline.display.start),
@@ -428,20 +459,35 @@ impl MarkdownView {
                     self.caret = Some(caret);
                 }
             }
-            if marks.marks.is_empty() {
-                if ui
-                    .world
-                    .resolve(entity, TextStyle::DECORATIONS)
-                    .is_some_and(|resolved| resolved.source == syna::world::Source::Styled(entity))
-                {
-                    ui.world.clear(entity, TextStyle::DECORATIONS).unwrap();
-                }
+            if let Some(Shape::Table(table)) = shape {
+                table.update(ui, row, block, style, viewport.width, marks);
             } else {
-                ui.world
-                    .set_style(entity, TextStyle::DECORATIONS, marks)
-                    .unwrap();
+                let entity = ui.world.children(row).next().unwrap();
+                let (_, size, color, background) = style.block(&block.kind, viewport.width);
+                if matches!(block.kind, Kind::Quote | Kind::Code) {
+                    fill(ui, row, background);
+                }
+                ui.world.set_style(entity, TextStyle::SIZE, size).unwrap();
+                ui.world.set_style(entity, TextStyle::COLOR, color).unwrap();
+                decorate(ui, entity, marks);
             }
         }
         Ok(())
+    }
+}
+
+fn decorate(ui: &mut Ui, entity: Entity, marks: Decorations) {
+    if marks.marks.is_empty() {
+        if ui
+            .world
+            .resolve(entity, TextStyle::DECORATIONS)
+            .is_some_and(|resolved| resolved.source == syna::world::Source::Styled(entity))
+        {
+            ui.world.clear(entity, TextStyle::DECORATIONS).unwrap();
+        }
+    } else {
+        ui.world
+            .set_style(entity, TextStyle::DECORATIONS, marks)
+            .unwrap();
     }
 }

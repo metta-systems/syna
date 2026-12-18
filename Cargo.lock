@@ -51,8 +51,6 @@ dependencies = [
 [[package]]
 name = "accesskit_macos"
 version = "0.22.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0089e5c0ac0ca281e13ea374773898d9354cc28d15af9f0f7394d44a495b575"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -1499,10 +1497,14 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
+ "accesskit_macos",
  "accesskit_winit",
  "arboard",
  "dejavu",
  "epaint_default_fonts",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
+ "objc2-foundation 0.2.2",
  "syna",
  "syna-live-inspector",
  "syna-markdown",

@@ -4,6 +4,8 @@
 
 ## Accepted decisions
 
+[ADR 0034](../adr/0034-markdown-tables.md) extends the document view with a grid for each visible Markdown table.
+
 [ADR 0030](../adr/0030-markdown-view.md) records the separate view crate, Ropey storage and inline syntax reveal.
 
 ## Implementation sequence

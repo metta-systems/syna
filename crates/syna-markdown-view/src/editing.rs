@@ -211,11 +211,7 @@ impl MarkdownView {
                 target
                     .hit(
                         shaped.caret(focus).x,
-                        if backward {
-                            target.paragraph.size.height
-                        } else {
-                            0.
-                        },
+                        if backward { target.height() } else { 0. },
                     )
                     .byte
             } else if backward {

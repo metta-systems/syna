@@ -4,15 +4,27 @@ use alloc::{format, string::String, vec::Vec};
 use core::ops::Range;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alignment {
+    Left,
+    Center,
+    Right,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Heading(u8),
     Paragraph,
     Code,
     Quote,
-    Item { depth: usize },
-    TableHeader,
-    TableRow,
+    Item {
+        depth: usize,
+    },
+    /// Row-major cells. The first row contains the column headers.
+    Table {
+        alignments: Vec<Alignment>,
+        cells: Vec<Span>,
+    },
     Footnote,
     Rule,
 }
@@ -88,7 +100,7 @@ impl Document {
         let mut current: Option<Block> = None;
         let mut lists: Vec<Option<u64>> = Vec::new();
         let mut quotes = 0;
-        let mut cells = 0;
+
         let mut open = Vec::new();
         let finish = |current: &mut Option<Block>, blocks: &mut Vec<Block>| {
             if let Some(mut block) = current.take() {
@@ -142,30 +154,58 @@ impl Document {
                         ));
                     }
                 }
-                Event::Start(
-                    tag @ (Tag::Heading { .. }
-                    | Tag::CodeBlock(_)
-                    | Tag::TableHead
-                    | Tag::TableRow
-                    | Tag::HtmlBlock),
-                ) => {
+                Event::Start(tag @ (Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::HtmlBlock)) => {
                     finish(&mut current, &mut blocks);
-                    cells = 0;
+
                     let kind = match tag {
                         Tag::Heading { level, .. } => Kind::Heading(level as u8),
-                        Tag::TableHead => Kind::TableHeader,
-                        Tag::TableRow => Kind::TableRow,
+
                         _ => Kind::Code,
                     };
                     current = Some(Block::new(kind, range));
                 }
+                Event::Start(Tag::Table(alignments)) => {
+                    finish(&mut current, &mut blocks);
+                    let alignments = alignments
+                        .into_iter()
+                        .map(|alignment| match alignment {
+                            pulldown_cmark::Alignment::Center => Alignment::Center,
+                            pulldown_cmark::Alignment::Right => Alignment::Right,
+                            _ => Alignment::Left,
+                        })
+                        .collect();
+                    current = Some(Block::new(
+                        Kind::Table {
+                            alignments,
+                            cells: Vec::new(),
+                        },
+                        range,
+                    ));
+                }
                 Event::Start(Tag::TableCell) => {
-                    if cells > 0
-                        && let Some(block) = current.as_mut()
-                    {
-                        block.text.push_str("    │    ");
+                    let block = current.as_mut().unwrap();
+                    let Kind::Table { alignments, cells } = &mut block.kind else {
+                        unreachable!()
+                    };
+                    if !cells.is_empty() {
+                        block
+                            .text
+                            .push(if cells.len().is_multiple_of(alignments.len()) {
+                                '\n'
+                            } else {
+                                '\t'
+                            });
                     }
-                    cells += 1;
+                    cells.push(Span {
+                        source: range,
+                        display: block.text.len()..block.text.len(),
+                    });
+                }
+                Event::End(TagEnd::TableCell) => {
+                    let block = current.as_mut().unwrap();
+                    if let Kind::Table { cells, .. } = &mut block.kind {
+                        cells.last_mut().unwrap().display.end = block.text.len();
+                    }
                 }
                 Event::End(
                     TagEnd::Paragraph
@@ -174,8 +214,7 @@ impl Document {
                     | TagEnd::FootnoteDefinition
                     | TagEnd::HtmlBlock
                     | TagEnd::CodeBlock
-                    | TagEnd::TableHead
-                    | TagEnd::TableRow,
+                    | TagEnd::Table,
                 ) => finish(&mut current, &mut blocks),
                 Event::Rule => {
                     finish(&mut current, &mut blocks);
@@ -301,6 +340,11 @@ impl Document {
         }
         for block in rest {
             advance(&mut block.source);
+            if let Kind::Table { cells, .. } = &mut block.kind {
+                for cell in cells {
+                    advance(&mut cell.source);
+                }
+            }
             for span in &mut block.spans {
                 advance(&mut span.source);
             }
@@ -340,6 +384,26 @@ mod tests {
         }
     }
     #[test]
+    fn tables_keep_cell_ranges_and_alignment_across_prose_edits() {
+        let mut document = Document::parse(
+            "Hello world\n\n| A | B | C |\n|:--|:-:|--:|\n| **α** | x\\|y | |\n| short |",
+        );
+        let block = &document.blocks[1];
+        let Kind::Table { alignments, cells } = &block.kind else {
+            panic!()
+        };
+        assert_eq!(
+            alignments,
+            &[Alignment::Left, Alignment::Center, Alignment::Right]
+        );
+        assert_eq!(cells.len(), 9);
+        assert_eq!(document.source()[cells[3].source.clone()].trim(), "**α**");
+        assert_eq!(&block.text[cells[4].display.clone()], "x|y");
+        assert!(cells[5].display.is_empty());
+        assert!(document.edit_prose(0, 3..3, "more"));
+        assert_eq!(document, Document::parse(document.source()));
+    }
+    #[test]
     fn tight_item_range_includes_link_destination_and_closing_emphasis() {
         let document = Document::parse("- [one](local) **two**\n  - three");
         assert_eq!(
@@ -356,11 +420,11 @@ mod tests {
         let blocks = &document.blocks;
         assert_eq!(blocks[2].text, "☑  done & *");
         assert_eq!(blocks[3].kind, Kind::Item { depth: 2 });
-        assert_eq!(blocks[4].kind, Kind::TableHeader);
-        assert_eq!(blocks[5].text, "a    │    b");
-        assert_eq!(blocks[6].text, "x[1]");
-        assert_eq!(blocks[7].kind, Kind::Footnote);
-        assert_eq!(blocks[8].kind, Kind::Code);
+        assert!(matches!(blocks[4].kind, Kind::Table { .. }));
+        assert_eq!(blocks[4].text, "key\tvalue\na\tb");
+        assert_eq!(blocks[5].text, "x[1]");
+        assert_eq!(blocks[6].kind, Kind::Footnote);
+        assert_eq!(blocks[7].kind, Kind::Code);
         assert!(
             document
                 .events()

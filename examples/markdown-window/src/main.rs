@@ -12,7 +12,7 @@ use core::{
 };
 use reader::Reader;
 use std::time::Instant;
-use syna::edit::Edit;
+use syna::edit::{Edit, Movement};
 use syna::{
     Size,
     render::{Event, OfferError, Worker},
@@ -552,12 +552,23 @@ impl ApplicationHandler<Wake> for App {
                     return self.draw(false);
                 }
                 if let Key::Named(key) = event.logical_key {
-                    if !editing
-                        && self.access_focus.is_some()
-                        && matches!(key, NamedKey::ArrowUp | NamedKey::ArrowDown)
-                    {
-                        self.reader.step_reading_focus(key == NamedKey::ArrowDown);
-                        return self.draw(false);
+                    if !editing && self.access_focus.is_some() {
+                        let direction = match key {
+                            NamedKey::ArrowLeft => Some(Movement::Left),
+                            NamedKey::ArrowRight => Some(Movement::Right),
+                            NamedKey::ArrowUp => Some(Movement::Up),
+                            NamedKey::ArrowDown => Some(Movement::Down),
+                            _ => None,
+                        };
+                        if let Some(direction) = direction {
+                            if self.reader.step_table(direction) {
+                                return self.draw(false);
+                            }
+                            if matches!(direction, Movement::Up | Movement::Down) {
+                                self.reader.step_reading_focus(key == NamedKey::ArrowDown);
+                                return self.draw(false);
+                            }
+                        }
                     }
                     match key {
                         NamedKey::ArrowUp => self.reader.scroll(-44.),

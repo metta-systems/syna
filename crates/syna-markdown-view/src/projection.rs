@@ -17,6 +17,22 @@ fn map(offset: usize, from: &Range<usize>, to: &Range<usize>) -> usize {
 }
 
 pub fn display(block: &Block, source: usize) -> usize {
+    if let Kind::Table { cells, .. } = &block.kind
+        && let Some(cell) = cells
+            .iter()
+            .find(|cell| (cell.source.start..=cell.source.end).contains(&source))
+    {
+        let spans = block
+            .spans
+            .iter()
+            .filter(|span| cell.display.contains(&span.display.start));
+        for span in spans {
+            if source <= span.source.end {
+                return map(source, &span.source, &span.display);
+            }
+        }
+        return cell.display.end;
+    }
     for span in &block.spans {
         if source <= span.source.end {
             return map(source, &span.source, &span.display);
@@ -26,6 +42,15 @@ pub fn display(block: &Block, source: usize) -> usize {
 }
 
 pub fn source(block: &Block, display: usize, upstream: bool) -> usize {
+    if let Kind::Table { cells, .. } = &block.kind
+        && let Some(cell) = cells.iter().find(|cell| cell.display.end == display)
+    {
+        return block
+            .spans
+            .iter()
+            .find(|span| span.display.end == display)
+            .map_or(cell.source.start, |span| span.source.end);
+    }
     for span in &block.spans {
         if display < span.display.end || (upstream && display == span.display.end) {
             return map(display, &span.display, &span.source);
@@ -115,6 +140,34 @@ pub fn reveal(document: &mut Document, byte: usize) {
             .trim_end_matches(['\r', '\n'])
             .len();
     let start = block.source.start;
+    if let Kind::Table { cells, .. } = &block.kind {
+        // Reveal only the active cell. On structural syntax (pipes or the
+        // alignment line), show source so every delimiter remains editable.
+        if let Some((index, cell)) = cells
+            .iter()
+            .enumerate()
+            .find(|(_, cell)| (cell.source.start..=cell.source.end).contains(&byte))
+        {
+            let content = &raw[cell.source.clone()];
+            let left = (cell.source.end - content.trim_start().len()).min(byte);
+            let right = (cell.source.start + content.trim_end().len()).max(byte);
+            let shown = cell.display.clone();
+            let shift = |offset: usize| offset - shown.len() + (right - left);
+            expose(&mut block, raw, left..right, shown.clone());
+            if let Kind::Table { cells, .. } = &mut block.kind {
+                cells[index].display.end = shift(shown.end);
+                for cell in &mut cells[index + 1..] {
+                    cell.display = shift(cell.display.start)..shift(cell.display.end);
+                }
+            }
+        } else {
+            block.kind = Kind::Code;
+            let length = block.text.len();
+            expose(&mut block, raw, start..end, 0..length);
+        }
+        document.blocks[index] = block;
+        return;
+    }
     let Some(first) = block.spans.first() else {
         let length = block.text.len();
         expose(&mut block, raw, start..end, 0..length);

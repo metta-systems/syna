@@ -63,3 +63,7 @@ syna-render = { path = "crates/syna-render" }
 syna-wgpu = { path = "crates/syna-wgpu" }
 syna-theme = { path = "crates/syna-theme" }
 syna-text = { path = "crates/syna-text" }
+
+[patch.crates-io]
+# Expose the cell indices omitted by accesskit_macos 0.22.2 (ADR 0034).
+accesskit_macos = { path = "vendor/accesskit_macos" }
