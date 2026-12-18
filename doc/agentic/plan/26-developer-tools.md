@@ -28,7 +28,13 @@ cargo run --release -p markdown-window --features live-inspector -- --inspect
 cargo run --release -p markdown-window --features inspect -- --inspect-trace
 ```
 
-With the GUI feature enabled, F12 opens or closes the second window. Select a row in the hierarchy and scroll either pane. Click a tab or press its number.
+With the GUI feature enabled, F12 opens or closes the second window. Switch the left pane with **World** (W) or **Accessibility** (A). Select a row and scroll either pane.
+
+**Accessibility** shows a live snapshot from the Markdown window’s AccessKit tree builder, even when VoiceOver is off. It applies the macOS adapter’s common filter. The mint bar marks application focus. Selecting a row inspects its role, text, actions, bounds and selection without moving that focus. The inspector can display the entire document, including Markdown source in edit mode. It does not record this text in trace history or track VoiceOver’s private cursor.
+
+With AccessKit active, press Up or Down in the Markdown viewer to step through readable blocks. Check that the mint marker advances once per press, including across wrapped paragraphs and short list items. The wheel still scrolls by distance.
+
+In **World**, click a tab or press its number.
 
 1. **Properties** shows the component types, local state, effective value and supplying entity or fallback. A linked field opens its graph node. Identity uses slot and generation in the current world.
 2. **Bindings** follows inputs and subscribers in either direction. The Edit/View caption reads the root surface token. Switch the theme with F3 in the reader to exercise the link. Revision and dirty state belong to the graph node.

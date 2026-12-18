@@ -71,6 +71,10 @@ fn columns(side: f32) -> Grid {
         [Track::Fraction(1.)],
     )
 }
+const DOCUMENT: NodeId = NodeId(1);
+const EDITOR: NodeId = NodeId(6);
+const STATIC: u64 = 1 << 60;
+const LINE: u64 = 1 << 59;
 const RUN: u64 = 1 << 61;
 const LINK: u64 = 1 << 62;
 fn link_id(key: u64, index: usize) -> NodeId {
@@ -87,6 +91,48 @@ fn lengths(text: &str) -> Vec<u8> {
     }
     result
 }
+fn text_run(text: &str) -> Node {
+    let mut run = Node::new(Role::TextRun);
+    run.set_value(text);
+    let characters = lengths(text);
+    let mut words = Vec::new();
+    let mut remaining = characters.as_slice();
+    let mut bytes = 0;
+    for (offset, word) in text.split_word_bound_indices() {
+        let end = offset + word.len();
+        let mut count = 0;
+        while bytes < end && !remaining.is_empty() {
+            bytes += remaining[0] as usize;
+            remaining = &remaining[1..];
+            count += 1;
+            if count == u8::MAX {
+                words.push(count);
+                count = 0;
+            }
+        }
+        if count > 0 {
+            words.push(count);
+        }
+    }
+    run.set_character_lengths(characters);
+    run.set_word_lengths(words);
+    run
+}
+
+// Retain the empty caret line after a terminal newline, including an empty buffer.
+fn source_lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut start = 0;
+    source
+        .match_indices('\n')
+        .map(|(index, _)| index + 1)
+        .chain(core::iter::once(source.len()))
+        .map(move |end| {
+            let line = (start, &source[start..end]);
+            start = end;
+            line
+        })
+}
+
 fn animate(ui: &mut Ui, entity: Entity) {
     let timing = Some(Timing::millis(240));
     ui.world
@@ -124,6 +170,7 @@ pub struct Reader {
     side: f32,
     outline: Vec<(usize, Entity)>,
     outline_range: core::ops::Range<usize>,
+    reading_focus: Option<NodeId>,
 }
 impl Reader {
     pub fn new(source: String) -> Self {
@@ -217,6 +264,7 @@ impl Reader {
             side: 0.,
             outline: vec![],
             outline_range: 0..0,
+            reading_focus: None,
         }
     }
     pub fn switch_colors(&mut self) {
@@ -276,6 +324,7 @@ impl Reader {
         }
     }
     pub fn edit(&mut self, operation: Operation) -> bool {
+        self.reading_focus = None;
         #[cfg(feature = "inspect")]
         if let Some(history) = &mut self.history {
             history.action = match &operation {
@@ -293,6 +342,7 @@ impl Reader {
             .command(&mut self.ui, operation, &mut self.clipboard)
     }
     pub fn toggle(&mut self) {
+        self.reading_focus = None;
         if !self.view.editing()
             && self.view.selection() == (Caret::default(), Caret::default())
             && self.offset() > 0.
@@ -302,6 +352,9 @@ impl Reader {
         self.view.set_editing(&mut self.ui, !self.view.editing());
     }
     pub fn activate(&mut self) {
+        if self.reading_focus.is_some() {
+            return;
+        }
         let Some(url) = self.view.destination() else {
             return;
         };
@@ -316,13 +369,14 @@ impl Reader {
                     == fragment
             });
             if let Some(index) = heading {
-                self.view.jump(index);
+                self.focus_heading(index);
             }
         } else {
             self.external = Some(url.to_owned());
         }
     }
     pub fn drag(&mut self, point: [f32; 2], extend: bool) {
+        self.reading_focus = None;
         if extend && point[1] < 0. {
             self.scroll(-20.);
         }
@@ -334,6 +388,64 @@ impl Reader {
             point[1].clamp(0., (self.size.height - FOOTER - 1.).max(0.)),
         ];
         self.view.point(&mut self.ui, local, extend);
+    }
+    pub fn focus_link(&mut self, reverse: bool) {
+        self.reading_focus = None;
+        self.view.focus(&mut self.ui);
+        self.view.focus_link(&mut self.ui, reverse);
+    }
+    fn focus_heading(&mut self, index: usize) {
+        self.view.jump(index);
+        let block = self.view.headings()[index].0;
+        self.reading_focus = Some(NodeId(STATIC | self.view.key(block)));
+    }
+    pub fn focus_visible_text(&mut self) {
+        self.reading_focus = self
+            .view
+            .list()
+            .semantics(|_| String::new())
+            .items
+            .iter()
+            .find(|item| {
+                !self.view.document().blocks[item.index]
+                    .text
+                    .trim()
+                    .is_empty()
+            })
+            .map(|item| NodeId(STATIC | item.key));
+    }
+
+    // A pixel step can stay in a tall paragraph or skip several short rows.
+    // Use the focused key even at the bottom, where scrolling is clamped.
+    pub fn step_reading_focus(&mut self, forward: bool) {
+        let blocks = &self.view.document().blocks;
+        let visible = self.view.list().semantics(|_| String::new());
+        let Some(first) = visible.items.first() else {
+            return;
+        };
+        let current = visible.items.iter().find(|item| {
+            self.reading_focus == Some(NodeId(STATIC | item.key))
+                || (self.reading_focus.is_none()
+                    && self
+                        .view
+                        .focused_link()
+                        .is_some_and(|link| blocks[item.index].source.contains(&link.start)))
+        });
+        let readable = |&index: &usize| !blocks[index].text.trim().is_empty();
+        let target = if forward {
+            let start = current.map_or(first.index, |item| item.index + 1);
+            (start..blocks.len()).find(readable)
+        } else {
+            let end = current.map_or(first.index + 1, |item| item.index);
+            (0..end).rev().find(readable)
+        };
+        if let Some(index) = target {
+            let key = self.view.key(index);
+            self.reading_focus = Some(NodeId(STATIC | key));
+            if let Some(top) = self.view.list().row_top(key) {
+                self.scroll(top as f32);
+            }
+        }
     }
     pub fn scroll(&mut self, delta: f32) {
         self.view.scroll(delta);
@@ -477,7 +589,7 @@ impl Reader {
             .iter()
             .find(|(_, entity)| self.hit(*entity, point))
         {
-            self.view.jump(index);
+            self.focus_heading(index);
         } else if point[0] >= self.side && point[1] < self.size.height - FOOTER {
             self.drag(point, false);
             return true;
@@ -597,100 +709,58 @@ impl Reader {
         let mut nodes = vec![];
         let mut window = Node::new(Role::Window);
         window.set_label("Reading room");
-        let mut focus = NodeId(1);
-        let mut document = Node::new(if self.view.editing() {
+        let editing = self.view.editing();
+        let document_id = self.document_id();
+        let mut focus = document_id;
+        let mut document = Node::new(if editing {
             Role::MultilineTextInput
         } else {
             Role::Document
         });
-        document.add_action(Action::SetTextSelection);
-        if self.view.editing() {
-            document.add_action(Action::ReplaceSelectedText);
+        document.set_label(if editing {
+            "Markdown source"
+        } else {
+            "Markdown document"
+        });
+        let list = self.view.list().semantics(|_| String::new());
+        document.set_bounds(Self::screen(
+            Rect {
+                x: self.side,
+                y: 0.,
+                size: list.viewport,
+            },
+            scale,
+        ));
+        for action in [
+            Action::Focus,
+            Action::SetTextSelection,
+            Action::ScrollUp,
+            Action::ScrollDown,
+        ] {
+            document.add_action(action);
         }
-        let mut endpoints = [None, None];
-        document.add_action(Action::ScrollUp);
-        document.add_action(Action::ScrollDown);
-        for item in self.view.list().semantics(|_| String::new()).items {
-            let block = &self.view.document().blocks[item.index];
-            let mut node = Node::new(match block.kind {
-                Kind::Heading(_) => Role::Heading,
-                Kind::Item { .. } => Role::ListItem,
-                Kind::Code => Role::Code,
-                _ => Role::Paragraph,
-            });
-            if let Kind::Heading(level) = block.kind {
-                node.set_level(level as usize);
-            }
-            let run_id = NodeId(RUN | item.key);
-            let mut run = Node::new(Role::TextRun);
-            run.set_value(block.text.as_str());
-            run.set_character_lengths(lengths(&block.text));
-            let bounds = Self::screen(
+        let bounds = |index: usize| {
+            let item = list
+                .items
+                .get(index.checked_sub(list.items.first()?.index)?)?;
+            Some(Self::screen(
                 Rect {
                     x: self.side,
                     ..item.bounds
                 },
                 scale,
-            );
-            run.set_bounds(bounds);
-            node.push_child(run_id);
-            nodes.push((run_id, run));
-            let (anchor, caret) = self.view.selection_in(item.index);
-            let (start, end) = self.view.display_selection();
-            for (endpoint, (position, local)) in
-                endpoints.iter_mut().zip([(start, anchor), (end, caret)])
-            {
-                if block.source.contains(&position.byte) || position.byte == block.source.end {
-                    *endpoint = Some(TextPosition {
-                        node: run_id,
-                        character_index: lengths(&block.text[..local.byte]).len(),
-                    });
-                }
-            }
-            if !self.view.editing() {
-                for (index, inline) in block.inline.iter().enumerate() {
-                    if let InlineKind::Link(destination) = &inline.kind {
-                        let id = link_id(item.key, index);
-                        let mut link = Node::new(Role::Link);
-                        link.set_label(&block.text[inline.display.clone()]);
-                        link.set_url(destination.as_str());
-                        link.set_bounds(bounds);
-                        link.add_action(Action::Click);
-                        node.push_child(id);
-                        nodes.push((id, link));
-                        if self.view.focused_link() == Some(&inline.source) {
-                            focus = id;
-                        }
-                    }
-                }
-            }
-            node.set_bounds(Self::screen(
-                Rect {
-                    x: self.side,
-                    ..item.bounds
-                },
-                scale,
-            ));
-            document.push_child(NodeId(item.key));
-            nodes.push((NodeId(item.key), node));
+            ))
+        };
+        if editing {
+            self.editor_text(&mut document, &mut nodes, bounds);
+        } else {
+            focus = self.reading_text(&mut document, &mut nodes, bounds);
         }
-        if let [Some(anchor), Some(focus)] = endpoints {
-            document.set_text_selection(TextSelection { anchor, focus });
-        }
-        for &(index, entity) in &self.outline {
-            let id = NodeId(self.view.key(self.view.headings()[index].0) | (1 << 63));
-            let mut node = Node::new(Role::Button);
-            node.set_label(
-                self.view.document().blocks[self.view.headings()[index].0]
-                    .text
-                    .as_str(),
-            );
-            node.add_action(Action::Click);
-            node.set_bounds(Self::screen(
-                self.displayed(entity).unwrap_or_default(),
-                scale,
-            ));
-            window.push_child(id);
+        let controls = self.control_update(scale, focus);
+        for (id, node) in controls.nodes {
+            if id != NodeId(3) {
+                window.push_child(id);
+            }
             nodes.push((id, node));
         }
         for (id, control, description) in [
@@ -723,7 +793,7 @@ impl Reader {
             window.push_child(id);
             nodes.push((id, node));
         }
-        window.push_child(NodeId(1));
+        window.push_child(document_id);
         let mut button = Node::new(Role::Button);
         button.set_label("Back to top");
         button.add_action(Action::Click);
@@ -732,6 +802,38 @@ impl Reader {
             scale,
         ));
         window.push_child(NodeId(2));
+        window.push_child(NodeId(3));
+        nodes.extend([
+            (NodeId(2), button),
+            (document_id, document),
+            (NodeId(0), window),
+        ]);
+        TreeUpdate {
+            nodes,
+            tree: Some(Tree::new(NodeId(0))),
+            focus,
+        }
+    }
+
+    // Presentation ticks only move the outline and toggle. Avoid re-segmenting
+    // every line of a long document on each animation frame.
+    pub fn control_update(&self, scale: f64, focus: NodeId) -> TreeUpdate {
+        let mut nodes = Vec::new();
+        for &(index, entity) in &self.outline {
+            let id = NodeId(self.view.key(self.view.headings()[index].0) | (1 << 63));
+            let mut node = Node::new(Role::Button);
+            node.set_label(
+                self.view.document().blocks[self.view.headings()[index].0]
+                    .text
+                    .as_str(),
+            );
+            node.add_action(Action::Click);
+            node.set_bounds(Self::screen(
+                self.displayed(entity).unwrap_or_default(),
+                scale,
+            ));
+            nodes.push((id, node));
+        }
         let mut toggle = Node::new(Role::Button);
         toggle.set_label(if self.view.editing() {
             "View document"
@@ -743,42 +845,188 @@ impl Reader {
             scale,
         ));
         toggle.add_action(Action::Click);
-        window.push_child(NodeId(3));
         nodes.push((NodeId(3), toggle));
-        nodes.extend([
-            (NodeId(2), button),
-            (NodeId(1), document),
-            (NodeId(0), window),
-        ]);
         TreeUpdate {
             nodes,
-            tree: Some(Tree::new(NodeId(0))),
+            tree: None,
             focus,
         }
     }
+
+    fn editor_text(
+        &self,
+        document: &mut Node,
+        nodes: &mut Vec<(NodeId, Node)>,
+        bounds: impl Fn(usize) -> Option<accesskit::Rect>,
+    ) {
+        let blocks = &self.view.document().blocks;
+        let (start, end) = self.view.display_selection();
+        // The rendered projection changes as syntax is revealed. Keep AX offsets
+        // stable in the editable source, including pending IME text.
+        let source = self.view.document().source();
+        document.set_value(source);
+        document.add_action(Action::ReplaceSelectedText);
+        let mut endpoints = [TextPosition {
+            node: NodeId(LINE),
+            character_index: 0,
+        }; 2];
+        for (index, (offset, line)) in source_lines(source).enumerate() {
+            let id = NodeId(LINE | index as u64);
+            let mut run = text_run(line);
+            let block = blocks
+                .partition_point(|block| block.source.start <= offset)
+                .saturating_sub(1);
+            if let Some(rect) = bounds(block) {
+                run.set_bounds(rect);
+            }
+            for (endpoint, position) in endpoints.iter_mut().zip([start, end]) {
+                if (offset..=offset + line.len()).contains(&position.byte) {
+                    *endpoint = TextPosition {
+                        node: id,
+                        character_index: lengths(&line[..position.byte - offset]).len(),
+                    };
+                }
+            }
+            document.push_child(id);
+            nodes.push((id, run));
+        }
+        let [anchor, focus] = endpoints;
+        document.set_text_selection(TextSelection { anchor, focus });
+    }
+
+    fn reading_text(
+        &self,
+        document: &mut Node,
+        nodes: &mut Vec<(NodeId, Node)>,
+        bounds: impl Fn(usize) -> Option<accesskit::Rect>,
+    ) -> NodeId {
+        let blocks = &self.view.document().blocks;
+        let (start, end) = self.view.display_selection();
+        let mut focus = DOCUMENT;
+        let mut endpoints = [None, None];
+        for (index, block) in blocks.iter().enumerate() {
+            let key = self.view.key(index);
+            let mut node = Node::new(match block.kind {
+                Kind::Heading(_) => Role::Heading,
+                Kind::Item { .. } => Role::ListItem,
+                Kind::Code => Role::Code,
+                // Plain paragraphs should be consecutive static text stops,
+                // without an extra unnamed group around each one.
+                _ => Role::GenericContainer,
+            });
+            if let Kind::Heading(level) = block.kind {
+                node.set_level(level as usize);
+            }
+            let run_id = NodeId(RUN | key);
+            let mut text = block.text.clone();
+            if index + 1 < blocks.len() && !text.ends_with('\n') {
+                text.push('\n');
+            }
+            let mut run = text_run(&text);
+            let (anchor, caret) = self.view.selection_in(index);
+            for (endpoint, (position, local)) in
+                endpoints.iter_mut().zip([(start, anchor), (end, caret)])
+            {
+                if (block.source.start..=block.source.end).contains(&position.byte) {
+                    *endpoint = Some(TextPosition {
+                        node: run_id,
+                        character_index: lengths(&block.text[..local.byte]).len(),
+                    });
+                }
+            }
+            // Preserve separators in document ranges without creating silent stops.
+            if block.text.trim().is_empty() {
+                document.push_child(run_id);
+                nodes.push((run_id, run));
+                continue;
+            }
+            // macOS filters TextRun nodes. Give each block a static text child.
+            let label_id = NodeId(STATIC | key);
+            let mut label = Node::new(Role::Label);
+            label.set_value(block.text.as_str());
+            label.add_action(Action::Focus);
+            label.add_action(Action::ScrollIntoView);
+            if self.reading_focus == Some(label_id) {
+                focus = label_id;
+            }
+            label.push_child(run_id);
+            if let Some(rect) = bounds(index) {
+                node.set_bounds(rect);
+                label.set_bounds(rect);
+                run.set_bounds(rect);
+            }
+            node.push_child(label_id);
+            nodes.extend([(run_id, run), (label_id, label)]);
+            for (inline_index, inline) in block.inline.iter().enumerate() {
+                if let InlineKind::Link(destination) = &inline.kind {
+                    let id = link_id(key, inline_index);
+                    let mut link = Node::new(Role::Link);
+                    link.set_label(&block.text[inline.display.clone()]);
+                    link.set_url(destination.as_str());
+                    if let Some(rect) = bounds(index) {
+                        link.set_bounds(rect);
+                    }
+                    link.add_action(Action::Click);
+                    node.push_child(id);
+                    nodes.push((id, link));
+                    if self.reading_focus.is_none()
+                        && self.view.focused_link() == Some(&inline.source)
+                    {
+                        focus = id;
+                    }
+                }
+            }
+            document.push_child(NodeId(key));
+            nodes.push((NodeId(key), node));
+        }
+        if let [Some(anchor), Some(focus)] = endpoints {
+            document.set_text_selection(TextSelection { anchor, focus });
+        }
+        focus
+    }
+
+    fn document_id(&self) -> NodeId {
+        if self.view.editing() {
+            EDITOR
+        } else {
+            DOCUMENT
+        }
+    }
+    fn accessible_caret(&self, position: TextPosition) -> Option<Caret> {
+        let byte = |text: &str| -> Option<usize> {
+            Some(
+                lengths(text)
+                    .get(..position.character_index)?
+                    .iter()
+                    .map(|&length| length as usize)
+                    .sum(),
+            )
+        };
+        let document = self.view.document();
+        if self.view.editing() {
+            let index = usize::try_from(position.node.0 ^ LINE).ok()?;
+            let (offset, line) = source_lines(document.source()).nth(index)?;
+            return Some(Caret::at(offset + byte(line)?));
+        }
+        let index = (0..document.blocks.len())
+            .find(|&index| NodeId(RUN | self.view.key(index)) == position.node)?;
+        let text = &document.blocks[index].text;
+        if let Some(offset) = byte(text) {
+            self.view.position(index, offset)
+        } else if !text.ends_with('\n') && position.character_index == lengths(text).len() + 1 {
+            self.view.position(index + 1, 0)
+        } else {
+            None
+        }
+    }
     pub fn request(&mut self, id: NodeId, action: Action, data: Option<ActionData>) {
-        if id == NodeId(1) {
+        if id == self.document_id() {
             match (action, data) {
                 (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
-                    let point = |position: TextPosition| -> Option<Caret> {
-                        let item = self
-                            .view
-                            .list()
-                            .semantics(|_| String::new())
-                            .items
-                            .into_iter()
-                            .find(|item| NodeId(RUN | item.key) == position.node)?;
-                        let text = &self.view.document().blocks[item.index].text;
-                        let byte = lengths(text)
-                            .get(..position.character_index)?
-                            .iter()
-                            .map(|&length| length as usize)
-                            .sum();
-                        self.view.position(item.index, byte)
-                    };
-                    if let (Some(anchor), Some(focus)) =
-                        (point(selection.anchor), point(selection.focus))
-                    {
+                    if let (Some(anchor), Some(focus)) = (
+                        self.accessible_caret(selection.anchor),
+                        self.accessible_caret(selection.focus),
+                    ) {
                         self.edit(Command::Custom(Edit::Select { anchor, focus }));
                     }
                     return;
@@ -796,16 +1044,48 @@ impl Reader {
     }
     pub fn access(&mut self, id: NodeId, action: Action) {
         match (id, action) {
-            (NodeId(1), Action::ScrollDown) => self.page(1.),
-            (NodeId(1), Action::ScrollUp) => self.page(-1.),
-            (NodeId(2), Action::Click) => self.scroll(-f32::MAX),
+            (_, Action::Focus) if id == self.document_id() => {
+                self.reading_focus = None;
+                self.view.focus(&mut self.ui);
+            }
+            (_, Action::Focus | Action::ScrollIntoView)
+                if !self.view.editing() && id.0 & STATIC != 0 =>
+            {
+                let key = id.0 ^ STATIC;
+                if let Some(top) = self.view.list().row_top(key) {
+                    if action == Action::Focus {
+                        self.view.focus(&mut self.ui);
+                        self.reading_focus = Some(id);
+                    }
+                    if top < 0. || top >= f64::from(self.size.height - FOOTER) {
+                        self.scroll(top as f32);
+                    }
+                }
+            }
+            (_, Action::ScrollDown | Action::ScrollUp) if id == self.document_id() => {
+                self.page(if action == Action::ScrollDown {
+                    1.
+                } else {
+                    -1.
+                });
+                if !self.view.editing() {
+                    self.focus_visible_text();
+                }
+            }
+            (NodeId(2), Action::Click) => {
+                self.scroll(-f32::MAX);
+                self.focus_visible_text();
+            }
             (NodeId(3), Action::Click) => self.toggle(),
             (NodeId(4), Action::Click) => self.switch_colors(),
             (NodeId(5), Action::Click) => self.switch_type(),
             (_, Action::Click) if id.0 & LINK != 0 && !self.view.editing() => {
-                for item in self.view.list().semantics(|_| String::new()).items {
+                for block in 0..self.view.document().blocks.len() {
                     let index = (id.0 & 0xffffff) as usize;
-                    if id == link_id(item.key, index) && self.view.select_link(item.index, index) {
+                    if id == link_id(self.view.key(block), index)
+                        && self.view.select_link(block, index)
+                    {
+                        self.reading_focus = None;
                         self.activate();
                         break;
                     }
@@ -815,7 +1095,7 @@ impl Reader {
                 if let Some(&(index, _)) = self.outline.iter().find(|(index, _)| {
                     self.view.key(self.view.headings()[*index].0) | (1 << 63) == id.0
                 }) {
-                    self.view.jump(index)
+                    self.focus_heading(index)
                 }
             }
             _ => {}
@@ -1267,6 +1547,196 @@ mod editing_tests {
         let image = |reader: &Reader| syna::render::cpu_frame(reader.extractor.scene(), 580, 320);
         assert!(image(&reader).data_as_u8_slice() == image(&fresh).data_as_u8_slice());
     }
+    #[test]
+    fn mac_filter_keeps_rendered_text_beyond_the_viewport() {
+        use accesskit_consumer::common_filter;
+        let mut reader = setup(&format!(
+            "# Title\n\nRead **this**.\n\n{}Last",
+            "Body\n\n".repeat(30)
+        ));
+        let tree = accesskit_consumer::Tree::new(reader.tree(2.), true);
+        let document = tree.state().focus().unwrap();
+        assert_eq!(document.role(), Role::Document);
+        assert!(document.bounding_box().is_some());
+        assert!(
+            document
+                .document_range()
+                .text()
+                .starts_with("Title\nRead this.\n")
+        );
+        let children: Vec<_> = document.filtered_children(&common_filter).collect();
+        assert_eq!(children[0].role(), Role::Heading);
+        let title = children[0]
+            .filtered_children(&common_filter)
+            .next()
+            .unwrap();
+        assert_eq!(title.value().as_deref(), Some("Title"));
+        assert_eq!(children[1].role(), Role::Label);
+        assert_eq!(children[1].value().as_deref(), Some("Read this."));
+        assert_eq!(children[2].value().as_deref(), Some("Body"));
+        for node in [title, children[1], children[2]] {
+            assert!(node.supports_action(Action::Focus, &common_filter));
+            reader.request(node.id(), Action::Focus, None);
+            let focused = accesskit_consumer::Tree::new(reader.tree(2.), true);
+            assert_eq!(focused.state().focus_id(), Some(node.id()));
+        }
+        reader.request(DOCUMENT, Action::Focus, None);
+        let last = children.last().unwrap();
+        assert_eq!(last.value().as_deref(), Some("Last"));
+        assert!(last.bounding_box().is_none());
+        reader.request(last.id(), Action::ScrollIntoView, None);
+        reader.frame();
+        let scrolled = accesskit_consumer::Tree::new(reader.tree(2.), true);
+        assert!(
+            scrolled
+                .state()
+                .node_by_id(last.id())
+                .unwrap()
+                .bounding_box()
+                .is_some()
+        );
+        assert_eq!(
+            scrolled.state().focus().unwrap().document_range().text(),
+            document.document_range().text()
+        );
+    }
+
+    #[test]
+    fn reading_steps_visit_each_nonempty_block_once_in_both_directions() {
+        let mut reader = setup(&format!(
+            "# Title\n\n{}\n\n> Quote\n\n---\n\n## Next\n\n- One\n- Two\n- Three\n- Four\n",
+            "A wrapped paragraph. ".repeat(24)
+        ));
+        let expected: Vec<_> = reader
+            .view
+            .document()
+            .blocks
+            .iter()
+            .filter(|block| !block.text.trim().is_empty())
+            .map(|block| block.text.clone())
+            .collect();
+        assert_eq!(expected.len(), 8);
+        for (forward, text) in expected
+            .iter()
+            .map(|text| (true, text))
+            .chain(expected.iter().rev().skip(1).map(|text| (false, text)))
+        {
+            reader.step_reading_focus(forward);
+            reader.frame();
+            let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+            let focus = tree.state().focus().unwrap();
+            assert_eq!(focus.role(), Role::Label);
+            assert_eq!(focus.value().as_ref(), Some(text));
+            assert!(focus.bounding_box().is_some());
+            reader.request(focus.id(), Action::ScrollIntoView, None);
+            assert_eq!(reader.tree(1.).focus, focus.id());
+        }
+    }
+
+    #[test]
+    fn reading_focus_follows_paging_and_leaves_link_activation_behind() {
+        let mut reader = setup(&format!(
+            "[Link](https://example.org)\n\n{}",
+            "More text\n\n".repeat(30)
+        ));
+        reader.focus_link(false);
+        assert!(reader.view.destination().is_some());
+        reader.request(DOCUMENT, Action::ScrollDown, None);
+        reader.frame();
+        let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+        let focus = tree.state().focus().unwrap();
+        assert_eq!(focus.role(), Role::Label);
+        assert_eq!(focus.value().as_deref(), Some("More text"));
+        assert!(focus.bounding_box().is_some());
+        reader.activate();
+        assert!(reader.external.is_none());
+        reader.focus_link(false);
+        reader.activate();
+        assert_eq!(reader.external.as_deref(), Some("https://example.org"));
+    }
+
+    #[test]
+    fn editor_value_and_utf16_selection_round_trip_across_lines() {
+        let source = format!("# Title\n\n{}a👩‍💻 **word**\n", "Body\n\n".repeat(30));
+        let mut reader = setup(&source);
+        reader.toggle();
+        reader.frame();
+        let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+        let editor = tree.state().focus().unwrap();
+        assert_eq!(editor.role(), Role::MultilineTextInput);
+        assert_eq!(editor.value().as_deref(), Some(source.as_str()));
+        assert_eq!(editor.document_range().text(), source);
+        assert_eq!(editor.line_range_from_index(1).unwrap().text(), "\n");
+        assert!(
+            editor
+                .filtered_children(&accesskit_consumer::common_filter)
+                .next()
+                .is_none()
+        );
+        let position = |index| {
+            editor
+                .text_position_from_global_utf16_index(index)
+                .unwrap()
+                .to_degenerate_range()
+                .to_text_selection()
+                .focus
+        };
+        let start = source[..source.find('👩').unwrap()].encode_utf16().count();
+        let selection = TextSelection {
+            anchor: position(start),
+            focus: position(start + "👩‍💻".encode_utf16().count()),
+        };
+        reader.request(
+            editor.id(),
+            Action::SetTextSelection,
+            Some(ActionData::SetTextSelection(selection)),
+        );
+        reader.frame();
+        let selected = accesskit_consumer::Tree::new(reader.tree(1.), true);
+        assert_eq!(
+            selected
+                .state()
+                .focus()
+                .unwrap()
+                .text_selection()
+                .unwrap()
+                .text(),
+            "👩‍💻"
+        );
+        reader.request(
+            editor.id(),
+            Action::ReplaceSelectedText,
+            Some(ActionData::Value("✅".into())),
+        );
+        reader.frame();
+        let updated = accesskit_consumer::Tree::new(reader.tree(1.), true);
+        let field = updated.state().focus().unwrap();
+        assert_eq!(field.value().unwrap(), source.replace("👩‍💻", "✅"));
+        assert_eq!(
+            field
+                .text_selection_focus()
+                .unwrap()
+                .to_global_utf16_index(),
+            start + 1
+        );
+    }
+
+    #[test]
+    fn empty_buffer_and_terminal_newline_have_a_caret_line() {
+        for source in ["", "abc\n"] {
+            let mut reader = setup(source);
+            reader.toggle();
+            select(&mut reader, source.len(), source.len());
+            reader.frame();
+            let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+            let editor = tree.state().focus().unwrap();
+            assert_eq!(editor.value().as_deref(), Some(source));
+            let caret = editor.text_selection_focus().unwrap();
+            assert_eq!(caret.to_line_index(), source.matches('\n').count());
+            assert_eq!(caret.to_global_utf16_index(), source.len());
+        }
+    }
+
     #[test]
     fn accessible_selection_and_view_copy_respect_cluster_boundaries() {
         let mut reader = setup("a👩‍💻 **word**\n\nNext");

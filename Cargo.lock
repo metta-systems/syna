@@ -1498,6 +1498,7 @@ name = "markdown-window"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "accesskit_consumer",
  "accesskit_winit",
  "arboard",
  "dejavu",
@@ -2799,6 +2800,8 @@ dependencies = [
 name = "syna-live-inspector"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
+ "accesskit_consumer",
  "dejavu",
  "syna",
  "winit",

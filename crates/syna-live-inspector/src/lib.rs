@@ -1,4 +1,5 @@
 //! A second Syna world for inspecting a host application without modifying it.
+mod accessibility;
 use core::time::Duration;
 extern crate alloc;
 use alloc::sync::Arc;
@@ -58,6 +59,8 @@ fn origin(source: Option<Source>) -> String {
 }
 #[derive(Clone, Copy)]
 enum Pick {
+    Pane(Pane),
+    Accessible(accesskit::NodeId),
     Entity(Entity),
     Tab(usize),
     Link(Key),
@@ -156,8 +159,19 @@ impl Surface {
         self.extractor.retire_through(self.extractor.scene().epoch);
     }
 }
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Pane {
+    #[default]
+    World,
+    Accessibility,
+}
+
 #[derive(Default)]
 struct Browser {
+    pane: Pane,
+    accessibility: Option<accesskit_consumer::Tree>,
+    accessible: Option<accesskit::NodeId>,
+    other_start: usize,
     selected: Option<Entity>,
     link: Option<Key>,
     epoch: Option<u64>,
@@ -172,6 +186,14 @@ impl Browser {
     fn choose(&mut self, pick: Pick) {
         self.detail_start = 0;
         match pick {
+            Pick::Pane(pane) => {
+                if self.pane != pane {
+                    core::mem::swap(&mut self.tree_start, &mut self.other_start);
+                    self.pane = pane;
+                    self.accessibility = None;
+                }
+            }
+            Pick::Accessible(id) => self.accessible = Some(id),
             Pick::Entity(entity) => {
                 self.selected = Some(entity);
                 self.link = None;
@@ -220,8 +242,31 @@ impl Browser {
         history: &History,
     ) {
         canvas.clear();
-        let tree = world.traversal().preorder();
         let rows = ((size.height - TOP - 34.) / ROW) as usize;
+        canvas.fill(area(0., 0., LEFT, size.height), PANEL);
+        canvas.label(area(16., 16., 250., 24.), "SYNA   /   INSPECTOR", MINT);
+        for (pane, name, x, width) in [
+            (Pane::World, "WORLD", 6., 94.),
+            (Pane::Accessibility, "ACCESSIBILITY", 104., LEFT - 110.),
+        ] {
+            let region = area(x, 43., width, 30.);
+            let active = pane == self.pane;
+            if active {
+                canvas.fill(region, SELECT);
+            }
+            canvas.label(
+                area(x + 10., 50., width - 12., ROW),
+                name,
+                if active { MINT } else { MUTED },
+            );
+            canvas.targets.push((region, Pick::Pane(pane)));
+        }
+        if self.pane == Pane::Accessibility {
+            self.paint_accessibility(canvas, size, rows);
+            canvas.finish(size);
+            return;
+        }
+        let tree = world.traversal().preorder();
         let width = size.width - LEFT - 32.;
         let left = LEFT + 16.;
         let selected = self
@@ -236,13 +281,6 @@ impl Browser {
             })
             .or_else(|| tree.first().map(|visit| visit.entity));
         self.selected = selected;
-        canvas.fill(area(0., 0., LEFT, size.height), PANEL);
-        canvas.label(area(16., 16., 240., 24.), "SYNA   /   INSPECTOR", MINT);
-        canvas.label(
-            area(16., 51., 240., 24.),
-            format!("WORLD      {} live entities", tree.len()),
-            MUTED,
-        );
         self.tree_start = self.tree_start.min(tree.len().saturating_sub(rows));
         for (index, visit) in tree.iter().skip(self.tree_start).take(rows).enumerate() {
             let region = area(6., TOP + index as f32 * ROW, LEFT - 12., ROW);
@@ -504,6 +542,17 @@ impl Inspector {
     pub fn refresh(&self) {
         self.window.request_redraw();
     }
+    /// Supply the inspected window's complete AccessKit snapshot on redraw.
+    /// The producer is skipped while browsing the world.
+    pub fn update_accessibility(
+        &mut self,
+        focused: bool,
+        snapshot: impl FnOnce() -> accesskit::TreeUpdate,
+    ) {
+        if self.browser.pane == Pane::Accessibility {
+            self.browser.accessibility = Some(accesskit_consumer::Tree::new(snapshot(), focused));
+        }
+    }
     pub fn formats(&mut self) -> &mut Formats {
         &mut self.browser.formats
     }
@@ -548,15 +597,25 @@ impl Inspector {
                 };
                 *start = start.saturating_add_signed(movement as isize);
             }
-            WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => match &event
-                .logical_key
-            {
-                InputKey::Named(NamedKey::Escape | NamedKey::F12) => return Ok(false),
-                InputKey::Character(key) if matches!(key.as_str(), "1" | "2" | "3" | "4") => self
-                    .browser
-                    .choose(Pick::Tab((key.as_bytes()[0] - b'1') as usize)),
-                _ => return Ok(true),
-            },
+            WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
+                match &event.logical_key {
+                    InputKey::Named(NamedKey::Escape | NamedKey::F12) => return Ok(false),
+                    InputKey::Character(key) if key.eq_ignore_ascii_case("w") => {
+                        self.browser.choose(Pick::Pane(Pane::World))
+                    }
+                    InputKey::Character(key) if key.eq_ignore_ascii_case("a") => {
+                        self.browser.choose(Pick::Pane(Pane::Accessibility))
+                    }
+                    InputKey::Character(key)
+                        if self.browser.pane == Pane::World
+                            && matches!(key.as_str(), "1" | "2" | "3" | "4") =>
+                    {
+                        self.browser
+                            .choose(Pick::Tab((key.as_bytes()[0] - b'1') as usize))
+                    }
+                    _ => return Ok(true),
+                }
+            }
             WindowEvent::RedrawRequested => {
                 let physical = self.window.inner_size();
                 if physical.width == 0 || physical.height == 0 {
@@ -595,6 +654,98 @@ impl Inspector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn switch_browses_filtered_text_without_moving_application_focus() {
+        use accesskit::{Node, NodeId, Role, Tree, TreeUpdate};
+        let ui = Ui::default();
+        let history = History::new(4);
+        let fonts = Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024 * 1024).unwrap();
+        let mut canvas = Surface::new(fonts);
+        let mut browser = Browser::default();
+        let paint = |browser: &mut Browser, canvas: &mut Surface| {
+            browser.paint(
+                canvas,
+                Size {
+                    width: 960.,
+                    height: 540.,
+                },
+                &ui.world,
+                &ui.layout,
+                &history,
+            );
+        };
+        paint(&mut browser, &mut canvas);
+        browser.cursor = [150., 54.];
+        browser.click(&canvas.targets);
+        assert!(browser.pane == Pane::Accessibility);
+        let mut window = Node::new(Role::Window);
+        window.push_child(NodeId(1));
+        let mut document = Node::new(Role::Document);
+        document.push_child(NodeId(2));
+        let mut label = Node::new(Role::Label);
+        label.set_value("A field guide to watching the sky from Tenerife.");
+        label.add_action(accesskit::Action::Focus);
+        label.add_action(accesskit::Action::ScrollIntoView);
+        label.push_child(NodeId(3));
+        let mut run = Node::new(Role::TextRun);
+        run.set_value(label.value().unwrap());
+        run.set_character_lengths(vec![1; label.value().unwrap().len()]);
+        browser.accessibility = Some(accesskit_consumer::Tree::new(
+            TreeUpdate {
+                nodes: vec![
+                    (NodeId(0), window),
+                    (NodeId(1), document),
+                    (NodeId(2), label),
+                    (NodeId(3), run),
+                ],
+                tree: Some(Tree::new(NodeId(0))),
+                focus: NodeId(1),
+            },
+            false,
+        ));
+        paint(&mut browser, &mut canvas);
+        assert_eq!(browser.accessible, Some(NodeId(1)));
+        assert_eq!(
+            canvas
+                .targets
+                .iter()
+                .filter(|(_, pick)| matches!(pick, Pick::Accessible(_)))
+                .count(),
+            3
+        );
+        browser.cursor = [90., TOP + 2.5 * ROW];
+        browser.click(&canvas.targets);
+        paint(&mut browser, &mut canvas);
+        assert_eq!(browser.accessible, Some(NodeId(2)));
+        assert_eq!(
+            browser
+                .accessibility
+                .as_ref()
+                .unwrap()
+                .state()
+                .focus_id_in_tree(),
+            NodeId(1)
+        );
+        assert!(canvas.ui.world.children(canvas.root.0).any(|entity| {
+            canvas
+                .ui
+                .world
+                .resolve(entity, Label::TEXT)
+                .is_some_and(|text| text.value.starts_with("Value   A field guide"))
+        }));
+        if let Some(directory) = std::env::var_os("SYNA_INSPECT_PREVIEW") {
+            let image = syna::render::cpu_frame(canvas.extractor.scene(), 960, 540);
+            std::fs::write(
+                std::path::PathBuf::from(directory).join("accessibility.png"),
+                image.into_png().unwrap(),
+            )
+            .unwrap();
+        }
+        browser.cursor = [45., 54.];
+        browser.click(&canvas.targets);
+        assert!(browser.pane == Pane::World && browser.accessibility.is_none());
+    }
+
     #[test]
     fn all_tabs_render_in_an_independent_world() {
         let mut ui = Ui::default();

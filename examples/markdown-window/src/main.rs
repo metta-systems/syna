@@ -32,6 +32,8 @@ enum Wake {
     Credit,
     #[cfg(feature = "live-inspector")]
     Damage(syna::inspect::Damage),
+    #[cfg(feature = "live-inspector")]
+    CloseInspector(WindowId),
     Geometry,
     Show,
     Presented,
@@ -39,6 +41,7 @@ enum Wake {
     Access(AccessEvent),
     Timeout,
     Finish,
+    AfterClose,
     Stopped,
 }
 impl From<accesskit_winit::Event> for Wake {
@@ -56,6 +59,7 @@ struct App {
     window: Option<Arc<Window>>,
     worker: Option<Worker>,
     adapter: Option<Adapter>,
+    access_focus: Option<accesskit::NodeId>,
     proxy: EventLoopProxy<Wake>,
     physical: Arc<AtomicU64>,
     recover: bool,
@@ -75,24 +79,45 @@ struct App {
 impl App {
     #[cfg(feature = "live-inspector")]
     fn toggle_inspector(&mut self, events: &ActiveEventLoop) {
-        if self.inspector.take().is_some() {
+        if let Some(inspector) = &self.inspector {
+            // Leave the native key/close callback before destroying its window.
+            let _ = self.proxy.send_event(Wake::CloseInspector(inspector.id()));
+        } else {
+            self.open_inspector(events);
+        }
+    }
+    #[cfg(feature = "live-inspector")]
+    fn close_inspector(&mut self, id: WindowId) {
+        if self
+            .inspector
+            .as_ref()
+            .is_some_and(|inspector| inspector.id() == id)
+        {
             self.inspecting.store(false, Ordering::Relaxed);
             self.reader.history = None;
             self.reader.ui.layout.stop_trace();
-        } else {
-            let inspector = syna_live_inspector::Inspector::open(events, reader::fonts()).unwrap();
-            inspector.refresh();
-            self.inspector = Some(inspector);
-            let mut history = syna::inspect::History::new(120);
-            if self.reader.extractor.scene().epoch != 0 {
-                history.attach(Reader::inspection_subject(
-                    &self.reader.view,
-                    &self.reader.ui.world,
-                ));
+            let window = self.window.as_ref().unwrap();
+            if !self.smoke && !window.has_focus() {
+                window.focus_window();
             }
-            self.reader.history = Some(history);
-            self.inspecting.store(true, Ordering::Relaxed);
+            self.inspector = None;
+            window.request_redraw();
         }
+    }
+    #[cfg(feature = "live-inspector")]
+    fn open_inspector(&mut self, events: &ActiveEventLoop) {
+        let inspector = syna_live_inspector::Inspector::open(events, reader::fonts()).unwrap();
+        inspector.refresh();
+        self.inspector = Some(inspector);
+        let mut history = syna::inspect::History::new(120);
+        if self.reader.extractor.scene().epoch != 0 {
+            history.attach(Reader::inspection_subject(
+                &self.reader.view,
+                &self.reader.ui.world,
+            ));
+        }
+        self.reader.history = Some(history);
+        self.inspecting.store(true, Ordering::Relaxed);
     }
     fn draw(&mut self, redraw: bool) {
         let Some(worker) = self.worker.as_mut() else {
@@ -118,9 +143,7 @@ impl App {
         });
         let delta = self.reader.frame_at(worker.elapsed(), self.reduced).0;
         #[cfg(feature = "live-inspector")]
-        if delta.is_some()
-            && let Some(inspector) = &self.inspector
-        {
+        if let Some(inspector) = &self.inspector {
             inspector.refresh();
         }
         if delta.is_some() {
@@ -144,10 +167,11 @@ impl App {
         if let Some(destination) = self.reader.external.take() {
             window.set_title(&format!("Syna  /  {destination}"));
         }
-        self.adapter
-            .as_mut()
-            .unwrap()
-            .update_if_active(|| self.reader.tree(scale));
+        self.adapter.as_mut().unwrap().update_if_active(|| {
+            let tree = self.reader.tree(scale);
+            self.access_focus = Some(tree.focus);
+            tree
+        });
         if self.recover && worker.queued() != 0 {
             return;
         }
@@ -246,6 +270,8 @@ impl ApplicationHandler<Wake> for App {
                     let _ = display.send_event(Wake::Presented);
                 } else if smoke && scene.items()[0].bounds.size.width == 520. {
                     let _ = display.send_event(Wake::Finish);
+                } else if smoke && scene.items()[0].bounds.size.width == 540. {
+                    let _ = display.send_event(Wake::AfterClose);
                 }
                 Ok(retired)
             },
@@ -277,10 +303,26 @@ impl ApplicationHandler<Wake> for App {
         match wake {
             Wake::Geometry => {
                 self.reader.presentation.acknowledge();
-                self.adapter
-                    .as_mut()
-                    .unwrap()
-                    .update_if_active(|| self.reader.tree(window.scale_factor()));
+                #[cfg(feature = "live-inspector")]
+                if let Some(inspector) = &self.inspector {
+                    inspector.refresh();
+                }
+                if let Some(focus) = self.access_focus {
+                    self.adapter.as_mut().unwrap().update_if_active(|| {
+                        self.reader.control_update(window.scale_factor(), focus)
+                    });
+                }
+            }
+            #[cfg(feature = "live-inspector")]
+            Wake::CloseInspector(id) => {
+                self.close_inspector(id);
+                if self.smoke && self.resized {
+                    let _ = self
+                        .window
+                        .as_ref()
+                        .unwrap()
+                        .request_inner_size(LogicalSize::new(540, 600));
+                }
             }
             #[cfg(feature = "live-inspector")]
             Wake::Damage(damage) => {
@@ -351,15 +393,40 @@ impl ApplicationHandler<Wake> for App {
                 self.retry
                     .get_or_insert_with(|| Instant::now() + Duration::from_millis(100));
             }
+            Wake::Access(AccessEvent::AccessibilityDeactivated) => self.access_focus = None,
             Wake::Access(AccessEvent::InitialTreeRequested) => self.draw(false),
             Wake::Access(AccessEvent::ActionRequested(request)) => {
                 self.reader
                     .request(request.target, request.action, request.data);
                 self.draw(false);
             }
-            Wake::Timeout => self.shutdown(),
-            Wake::Finish => {
+            Wake::Timeout => {
+                self.resized = false;
+                self.shutdown()
+            }
+            Wake::Finish if !self.resized => {
                 self.resized = true;
+                #[cfg(feature = "live-inspector")]
+                if let Some(inspector) = &self.inspector {
+                    assert!(inspector.presented(), "missing inspector frame");
+                    assert!(
+                        self.reader
+                            .history
+                            .as_ref()
+                            .unwrap()
+                            .frames()
+                            .iter()
+                            .any(|record| record.damage.is_some())
+                    );
+                    println!("Inspector presented and received renderer damage");
+                    let id = inspector.id();
+                    self.window_event(events, id, WindowEvent::CloseRequested);
+                    return;
+                }
+                self.shutdown()
+            }
+            Wake::AfterClose if self.resized => {
+                println!("Markdown presented after inspector closed");
                 self.shutdown()
             }
             _ => {}
@@ -371,6 +438,12 @@ impl ApplicationHandler<Wake> for App {
         if let Some(inspector) = &mut self.inspector
             && id == inspector.id()
         {
+            if matches!(event, WindowEvent::RedrawRequested) {
+                let window = self.window.as_ref().unwrap();
+                inspector.update_accessibility(window.has_focus(), || {
+                    self.reader.tree(window.scale_factor())
+                });
+            }
             if !inspector
                 .event(
                     event,
@@ -408,6 +481,7 @@ impl ApplicationHandler<Wake> for App {
                 self.modifiers = modifiers.state();
                 return;
             }
+            WindowEvent::Focused(true) => {}
             WindowEvent::Focused(false) => {
                 self.dragging = false;
                 self.modifiers = ModifiersState::default();
@@ -460,10 +534,7 @@ impl ApplicationHandler<Wake> for App {
                     return self.draw(false);
                 }
                 if !editing && *key == Key::Named(NamedKey::Tab) {
-                    self.reader.view.focus(&mut self.reader.ui);
-                    self.reader
-                        .view
-                        .focus_link(&mut self.reader.ui, self.modifiers.shift_key());
+                    self.reader.focus_link(self.modifiers.shift_key());
                     return self.draw(false);
                 }
                 if !editing && *key == Key::Named(NamedKey::Enter) {
@@ -481,6 +552,13 @@ impl ApplicationHandler<Wake> for App {
                     return self.draw(false);
                 }
                 if let Key::Named(key) = event.logical_key {
+                    if !editing
+                        && self.access_focus.is_some()
+                        && matches!(key, NamedKey::ArrowUp | NamedKey::ArrowDown)
+                    {
+                        self.reader.step_reading_focus(key == NamedKey::ArrowDown);
+                        return self.draw(false);
+                    }
                     match key {
                         NamedKey::ArrowUp => self.reader.scroll(-44.),
                         NamedKey::ArrowDown => self.reader.scroll(44.),
@@ -491,6 +569,9 @@ impl ApplicationHandler<Wake> for App {
                         NamedKey::ArrowLeft => self.reader.section(false),
                         NamedKey::ArrowRight => self.reader.section(true),
                         _ => return,
+                    }
+                    if !editing {
+                        self.reader.focus_visible_text();
                     }
                 }
             }
@@ -571,6 +652,7 @@ fn main() {
         reader: Reader::new(source),
         window: None,
         adapter: None,
+        access_focus: None,
         worker: None,
         proxy: events.create_proxy(),
         physical: Arc::default(),
@@ -592,17 +674,6 @@ fn main() {
         assert!(app.presented, "missing startup frame");
         assert!(app.resized, "missing resize");
         #[cfg(feature = "live-inspector")]
-        if let Some(inspector) = app.inspector {
-            assert!(inspector.presented(), "missing inspector frame");
-            assert!(
-                app.reader
-                    .history
-                    .unwrap()
-                    .frames()
-                    .iter()
-                    .any(|record| record.damage.is_some())
-            );
-            println!("Inspector presented and received renderer damage");
-        }
+        assert!(app.inspector.is_none() && app.reader.history.is_none());
     }
 }

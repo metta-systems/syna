@@ -21,3 +21,6 @@ syna-live-inspector = { workspace = true, optional = true }
 [features]
 inspect = ["syna/inspect"]
 live-inspector = ["inspect", "dep:syna-live-inspector"]
+
+[dev-dependencies]
+accesskit_consumer = "0.31.0"
