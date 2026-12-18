@@ -1,0 +1,17 @@
+&[
+    ("msg-back-to-top-e9e5284de756ee3d", "msg-back-to-top-e9e5284de756ee3d = חזרה למעלה\n"),
+    ("msg-blank-e284f15d483aa865", "msg-blank-e284f15d483aa865 = ריק\n"),
+    ("msg-edit-543843d1db89d72a", "msg-edit-543843d1db89d72a = עריכה\n"),
+    ("msg-edit-document-02ffbb4df4ac8deb", "msg-edit-document-02ffbb4df4ac8deb = עריכת המסמך\n"),
+    ("msg-markdown-document-62fcab2c4a4d214e", "msg-markdown-document-62fcab2c4a4d214e = מסמך Markdown\n"),
+    ("msg-markdown-source-f00c93cc8f9a317a", "msg-markdown-source-f00c93cc8f9a317a = מקור Markdown\n"),
+    ("msg-theme-e7582c691e4717b7", "msg-theme-e7582c691e4717b7 = ערכת נושא\n"),
+    ("msg-use-dark-theme-d2606786756b95de", "msg-use-dark-theme-d2606786756b95de = שימוש בערכת נושא כהה\n"),
+    ("msg-use-larger-text-642aadca1f1881f7", "msg-use-larger-text-642aadca1f1881f7 = הגדלת הטקסט\n"),
+    ("msg-use-light-theme-fb118a0bb59f928e", "msg-use-light-theme-fb118a0bb59f928e = שימוש בערכת נושא בהירה\n"),
+    ("msg-use-normal-text-b4dfddb03754c86b", "msg-use-normal-text-b4dfddb03754c86b = שימוש בגודל טקסט רגיל\n"),
+    ("msg-view-900b2361e7af2f25", "msg-view-900b2361e7af2f25 = תצוגה\n"),
+    ("msg-view-document-5de5bc2caaf6471a", "msg-view-document-5de5bc2caaf6471a = הצגת המסמך\n"),
+    ("msg-count-words-69bce9b4ac203b5e", "msg-count-words-69bce9b4ac203b5e =\n    { $count ->\n        [one] מילה אחת\n       *[other] { $count } מילים\n    }\n"),
+    ("msg-last-edited-by-author-c4f5f2c7cd11cbb9", "msg-last-edited-by-author-c4f5f2c7cd11cbb9 =\n    { $gender ->\n        [female] { $author } ערכה לאחרונה\n        [male] { $author } ערך לאחרונה\n       *[other] עריכה אחרונה של { $author }\n    }\n"),
+]

@@ -634,6 +634,9 @@ impl State {
                     && let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER)
                 {
                     let padding = container.value.0.padding();
+                    let mirror = container.value.0.logical_horizontal()
+                        && world.resolve(entity, LayoutStyle::DIRECTION).unwrap().value
+                            == crate::Direction::Rtl;
                     let (_, placements) =
                         self.solve(world, entity, container.value, measured.size, stats);
 
@@ -647,6 +650,12 @@ impl State {
                     }
                     .clipped_to(clip);
                     for (child, mut placement) in flow.zip(placements) {
+                        if mirror {
+                            placement.x = padding.left + measured.size.width
+                                - padding.right
+                                - placement.x
+                                - placement.size.width;
+                        }
                         placement.x += slot.x;
                         placement.y += slot.y;
                         slots.push((child, placement, placement.clipped_to(inner)));

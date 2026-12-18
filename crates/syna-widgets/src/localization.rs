@@ -1,0 +1,102 @@
+use crate::{Button, Container, Content, LabelHandle, Ui};
+use alloc::sync::Arc;
+use syna_core::{Component, Entity, Label, Local, Property, PropertyRegistry};
+use syna_l10n::{Catalog, Message};
+
+/// Inherited per-subtree catalog. An absent catalog uses the inline English pattern.
+#[derive(Clone, Default)]
+pub struct Localization {
+    catalog: Local<Option<Arc<Catalog>>>,
+}
+
+impl Component for Localization {
+    fn register_properties(registry: &mut PropertyRegistry<Self>) {
+        registry.register(Self::CATALOG);
+    }
+}
+
+impl Localization {
+    pub const CATALOG: &'static Property<Self, Option<Arc<Catalog>>> = &Property {
+        name: "catalog",
+        read: |scope| &scope.catalog,
+        write: |scope| &mut scope.catalog,
+        default: Some(|| None),
+        inherit: true,
+        validate: |_| true,
+        equal: |left, right| match (left, right) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            (None, None) => true,
+            _ => false,
+        },
+        // Only changed results of dependent bindings invalidate layout.
+        affects: 0,
+    };
+}
+
+impl Ui {
+    pub fn translate(&self, entity: Entity, message: &Message) -> Result<String, String> {
+        let catalog = self
+            .world
+            .resolve(entity, Localization::CATALOG)
+            .and_then(|resolved| resolved.value);
+        match catalog {
+            Some(catalog) => catalog.format(message),
+            None => message.english(),
+        }
+    }
+
+    pub fn bind_message(&mut self, label: LabelHandle, message: Message) {
+        self.world
+            .bind(label.0, Label::TEXT, move |context| {
+                let catalog = context.property(label.0, Localization::CATALOG)?;
+                match catalog {
+                    Some(catalog) => catalog.format(&message),
+                    None => message.english(),
+                }
+                .map_err(|error| context.fail(error))
+            })
+            .expect("live label");
+    }
+}
+
+impl Container {
+    pub fn localized_label(self, ui: &mut Ui, message: Message) -> LabelHandle {
+        let label = self.label(ui, "");
+        ui.bind_message(label, message);
+        label
+    }
+
+    pub fn localized_button(self, ui: &mut Ui, message: Message) -> Button {
+        let button = self.button(ui, "");
+        let label = ui.world.get::<Content>(button.0).unwrap().label;
+        ui.bind_message(LabelHandle(label), message);
+        button
+    }
+}
+
+#[test]
+fn scoped_catalog_updates_only_dependent_controls() {
+    use syna_core::Rect;
+    use syna_l10n::tr;
+    let mut ui = Ui::default();
+    let left = ui.column();
+    let right = ui.column();
+    let first = left.localized_button(&mut ui, tr!("Save"));
+    let second = right.localized_label(&mut ui, tr!("Save"));
+    let update = |ui: &mut Ui| {
+        ui.update(Rect::default(), core::time::Duration::ZERO)
+            .unwrap()
+    };
+    update(&mut ui);
+    let spanish =
+        Arc::new(Catalog::new("es", "save = Guardar", &[("Save", None, "save")]).unwrap());
+    ui.world
+        .set(left.0, Localization::CATALOG, Some(spanish))
+        .unwrap();
+    update(&mut ui);
+    assert_eq!(ui.semantics(first.0).unwrap().name, "Guardar");
+    assert_eq!(ui.semantics(second.0).unwrap().name, "Save");
+    assert_eq!(ui.binding_evaluations(), 1);
+    update(&mut ui);
+    assert_eq!(ui.binding_evaluations(), 0);
+}

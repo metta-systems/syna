@@ -25,6 +25,7 @@ fn align(mode: Align, span: f32, natural: f32) -> (f32, f32) {
     }
 }
 impl LayoutAlgorithm for Stack {
+    const LOGICAL_HORIZONTAL: bool = true;
     type Item = StackPlacement;
     fn padding(&self) -> Insets {
         self.padding

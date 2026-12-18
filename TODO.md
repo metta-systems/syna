@@ -18,14 +18,14 @@ Extensibility:
 
 Portability:
 - wasm rendering/webpage mode
-- map rendering and input to vesper/metta components - see how baldr fits here
+- map rendering and input to vesper/metta components - see how baldr (the compositor) fits here
 
 GUI requirements list from ogres:
 1. first class keyboard navigation
-2. first class accessibility, a11y tree easily accessible by readers and test frameworks
+2. first class accessibility, a11y tree easily accessible by readers and test frameworks ✅
 3. high performance, 120fps ✅
 4. low memory usage, no GC hiccups
 5. gpu rendering supported ✅
 6. small app size
 7. animation support ✅
-8. localization support
+8. localization support ✅

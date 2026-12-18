@@ -133,6 +133,7 @@ fn tracks(
     Tracks { edges, gap }
 }
 impl LayoutAlgorithm for Grid {
+    const LOGICAL_HORIZONTAL: bool = true;
     type Item = GridPlacement;
     fn padding(&self) -> Insets {
         self.padding

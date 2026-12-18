@@ -21,7 +21,25 @@ static OVERLAY: Property<LayoutStyle, crate::Rect> = Property {
     equal: PartialEq::eq,
     affects: passes::MEASURE | passes::HIT_TEST | passes::EXTRACT,
 };
+/// Direction of horizontal UI flow, independent of the language of document text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Direction {
+    #[default]
+    Ltr,
+    Rtl,
+}
+
 impl LayoutStyle {
+    pub const DIRECTION: &'static Property<Self, Direction> = &Property {
+        name: "direction",
+        read: |style| &style.direction,
+        write: |style| &mut style.direction,
+        default: Some(Direction::default),
+        inherit: true,
+        validate: |_| true,
+        equal: PartialEq::eq,
+        affects: passes::ARRANGE | passes::HIT_TEST | passes::SEMANTICS,
+    };
     /// Position a child relative to its owner's layout origin, clamped to the window.
     /// The subtree escapes ancestor paint transforms, clipping and layout flow.
     pub const OVERLAY: &'static Property<Self, crate::Rect> = &OVERLAY;
@@ -64,6 +82,7 @@ fn placements<T: Placement>(world: &World, children: &[Entity]) -> Vec<T> {
 pub(crate) trait Erased: Any {
     fn equals(&self, other: &dyn Any) -> bool;
     fn valid(&self) -> bool;
+    fn logical_horizontal(&self) -> bool;
     fn padding(&self) -> Insets;
     fn placement(&self) -> crate::PropertyId;
     fn intrinsic(&self, world: &World, children: &[Entity], metrics: &[Intrinsic]) -> Intrinsic;
@@ -81,6 +100,9 @@ impl<T: LayoutAlgorithm> Erased for T {
     }
     fn valid(&self) -> bool {
         LayoutAlgorithm::valid(self)
+    }
+    fn logical_horizontal(&self) -> bool {
+        T::LOGICAL_HORIZONTAL
     }
     fn padding(&self) -> Insets {
         LayoutAlgorithm::padding(self)
@@ -122,6 +144,7 @@ impl PartialEq for Algorithm {
 }
 #[derive(Clone, Default)]
 pub struct LayoutStyle {
+    direction: Local<Direction>,
     container: Local<Algorithm>,
     overlay: Local<Rect>,
     limits: Local<Constraints>,
@@ -129,6 +152,7 @@ pub struct LayoutStyle {
 }
 impl Component for LayoutStyle {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
+        registry.register(Self::DIRECTION);
         registry.register(Self::CONTAINER);
         registry.register(Self::OVERLAY);
         registry.register(Self::LIMITS);

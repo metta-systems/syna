@@ -15,6 +15,7 @@ syna-markdown-view.workspace = true
 arboard = { version = "3.6.1", default-features = false }
 
 syna-live-inspector = { workspace = true, optional = true }
+fastrand = "2.5.0"
 
 [features]
 inspect = ["syna/inspect"]

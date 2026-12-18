@@ -520,6 +520,10 @@ impl ApplicationHandler<Wake> for App {
                             self.reader.switch_colors();
                             return self.draw(false);
                         }
+                        Key::Named(NamedKey::F5) => {
+                            self.reader.switch_language();
+                            return self.draw(false);
+                        }
                         Key::Named(NamedKey::F4) => {
                             self.reader.switch_type();
                             return self.draw(false);
@@ -652,6 +656,7 @@ fn main() {
             return;
         }
         Some("--gpu-stall") => return replay::gpu_stall(),
+        Some("--locales") => return replay::locales(),
         Some("--typing") => return replay::typing(),
         Some("--gpu-replay") => return replay::run(true),
         Some("--replay") => return replay::run(false),

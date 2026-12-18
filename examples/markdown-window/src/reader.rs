@@ -16,14 +16,38 @@ use syna_markdown::Kind;
 use syna_markdown_view::MarkdownView;
 
 const FOOTER: f32 = 64.;
+const STATUS_HEIGHT: f32 = 46.;
+const COMPACT_WIDTH: f32 = 560.;
+
+fn footer_height(width: f32) -> f32 {
+    if width < COMPACT_WIDTH {
+        FOOTER + STATUS_HEIGHT
+    } else {
+        FOOTER
+    }
+}
+
+fn word_count_message(count: usize) -> syna::l10n::Message {
+    // TRANSLATORS: Number of words in the committed Markdown source.
+    tr!("{count} words")
+}
+
+fn editor_message(gender: &str) -> syna::l10n::Message {
+    // TRANSLATORS: The demo editor's gender is male or female. Use it if the verb requires agreement.
+    tr!("Last edited by {author}", author = "Alex", gender)
+}
+
 pub(crate) fn fonts() -> Text {
-    let data: [Arc<[u8]>; 6] = [
+    let data: [Arc<[u8]>; 7] = [
         dejavu::sans::regular().into(),
         dejavu::sans::bold().into(),
         dejavu::sans::oblique().into(),
         dejavu::sans::bold_oblique().into(),
         epaint_default_fonts::HACK_REGULAR.into(),
         epaint_default_fonts::NOTO_EMOJI_REGULAR.into(),
+        include_bytes!("../fonts/NotoSansTamil.ttf")
+            .as_slice()
+            .into(),
     ];
     Text::new(data, 2 * 1024 * 1024).unwrap()
 }
@@ -72,10 +96,8 @@ impl Clipboard for SystemClipboard {
     }
 }
 fn columns(side: f32) -> Grid {
-    Grid::new(
-        [Track::Fixed(side), Track::Fraction(1.)],
-        [Track::Fraction(1.)],
-    )
+    let tracks = [Track::Fixed(side), Track::Fraction(1.)];
+    Grid::new(tracks, [Track::Fraction(1.)])
 }
 fn animate(ui: &mut Ui, entity: Entity) {
     let timing = Some(Timing::millis(240));
@@ -90,6 +112,14 @@ fn animate(ui: &mut Ui, entity: Entity) {
         )
         .unwrap();
 }
+const LANGUAGES: [(&str, &str); 5] = [
+    ("en", include_str!("../locales/en.ftl")),
+    ("es", include_str!("../locales/es.ftl")),
+    ("ta", include_str!("../locales/ta.ftl")),
+    ("ar", include_str!("../locales/ar.ftl")),
+    ("he", include_str!("../locales/he.ftl")),
+];
+
 pub struct Reader {
     #[cfg(feature = "inspect")]
     pub history: Option<syna::inspect::History>,
@@ -107,6 +137,12 @@ pub struct Reader {
     pub view: MarkdownView,
     toggle: Container,
     caption: Entity,
+    status: Container,
+    words: LabelHandle,
+    last_count: usize,
+    language: usize,
+    catalogs: [Option<Arc<syna::l10n::Catalog>>; LANGUAGES.len()],
+    caption_editing: bool,
     clipboard: SystemClipboard,
     pub external: Option<String>,
     pub extractor: Extractor,
@@ -118,6 +154,11 @@ pub struct Reader {
 }
 impl Reader {
     pub fn new(source: String) -> Self {
+        static GENDER: std::sync::LazyLock<&str> =
+            std::sync::LazyLock::new(|| if fastrand::bool() { "female" } else { "male" });
+        Self::with_gender(source, &GENDER)
+    }
+    fn with_gender(source: String, gender: &str) -> Self {
         let mut ui = Ui::default();
         ui.layout.set_text(fonts(), 1.);
         let root = ui.container(Stack::default());
@@ -138,6 +179,10 @@ impl Reader {
         );
 
         let view = MarkdownView::mount(&mut ui, grid, source);
+        // Switching the reader chrome must preserve document coordinates.
+        ui.world
+            .set(view.root(), LayoutStyle::DIRECTION, Direction::Ltr)
+            .unwrap();
         ui.world
             .set(
                 view.root(),
@@ -175,8 +220,28 @@ impl Reader {
             };
         let (button, _) = control("↑", None, Some(14.), 40., 22.);
         let (toggle, caption) = control("Edit", None, Some(60.), 76., 15.);
-        let (theme_button, _) = control("Theme", Some(14.), None, 82., 15.);
+        let (theme_button, theme_caption) = control("Theme", Some(14.), None, 82., 15.);
         let (type_button, _) = control("Aa", Some(102.), None, 48., 16.);
+        let status = controls.child(
+            &mut ui,
+            Flex {
+                align: Align::Center,
+                justify: Justify::Center,
+                gap: 2.,
+                ..Default::default()
+            },
+        );
+        let last_count = view.word_count();
+        let words = status.localized_label(&mut ui, word_count_message(last_count));
+        status.localized_label(&mut ui, editor_message(gender));
+        ui.world.set_style(status.0, TextStyle::SIZE, 13.).unwrap();
+        ui.world
+            .bind(status.0, TextStyle::COLOR, move |context| {
+                context.property(root.0, Theme::TEXT)
+            })
+            .unwrap();
+        ui.bind_message(LabelHandle(theme_caption), tr!("Theme"));
+        ui.bind_message(LabelHandle(caption), tr!("Edit"));
         animate(&mut ui, toggle.0);
         // Keep the caption legible when the theme changes.
         ui.world
@@ -184,7 +249,7 @@ impl Reader {
                 context.property(root.0, Theme::SURFACE)
             })
             .unwrap();
-        Self {
+        let mut reader = Self {
             #[cfg(feature = "inspect")]
             history: None,
             presentation: Presentation::default(),
@@ -200,6 +265,12 @@ impl Reader {
             button,
             toggle,
             caption,
+            status,
+            words,
+            last_count,
+            language: 0,
+            catalogs: Default::default(),
+            caption_editing: false,
             view,
             clipboard: SystemClipboard(None),
             external: None,
@@ -209,7 +280,9 @@ impl Reader {
             outline: vec![],
             outline_range: 0..0,
             bridge: Bridge::default(),
-        }
+        };
+        reader.set_language(0);
+        reader
     }
     pub fn switch_colors(&mut self) {
         #[cfg(feature = "inspect")]
@@ -223,6 +296,41 @@ impl Reader {
             Colors::LIGHT
         };
         preset.apply(&mut self.ui.world).unwrap();
+    }
+    fn rtl(&self) -> bool {
+        matches!(LANGUAGES[self.language].0, "ar" | "he")
+    }
+
+    pub fn switch_language(&mut self) -> &'static str {
+        self.set_language((self.language + 1) % LANGUAGES.len())
+    }
+    fn set_language(&mut self, language: usize) -> &'static str {
+        self.language = language;
+        let (locale, resource) = LANGUAGES[self.language];
+        let catalog = self.catalogs[self.language].get_or_insert_with(|| {
+            Arc::new(
+                syna::l10n::Catalog::new(locale, resource, include!("../locales/keys.rs"))
+                    .expect("validated reader catalog"),
+            )
+        });
+        self.ui
+            .world
+            .set(
+                self.root.0,
+                Localization::CATALOG,
+                Some(Arc::clone(catalog)),
+            )
+            .unwrap();
+        let direction = if self.rtl() {
+            Direction::Rtl
+        } else {
+            Direction::Ltr
+        };
+        self.ui
+            .world
+            .set(self.root.0, LayoutStyle::DIRECTION, direction)
+            .unwrap();
+        locale
     }
     pub fn switch_type(&mut self) {
         #[cfg(feature = "inspect")]
@@ -317,16 +425,22 @@ impl Reader {
             self.external = Some(url.to_owned());
         }
     }
+    fn document_left(&self) -> f32 {
+        if self.rtl() { 0. } else { self.side }
+    }
     pub fn drag(&mut self, point: [f32; 2], extend: bool) {
         if extend && point[1] < 0. {
             self.scroll(-20.);
         }
-        if extend && point[1] > self.size.height - FOOTER {
+        if extend && point[1] > self.size.height - footer_height(self.size.width) {
             self.scroll(20.);
         }
         let local = [
-            (point[0] - self.side).clamp(0., (self.size.width - self.side - 1.).max(0.)),
-            point[1].clamp(0., (self.size.height - FOOTER - 1.).max(0.)),
+            (point[0] - self.document_left()).clamp(0., (self.size.width - self.side - 1.).max(0.)),
+            point[1].clamp(
+                0.,
+                (self.size.height - footer_height(self.size.width) - 1.).max(0.),
+            ),
         ];
         self.view.point(&mut self.ui, local, extend);
     }
@@ -366,6 +480,22 @@ impl Reader {
         let changed = self.size.width != size.width;
         self.size = size;
         if changed {
+            let compact = size.width < COMPACT_WIDTH;
+            let inset = if compact { 14. } else { 154. };
+            self.ui
+                .world
+                .set(
+                    self.status.0,
+                    Attached::<AbsolutePlacement>::VALUE,
+                    AbsolutePlacement {
+                        left: Some(inset),
+                        right: Some(inset),
+                        bottom: Some(if compact { FOOTER } else { 10. }),
+                        height: Some(STATUS_HEIGHT),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
             self.side = if size.width >= 740. { 224. } else { 0. };
             self.ui
                 .world
@@ -380,7 +510,7 @@ impl Reader {
             &mut self.ui,
             Size {
                 width: size.width - self.side,
-                height: (size.height - FOOTER).max(1.),
+                height: (size.height - footer_height(size.width)).max(1.),
             },
         );
     }
@@ -489,7 +619,10 @@ impl Reader {
             .find(|(_, entity)| self.hit(*entity, point))
         {
             self.focus_heading(index);
-        } else if point[0] >= self.side && point[1] < self.size.height - FOOTER {
+        } else if (self.document_left()..self.document_left() + self.size.width - self.side)
+            .contains(&point[0])
+            && point[1] < self.size.height - footer_height(self.size.width)
+        {
             self.drag(point, false);
             return true;
         }
@@ -534,18 +667,22 @@ impl Reader {
         let colors = Colors::resolve(&self.ui.world, self.root.0);
         self.style_chrome(colors);
         self.update_outline(colors);
-        self.ui
-            .world
-            .set(
-                self.caption,
-                Label::TEXT,
-                if self.view.editing() {
-                    "View".into()
+        let count = self.view.word_count();
+        if self.last_count != count {
+            self.last_count = count;
+            self.ui.bind_message(self.words, word_count_message(count));
+        }
+        if self.caption_editing != self.view.editing() {
+            self.caption_editing = self.view.editing();
+            self.ui.bind_message(
+                LabelHandle(self.caption),
+                if self.caption_editing {
+                    tr!("View")
                 } else {
-                    "Edit".into()
+                    tr!("Edit")
                 },
-            )
-            .unwrap();
+            );
+        }
         let stats = self
             .ui
             .update(
@@ -603,33 +740,38 @@ impl Reader {
         );
     }
     pub fn accessibility(&mut self, scale: f64) -> Update {
+        let localized = |message: syna::l10n::Message| {
+            self.ui
+                .translate(self.root.0, &message)
+                .expect("reader translation")
+        };
         let controls = [
             self.ui.accessible_button(
                 self.theme_button.0,
                 if self.dark {
-                    "Use light theme"
+                    localized(tr!("Use light theme"))
                 } else {
-                    "Use dark theme"
+                    localized(tr!("Use dark theme"))
                 },
                 None,
             ),
             self.ui.accessible_button(
                 self.type_button.0,
                 if self.large {
-                    "Use normal text"
+                    localized(tr!("Use normal text"))
                 } else {
-                    "Use larger text"
+                    localized(tr!("Use larger text"))
                 },
                 None,
             ),
             self.ui
-                .accessible_button(self.button.0, "Back to top", None),
+                .accessible_button(self.button.0, localized(tr!("Back to top")), None),
             self.ui.accessible_button(
                 self.toggle.0,
                 if self.view.editing() {
-                    "View document"
+                    localized(tr!("View document"))
                 } else {
-                    "Edit document"
+                    localized(tr!("Edit document"))
                 },
                 self.displayed(self.toggle.0),
             ),
@@ -727,6 +869,104 @@ mod tests {
             height: 420.,
         }
     }
+    fn status_catalogs(
+        locale: &str,
+        entries: &[(&str, &str)],
+        bytes: &[u8],
+    ) -> [Arc<syna::l10n::Catalog>; 3] {
+        use syna::l10n::{Catalog, Table};
+        let keys = include!("../locales/keys.rs");
+        let (_, ftl) = LANGUAGES
+            .iter()
+            .find(|(language, _)| *language == locale)
+            .unwrap();
+        [
+            Catalog::new(locale, ftl, keys).unwrap().into(),
+            Catalog::from_table(locale, Table { keys, entries })
+                .unwrap()
+                .into(),
+            Catalog::from_mo(locale, bytes, keys).unwrap().into(),
+        ]
+    }
+
+    fn assert_status(reader: &mut Reader, expected: &str) {
+        reader.frame();
+        let visible = reader
+            .ui
+            .world
+            .children(reader.status.0)
+            .find(|&entity| reader.ui.semantics(entity).unwrap().name == expected)
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing {expected:?} in {:?}",
+                    reader
+                        .ui
+                        .world
+                        .children(reader.status.0)
+                        .map(|entity| reader.ui.semantics(entity).unwrap().name.clone())
+                        .collect::<Vec<_>>()
+                )
+            });
+        let label = reader.ui.layout.label(visible).unwrap();
+        assert_eq!(label.paragraph.as_ref().unwrap().missing, 0);
+        assert!(label.bounds.size.width > 0. && label.bounds.size.height > 0.);
+        let tree = reader.tree(1.);
+        assert_eq!(
+            tree.nodes
+                .iter()
+                .filter(|(_, node)| node.value() == Some(expected))
+                .count(),
+            1,
+            "{expected:?}"
+        );
+    }
+
+    #[test]
+    fn arabic_catalog_alone_selects_six_word_forms_in_the_footer() {
+        for catalog in status_catalogs(
+            "ar",
+            include!("../tests/catalogs/ar.rs"),
+            include_bytes!("../tests/catalogs/ar.mo"),
+        ) {
+            let mut reader = Reader::new(String::new());
+            reader.resize(size(340.));
+            reader.catalogs[3] = Some(catalog);
+            reader.set_language(3);
+            for (count, expected) in [
+                (0, "لا توجد كلمات"),
+                (1, "كلمة واحدة"),
+                (2, "كلمتان"),
+                (3, "\u{2068}3\u{2069} كلمات"),
+                (11, "\u{2068}11\u{2069} كلمةً"),
+                (100, "\u{2068}100\u{2069} كلمة"),
+            ] {
+                reader.view.replace(&mut reader.ui, "كلمة ".repeat(count));
+                assert_status(&mut reader, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn hebrew_verb_agrees_with_the_same_author_in_each_catalog() {
+        for catalog in status_catalogs(
+            "he",
+            include!("../tests/catalogs/he.rs"),
+            include_bytes!("../tests/catalogs/he.mo"),
+        ) {
+            for (gender, wording) in [("female", "ערכה לאחרונה"), ("male", "ערך לאחרונה")]
+            {
+                let mut reader = Reader::with_gender("One".into(), gender);
+                reader.resize(size(960.));
+                reader.catalogs[4] = Some(catalog.clone());
+                assert_status(&mut reader, "Last edited by \u{2068}Alex\u{2069}");
+                reader.set_language(4);
+                assert_status(&mut reader, &format!("\u{2068}Alex\u{2069} {wording}"));
+                reader.switch_language();
+                assert_status(&mut reader, "\u{2068}1\u{2069} word");
+            }
+        }
+    }
+
     #[test]
     fn presentation_controls_hit_testing_and_accessibility_during_reversal() {
         let mut reader = Reader::new(SAMPLE.into());
@@ -849,6 +1089,33 @@ mod tests {
         fresh.frame();
         fresh.scroll(reader.offset() as f32);
         fresh.frame();
+        for scale in [1., 1.5] {
+            let image = |reader: &Reader| {
+                syna::render::cpu_frame_scaled(
+                    reader.extractor.scene(),
+                    (960. * scale) as u16,
+                    (420. * scale) as u16,
+                    scale,
+                )
+            };
+            assert!(image(&reader).data_as_u8_slice() == image(&fresh).data_as_u8_slice());
+        }
+    }
+
+    #[test]
+    fn switched_rtl_reader_matches_a_fresh_layout_at_both_scales() {
+        let mut reader = Reader::new(SAMPLE.into());
+        reader.resize(size(960.));
+        reader.frame();
+        let mut fresh = Reader::new(SAMPLE.into());
+        for _ in 0..3 {
+            reader.switch_language();
+            reader.frame();
+            fresh.switch_language();
+        }
+        fresh.resize(size(960.));
+        fresh.frame();
+        assert!(reader.frame().is_none());
         for scale in [1., 1.5] {
             let image = |reader: &Reader| {
                 syna::render::cpu_frame_scaled(
@@ -1177,7 +1444,10 @@ mod editing_tests {
         let last = tree.state().focus().unwrap();
         assert_eq!(last.value().as_deref(), Some("Second"));
         assert!(reader.offset() > 0.);
-        assert!(last.bounding_box().unwrap().y1 <= f64::from(reader.size.height - FOOTER) + 0.1);
+        assert!(
+            last.bounding_box().unwrap().y1
+                <= f64::from(reader.size.height - footer_height(reader.size.width)) + 0.1
+        );
         reader.view.replace(&mut reader.ui, "Changed".into());
         reader.frame();
         reader.request(last.id(), Action::Focus, None);
@@ -1253,6 +1523,128 @@ mod editing_tests {
             "Star\tPlace\nVega\tEast\nDeneb\tWest"
         );
     }
+    #[test]
+    fn mirrored_reader_preserves_link_hits_and_visual_caret_motion() {
+        let source = "[Guide](https://example.org) שלום 123";
+        let mut reader = setup(source);
+        reader.resize(Size {
+            width: 960.,
+            height: 420.,
+        });
+        reader.frame();
+        for _ in 0..5 {
+            reader.switch_language();
+            reader.frame();
+            let row = reader.view.list().mounted(reader.view.key(0)).unwrap();
+            let label = reader.ui.world.children(row).next().unwrap();
+            let bounds = reader.ui.layout.geometry(label).unwrap().0;
+            assert!(reader.click([bounds.x + 9., bounds.y + 6.]));
+            assert_eq!(reader.view.destination(), Some("https://example.org"));
+        }
+        reader.toggle();
+        reader.frame();
+        let byte = source.find('ו').unwrap();
+        select(&mut reader, byte, byte);
+        reader.edit(Command::Custom(Edit::Move {
+            direction: Movement::Right,
+            extend: false,
+        }));
+        assert_eq!(reader.view.selection().1.byte, source.find('ל').unwrap());
+        reader.edit(Command::Custom(Edit::Move {
+            direction: Movement::Left,
+            extend: false,
+        }));
+        assert_eq!(reader.view.selection().1.byte, byte);
+        assert_eq!(reader.view.source().to_string(), source);
+    }
+
+    #[test]
+    fn word_count_tracks_committed_edits_and_restores_with_undo() {
+        let mut reader = setup("one\ntwo שלוש");
+        reader.toggle();
+        select(&mut reader, 3, 4);
+        reader.edit(Command::Custom(Edit::Backspace));
+        reader.frame();
+        assert_eq!(reader.view.word_count(), 2);
+        reader
+            .view
+            .preedit(&mut reader.ui, " one two ".into(), None);
+        reader.frame();
+        assert_eq!(reader.view.word_count(), 2);
+        reader.view.commit_ime(&mut reader.ui, " தமிழ் ");
+        reader.frame();
+        assert_eq!(reader.view.word_count(), 4);
+        reader.edit(Command::Undo);
+        reader.frame();
+        assert_eq!(reader.view.word_count(), 2);
+        reader.edit(Command::Undo);
+        reader.frame();
+        assert_eq!(reader.view.word_count(), 3);
+        assert_eq!(
+            reader.ui.semantics(reader.words.0).unwrap().name,
+            "\u{2068}3\u{2069} words"
+        );
+    }
+
+    #[test]
+    fn locale_switches_preserve_the_editor_and_update_accessibility() {
+        let mut reader = setup("First paragraph");
+        reader.resize(Size {
+            width: 960.,
+            height: 420.,
+        });
+        reader.toggle();
+        select(&mut reader, 0, 5);
+        reader.edit(Command::Custom(Edit::Insert("Next".into())));
+        select(&mut reader, 1, 3);
+        reader.frame();
+        let selection = reader.view.selection();
+        reader
+            .view
+            .preedit(&mut reader.ui, "日本".into(), Some((3, 3)));
+        for (caption, accessible) in [
+            ("Ver", "Ver documento"),
+            ("காண்க", "ஆவணத்தைக் காண்க"),
+            ("عرض", "عرض المستند"),
+            ("תצוגה", "הצגת המסמך"),
+            ("View", "View document"),
+        ] {
+            reader.switch_language();
+            reader.frame();
+            assert!(reader.view.composing());
+            assert_eq!(reader.view.selection(), selection);
+            assert_eq!(reader.view.source().to_string(), "Next paragraph");
+            assert_eq!(reader.ui.input().focus(), Some(reader.view.root()));
+            assert_eq!(
+                reader
+                    .ui
+                    .world
+                    .resolve(reader.caption, Label::TEXT)
+                    .unwrap()
+                    .value,
+                caption
+            );
+            assert!(
+                reader
+                    .tree(1.)
+                    .nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(accessible)),
+                "{accessible}"
+            );
+            let bounds = reader.ui.accessible_bounds(reader.view.root()).unwrap();
+            assert_eq!(bounds.x, if reader.rtl() { 0. } else { reader.side });
+            assert_eq!(
+                fonts().paragraph(caption, 15., 1., 200.).missing,
+                0,
+                "{caption}"
+            );
+        }
+        reader.view.preedit(&mut reader.ui, String::new(), None);
+        reader.edit(Command::Undo);
+        assert_eq!(reader.view.source().to_string(), "First paragraph");
+    }
+
     #[test]
     fn theme_switches_preserve_composition_focus_selection_and_undo() {
         let mut reader = setup("First paragraph");

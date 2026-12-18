@@ -52,6 +52,8 @@ pub use syna_extract as extract;
 pub use syna_input as input;
 #[cfg(feature = "inspect")]
 pub use syna_inspect as inspect;
+pub use syna_l10n as l10n;
+pub use syna_l10n::tr;
 pub use syna_layout as layout;
 pub use syna_layout_absolute as absolute;
 pub use syna_layout_flex as flex;
@@ -76,8 +78,8 @@ pub mod prelude {
     pub use crate::commands::{Command, Responder};
     pub use crate::core::{Algorithm, Attached};
     pub use crate::core::{
-        Background, Component, Entity, Label, Layout, LayoutStyle, PaintStyle, Signal, TextStyle,
-        WindowSize, World,
+        Background, Component, Direction, Entity, Label, Layout, LayoutStyle, PaintStyle, Signal,
+        TextStyle, WindowSize, World,
     };
     pub use crate::extract::Transitions;
     pub use crate::flex::{Axis, Flex, FlexItem, Justify};
@@ -89,9 +91,11 @@ pub mod prelude {
     pub use crate::scene::Animate;
     pub use crate::stack::{Stack, StackPlacement};
     pub use crate::theme::{Colors, Theme};
+    pub use crate::tr;
     pub use crate::widgets::list::{KeyedList, ListAction, ListSemantics};
     pub use crate::widgets::{
-        Action, Button, ButtonStyle, Column, Container, LabelHandle, Palette, Role, Semantics, Ui,
+        Action, Button, ButtonStyle, Column, Container, LabelHandle, Localization, Palette, Role,
+        Semantics, Ui,
     };
 }
 

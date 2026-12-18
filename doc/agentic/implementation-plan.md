@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Continue with [phase 28](#28-localization). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 29](#29-resource-optimization). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -76,6 +76,8 @@ Implemented in Syna. Both examples compose ECS semantics and provider subtrees t
 **Check** two Markdown views in one window expose independent content, focus targets and actions without application-specific tree construction. Verify native table navigation and inspect the shared tree.
 
 ## 28. Localization
+
+[Approaches and extraction results](localization-research.md) · [Implementation and host results](plan/28-localization.md#host-results) · [API and catalog guide](../../crates/syna-l10n/README.md)
 
 Add translated interface strings, locale-sensitive formatting and right-to-left layout. Test mixed-direction documents, font fallback and missing-glyph diagnostics. Evaluate color emoji separately from monochrome coverage.
 

@@ -5,6 +5,7 @@ use syna::edit::{Clipboard, Edit, Movement, Operation, UnicodeSegmentation};
 #[derive(Clone)]
 pub(super) struct Snapshot {
     rope: Rope,
+    words: usize,
     anchor: Caret,
     focus: Caret,
 }
@@ -12,6 +13,7 @@ impl Snapshot {
     pub(super) fn new(source: &str) -> Self {
         Self {
             rope: Rope::from_str(source),
+            words: source.unicode_words().count(),
             anchor: Caret::default(),
             focus: Caret::default(),
         }
@@ -31,6 +33,10 @@ impl MarkdownView {
     /// Committed UTF-8 bytes. Ropey snapshots share unchanged chunks.
     pub fn source(&self) -> &Rope {
         &self.state.rope
+    }
+    /// Unicode words in committed Markdown source, excluding IME preedit.
+    pub fn word_count(&self) -> usize {
+        self.state.words
     }
     pub fn editing(&self) -> bool {
         self.editing
@@ -105,9 +111,19 @@ impl MarkdownView {
         self.redo.clear();
         let collapsed = self.state.range().is_empty();
         let rope = &mut self.state.rope;
+        // Words cannot cross line breaks. Recount only the affected lines,
+        // including both sides of any join. Undo restores the cached total.
+        let first = rope.line_to_byte(rope.byte_to_line(range.start));
+        let end = rope.line_to_byte(rope.byte_to_line(range.end) + 1);
+        let count = |rope: &Rope, end| {
+            let lines = alloc::borrow::Cow::<str>::from(rope.byte_slice(first..end));
+            lines.unicode_words().count()
+        };
+        let removed = count(rope, end);
         let start = rope.byte_to_char(range.start);
         rope.remove(start..rope.byte_to_char(range.end));
         rope.insert(start, text);
+        self.state.words = self.state.words - removed + count(rope, end - range.len() + text.len());
         self.state.point(Caret::at(range.start + text.len()), false);
         let index = projection::active(&self.document, range.start);
         if collapsed && self.document.edit_prose(index, range, text) {

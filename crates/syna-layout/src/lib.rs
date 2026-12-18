@@ -281,6 +281,9 @@ impl Placement for () {}
 /// Unbounded axes request natural size. The driver owns recursion and caching.
 pub trait LayoutAlgorithm: PartialEq + 'static {
     type Item: Placement;
+    /// Opt in when horizontal slots follow logical start/end. Physical coordinates
+    /// (for example absolute positioning) stay fixed across direction changes.
+    const LOGICAL_HORIZONTAL: bool = false;
     fn padding(&self) -> Insets {
         Insets::default()
     }

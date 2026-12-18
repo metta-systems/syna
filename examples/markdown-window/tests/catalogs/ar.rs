@@ -1,0 +1,17 @@
+&[
+    ("msg-back-to-top-e9e5284de756ee3d", "msg-back-to-top-e9e5284de756ee3d = العودة إلى الأعلى\n"),
+    ("msg-blank-e284f15d483aa865", "msg-blank-e284f15d483aa865 = فارغ\n"),
+    ("msg-edit-543843d1db89d72a", "msg-edit-543843d1db89d72a = تحرير\n"),
+    ("msg-edit-document-02ffbb4df4ac8deb", "msg-edit-document-02ffbb4df4ac8deb = تحرير المستند\n"),
+    ("msg-markdown-document-62fcab2c4a4d214e", "msg-markdown-document-62fcab2c4a4d214e = مستند ماركداون\n"),
+    ("msg-markdown-source-f00c93cc8f9a317a", "msg-markdown-source-f00c93cc8f9a317a = مصدر ماركداون\n"),
+    ("msg-theme-e7582c691e4717b7", "msg-theme-e7582c691e4717b7 = المظهر\n"),
+    ("msg-use-dark-theme-d2606786756b95de", "msg-use-dark-theme-d2606786756b95de = استخدام المظهر الداكن\n"),
+    ("msg-use-larger-text-642aadca1f1881f7", "msg-use-larger-text-642aadca1f1881f7 = تكبير النص\n"),
+    ("msg-use-light-theme-fb118a0bb59f928e", "msg-use-light-theme-fb118a0bb59f928e = استخدام المظهر الفاتح\n"),
+    ("msg-use-normal-text-b4dfddb03754c86b", "msg-use-normal-text-b4dfddb03754c86b = استخدام حجم النص العادي\n"),
+    ("msg-view-900b2361e7af2f25", "msg-view-900b2361e7af2f25 = عرض\n"),
+    ("msg-view-document-5de5bc2caaf6471a", "msg-view-document-5de5bc2caaf6471a = عرض المستند\n"),
+    ("msg-count-words-69bce9b4ac203b5e", "msg-count-words-69bce9b4ac203b5e =\n    { $count ->\n        [zero] لا توجد كلمات\n        [one] كلمة واحدة\n        [two] كلمتان\n        [few] { $count } كلمات\n        [many] { $count } كلمة\u{64b}\n       *[other] { $count } كلمة\n    }\n"),
+    ("msg-last-edited-by-author-c4f5f2c7cd11cbb9", "msg-last-edited-by-author-c4f5f2c7cd11cbb9 = آخر تعديل بواسطة { $author }\n"),
+]

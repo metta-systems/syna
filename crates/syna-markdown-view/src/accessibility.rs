@@ -218,11 +218,15 @@ impl MarkdownView {
         } else {
             Role::Document
         });
-        document.set_label(if editing {
-            "Markdown source"
+        let localized = |message: syna::l10n::Message| {
+            ui.translate(self.root(), &message)
+                .unwrap_or_else(|_| message.source.into())
+        };
+        document.set_label(localized(if editing {
+            syna::tr!("Markdown source")
         } else {
-            "Markdown document"
-        });
+            syna::tr!("Markdown document")
+        }));
         let list = self.list().semantics(|_| String::new());
         let placement = ui.input().placement(self.root());
         document.bounds = ui.accessible_bounds(self.root());
@@ -414,7 +418,13 @@ impl MarkdownView {
                         let mut text = Node::new(Role::Label);
                         text.set_value(value);
                         if value.is_empty() {
-                            text.set_label("Blank");
+                            text.set_label(
+                                ui.translate(
+                                    self.root(),
+                                    &syna::tr!("Blank"; context = "empty table cell"),
+                                )
+                                .unwrap_or_else(|_| "Blank".into()),
+                            );
                         }
                         for target in [&mut item, &mut text] {
                             target.add_action(Action::Focus);

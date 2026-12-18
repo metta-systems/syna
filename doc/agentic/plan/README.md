@@ -1,10 +1,9 @@
 # Syna implementation steps
 
-Host phases through 27 are implemented. Continue with [phase 28 — localization](../implementation-plan.md#28-localization). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases through 28 are implemented. Continue with [phase 29 — resource optimization](../implementation-plan.md#29-resource-optimization). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Upcoming host milestones
 
-- [28. Localization](../implementation-plan.md#28-localization)
 - [29. Resource optimization](../implementation-plan.md#29-resource-optimization)
 
 ## Completed host milestones
@@ -42,6 +41,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [26. Developer tools](26-developer-tools.md) | Inspect live entities and bindings, replay an edit and match layout changes to renderer damage |
 | [26.1. Inspection diagnostics](26.1-inspection.md) | Explain reflow for a selected entity, audit subscriptions and benchmark inspection overhead |
 | [27. Framework accessibility](27-accessibility.md) | Compose standard controls and independent providers, route actions and inspect the shared AccessKit projection |
+| [28. Localization](28-localization.md) | Switch languages during editing with scoped Fluent messages and RTL layout |
 
 ## Decisions
 
@@ -50,6 +50,6 @@ Each phase lists open questions. Capture the user's choices in [ADR records](../
 ## Validation across phases
 
 - Keep reproducible mutation traces with seeds, expected state and the first divergent operation. Extend the reference model each phase. Recompute from authoritative inputs without consulting incremental caches.
-- Use `-p <package>` for focused Cargo checks. Validate the workspace with `cargo build --workspace`, `cargo test --workspace` and `cargo clippy --workspace --all-targets`.
+- Use `-p <package>` for focused Cargo checks. Validate the workspace with `just build`, `just test` and `just clippy`. Run `just l10n` after changing localization messages or translations.
 - Compare the same workloads at 1k, 10k and 100k entities. Vary component density and dirty fraction independently. Record revision, hardware, build profile, workload, repetitions and unavailable counters. Start on the host. Reserve Raspberry Pi measurements for deferred integration.
 - Report bytes per entity, peak memory, allocations, cache misses where available, mutation time and traversal time. Add phase-specific measurements as the relevant code becomes available. Keep simulated and target results separate.

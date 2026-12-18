@@ -336,6 +336,7 @@ impl Placement for FlexItem {
     }
 }
 impl LayoutAlgorithm for Flex {
+    const LOGICAL_HORIZONTAL: bool = true;
     type Item = FlexItem;
     fn padding(&self) -> Insets {
         self.padding

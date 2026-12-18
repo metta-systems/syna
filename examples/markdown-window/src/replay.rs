@@ -474,3 +474,42 @@ fn recording(_reader: &mut Reader) {
         _reader.history = Some(syna::inspect::History::new(120));
     }
 }
+
+/// Measure the UI and accessibility work separately from CPU image generation.
+pub fn locales() {
+    let mut reader = Reader::new(SAMPLE.into());
+    reader.resize(Size {
+        width: 960.,
+        height: 420.,
+    });
+    reader.frame();
+    reader.accessibility(1.);
+    let mut timings = Vec::new();
+    for step in 0..105 {
+        let start = Instant::now();
+        let language = reader.switch_language();
+        reader.frame();
+        reader.accessibility(1.);
+        let elapsed = start.elapsed();
+        if step < 5 {
+            println!("{language} first switch {elapsed:?}");
+            let image = cpu_frame_scaled(reader.extractor.scene(), 960, 420, 1.);
+            std::fs::write(
+                format!("target/reader-{language}.png"),
+                image.into_png().unwrap(),
+            )
+            .unwrap();
+        } else {
+            timings.push(elapsed);
+        }
+        reader
+            .extractor
+            .retire_through(reader.extractor.scene().epoch);
+        assert!(reader.frame().is_none());
+    }
+    timings.sort_unstable();
+    println!(
+        "100 cached locale switches with accessibility p50 {:?} p95 {:?} p99 {:?}",
+        timings[49], timings[94], timings[98]
+    );
+}

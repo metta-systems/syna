@@ -37,6 +37,8 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0033 — Read-only inspection and a separate live inspector](0033-inspection.md) — Accepted. Keep optional inspection independent of the GUI.
 - [0034 — Markdown tables](0034-markdown-tables.md) — Accepted. Mount each visible table as one grid.
 - [0035 — Framework accessibility](0035-accessibility.md) — Accepted. Compose portable ECS semantics and custom subtrees with an optional AccessKit backend.
+- [0036 — Localization backends and host languages](0036-localization.md) — Accepted. Support MO and optional Rust tables.
+- [0037 — Source-keyed Fluent messages](0037-fluent.md) — Accepted. Keep Fluent identifiers internal.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
