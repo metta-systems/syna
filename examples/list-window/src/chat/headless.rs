@@ -1,6 +1,5 @@
 use super::*;
 use syna::headless::{Event, Frame, HeadlessApp, MemoryClipboard};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 impl Chat {
     pub fn headless() -> Self {
@@ -44,39 +43,8 @@ impl HeadlessApp for Chat {
                 self.compose(text, None, true);
             }
             Event::Key(name) => {
-                use NamedKey::*;
-                let (modifiers, key) = if let Some(key) = name.strip_prefix("Shift+") {
-                    (ModifiersState::SHIFT, key)
-                } else if let Some(key) = name.strip_prefix("Ctrl+") {
-                    (ModifiersState::CONTROL, key)
-                } else {
-                    (ModifiersState::empty(), name)
-                };
-                let key = match key {
-                    "Tab" => Tab,
-                    "Enter" => Enter,
-                    "Space" => Space,
-                    "Escape" => Escape,
-                    "ArrowUp" => ArrowUp,
-                    "ArrowDown" => ArrowDown,
-                    "ArrowLeft" => ArrowLeft,
-                    "ArrowRight" => ArrowRight,
-                    "PageUp" => PageUp,
-                    "PageDown" => PageDown,
-                    "Home" => Home,
-                    "End" => End,
-                    "Delete" => Delete,
-                    "Backspace" => Backspace,
-                    "ContextMenu" => ContextMenu,
-                    "F2" => F2,
-                    "F5" => F5,
-                    "a" | "c" | "v" | "x" | "z" | "s" if modifiers.control_key() => {
-                        crate::key_pressed(self, &Key::Character(key.into()), false, modifiers);
-                        return Ok(());
-                    }
-                    _ => return Err(format!("unsupported chat key {name}")),
-                };
-                crate::key_pressed(self, &Key::Named(key), false, modifiers);
+                let (key, modifiers) = crate::replay_key::replay_key(name)?;
+                crate::key_pressed(self, &key, false, modifiers);
             }
         }
         Ok(())
@@ -118,4 +86,22 @@ fn looping_avatars_fail_idle_check_without_waiting() {
             .contains("expected idle")
     );
     assert_eq!(runner.now(), Duration::ZERO);
+}
+
+#[test]
+fn keyboard_menu_replay_and_recycled_row_identity() {
+    use syna::headless::{Runner, Step, Target};
+    let steps = syna::headless::parse(include_str!("../../keyboard.kdl")).unwrap();
+    let mut runner = Runner::new(Chat::headless());
+    let mut original = None;
+    for step in steps {
+        runner.step(&step).unwrap();
+        if matches!(step, Step::ExpectFocus(Target::Item(1))) {
+            if let Some(target) = &original {
+                assert!(runner.resolve(target).is_err());
+            } else {
+                original = Some(Target::Id(runner.window().focus()));
+            }
+        }
+    }
 }

@@ -5,6 +5,27 @@ use alloc::{boxed::Box, collections::BTreeMap, string::String, vec::Vec};
 use syna_core::{Entity, Rect, World};
 use syna_edit::UnicodeSegmentation;
 
+/// Screen reader status is independent of whether a client requested the tree.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScreenReader {
+    #[default]
+    Unknown,
+    Inactive,
+    Active,
+}
+
+impl ScreenReader {
+    pub const fn is_active(self) -> bool {
+        matches!(self, Self::Active)
+    }
+}
+
+/// Portable per-window preferences available even without a native adapter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AccessibilityPreferences {
+    pub screen_reader: ScreenReader,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NodeId(pub u128);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

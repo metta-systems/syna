@@ -1,0 +1,21 @@
+viewport 500 420
+key Home
+expect-focus 1
+key ArrowDown
+expect-focus 2
+key ContextMenu
+expect-focus "Save"
+key Tab
+expect-focus "Delete message"
+key "Shift+Tab"
+expect-focus "Save"
+key Enter
+expect-focus 2
+key ContextMenu
+expect-focus "Remove from saved"
+key Escape
+expect-focus 2
+key End
+expect-focus 1000
+key Home
+expect-focus 1

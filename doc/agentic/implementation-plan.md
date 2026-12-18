@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**Phase 30 is next.** See the [shared headless runner results](plan/29-headless-runner.md#verification). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–28. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**Phase 31 is next.** See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–30. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -16,6 +16,7 @@
 - **[17](plan/17-accessible-list.md#voiceover-numbering) and [18](plan/18-overlays-and-commands.md#validation)** — Confirm VoiceOver announces the full list total after recycling and deletion. Check menu names, disabled state and focus on dismissal.
 - **[19](plan/19-text-editing.md#validation-results), [21](plan/21-transforms-and-compositing.md#verification) and [23](plan/23-custom-components.md#verification)** — Exercise physical keyboard input, system clipboard round trips and native IME composition in chat and Markdown. Check candidate placement and spoken selection after scrolling the transformed editor. Existing tests use synthetic composition and in-memory clipboard data.
 - **[27](plan/27-accessibility.md#verification)** — With VoiceOver enabled, read consecutive Markdown blocks, enter the sample table, traverse all three columns and multiple rows, then exit to the next paragraph. Verify spoken text and changing column indices. The [native selector test](../../crates/syna-a11y-accesskit/tests/native_table.rs) checks four rows and one focused cell’s ranges. It cannot establish spoken navigation.
+- **[30](plan/30-keyboard-navigation.md#native-checks-still-open)** — Check live VoiceOver switching and spoken focus. Verify [Linux AT-SPI and Orca](future-plan.md#toolkit-and-accessibility-adapters) separately.
 
 ## 28. Localization
 
@@ -28,17 +29,13 @@
 
 This sequence tracks [TODO.md](../../TODO.md). Agree on public interfaces before implementation. Keep the existing native and translation checks above open throughout.
 
-### 30. Keyboard navigation and accessibility
-
-[Traversal and focus scopes](../../crates/syna-input/tests/routing.rs) exist. The reader routes Tab to links in view mode and chat handles menus separately. Audit which controls can be reached and operated consistently. Keep command policy with applications.
-
-**Check** use only the keyboard to reach reader controls, open a link, edit text, operate a chat menu and return to the original focus. Test reverse traversal, visible focus, disabled controls, recycled rows and RTL. Assert focus and actions through the runner. Record native speech separately, including [Linux AT-SPI and Orca](future-plan.md#toolkit-and-accessibility-adapters).
-
 ### 31. Component authoring
 
 Turn the [Markdown view](../../crates/syna-markdown-view/src/lib.rs) and [custom chat rows](../../examples/list-window/src/chat.rs) into a guide for mounting, updating and removing a component. Show placement, inherited styling, localization, commands, accessibility and cleanup. Keep Flutter compatibility in a [later independent adapter](adr/0039-flutter-adapter.md).
 
 **Check** build a small second reusable component using public APIs alone. Mount it twice, edit one instance and unmount it. Verify the survivor’s state and focus, and check for stale subscriptions and actions. A PDF viewer is a candidate follow-up. Editing PDFs requires a separate scope decision.
+
+**After phase 31** audit the examples under [ADR 0044](adr/0044-accessibility-preferences.md). Move shared accessibility behavior into UI components or `syna-a11y`. Leave only application-specific behavior in applications. Check that the same behavior works in two mounts without duplicating it in the host.
 
 ### 32. Declarative composition and identity
 

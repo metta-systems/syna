@@ -1,8 +1,8 @@
 use std::{sync::Arc, time::Duration};
 use syna::{
     a11y::{Action, ActionData, Role, TextPosition, TextSelection, Window},
-    edit::Clipboard,
-    prelude::{Rect, Size, Ui},
+    edit::{Clipboard, Movement},
+    prelude::{Rect, ScreenReader, Size, Ui},
     text::Text,
 };
 use syna_markdown_view::MarkdownView;
@@ -75,7 +75,16 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
     );
     assert_eq!(ui.input().focus(), Some(first.root()));
     assert!(second.destination().is_none());
+    assert!(!first.navigate_reading(&ui, Movement::Up));
+    ui.system_accessibility.screen_reader = ScreenReader::Active;
+    assert!(!second.navigate_reading(&ui, Movement::Up));
+    assert!(first.navigate_reading(&ui, Movement::Up));
+    assert!(first.reading_focused());
+    ui.system_accessibility.screen_reader = ScreenReader::Inactive;
+    assert!(!first.navigate_reading(&ui, Movement::Down));
+    ui.set_screen_reader_override(Some(ScreenReader::Active));
     first.set_editing(&mut ui, true);
+    assert!(!first.navigate_reading(&ui, Movement::Up));
     refresh(&mut ui, &mut window, &mut first, &mut second);
     let editor = window.focus();
     let run = window.nodes[&editor].children[0];

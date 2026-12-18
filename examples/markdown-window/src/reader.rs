@@ -1,10 +1,15 @@
+#[cfg(feature = "headless")]
+mod headless;
+mod navigation;
 #[cfg(test)]
 use accesskit::{Action, ActionData, NodeId, Role, TextPosition, TextSelection, TreeUpdate};
 use alloc::sync::Arc;
 use core::time::Duration;
 #[cfg(any(test, feature = "inspect"))]
 use syna::edit::Edit;
-use syna::edit::{Caret, Clipboard, Movement, Operation};
+#[cfg(test)]
+use syna::edit::Movement;
+use syna::edit::{Caret, Clipboard, Operation};
 use syna::{
     a11y::Request,
     accesskit::{Bridge, Update},
@@ -143,11 +148,12 @@ pub struct Reader {
     language: usize,
     catalogs: [Option<Arc<syna::l10n::Catalog>>; LANGUAGES.len()],
     caption_editing: bool,
-    clipboard: SystemClipboard,
+    clipboard: Box<dyn Clipboard>,
     pub external: Option<String>,
     pub extractor: Extractor,
     size: Size,
     side: f32,
+    outline_cursor: Option<u64>,
     outline: Vec<(usize, Entity)>,
     outline_range: core::ops::Range<usize>,
     pub bridge: Bridge,
@@ -215,13 +221,16 @@ impl Reader {
                         },
                     )
                     .unwrap();
+                ui.world
+                    .insert(part.0, syna::input::Interactive::default())
+                    .unwrap();
                 let caption = label(&mut ui, part, text, size, Colors::LIGHT.surface);
                 (part, caption)
             };
-        let (button, _) = control("↑", None, Some(14.), 40., 22.);
-        let (toggle, caption) = control("Edit", None, Some(60.), 76., 15.);
         let (theme_button, theme_caption) = control("Theme", Some(14.), None, 82., 15.);
         let (type_button, _) = control("Aa", Some(102.), None, 48., 16.);
+        let (toggle, caption) = control("Edit", None, Some(60.), 76., 15.);
+        let (button, _) = control("↑", None, Some(14.), 40., 22.);
         let status = controls.child(
             &mut ui,
             Flex {
@@ -243,12 +252,6 @@ impl Reader {
         ui.bind_message(LabelHandle(theme_caption), tr!("Theme"));
         ui.bind_message(LabelHandle(caption), tr!("Edit"));
         animate(&mut ui, toggle.0);
-        // Keep the caption legible when the theme changes.
-        ui.world
-            .bind(caption, TextStyle::COLOR, move |context| {
-                context.property(root.0, Theme::SURFACE)
-            })
-            .unwrap();
         let mut reader = Self {
             #[cfg(feature = "inspect")]
             history: None,
@@ -272,11 +275,12 @@ impl Reader {
             catalogs: Default::default(),
             caption_editing: false,
             view,
-            clipboard: SystemClipboard(None),
+            clipboard: Box::new(SystemClipboard(None)),
             external: None,
             extractor: Extractor::default(),
             size: Size::default(),
             side: 0.,
+            outline_cursor: None,
             outline: vec![],
             outline_range: 0..0,
             bridge: Bridge::default(),
@@ -380,10 +384,12 @@ impl Reader {
                 },
             ),
         ] {
+            let (background, foreground) = if self.ui.input().focus() == Some(part.0) {
+                (colors.focus, Colors::LIGHT.text)
+            } else {
+                (background, foreground)
+            };
             fill(&mut self.ui, part.0, background);
-            if part == self.toggle {
-                continue;
-            }
             let label = self.ui.world.children(part.0).next().unwrap();
             self.ui
                 .world
@@ -406,7 +412,7 @@ impl Reader {
         }
         self.view.focus(&mut self.ui);
         self.view
-            .command(&mut self.ui, operation, &mut self.clipboard)
+            .command(&mut self.ui, operation, self.clipboard.as_mut())
     }
     pub fn toggle(&mut self) {
         if !self.view.editing()
@@ -460,21 +466,17 @@ impl Reader {
         ];
         self.view.point(&mut self.ui, local, extend);
     }
+    #[cfg(test)]
     pub fn focus_link(&mut self, reverse: bool) {
         self.view.focus(&mut self.ui);
         self.view.focus_link(&mut self.ui, reverse);
     }
     fn focus_heading(&mut self, index: usize) {
+        self.view.focus(&mut self.ui);
         self.view.focus_heading(index);
     }
     pub fn focus_visible_text(&mut self) {
         self.view.focus_visible_text();
-    }
-    pub fn step_table(&mut self, movement: Movement) -> bool {
-        self.view.step_table(&self.ui, movement)
-    }
-    pub fn step_reading_focus(&mut self, forward: bool) {
-        self.view.step_reading_focus(forward);
     }
     pub fn scroll(&mut self, delta: f32) {
         self.view.scroll(delta);
@@ -548,7 +550,38 @@ impl Reader {
         } else {
             0
         };
-        let start = active
+        let available = count > 0 && !self.view.headings().is_empty();
+        if available
+            != self
+                .ui
+                .world
+                .get::<syna::input::Interactive>(self.sidebar.0)
+                .is_some()
+        {
+            if available {
+                self.ui
+                    .world
+                    .insert(self.sidebar.0, syna::input::Interactive::default())
+                    .unwrap();
+            } else {
+                if self.outline_focused() {
+                    self.view.focus(&mut self.ui);
+                }
+                self.ui
+                    .world
+                    .remove::<syna::input::Interactive>(self.sidebar.0);
+            }
+        }
+        let cursor = if self.outline_focused() && available {
+            let index = self.outline_index().unwrap_or(active);
+            self.outline_cursor = Some(self.view.key(self.view.headings()[index].0));
+            Some(index)
+        } else {
+            self.outline_cursor = None;
+            None
+        };
+        let start = cursor
+            .unwrap_or(active)
             .saturating_sub(count / 2)
             .min(self.view.headings().len().saturating_sub(count));
         let range = start..(start + count).min(self.view.headings().len());
@@ -582,6 +615,15 @@ impl Reader {
             }
         }
         for &(index, entity) in &self.outline {
+            fill(
+                &mut self.ui,
+                entity,
+                if cursor == Some(index) {
+                    colors.focus
+                } else {
+                    0
+                },
+            );
             self.ui
                 .world
                 .set_style(
@@ -595,7 +637,9 @@ impl Reader {
                 .set_style(
                     entity,
                     TextStyle::COLOR,
-                    if index == active {
+                    if cursor == Some(index) {
+                        Colors::LIGHT.text
+                    } else if index == active {
                         colors.emphasis
                     } else {
                         (colors.text & !255) | ((colors.text & 255) * 78 / 100)
@@ -621,20 +665,19 @@ impl Reader {
         })
     }
     pub fn click(&mut self, point: [f32; 2]) -> bool {
-        if self.ui.input().contains_point(self.theme_button.0, point) {
-            self.switch_colors();
-        } else if self.ui.input().contains_point(self.type_button.0, point) {
-            self.switch_type();
-        } else if self.hit(self.toggle.0, point) {
-            self.toggle();
-        } else if self.ui.input().contains_point(self.button.0, point) {
-            self.scroll(-f32::MAX);
-        } else if let Some(&(index, _)) = self
-            .outline
-            .iter()
-            .find(|(_, entity)| self.hit(*entity, point))
-        {
-            self.focus_heading(index);
+        let target = [self.theme_button, self.type_button, self.button]
+            .into_iter()
+            .find(|part| self.ui.input().contains_point(part.0, point))
+            .map(|part| part.0)
+            .or_else(|| self.hit(self.toggle.0, point).then_some(self.toggle.0))
+            .or_else(|| {
+                self.outline
+                    .iter()
+                    .find(|(_, entity)| self.hit(*entity, point))
+                    .map(|&(_, entity)| entity)
+            });
+        if let Some(owner) = target {
+            self.activate_control(owner);
         } else if (self.document_left()..self.document_left() + self.size.width - self.side)
             .contains(&point[0])
             && point[1] < self.size.height - footer_height(self.size.width)
@@ -755,7 +798,10 @@ impl Reader {
                 .filter_map(|entity| self.extractor.id(entity, VisualRole::Group)),
         );
     }
-    pub fn accessibility(&mut self, scale: f64) -> Update {
+    fn providers(
+        &self,
+        window: &syna::a11y::Window,
+    ) -> (String, impl Iterator<Item = syna::a11y::Subtree> + use<>) {
         let localized = |message: syna::l10n::Message| {
             self.ui
                 .translate(self.root.0, &message)
@@ -791,23 +837,32 @@ impl Reader {
                 },
                 self.displayed(self.toggle.0),
             ),
-            self.view
-                .accessibility_update(&self.ui, &self.bridge.window),
+            self.view.accessibility_update(&self.ui, window),
         ];
+        let cursor = self.outline_index();
         let outline = self
             .outline
             .iter()
             .map(|&(index, entity)| {
                 let title = &self.view.document().blocks[self.view.headings()[index].0].text;
-                self.ui
-                    .accessible_button(entity, title, self.displayed(entity))
+                let mut tree = self
+                    .ui
+                    .accessible_button(entity, title, self.displayed(entity));
+                if cursor == Some(index) {
+                    tree.focus = Some(tree.root);
+                }
+                tree
             })
             .collect::<Vec<_>>();
-        self.ui.accessibility(
-            &mut self.bridge.window,
-            &localized(tr!("Reading room")),
+        (
+            localized(tr!("Reading room")),
             controls.into_iter().chain(outline),
-        );
+        )
+    }
+    pub fn accessibility(&mut self, scale: f64) -> Update {
+        let (title, providers) = self.providers(&self.bridge.window);
+        self.ui
+            .accessibility(&mut self.bridge.window, &title, providers);
         self.bridge.update(scale)
     }
 
@@ -824,26 +879,16 @@ impl Reader {
         if owner == self.view.root() {
             if self
                 .view
-                .accessible_request(&mut self.ui, request, &mut self.clipboard)
+                .accessible_request(&mut self.ui, request, self.clipboard.as_mut())
                 .is_some()
             {
                 self.activate();
             }
         } else if request.action == syna::a11y::Action::Click {
-            if owner == self.button.0 {
-                self.scroll(-f32::MAX);
-                self.focus_visible_text();
-            } else if owner == self.toggle.0 {
-                self.toggle();
-            } else if owner == self.theme_button.0 {
-                self.switch_colors();
-            } else if owner == self.type_button.0 {
-                self.switch_type();
-            } else if let Some(&(index, _)) =
-                self.outline.iter().find(|(_, entity)| *entity == owner)
-            {
-                self.focus_heading(index);
-            }
+            self.activate_control(owner);
+        } else if request.action == syna::a11y::Action::Focus {
+            self.ui
+                .change_focus(|input, world| input.focus_entity(world, owner));
         }
     }
 
@@ -1425,7 +1470,7 @@ mod editing_tests {
         reader.request(table.id(), Action::Focus, None);
         reader.frame();
         let step = |reader: &mut Reader, direction, expected| {
-            assert!(reader.step_table(direction));
+            assert!(reader.view.navigate_reading(&reader.ui, direction));
             reader.frame();
             let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
             let focus = tree.state().focus().unwrap();
@@ -1433,6 +1478,9 @@ mod editing_tests {
             assert_eq!(focus.value().as_deref(), Some(expected));
             assert!(focus.bounding_box().is_some());
         };
+        reader
+            .ui
+            .set_screen_reader_override(Some(ScreenReader::Active));
         use Movement::{Down, Left, Right, Up};
         step(&mut reader, Right, "Target");
         reader.request(first.id(), Action::Focus, None);
@@ -1452,7 +1500,7 @@ mod editing_tests {
         ] {
             step(&mut reader, direction, expected);
         }
-        assert!(!reader.step_table(Right));
+        assert!(!reader.view.navigate_reading(&reader.ui, Right));
         reader.request(label.id(), Action::Focus, None);
         step(&mut reader, Left, "Before");
     }
@@ -1464,8 +1512,8 @@ mod editing_tests {
             "| First | Second |\n".repeat(32)
         );
         let mut reader = setup(&source);
-        reader.step_reading_focus(true);
-        assert!(reader.step_table(Movement::Left));
+        reader.view.step_reading_focus(true);
+        assert!(reader.view.step_table(&reader.ui, Movement::Left));
         reader.frame();
         let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
         let last = tree.state().focus().unwrap();
@@ -2015,7 +2063,7 @@ mod editing_tests {
             .map(|text| (true, text))
             .chain(expected.iter().rev().skip(1).map(|text| (false, text)))
         {
-            reader.step_reading_focus(forward);
+            reader.view.step_reading_focus(forward);
             reader.frame();
             let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
             let focus = tree.state().focus().unwrap();

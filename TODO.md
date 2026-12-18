@@ -62,3 +62,12 @@ I've also included these in the plan as follow-up options.
 | Vesper | Metta and Baldr integration, still deferred |
 
 I also checked Rune (https://github.com/anomalyco/rune). Its advertised application-independent headless execution ✅, scripted input, PNG rendering and tree inspection are particularly relevant to phase 29.
+
+---
+
+Outstanding work
+
+| Phase | Remaining gaps |
+|---|---|
+| 17–19, 21, 23 | Native VoiceOver, clipboard and IME verification |
+| 27 | Spoken table navigation and column numbering |

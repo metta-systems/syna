@@ -5,6 +5,9 @@ mod chat;
 mod keys;
 mod landscape;
 mod replay;
+#[cfg(feature = "headless")]
+#[path = "../../common/replay_key.rs"]
+mod replay_key;
 
 use alloc::sync::Arc;
 use chat::Chat;
@@ -250,7 +253,12 @@ impl ApplicationHandler<Wake> for App {
                 )
                 .unwrap(),
         );
-        self.adapter = Some(Adapter::attach(events, &window, self.proxy.clone()));
+        self.adapter = Some(Adapter::attach(
+            events,
+            &window,
+            self.proxy.clone(),
+            &mut self.chat.ui.system_accessibility,
+        ));
         let mut extent: (u32, u32) = window.inner_size().into();
         let mut gpu = Gpu::window(window.clone(), extent.0, extent.1).unwrap();
         let physical = self.physical.clone();
@@ -382,7 +390,11 @@ impl ApplicationHandler<Wake> for App {
             return;
         }
         let window = self.window.as_ref().unwrap();
-        self.adapter.as_mut().unwrap().process_event(window, &event);
+        self.adapter.as_mut().unwrap().process_event(
+            window,
+            &event,
+            &mut self.chat.ui.system_accessibility,
+        );
         let scale = window.scale_factor();
         match event {
             WindowEvent::CloseRequested => return self.shutdown(),

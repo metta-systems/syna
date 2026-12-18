@@ -76,6 +76,7 @@ pub use syna_world as world;
 /// Common application types. [`Button`] is a widget and [`PointerButton`]
 /// identifies a physical button. [`InputEvent`] carries window input.
 pub mod prelude {
+    pub use crate::a11y::{AccessibilityPreferences, ScreenReader};
     pub use crate::absolute::{Absolute, AbsolutePlacement};
     pub use crate::commands::{Command, Responder};
     pub use crate::core::{Algorithm, Attached};

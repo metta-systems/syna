@@ -84,7 +84,8 @@ impl MarkdownView {
             self.reveal_caret(ui);
         }
     }
-    pub(super) fn reveal_caret(&mut self, ui: &mut Ui) {
+    /// Reveal the saved insertion point when keyboard focus returns to the editor.
+    pub fn reveal_caret(&mut self, ui: &mut Ui) {
         let index = projection::active(&self.document, self.display_selection().1.byte);
         let Some(block) = self.document.blocks.get(index) else {
             return;
@@ -420,10 +421,19 @@ impl MarkdownView {
         }
     }
     pub fn focus_link(&mut self, ui: &mut Ui, reverse: bool) -> bool {
-        self.reading_focus = None;
+        self.move_link(ui, reverse, true)
+    }
+
+    /// Leave the link sequence at either end so the host can traverse other controls.
+    pub fn step_link(&mut self, ui: &mut Ui, reverse: bool) -> bool {
+        self.move_link(ui, reverse, false)
+    }
+
+    fn move_link(&mut self, ui: &mut Ui, reverse: bool, wrap: bool) -> bool {
         if self.editing {
             return false;
         }
+        self.reading_focus = None;
         let mut links = self
             .document
             .blocks
@@ -443,7 +453,7 @@ impl MarkdownView {
                         .as_ref()
                         .is_none_or(|current| link.source.start < current.start)
                 })
-                .or_else(|| links.next_back())
+                .or_else(|| if wrap { links.next_back() } else { None })
         } else {
             links
                 .clone()
@@ -452,9 +462,10 @@ impl MarkdownView {
                         .as_ref()
                         .is_none_or(|current| link.source.start > current.start)
                 })
-                .or_else(|| links.next())
+                .or_else(|| if wrap { links.next() } else { None })
         };
         let Some((index, inline)) = next else {
+            self.link = None;
             return false;
         };
         self.link = Some(inline.source.clone());

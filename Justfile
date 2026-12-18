@@ -48,7 +48,9 @@ l10n:
     cp "$stage"/es.{rs,mo} "$data/"
     cargo test -p syna-l10n -p syna-l10n-macros -p markdown-window -p list-window
 
-# Verify both scripted CPU replays and save PNG and JSON checkpoints.
+# Verify scripted CPU replays and save PNG and JSON checkpoints.
 headless:
     cargo run --release --locked -p counter-window --features headless -- --headless examples/counter-window/counter.kdl target/headless
     cargo run --release --locked -p list-window --features headless -- --headless examples/list-window/chat.kdl target/headless
+    cargo run --release --locked -p list-window --features headless -- --headless examples/list-window/keyboard.kdl target/headless
+    cargo run --release --locked -p markdown-window --features headless -- --headless examples/markdown-window/keyboard.kdl target/headless

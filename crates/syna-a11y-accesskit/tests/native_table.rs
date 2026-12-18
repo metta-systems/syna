@@ -5,8 +5,8 @@ fn main() {}
 #[cfg(target_os = "macos")]
 fn main() {
     use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
+    use legacy_app_kit::NSView;
     use objc2::{msg_send, rc::Id, runtime::Bool, sel};
-    use objc2_app_kit::NSView;
     use objc2_foundation::{MainThreadMarker, NSRange};
 
     struct Fixture;
@@ -53,6 +53,10 @@ fn main() {
     }
 
     let marker = MainThreadMarker::new().unwrap();
+    assert_ne!(
+        syna_a11y_accesskit::system_preferences().screen_reader,
+        syna_a11y::ScreenReader::Unknown
+    );
     // SAFETY: the view outlives the adapter on the main thread. The adapter
     // returns an NSAccessibilityElement and AppKit declares both ranges as NSRange.
     unsafe {

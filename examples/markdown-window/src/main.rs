@@ -3,6 +3,9 @@ extern crate alloc;
 mod keys;
 mod reader;
 mod replay;
+#[cfg(feature = "headless")]
+#[path = "../../common/replay_key.rs"]
+mod replay_key;
 
 use alloc::sync::Arc;
 use core::{
@@ -12,7 +15,7 @@ use core::{
 use reader::Reader;
 use std::time::Instant;
 use syna::accesskit::{Adapter, Event as AccessEvent, Response};
-use syna::edit::{Edit, Movement};
+use syna::edit::Edit;
 use syna::{
     Size,
     render::{Event, OfferError, Worker},
@@ -151,8 +154,8 @@ impl App {
         if delta.is_some() {
             self.reader.watch_controls();
         }
-        if self.ime != self.reader.view.editing() {
-            self.ime = self.reader.view.editing();
+        if self.ime != self.reader.editor_focused() {
+            self.ime = self.reader.editor_focused();
             window.set_ime_allowed(self.ime);
             window.set_title(&self.reader.window_title());
         }
@@ -214,7 +217,12 @@ impl ApplicationHandler<Wake> for App {
                 )
                 .unwrap(),
         );
-        self.adapter = Some(Adapter::attach(events, &window, self.proxy.clone()));
+        self.adapter = Some(Adapter::attach(
+            events,
+            &window,
+            self.proxy.clone(),
+            &mut self.reader.ui.system_accessibility,
+        ));
         let mut extent: (u32, u32) = window.inner_size().into();
         let mut gpu = Gpu::window(window.clone(), extent.0, extent.1).unwrap();
         let physical = self.physical.clone();
@@ -466,7 +474,11 @@ impl ApplicationHandler<Wake> for App {
             return;
         }
         let window = self.window.as_ref().unwrap();
-        self.adapter.as_mut().unwrap().process_event(window, &event);
+        self.adapter.as_mut().unwrap().process_event(
+            window,
+            &event,
+            &mut self.reader.ui.system_accessibility,
+        );
         let scale = window.scale_factor();
         match event {
             WindowEvent::CloseRequested => return self.shutdown(),
@@ -493,7 +505,7 @@ impl ApplicationHandler<Wake> for App {
                         .preedit(&mut self.reader.ui, String::new(), None);
                 }
             }
-            WindowEvent::Ime(event) => match event {
+            WindowEvent::Ime(event) if self.reader.editor_focused() => match event {
                 Ime::Preedit(text, cursor) => {
                     self.reader.view.preedit(&mut self.reader.ui, text, cursor)
                 }
@@ -528,70 +540,12 @@ impl ApplicationHandler<Wake> for App {
                         _ => {}
                     }
                 }
-                if self.reader.view.composing() {
-                    return;
-                }
-                let editing = self.reader.view.editing();
-                let key = &event.logical_key;
-                if !event.repeat
-                    && (*key == Key::Named(NamedKey::F2)
-                        || (editing && *key == Key::Named(NamedKey::Escape)))
-                {
-                    self.reader.toggle();
-                    return self.draw(false);
-                }
-                if !editing && *key == Key::Named(NamedKey::Tab) {
-                    self.reader.focus_link(self.modifiers.shift_key());
-                    return self.draw(false);
-                }
-                if !editing && *key == Key::Named(NamedKey::Enter) {
-                    self.reader.activate();
-                    return self.draw(false);
-                }
-                if (editing
-                    || self.modifiers.shift_key()
-                    || self.modifiers.control_key()
-                    || self.modifiers.super_key())
-                    && let Some(operation) =
-                        keys::editor_key(key, event.text.as_deref(), self.modifiers, Edit::Newline)
-                {
-                    self.reader.edit(operation);
-                    return self.draw(false);
-                }
-                if let Key::Named(key) = event.logical_key {
-                    if !editing && self.adapter.as_ref().unwrap().active() {
-                        let direction = match key {
-                            NamedKey::ArrowLeft => Some(Movement::Left),
-                            NamedKey::ArrowRight => Some(Movement::Right),
-                            NamedKey::ArrowUp => Some(Movement::Up),
-                            NamedKey::ArrowDown => Some(Movement::Down),
-                            _ => None,
-                        };
-                        if let Some(direction) = direction {
-                            if self.reader.step_table(direction) {
-                                return self.draw(false);
-                            }
-                            if matches!(direction, Movement::Up | Movement::Down) {
-                                self.reader.step_reading_focus(key == NamedKey::ArrowDown);
-                                return self.draw(false);
-                            }
-                        }
-                    }
-                    match key {
-                        NamedKey::ArrowUp => self.reader.scroll(-44.),
-                        NamedKey::ArrowDown => self.reader.scroll(44.),
-                        NamedKey::PageUp => self.reader.page(-1.),
-                        NamedKey::Space | NamedKey::PageDown => self.reader.page(1.),
-                        NamedKey::Home => self.reader.scroll(-f32::MAX),
-                        NamedKey::End => self.reader.scroll(f32::MAX),
-                        NamedKey::ArrowLeft => self.reader.section(false),
-                        NamedKey::ArrowRight => self.reader.section(true),
-                        _ => return,
-                    }
-                    if !editing {
-                        self.reader.focus_visible_text();
-                    }
-                }
+                self.reader.key(
+                    &event.logical_key,
+                    event.text.as_deref(),
+                    self.modifiers,
+                    event.repeat,
+                );
             }
             WindowEvent::MouseWheel { delta, .. } => self.reader.scroll(match delta {
                 MouseScrollDelta::LineDelta(_, lines) => -lines * 44.,
@@ -633,6 +587,17 @@ impl ApplicationHandler<Wake> for App {
 }
 const SAMPLE: &str = include_str!("../sample.md");
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--headless") {
+        #[cfg(feature = "headless")]
+        let result = syna::headless::cli(Reader::headless);
+        #[cfg(not(feature = "headless"))]
+        let result: Result<(), String> = Err("rebuild with --features headless".into());
+        if let Err(error) = result {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let reduced = std::env::args().any(|arg| arg == "--reduced-motion");
     let argument = std::env::args().skip(1).find(|arg| {
         arg != "--reduced-motion"

@@ -18,6 +18,7 @@ syna-live-inspector = { workspace = true, optional = true }
 fastrand = "2.5.0"
 
 [features]
+headless = ["syna/headless"]
 inspect = ["syna/inspect"]
 live-inspector = ["inspect", "dep:syna-live-inspector"]
 

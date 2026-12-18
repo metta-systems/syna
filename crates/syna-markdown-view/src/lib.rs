@@ -438,7 +438,11 @@ impl MarkdownView {
                                 rect.size.height = 1.5;
                                 colors.text
                             }
-                            InlineKind::Link(_) if self.link.as_ref() == Some(&inline.source) => {
+                            InlineKind::Link(_)
+                                if ui.input().focus() == Some(self.root())
+                                    && !self.reading_focused()
+                                    && self.link.as_ref() == Some(&inline.source) =>
+                            {
                                 marks.marks.push((rect, colors.selection));
                                 rect.y += rect.size.height - 2.;
                                 rect.size.height = 2.;

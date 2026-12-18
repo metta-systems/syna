@@ -12,10 +12,13 @@ accesskit = "0.21.1"
 accesskit_winit = "0.29.2"
 winit = "0.30.13"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
+
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 accesskit_macos = "0.22.2"
 objc2 = "0.5.3"
-objc2-app-kit = { version = "0.2.2", features = ["NSView"] }
+legacy-app-kit = { package = "objc2-app-kit", version = "0.2.2", features = ["NSView"] }
 objc2-foundation = "0.2.2"
 
 # AppKit objects must be created on the main thread.

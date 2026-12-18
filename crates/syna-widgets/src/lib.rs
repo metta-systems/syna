@@ -143,6 +143,9 @@ pub struct Ui {
     dirty: Vec<Entity>,
     widget_visits: usize,
     binding_evaluations: usize,
+    /// Host input. Components read the effective value through accessibility_preferences().
+    pub system_accessibility: syna_a11y::AccessibilityPreferences,
+    screen_reader_override: Option<syna_a11y::ScreenReader>,
     pub reduced_motion: bool,
 }
 impl Ui {

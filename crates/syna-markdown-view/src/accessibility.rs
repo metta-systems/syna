@@ -115,6 +115,30 @@ impl MarkdownView {
         }
     }
 
+    /// Handle a reading command before the host applies its ordinary scroll binding.
+    pub fn navigate_reading(&mut self, ui: &Ui, movement: Movement) -> bool {
+        if self.editing()
+            || ui.input().focus() != Some(self.root())
+            || !ui.accessibility_preferences().screen_reader.is_active()
+        {
+            return false;
+        }
+        if !matches!(
+            movement,
+            Movement::Left | Movement::Right | Movement::Up | Movement::Down
+        ) {
+            return false;
+        }
+        if self.step_table(ui, movement) {
+            return true;
+        }
+        if matches!(movement, Movement::Up | Movement::Down) {
+            self.step_reading_focus(movement == Movement::Down);
+            return true;
+        }
+        false
+    }
+
     /// Horizontal arrows enter the grid and follow row-major reading order.
     /// Once inside, vertical arrows keep the column until the table ends.
     pub fn step_table(&mut self, ui: &Ui, movement: Movement) -> bool {

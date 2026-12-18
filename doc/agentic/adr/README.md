@@ -44,6 +44,8 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0040 — Optimization order](0040-optimization-order.md) — Accepted. Optimize after live reload and before optional adapters.
 - [0041 — Native expressions in Syna markup](0041-native-expressions.md) — Accepted. Use KDL-like nodes with Slint-like bindings and event handlers.
 - [0042 — Shared headless runner](0042-headless-runner.md) — Accepted. Expose typed steps and a file CLI through an optional runner with application adapters.
+- [0043 — Keyboard navigation and reading mode](0043-keyboard-navigation.md) — Accepted. Let Tab leave links and the editor, and use one outline stop.
+- [0044 — Portable accessibility preferences](0044-accessibility-preferences.md) — Accepted. Components own adaptive navigation and applications retain only app-specific behavior.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

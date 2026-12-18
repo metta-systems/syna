@@ -1,0 +1,34 @@
+viewport 800 440
+key Tab
+expect-focus "observing log"
+key Enter
+key Tab
+expect-focus "Use dark theme"
+key Enter
+expect-focus "Use light theme"
+key Tab
+expect-focus "Use larger text"
+key Tab
+expect-focus "Edit document"
+key Enter
+expect-focus "Markdown source"
+key "Ctrl+a"
+text "Draft"
+key Tab
+expect-focus "Use light theme"
+key "Shift+Tab"
+expect-focus "Markdown source"
+text "!"
+expect-text "Draft!"
+key Escape
+expect-text "Draft!"
+key F5
+key F5
+key F5
+key Tab
+expect-focus "استخدام المظهر الفاتح"
+key Tab
+expect-focus "تكبير النص"
+key "Shift+Tab"
+expect-focus "استخدام المظهر الفاتح"
+dump-accessibility "reader-a11y.json"

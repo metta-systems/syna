@@ -346,6 +346,19 @@ use winit::{
     window::{Window, WindowId},
 };
 
+/// Read native signals independently of AccessKit tree activation.
+pub fn system_preferences() -> model::AccessibilityPreferences {
+    #[cfg(target_os = "macos")]
+    let screen_reader = if objc2_app_kit::NSWorkspace::sharedWorkspace().isVoiceOverEnabled() {
+        model::ScreenReader::Active
+    } else {
+        model::ScreenReader::Inactive
+    };
+    #[cfg(not(target_os = "macos"))]
+    let screen_reader = model::ScreenReader::Unknown;
+    model::AccessibilityPreferences { screen_reader }
+}
+
 /// Attach before showing the window. Forward native events and the proxy's Event.
 pub struct Adapter {
     id: WindowId,
@@ -362,15 +375,29 @@ impl Adapter {
         events: &ActiveEventLoop,
         window: &Window,
         proxy: EventLoopProxy<T>,
+        system: &mut model::AccessibilityPreferences,
     ) -> Self {
+        *system = system_preferences();
         Self {
             id: window.id(),
             native: accesskit_winit::Adapter::with_event_loop_proxy(events, window, proxy),
             active: false,
         }
     }
-    pub fn process_event(&mut self, window: &Window, event: &winit::event::WindowEvent) {
+    pub fn process_event(
+        &mut self,
+        window: &Window,
+        event: &winit::event::WindowEvent,
+        system: &mut model::AccessibilityPreferences,
+    ) {
+        use winit::event::WindowEvent as NativeEvent;
         if window.id() == self.id {
+            if matches!(
+                event,
+                NativeEvent::Focused(true) | NativeEvent::KeyboardInput { .. }
+            ) {
+                *system = system_preferences();
+            }
             self.native.process_event(window, event);
         }
     }

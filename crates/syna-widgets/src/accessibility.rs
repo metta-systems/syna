@@ -5,13 +5,27 @@ use crate::{
 };
 use alloc::collections::BTreeMap;
 use syna_a11y::{
-    Action, ActionData, Node, NodeId, ROOT, Request, Role, Subtree, TextPosition, TextSelection,
-    Window, byte_offset, character_count,
+    AccessibilityPreferences, Action, ActionData, Node, NodeId, ROOT, Request, Role, ScreenReader,
+    Subtree, TextPosition, TextSelection, Window, byte_offset, character_count,
 };
 use syna_core::{Entity, PaintGeometry, Rect};
 use syna_edit::{Caret, Edit, Editor, Lines};
 
 impl Ui {
+    /// Resolve application or test overrides against the latest host snapshot.
+    pub fn accessibility_preferences(&self) -> AccessibilityPreferences {
+        let mut preferences = self.system_accessibility;
+        if let Some(status) = self.screen_reader_override {
+            preferences.screen_reader = status;
+        }
+        preferences
+    }
+
+    /// Pass None to resume host detection. Some(Unknown) explicitly suppresses it.
+    pub fn set_screen_reader_override(&mut self, status: Option<ScreenReader>) {
+        self.screen_reader_override = status;
+    }
+
     pub fn accessible_bounds(&self, entity: Entity) -> Option<Rect> {
         if let Some(placement) = self.input().placement(entity) {
             return Some(placement.bounds.clipped_to(placement.clip));
@@ -38,7 +52,15 @@ impl Ui {
     ) -> Subtree {
         let mut node = Node::new(Role::Button);
         node.set_label(name);
-        node.add_action(Action::Click);
+        if let Some(control) = self.world.get::<syna_input::Interactive>(owner) {
+            node.disabled = !control.enabled;
+            if control.enabled && control.focusable {
+                node.add_action(Action::Focus);
+            }
+        }
+        if !node.disabled {
+            node.add_action(Action::Click);
+        }
         node.bounds = bounds.or_else(|| self.accessible_bounds(owner));
         Subtree {
             revision: None,
