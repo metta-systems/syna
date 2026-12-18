@@ -1,6 +1,6 @@
 # Phase 20 — Rich painting
 
-[Roadmap](../implementation-plan.md#20-rich-painting) · [Retained rendering](../adr/0010-render-isolation.md) · [Extraction](../adr/0013-scene-extraction.md) · [Input](../adr/0014-input-dispatch.md) · [Markdown demo](../adr/0025-markdown-demo.md)
+[Roadmap](README.md#acceptance-review) · [Retained rendering](../adr/0010-render-isolation.md) · [Extraction](../adr/0013-scene-extraction.md) · [Input](../adr/0014-input-dispatch.md) · [Markdown demo](../adr/0025-markdown-demo.md)
 
 ## Accepted design
 
@@ -53,3 +53,13 @@ The first document transaction charged 314,440 bytes including the font. A shado
 | list-window | 18,462,992 (+72,640) | 129,187,840 | 384,238,600 | 191.6 ms |
 
 One run per example. Both native smoke checks completed. Workspace build, 128 tests, formatting and Clippy with warnings denied passed. Allocation counts and hardware cache misses were unavailable.
+
+### Independent damage verification
+
+**Complete.** Run `cargo test --release -p list-window --example painting` for the CPU regression and `cargo run --release -p list-window --example painting -- --gpu` for offscreen Metal. The CPU test also runs with workspace tests.
+
+At each scale the [fixture](../../../examples/list-window/examples/painting.rs) changes, removes and restores each layer separately while leaving its neighbors fixed. It covers the shadow, linear gradient, border stroke, quote bar, radial gradient, sun and both Bézier ridges. Separate frames replace and remove the subtree clip. Each mutation must visibly change pixels. Every changed pixel must lie within the reported damage rectangles including the backend’s one-pixel antialias fringe. This catches stale ink outside the new bounds.
+
+The release replay on Apple M3 passed 36 checkpoints per scale, including the existing transform checks. CPU frames matched fresh extraction byte for byte. Retained Metal matched full Metal redraws exactly. The largest CPU versus Metal differences above 12 channel levels were 73 of 278,400 pixels at 1× and 262 of 626,400 at 1.5×. Both stayed below the original 0.1% limit.
+
+Removing the quadratic ridge exposed a high-contrast cubic edge. With the original single cubic, 363 pixels exceeded 12 levels at 1× despite exact retained redraws. The fixture now uses Kurbo to split the same curve into 64 exact cubic segments. This increased the initial transaction from 314,440 to 317,968 bytes. A shadow edit still costs 600 bytes. The change is confined to the fixture. The two rasterizers can still differ on long curves.

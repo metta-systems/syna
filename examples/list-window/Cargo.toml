@@ -14,3 +14,8 @@ arboard = { version = "3.6.1", default-features = false }
 
 [dev-dependencies]
 accesskit = "0.21.1"
+kurbo = { version = "0.13.1", default-features = false, features = ["libm"] }
+
+[[example]]
+name = "painting"
+test = true

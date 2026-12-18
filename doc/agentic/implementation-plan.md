@@ -9,12 +9,6 @@
 - Exercise the [Markdown viewer and editor](adr/0025-markdown-demo.md), counter and chat timeline. Follow the [validation procedure](plan/README.md#validation-across-phases).
 - Target 120 Hz (8.33 ms per frame). Report UI, GPU completion and presentation separately. Record startup, memory and binary size before adding new dependencies.
 
-## 20. Rich painting
-
-**Partial verification.** The [painting fixture](../../examples/list-window/examples/painting.rs) changes the shadow and illustration, replaces the clip and removes both sets of layers together. The gradient, stroke and quote bar stay fixed until removal. A combined redraw can hide an error in one effect’s damage bounds.
-
-**Check** change and remove each effect independently while keeping its neighbors fixed. At 1× and 1.5× compare incremental output with fresh extraction on CPU and full redraw on Metal. Use the [existing tolerances](plan/20-rich-painting.md#results) and check the old ink outside the new bounds.
-
 ## Native editing and accessibility
 
 **Manual verification remains open.** Record the host, input method, assistive technology and observed result for each check.

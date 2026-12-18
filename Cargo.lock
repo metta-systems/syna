@@ -1566,6 +1566,7 @@ dependencies = [
  "arboard",
  "dejavu",
  "epaint_default_fonts",
+ "kurbo",
  "syna",
  "winit",
 ]
