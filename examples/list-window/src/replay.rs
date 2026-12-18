@@ -26,7 +26,9 @@ pub fn run() {
                 )
                 .unwrap();
             }
-            typing(&mut chat, count, width, scale);
+            // The localized header stays mounted while rows are recycled.
+            let persistent_edges = chat.ui.world.binding_stats().edges - chat.list.rows().count();
+            typing(&mut chat, count, width, scale, persistent_edges);
             let mut timings = Vec::new();
             let mut max_rows = 0;
             let mut max_entities = 0;
@@ -41,7 +43,7 @@ pub fn run() {
                 max_entities = max_entities.max(chat.ui.world.traversal().preorder().len());
                 let stats = chat.ui.world.binding_stats();
                 evaluations += chat.ui.binding_evaluations();
-                assert_eq!(stats.edges, rows);
+                assert_eq!(stats.edges, persistent_edges + rows);
                 chat.extractor.retire_through(chat.extractor.scene().epoch);
             }
             assert!(chat.deadline.is_some());
@@ -58,7 +60,7 @@ pub fn run() {
     }
 }
 
-fn typing(chat: &mut Chat, count: usize, width: f32, scale: f32) {
+fn typing(chat: &mut Chat, count: usize, width: f32, scale: f32, persistent_edges: usize) {
     chat.run_command(Command::Custom(MessageCommand::Edit));
     chat.edit(Command::SelectAll);
     let mut timings = Vec::new();
@@ -72,7 +74,7 @@ fn typing(chat: &mut Chat, count: usize, width: f32, scale: f32) {
         max_entities = max_entities.max(chat.ui.world.traversal().preorder().len());
         assert_eq!(
             chat.ui.world.binding_stats().edges,
-            chat.list.rows().count()
+            persistent_edges + chat.list.rows().count()
         );
         chat.extractor.retire_through(chat.extractor.scene().epoch);
     }
