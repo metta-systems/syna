@@ -1,6 +1,6 @@
 # Phase 24 — Styling and themes
 
-[Roadmap](../implementation-plan.md#24-styling-and-themes) · [Typed properties](../adr/0007-typed-properties.md) · [Bindings](../adr/0009-reactive-bindings.md) · [Widgets](../adr/0015-widgets.md) · [Markdown view](../adr/0030-markdown-view.md)
+[Roadmap](../implementation-plan.md) · [Typed properties](../adr/0007-typed-properties.md) · [Bindings](../adr/0009-reactive-bindings.md) · [Widgets](../adr/0015-widgets.md) · [Markdown view](../adr/0030-markdown-view.md)
 
 ## Existing behavior
 
@@ -29,7 +29,7 @@ Use `Colors::DARK.apply(&mut ui.world)?` for the whole world or `ui.world.set(vi
 
 ## Verification
 
-Workspace build, tests, Clippy and formatting passed. Tests cover two scopes, recycled rows, custom properties, equal overrides, button states, reparenting, pointer and accessibility actions, focus, selection, undo and IME. The color switch produced zero new shapes, text layouts, measurements or arrangements in the reader test. Scaling preserved the first visible block and offset. CPU pixels matched a newly mounted view at 1× and 1.5×. Retained Metal frames matched full redraws within one channel level. Two native `--smoke` attempts timed out before presentation while macOS reported a locked screen. Native startup and resize still need verification in an unlocked session.
+Workspace build, tests, Clippy and formatting passed. Tests cover two scopes, recycled rows, custom properties, equal overrides, button states, reparenting, pointer and accessibility actions, focus, selection, undo and IME. The color switch produced zero new shapes, text layouts, measurements or arrangements in the reader test. Scaling preserved the first visible block and offset. CPU pixels matched a newly mounted view at 1× and 1.5×. Retained Metal frames matched full redraws within one channel level. Two native `--smoke` attempts timed out before presentation while macOS reported a locked screen. Subsequent [phase 25 smoke runs](25-declarative-animations.md#results) verified startup and resize.
 
 ### Profiling
 

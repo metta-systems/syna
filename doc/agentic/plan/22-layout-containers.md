@@ -1,6 +1,6 @@
 # Phase 22 — Layout containers and Markdown reading
 
-[Roadmap](../implementation-plan.md#22-layout-containers) · [Flex](../adr/0016-flex-layout.md) · [Keyed rows](../adr/0022-accessible-list.md) · [Markdown modes](../adr/0025-markdown-demo.md) · [Transforms](../adr/0027-transforms-and-compositing.md)
+[Roadmap](../implementation-plan.md) · [Flex](../adr/0016-flex-layout.md) · [Keyed rows](../adr/0022-accessible-list.md) · [Markdown modes](../adr/0025-markdown-demo.md) · [Transforms](../adr/0027-transforms-and-compositing.md)
 
 ## Accepted Markdown decisions
 

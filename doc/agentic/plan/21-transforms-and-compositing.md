@@ -1,6 +1,6 @@
 # Phase 21 — Transforms and compositing
 
-[Roadmap](../implementation-plan.md#21-transforms-and-compositing) · [Input](../adr/0014-input-dispatch.md) · [Motion](../adr/0018-animation.md) · [Paint](../adr/0026-rich-painting.md)
+[Roadmap](../implementation-plan.md#native-editing-and-accessibility) · [Input](../adr/0014-input-dispatch.md) · [Motion](../adr/0018-animation.md) · [Paint](../adr/0026-rich-painting.md)
 
 ## Accepted design
 

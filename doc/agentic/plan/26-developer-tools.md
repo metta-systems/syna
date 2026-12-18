@@ -1,6 +1,6 @@
 # Phase 26 — Developer tools
 
-[Roadmap](../implementation-plan.md#26-developer-tools) · [Typed properties](../adr/0007-typed-properties.md) · [Reactive bindings](../adr/0009-reactive-bindings.md) · [Independent motion](../adr/0032-declarative-motion.md) · [Inspector research](../../research/04-hierarchical-reactive-ecs.md#L464)
+[Roadmap](../implementation-plan.md) · [Typed properties](../adr/0007-typed-properties.md) · [Reactive bindings](../adr/0009-reactive-bindings.md) · [Independent motion](../adr/0032-declarative-motion.md) · [Inspector research](../../research/04-hierarchical-reactive-ecs.md#L464)
 
 ## Existing evidence
 

@@ -1,6 +1,6 @@
 # Phase 25 — Declarative animations
 
-[Roadmap](../implementation-plan.md#25-declarative-animations) · [UI-driven transitions](../adr/0018-animation.md) · [Input dispatch](../adr/0014-input-dispatch.md) · [Animation ownership research](../../research/04-hierarchical-reactive-ecs.md#animation-ownership)
+[Roadmap](../implementation-plan.md) · [UI-driven transitions](../adr/0018-animation.md) · [Input dispatch](../adr/0014-input-dispatch.md) · [Animation ownership research](../../research/04-hierarchical-reactive-ecs.md#animation-ownership)
 
 ## Starting point
 

@@ -13,7 +13,7 @@
 3. Batch source writes and propagate potential staleness. Resolve dirty inputs before their consumers. Compare outputs using phase 3 equality and enqueue downstream work only when needed.
 4. Demand layout, visible and semantic values before phase 4 publishes. Track the active evaluation stack and report the full cycle path on re-entry. Keep failed evaluations from publishing partial state.
 5. On unbind, deletion or component removal, unlink both directions and invalidate affected readers. Apply the chosen missing-source policy. Expose active inputs, subscribers and revisions for diagnostics.
-6. Run the [counter example](README.md#first-working-example) with direct writes and then with a bound signal. Capture the resolved text, bounds, dirty passes and pending wakeups after each commit.
+6. Run the [counter example](../../../examples/counter/src/main.rs) with direct writes and then with a bound signal. Capture the resolved text, bounds, dirty passes and pending wakeups after each commit.
 
 ## Reference trace
 

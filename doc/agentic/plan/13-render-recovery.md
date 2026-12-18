@@ -14,4 +14,4 @@ Completed under [ADR 0020](../adr/0020-bounded-staging.md). See the [host plan](
 - `cargo test -p counter-window stalled_worker` transfers real font data through a 16 KiB queue. The stalled renderer rejects a stale delta. Recovery matches the current UI scene and delivers pending commands in order exactly once.
 - `cargo test -p syna-extract credit_during_stall` verifies that application credits cannot prematurely recycle a visual ID.
 
-The 2 MiB host queue carries the 2,240,048-byte snapshot in two chunks on the tested host. Queue and staging counters return to zero. Tests check logical byte bounds. Peak process memory and latency remain [phase 14](../implementation-plan.md) measurements.
+The 2 MiB host queue carries the 2,240,048-byte snapshot in two chunks on the tested host. Queue and staging counters return to zero. Tests check logical byte bounds. Peak process memory and recovery latency remain open in [phase 29](../implementation-plan.md#29-resource-optimization).

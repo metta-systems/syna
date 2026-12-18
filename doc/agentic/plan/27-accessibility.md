@@ -1,6 +1,6 @@
 # Phase 27 — Framework accessibility
 
-[Roadmap](../implementation-plan.md#27-framework-accessibility) · [Accepted decisions](../adr/0035-accessibility.md) · [Commands](../adr/0023-overlays-and-commands.md) · [Text positions](../adr/0024-editor-commands.md) · [Geometry](../adr/0027-transforms-and-compositing.md)
+[Roadmap](../implementation-plan.md#native-editing-and-accessibility) · [Accepted decisions](../adr/0035-accessibility.md) · [Commands](../adr/0023-overlays-and-commands.md) · [Text positions](../adr/0024-editor-commands.md) · [Geometry](../adr/0027-transforms-and-compositing.md)
 
 **Goal** — Mount two independent Markdown views alongside ordinary controls in one window. Both must be accessible without application code building a semantic tree.
 

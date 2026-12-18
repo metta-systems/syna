@@ -1,6 +1,6 @@
 # Phase 23 — Custom components and Markdown editing
 
-[Roadmap](../implementation-plan.md#23-custom-components) · [Reader baseline](22-layout-containers.md#verification) · [Component ownership](../adr/0022-accessible-list.md) · [Commands](../adr/0023-overlays-and-commands.md) · [Editing](../adr/0024-editor-commands.md) · [Modes](../adr/0025-markdown-demo.md) · [Source model](../adr/0028-markdown-model.md)
+[Roadmap](../implementation-plan.md#native-editing-and-accessibility) · [Reader baseline](22-layout-containers.md#verification) · [Component ownership](../adr/0022-accessible-list.md) · [Commands](../adr/0023-overlays-and-commands.md) · [Editing](../adr/0024-editor-commands.md) · [Modes](../adr/0025-markdown-demo.md) · [Source model](../adr/0028-markdown-model.md)
 
 ## Accepted decisions
 

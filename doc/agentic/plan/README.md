@@ -1,12 +1,26 @@
 # Syna implementation steps
 
-Host phases through 28 are implemented. Continue with [phase 29 — resource optimization](../implementation-plan.md#29-resource-optimization). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and [phase 29](../implementation-plan.md#29-resource-optimization) for performance work. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
-## Upcoming host milestones
+## Acceptance review
 
-- [29. Resource optimization](../implementation-plan.md#29-resource-optimization)
+Reviewed 2026-12-18. `just build`, `just clippy` and `cargo test --workspace --locked --all-features` passed. The suite reported 214 passes and one ignored profiling benchmark. Native presentation, profiling and GPU comparisons below rely on the linked phase records. This review did not rerun them.
 
-## Completed host milestones
+| Phases | Evidence and disposition |
+| --- | --- |
+| 1–12, including 11.1 | Retire the host checks for storage, hierarchy, properties, scheduling, bindings, render isolation, shaping, extraction, input, controls, sizing and animation. The [window test](11.1-window-sizing.md#results) requests the minimum programmatically. |
+| 13–16 | Recovery, credit accounting, incremental publication and damage replay have regression coverage. Keep the outstanding recovery measurements, scaling costs and display timing in [29](../implementation-plan.md#29-resource-optimization). |
+| 17–19 | Keyed rows, command routing, editing and accessible actions have automated coverage. [Native interaction checks](../implementation-plan.md#native-editing-and-accessibility) remain. |
+| 20 | The [fixture](20-rich-painting.md#results) verifies combined changes and removal. Retain the [individual effect checks](../implementation-plan.md#20-rich-painting). |
+| 21 | Retire overlap, affine damage, pointer mapping and transformed bounds checks. The [scrolled editor test](../../../examples/list-window/src/editing_tests.rs) also checks collapse and recovery. Native IME and speech remain open. |
+| 22–23 | [Reader tests](../../../examples/markdown-window/src/reader.rs) cover narrow and wide layouts, long tokens, nested lists, anchor preservation, source identity, cross-block editing, distant links, history, IME and fresh parse and pixel comparisons. [Mount tests](../../../crates/syna-markdown-view/tests/accessibility.rs) cover teardown. Native editing checks remain. |
+| 24 | Retire the theme checks. [Color changes skip layout](24-styling-and-themes.md#verification), font scaling remeasures and the editor preserves selection, preedit and undo. [Later smoke runs](25-declarative-animations.md#results) supersede the locked-session result. |
+| 25 | Retire reversal, removal, reduced motion and return-to-idle checks. Independent motion through stalls passed. Frame pacing remains in phase 29. |
+| 26 and 26.1 | [Diagnostics](26.1-inspection.md#verification) explain reflow and compare compiled-out, detached and recording costs. [Tests](../../../crates/syna-inspect/tests/inspection.rs) cover dead owners, unmount and retained edges. When both endpoints survive, callers must register the expected release. |
+| 27 | Independent mounts, action routing, inspector projection and native cell metadata passed. [Spoken navigation](../implementation-plan.md#native-editing-and-accessibility) remains open. |
+| 28 | [Five-language tests](28-localization.md#host-results) cover source bytes, selection, IME, undo, focus, captions, accessible names, link hits and fresh RTL pixels. See [remaining implementation and verification](../implementation-plan.md#28-localization). |
+
+## Host phase records
 
 The phase records below preserve the original steps, acceptance checks and measured results. Phases 1–5 built the headless counter. Phases 6–12 added rendering and interactive widgets.
 
