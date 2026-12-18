@@ -151,6 +151,7 @@ impl Record {
 }
 
 pub struct History {
+    pub diagnostics: crate::Diagnostics,
     frames: VecDeque<Record>,
     capacity: usize,
     pub dropped: usize,
@@ -161,6 +162,7 @@ impl History {
     pub fn new(capacity: usize) -> Self {
         assert!(capacity > 0);
         Self {
+            diagnostics: crate::Diagnostics::new(capacity),
             frames: VecDeque::new(),
             capacity,
             dropped: 0,
@@ -176,6 +178,26 @@ impl History {
     pub fn frames(&self) -> &VecDeque<Record> {
         &self.frames
     }
+    /// Record every affected entity and optionally correlate a subject with scene damage.
+    pub fn capture_frame(
+        &mut self,
+        world: &syna_core::World,
+        after: Subject,
+        layout: &Layout,
+        stats: &FrameStats,
+        extractor: &Extractor,
+        delta: Option<&Transaction>,
+    ) {
+        self.diagnostics.finish_frame(
+            world,
+            layout,
+            delta.map(|transaction| transaction.epoch),
+            self.action,
+            Some(extractor),
+        );
+        self.capture(after, layout, stats, extractor, delta);
+    }
+
     pub fn capture(
         &mut self,
         after: Subject,

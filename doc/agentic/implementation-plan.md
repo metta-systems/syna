@@ -61,7 +61,7 @@ Describe transitions, sequences, parallel tracks and easing. Define interruption
 
 ## 26. Developer tools
 
-Completed under [ADR 0033](adr/0033-inspection.md). See the [inspector walkthrough and profiling results](plan/26-developer-tools.md#host-walkthrough).
+Completed with [26.1 diagnostics and measurements](plan/26.1-inspection.md) under [ADR 0033](adr/0033-inspection.md). See the [inspector walkthrough and profiling results](plan/26-developer-tools.md#host-walkthrough).
 
 Inspect live entities, effective properties, dependency edges and layout bounds. Trace a keystroke from document mutation through invalidation to the painted region.
 

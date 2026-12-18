@@ -1,5 +1,6 @@
 //! Read-only developer tools. No window, renderer or event loop is required.
 extern crate alloc;
+mod diagnostics;
 mod history;
 use alloc::{
     boxed::Box,
@@ -9,6 +10,7 @@ use alloc::{
     vec::Vec,
 };
 use core::any::{Any, TypeId};
+pub use diagnostics::*;
 pub use history::*;
 use syna_core::{Entity, Layout, Node, PropertyId, Rect, Source, Target, World};
 
@@ -145,5 +147,26 @@ impl Graph {
                 stale.then_some(key)
             })
             .collect()
+    }
+}
+
+pub fn node_name(key: Key) -> String {
+    match key {
+        Node::Signal(id) => format!("signal {id}"),
+        Node::External((entity, property)) => format!("{}  {}", identity(entity), property.name),
+    }
+}
+pub fn origin(source: Option<Source>) -> String {
+    match source {
+        None => "unset".into(),
+        Some(Source::Default) => "default".into(),
+        Some(Source::Theme) => "theme".into(),
+        Some(Source::Local(entity)) => format!("local {}", identity(entity)),
+        Some(Source::Styled(entity)) => format!("style {}", identity(entity)),
+        Some(Source::Reset { entity, themed }) => format!(
+            "reset {} to {}",
+            identity(entity),
+            if themed { "theme" } else { "default" }
+        ),
     }
 }

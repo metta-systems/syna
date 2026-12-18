@@ -106,6 +106,17 @@ pub enum LayoutEvent {
     Tree(TreeEdit),
     Pass(Entity, u32),
     Measured(Entity, f32),
+    /// Previous and current available width, line count and intrinsic height.
+    Shaped {
+        entity: Entity,
+        previous: Option<(f32, usize, f32)>,
+        current: (f32, usize, f32),
+    },
+    Propagated {
+        child: Entity,
+        parent: Entity,
+    },
+    RootResized(Entity, Option<Size>, Size),
 }
 #[cfg(feature = "inspect")]
 #[derive(Default)]
@@ -299,10 +310,15 @@ impl Layout {
         let state = &mut self.state;
         let scheduler = &mut self.scheduler;
         if self.bounds != Some(bounds) {
-            self.bounds = Some(bounds);
             for root in world.roots() {
+                #[cfg(feature = "inspect")]
+                record(
+                    &mut state.inspection,
+                    LayoutEvent::RootResized(root, self.bounds.map(|rect| rect.size), bounds.size),
+                );
                 scheduler.invalidate(root, MEASURE);
             }
+            self.bounds = Some(bounds);
         }
         for edit in world.drain_tree_edits() {
             self.sizing = None;
@@ -503,6 +519,14 @@ impl State {
             let Some(parent) = world.parent(current) else {
                 break;
             };
+            #[cfg(feature = "inspect")]
+            record(
+                &mut self.inspection,
+                LayoutEvent::Propagated {
+                    child: current,
+                    parent,
+                },
+            );
             current = parent;
         }
         self.branches.push(current);
@@ -774,6 +798,24 @@ impl State {
                 let paragraph = engine
                     .styled(&text.value, size, *scale, width, &styles)
                     .paragraph;
+                #[cfg(feature = "inspect")]
+                if self.inspection.is_some() {
+                    record(
+                        &mut self.inspection,
+                        LayoutEvent::Shaped {
+                            entity,
+                            previous: node
+                                .shaped
+                                .as_ref()
+                                .map(|(_, width, old)| (*width, old.lines.len(), old.size.height)),
+                            current: (
+                                available.width,
+                                paragraph.lines.len(),
+                                paragraph.size.height,
+                            ),
+                        },
+                    );
+                }
                 node.shaped = Some((node.revision, available.width, paragraph));
                 #[cfg(feature = "inspect")]
                 record(

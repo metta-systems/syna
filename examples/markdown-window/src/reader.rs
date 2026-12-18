@@ -701,8 +701,10 @@ impl Reader {
         reduced: bool,
     ) -> (Option<Transaction>, syna::core::FrameStats) {
         #[cfg(feature = "inspect")]
-        if self.history.is_some() {
-            self.ui.layout.begin_trace();
+        if let Some(history) = &mut self.history {
+            history
+                .diagnostics
+                .begin(&self.ui.world, &mut self.ui.layout);
         }
         self.ui.reduced_motion = reduced;
         self.ui
@@ -754,7 +756,8 @@ impl Reader {
         #[cfg(feature = "inspect")]
         if let Some(history) = &mut self.history {
             let subject = Self::inspection_subject(&self.view, &self.ui.world);
-            history.capture(
+            history.capture_frame(
+                &self.ui.world,
                 subject,
                 &self.ui.layout,
                 &stats,

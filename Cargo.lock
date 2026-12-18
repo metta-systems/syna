@@ -2756,9 +2756,11 @@ dependencies = [
 name = "syna-inspect"
 version = "0.1.0"
 dependencies = [
+ "dejavu",
  "syna-core",
  "syna-extract",
  "syna-scene",
+ "syna-text",
  "syna-world",
 ]
 

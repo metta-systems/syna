@@ -1,5 +1,6 @@
 Developer qol:
 - live reloading/hotreload
+- take a look at some of [rune's](https://github.com/anomalyco/rune) claims (headless runner, ios/android/web support)
 
 Declarative UI:
 - parsing slint/glade/qt declarative formats and mapping them to our widgets layouts

@@ -148,3 +148,141 @@ fn bounded_history_correlates_late_damage_and_counts_overflow() {
     assert_eq!(history.frames()[0].damage.unwrap().count, 1);
     assert!(history.frames()[1].damage.is_none());
 }
+
+#[test]
+fn selected_paragraph_links_inherited_binding_and_width_to_actual_reflow() {
+    use std::sync::Arc;
+    use syna_inspect::{Diagnostics, identity, node_name};
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    layout.set_text(
+        syna_text::Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024 * 1024).unwrap(),
+        1.,
+    );
+    let parent = world.spawn();
+    let paragraph = world.spawn();
+    let unrelated = world.spawn();
+    world.attach(parent, paragraph).unwrap();
+    world
+        .insert(paragraph, Label::new("secret paragraph with several words"))
+        .unwrap();
+    let size = world.signal(12.);
+    let scaled = world.computed(move |context| context.read(size));
+    world
+        .bind(parent, TextStyle::SIZE, move |context| context.read(scaled))
+        .unwrap();
+    let mut diagnostics = Diagnostics::new(2);
+    let mut bounds = Rect::default();
+    bounds.size.height = 500.;
+    bounds.size.width = 300.;
+    diagnostics.begin(&world, &mut layout);
+    layout.update(&mut world, bounds, Duration::ZERO).unwrap();
+    diagnostics.finish(&world, &layout, Some(1), "mount");
+    diagnostics.begin(&world, &mut layout);
+    world.set_signal(size, 24.).unwrap();
+    layout.update(&mut world, bounds, Duration::ZERO).unwrap();
+    diagnostics.finish(&world, &layout, Some(2), "zoom");
+    let update = diagnostics.for_entity(paragraph).next_back().unwrap();
+    let report = update.lines(paragraph).join("\n");
+    assert!(
+        report.contains(&format!("local {}", identity(parent))),
+        "{report}"
+    );
+    assert!(
+        report.contains(&node_name(size.node())) && report.contains(&node_name(scaled.node())),
+        "{report}"
+    );
+    assert!(report.contains("lines 1 -> 2"), "{report}");
+    assert!(!report.contains("secret"));
+    assert!(update.lines(unrelated).is_empty());
+    assert!(
+        update
+            .lines(parent)
+            .join("\n")
+            .contains("Measure from child")
+    );
+    diagnostics.begin(&world, &mut layout);
+    bounds.size.width = 100.;
+    layout.update(&mut world, bounds, Duration::ZERO).unwrap();
+    diagnostics.finish(&world, &layout, Some(3), "resize");
+    let report = diagnostics
+        .for_entity(paragraph)
+        .next_back()
+        .unwrap()
+        .lines(paragraph)
+        .join("\n");
+    assert!(
+        report.contains("Root width 300.0 -> 100.0")
+            && report.contains("Width 300.0 -> 100.0")
+            && !report.contains("feeds"),
+        "{report}"
+    );
+    assert_eq!(diagnostics.updates().len(), 2);
+    assert_eq!(
+        diagnostics.for_entity(unrelated).next().unwrap().epoch,
+        Some(3)
+    );
+}
+
+#[test]
+fn audits_equal_output_switch_retained_edge_and_recycled_owner_without_paint() {
+    use syna_inspect::{Diagnostics, Subscription::*};
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let entity = world.spawn();
+    let reader = Node::External((entity, TextStyle::SIZE.id()));
+    let first = world.signal(12.);
+    let second = world.signal(12.);
+    let switch = world.signal(false);
+    world
+        .bind(entity, TextStyle::SIZE, move |context| {
+            let signal = if context.read(switch)? { second } else { first };
+            context.read(signal)
+        })
+        .unwrap();
+    let mut diagnostics = Diagnostics::new(4);
+    for step in 0..4 {
+        diagnostics.begin(&world, &mut layout);
+        match step {
+            1 => {
+                diagnostics.expect_release(first.node(), reader);
+                world.set_signal(switch, true).unwrap();
+            }
+            2 => diagnostics.expect_release(second.node(), reader),
+            3 => {
+                world.despawn(entity);
+                assert_ne!(world.spawn(), entity);
+            }
+            _ => {}
+        }
+        layout
+            .update(&mut world, Rect::default(), Duration::ZERO)
+            .unwrap();
+        diagnostics.finish(&world, &layout, None, "update");
+    }
+    let updates = diagnostics.updates();
+    assert!(
+        updates[1]
+            .subscriptions
+            .contains(&Removed(first.node(), reader))
+    );
+    assert!(
+        updates[1]
+            .subscriptions
+            .contains(&Added(second.node(), reader))
+    );
+    assert_eq!(updates[1].subscriptions.len(), 2);
+    assert_eq!(updates[2].subscriptions, [Retained(second.node(), reader)]);
+    assert!(
+        updates[3]
+            .subscriptions
+            .contains(&Removed(second.node(), reader))
+    );
+    assert!(
+        !updates[3]
+            .subscriptions
+            .iter()
+            .any(|change| matches!(change, Stale(_)))
+    );
+    assert!(updates[3].lines(entity).join("\n").contains("Unmounted"));
+}

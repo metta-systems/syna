@@ -9,3 +9,11 @@ syna-core = { workspace = true, features = ["inspect"] }
 syna-world = { workspace = true, features = ["inspect"] }
 syna-scene.workspace = true
 syna-extract.workspace = true
+
+[dev-dependencies]
+syna-text.workspace = true
+dejavu = "2.37.0"
+
+[[bench]]
+name = "history"
+harness = false

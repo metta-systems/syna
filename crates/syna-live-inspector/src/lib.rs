@@ -4,9 +4,9 @@ use core::time::Duration;
 extern crate alloc;
 use alloc::sync::Arc;
 use syna::{
-    core::{Node, Source},
+    core::Node,
     extract::Extractor,
-    inspect::{Formats, Graph, History, Key, identity, rect},
+    inspect::{Formats, Graph, History, Key, Subscription, identity, node_name, origin, rect},
     prelude::*,
     text::Text,
     wgpu::Gpu,
@@ -36,26 +36,6 @@ fn area(x: f32, y: f32, width: f32, height: f32) -> Rect {
 }
 fn short(name: &str) -> &str {
     name.rsplit("::").next().unwrap_or(name)
-}
-fn node_name(key: Key) -> String {
-    match key {
-        Node::Signal(id) => format!("signal {id}"),
-        Node::External((entity, property)) => format!("{}  {}", identity(entity), property.name),
-    }
-}
-fn origin(source: Option<Source>) -> String {
-    match source {
-        None => "unset".into(),
-        Some(Source::Default) => "default".into(),
-        Some(Source::Theme) => "theme".into(),
-        Some(Source::Local(entity)) => format!("local {}", identity(entity)),
-        Some(Source::Styled(entity)) => format!("style {}", identity(entity)),
-        Some(Source::Reset { entity, themed }) => format!(
-            "reset {} to {}",
-            identity(entity),
-            if themed { "theme" } else { "default" }
-        ),
-    }
 }
 #[derive(Clone, Copy)]
 enum Pick {
@@ -174,7 +154,7 @@ struct Browser {
     other_start: usize,
     selected: Option<Entity>,
     link: Option<Key>,
-    epoch: Option<u64>,
+    sequence: Option<u64>,
     tab: usize,
     tree_start: usize,
     detail_start: usize,
@@ -196,11 +176,12 @@ impl Browser {
             Pick::Accessible(id) => self.accessible = Some(id),
             Pick::Entity(entity) => {
                 self.selected = Some(entity);
+                self.sequence = None;
                 self.link = None;
             }
             Pick::Tab(tab) => {
                 self.tab = tab;
-                self.epoch = None;
+                self.sequence = None;
                 self.link = None;
             }
             Pick::Link(key) => {
@@ -210,7 +191,7 @@ impl Browser {
                     self.selected = Some(entity);
                 }
             }
-            Pick::Frame(epoch) => self.epoch = Some(epoch),
+            Pick::Frame(sequence) => self.sequence = Some(sequence),
         }
     }
     fn click(&mut self, targets: &[(Rect, Pick)]) {
@@ -407,6 +388,32 @@ impl Browser {
                             }
                         }
                     }
+                    lines.push((
+                        "Recent subscription changes (all owners)".into(),
+                        MINT,
+                        None,
+                    ));
+                    for (sequence, change) in history
+                        .diagnostics
+                        .updates()
+                        .iter()
+                        .rev()
+                        .flat_map(|update| {
+                            update
+                                .subscriptions
+                                .iter()
+                                .map(move |change| (update.sequence, change))
+                        })
+                        .take(64)
+                    {
+                        let label = change.description();
+                        let color = match change {
+                            Subscription::Added(..) => INK,
+                            Subscription::Removed(..) => MUTED,
+                            Subscription::Stale(..) | Subscription::Retained(..) => 0xffab79ff,
+                        };
+                        lines.push((format!("#{sequence}  {label}"), color, None));
+                    }
                     lines.push(("All graph nodes".into(), MINT, None));
                     for &key in graph.nodes.keys() {
                         lines.push((
@@ -421,23 +428,66 @@ impl Browser {
                     }
                 }
                 2 => {
-                    let frames = history.frames();
-                    if let Some(frame) = frames
-                        .iter()
-                        .find(|frame| Some(frame.epoch) == self.epoch)
-                        .or_else(|| frames.back())
-                    {
-                        lines.extend(frame.lines().into_iter().map(|line| (line, INK, None)));
+                    let mut updates = history.diagnostics.for_entity(entity).rev();
+                    let selected = updates
+                        .find(|update| Some(update.sequence) == self.sequence)
+                        .or_else(|| history.diagnostics.for_entity(entity).next_back());
+                    if let Some(update) = selected {
+                        lines.extend(
+                            update
+                                .lines(entity)
+                                .into_iter()
+                                .map(|line| (line, INK, None)),
+                        );
+                        if let Some(epoch) = update.epoch {
+                            lines.push((format!("Scene epoch {epoch}"), MINT, None));
+                            if let Some(frame) =
+                                history.frames().iter().find(|frame| frame.epoch == epoch)
+                            {
+                                if let Some(damage) = frame.damage {
+                                    lines.push((
+                                        format!(
+                                            "Frame damage   {} regions   {}",
+                                            damage.count,
+                                            damage.region.map_or("none".into(), rect)
+                                        ),
+                                        INK,
+                                        None,
+                                    ));
+                                }
+                                lines.push((
+                                    format!("Independent redraws   {}", frame.redraws),
+                                    MUTED,
+                                    None,
+                                ));
+                                if frame.after.label == Some(entity) {
+                                    lines.push((
+                                        format!(
+                                            "Block {}   {} -> {} bytes",
+                                            frame
+                                                .after
+                                                .block
+                                                .map_or("-".into(), |block| block.to_string()),
+                                            frame.before.bytes,
+                                            frame.after.bytes
+                                        ),
+                                        INK,
+                                        None,
+                                    ));
+                                }
+                            }
+                        } else {
+                            lines.push(("No scene transaction".into(), MUTED, None));
+                        }
+                    } else {
+                        lines.push(("No recorded updates for this entity".into(), MUTED, None));
                     }
-                    lines.push(("Recent frames   /   select an epoch".into(), MINT, None));
-                    for frame in frames.iter().rev() {
+                    lines.push(("Recent updates for selection".into(), MINT, None));
+                    for update in history.diagnostics.for_entity(entity).rev() {
                         lines.push((
-                            format!(
-                                "  #{}     {}     {} measured",
-                                frame.epoch, frame.action, frame.counts.0
-                            ),
+                            format!("  #{}     {}", update.sequence, update.action),
                             MUTED,
-                            Some(Pick::Frame(frame.epoch)),
+                            Some(Pick::Frame(update.sequence)),
                         ));
                     }
                 }
@@ -757,12 +807,22 @@ mod tests {
                 context.read(signal)
             })
             .unwrap();
+        let mut history = History::new(4);
+        history.diagnostics.begin(&ui.world, &mut ui.layout);
         ui.update(area(0., 0., 600., 420.), Duration::ZERO).unwrap();
+        history
+            .diagnostics
+            .finish(&ui.world, &ui.layout, None, "mount");
+        history.diagnostics.begin(&ui.world, &mut ui.layout);
+        ui.world.set_signal(signal, 20.).unwrap();
+        ui.update(area(0., 0., 600., 420.), Duration::ZERO).unwrap();
+        history
+            .diagnostics
+            .finish(&ui.world, &ui.layout, None, "zoom");
         let stats = ui.world.binding_stats();
         let fonts = Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024 * 1024).unwrap();
         let mut canvas = Surface::new(fonts);
         let mut browser = Browser::default();
-        let history = History::new(4);
         browser.choose(Pick::Entity(label.0));
         for tab in 0..4 {
             browser.choose(Pick::Tab(tab));
@@ -777,6 +837,34 @@ mod tests {
                 &history,
             );
             assert!(canvas.extractor.scene().items().len() > 6);
+            if tab == 2 {
+                let shows = |canvas: &Surface, needle: &str| {
+                    canvas.ui.world.children(canvas.root.0).any(|entity| {
+                        canvas
+                            .ui
+                            .world
+                            .resolve(entity, Label::TEXT)
+                            .is_some_and(|text| text.value.contains(needle))
+                    })
+                };
+                assert!(shows(&canvas, "feeds"));
+                browser.choose(Pick::Frame(1));
+                browser.choose(Pick::Entity(column.0));
+                assert_eq!(browser.sequence, None);
+                browser.paint(
+                    &mut canvas,
+                    Size {
+                        width: 960.,
+                        height: 540.,
+                    },
+                    &ui.world,
+                    &ui.layout,
+                    &history,
+                );
+                assert!(shows(&canvas, &format!("entity {}", identity(column.0))));
+                assert!(!shows(&canvas, "feeds"));
+                browser.choose(Pick::Entity(label.0));
+            }
             if let Some(directory) = std::env::var_os("SYNA_INSPECT_PREVIEW") {
                 let image = syna::render::cpu_frame(canvas.extractor.scene(), 960, 540);
                 std::fs::write(
