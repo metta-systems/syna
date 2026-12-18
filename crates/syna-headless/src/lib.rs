@@ -1,0 +1,245 @@
+//! Deterministic host-side execution without a native window or GPU.
+mod capture;
+mod script;
+
+use core::time::Duration;
+use syna_a11y::{Action, NodeId, Request, Role, Window};
+use syna_core::Size;
+use syna_extract::Extractor;
+use syna_scene::{Scene, Transaction};
+use syna_widgets::Ui;
+
+pub use capture::Capture;
+pub use script::{cli, parse, verify};
+
+/// Substitute for a host clipboard. Each app instance owns its contents.
+#[derive(Default)]
+pub struct MemoryClipboard(Option<String>);
+impl syna_edit::Clipboard for MemoryClipboard {
+    fn read(&mut self) -> Option<String> {
+        self.0.clone()
+    }
+    fn write(&mut self, text: &str) -> bool {
+        self.0 = Some(text.into());
+        true
+    }
+}
+
+/// Keep key mapping and command policy in the application.
+pub trait HeadlessApp {
+    fn ui(&self) -> &Ui;
+    fn input(&mut self, event: Event<'_>, at: Duration) -> Result<(), String>;
+    fn frame(&mut self, size: Size, at: Duration) -> Frame<'_>;
+    fn semantics(&self, window: &mut Window) {
+        self.ui().accessibility(window, "Application", []);
+    }
+}
+
+pub struct Frame<'a> {
+    pub transaction: Option<Transaction>,
+    pub extractor: &'a mut Extractor,
+    pub next_deadline: Option<Duration>,
+}
+
+#[derive(Debug)]
+pub enum Event<'a> {
+    Tap([f32; 2]),
+    Key(&'a str),
+    Text(&'a str),
+    Scroll(f64),
+    Semantic(Request),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Target {
+    Name(String),
+    /// One-based position in a virtual list, across all mounted providers.
+    Item(usize),
+    Id(NodeId),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Viewport {
+        size: Size,
+        scale: f32,
+    },
+    Advance(Duration),
+    Tap([f32; 2]),
+    Key(String),
+    Text(String),
+    Scroll(f64),
+    Action(Target, Action),
+    ExpectText(String),
+    ExpectFocus(Target),
+    /// Tick once at the same time and require a quiescent scene.
+    ExpectIdle,
+    Screenshot(String),
+    DumpWorld(String),
+    DumpAccessibility(String),
+}
+
+pub struct Runner<A> {
+    app: A,
+    now: Duration,
+    size: Size,
+    scale: f32,
+    pixels: [u16; 2],
+    scene: Scene,
+    window: Window,
+    deadline: Option<Duration>,
+}
+
+impl<A: HeadlessApp> Runner<A> {
+    pub fn new(app: A) -> Self {
+        Self {
+            app,
+            now: Duration::ZERO,
+            size: Size::default(),
+            scale: 1.,
+            pixels: [0, 0],
+            scene: Scene::default(),
+            window: Window::default(),
+            deadline: None,
+        }
+    }
+
+    pub fn app(&self) -> &A {
+        &self.app
+    }
+    pub fn window(&self) -> &Window {
+        &self.window
+    }
+    pub fn now(&self) -> Duration {
+        self.now
+    }
+
+    pub fn resolve(&self, target: &Target) -> Result<NodeId, String> {
+        let mut matches = self.window.nodes.iter().filter(|(id, node)| match target {
+            Target::Name(name) => {
+                node.label.as_ref() == Some(name) || node.value.as_ref() == Some(name)
+            }
+            Target::Item(position) => {
+                node.role == Role::ListBoxOption
+                    && node.position == position.checked_sub(1)
+                    && *position > 0
+            }
+            Target::Id(key) => *id == key,
+        });
+        let Some((&id, _)) = matches.next() else {
+            return Err(format!("missing or stale target {target:?}"));
+        };
+        if matches.next().is_some() {
+            return Err(format!("ambiguous target {target:?}"));
+        }
+        Ok(id)
+    }
+
+    fn commit(&mut self) -> Result<(), String> {
+        let frame = self.app.frame(self.size, self.now);
+        if let Some(transaction) = frame.transaction {
+            self.scene
+                .apply(&transaction)
+                .map_err(|error| format!("scene update failed: {error:?}"))?;
+            frame.extractor.retire_through(self.scene.epoch);
+        }
+        self.deadline = frame.next_deadline;
+        self.app.semantics(&mut self.window);
+        Ok(())
+    }
+
+    /// The first step must establish a viewport. Artifact requests are read-only.
+    pub fn step(&mut self, step: &Step) -> Result<(), String> {
+        if self.pixels[0] == 0 && !matches!(step, Step::Viewport { .. }) {
+            return Err("start with a viewport".into());
+        }
+        let event = match step {
+            Step::Viewport { size, scale } => {
+                let dimensions = [size.width, size.height].map(|extent| (extent * scale).round());
+                if !scale.is_finite()
+                    || *scale <= 0.
+                    || !dimensions
+                        .iter()
+                        .all(|value| (1.0..=16384.).contains(value))
+                    || dimensions[0] * dimensions[1] > 16_777_216.
+                {
+                    return Err("invalid or oversized viewport".into());
+                }
+                self.size = *size;
+                self.scale = *scale;
+                self.pixels = dimensions.map(|value| value as u16);
+                return self.commit();
+            }
+            Step::Advance(delta) => {
+                self.now = self.now.checked_add(*delta).ok_or("clock overflow")?;
+                return self.commit();
+            }
+            Step::Tap(position) => {
+                if !position.iter().all(|value| value.is_finite()) {
+                    return Err("invalid pointer position".into());
+                }
+                Event::Tap(*position)
+            }
+            Step::Scroll(amount) => {
+                if !amount.is_finite() {
+                    return Err("invalid scroll distance".into());
+                }
+                Event::Scroll(*amount)
+            }
+            Step::Key(key) => Event::Key(key),
+            Step::Text(text) => Event::Text(text),
+            Step::Action(target, action) => {
+                let id = self.resolve(target)?;
+                if matches!(
+                    action,
+                    Action::SetValue | Action::SetTextSelection | Action::ReplaceSelectedText
+                ) {
+                    return Err(format!("{action:?} requires an action payload"));
+                }
+                let request = self
+                    .window
+                    .request(&self.app.ui().world, id, *action, None)
+                    .ok_or_else(|| format!("{action:?} unavailable for {target:?}"))?;
+                Event::Semantic(request)
+            }
+            Step::ExpectText(text) => {
+                return self
+                    .window
+                    .nodes
+                    .values()
+                    .any(|node| {
+                        node.value.as_ref() == Some(text) || node.label.as_ref() == Some(text)
+                    })
+                    .then_some(())
+                    .ok_or_else(|| format!("expected text {text:?} absent from semantic tree"));
+            }
+            Step::ExpectFocus(target) => {
+                let expected = self.resolve(target)?;
+                let actual = self.window.focus();
+                return (actual == expected)
+                    .then_some(())
+                    .ok_or_else(|| format!("expected focus {expected:?}, found {actual:?}"));
+            }
+            Step::ExpectIdle => {
+                let epoch = self.scene.epoch;
+                self.commit()?;
+                if epoch != self.scene.epoch
+                    || self.deadline.is_some()
+                    || self.scene.sample(self.now).is_some()
+                {
+                    return Err(format!(
+                        "expected idle, epoch {epoch} -> {}, deadline {:?}",
+                        self.scene.epoch, self.deadline
+                    ));
+                }
+                return Ok(());
+            }
+            Step::Screenshot(_) | Step::DumpWorld(_) | Step::DumpAccessibility(_) => return Ok(()),
+        };
+        self.app.input(event, self.now)?;
+        self.commit()
+    }
+}
+
+#[cfg(test)]
+mod tests;

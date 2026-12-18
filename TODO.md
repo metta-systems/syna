@@ -1,6 +1,6 @@
 Developer qol:
 - live reloading/hotreload
-- take a look at some of [rune's](https://github.com/anomalyco/rune) claims (headless runner, ios/android/web support)
+- take a look at some of [rune's](https://github.com/anomalyco/rune) claims (headless runner ✅, ios/android/web support)
 
 Declarative UI:
 - parsing slint/glade/qt declarative formats and mapping them to our widgets layouts
@@ -61,4 +61,4 @@ I've also included these in the plan as follow-up options.
 | PDF | Potential second substantial reusable document component |
 | Vesper | Metta and Baldr integration, still deferred |
 
-I also checked Rune (https://github.com/anomalyco/rune). Its advertised application-independent headless execution, scripted input, PNG rendering and tree inspection are particularly relevant to phase 29.
+I also checked Rune (https://github.com/anomalyco/rune). Its advertised application-independent headless execution ✅, scripted input, PNG rendering and tree inspection are particularly relevant to phase 29.

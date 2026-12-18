@@ -28,7 +28,7 @@ impl Chat {
         })
     }
 
-    pub fn accessibility(&mut self, scale: f64) -> Update {
+    pub(crate) fn providers(&self) -> (String, impl Iterator<Item = syna::a11y::Subtree> + use<>) {
         let list = self.list.accessibility(
             &self.ui,
             self.semantics(),
@@ -54,11 +54,13 @@ impl Chat {
             )
         });
         let title = self.localized(tr!("Field notes"));
-        self.ui.accessibility(
-            &mut self.bridge.window,
-            &title,
-            core::iter::once(list).chain(menu),
-        );
+        (title, core::iter::once(list).chain(menu))
+    }
+
+    pub fn accessibility(&mut self, scale: f64) -> Update {
+        let (title, providers) = self.providers();
+        self.ui
+            .accessibility(&mut self.bridge.window, &title, providers);
         self.bridge.update(scale)
     }
 

@@ -519,6 +519,17 @@ impl ApplicationHandler<Wake> for App {
 }
 fn main() {
     let argument = std::env::args().nth(1);
+    if argument.as_deref() == Some("--headless") {
+        #[cfg(feature = "headless")]
+        let result = syna::headless::cli(Chat::headless);
+        #[cfg(not(feature = "headless"))]
+        let result: Result<(), String> = Err("rebuild with --features headless".into());
+        if let Err(error) = result {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if argument.as_deref() == Some("--gpu-replay") {
         return replay::gpu();
     }

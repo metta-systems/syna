@@ -1,4 +1,6 @@
 pub mod animation;
+#[cfg(feature = "headless")]
+mod headless;
 use alloc::sync::Arc;
 use core::time::Duration;
 use syna::{core::FrameStats, extract::Extractor, prelude::*, scene::Transaction, text::Text};
@@ -121,7 +123,11 @@ impl WidgetCounter {
         *self.ui.world.signal_value(self.count).unwrap()
     }
     pub fn input(&mut self, event: &InputEvent) {
-        if let Some(Action::Activate(button)) = self.ui.dispatch(event) {
+        let action = self.ui.dispatch(event);
+        self.apply_action(action);
+    }
+    fn apply_action(&mut self, action: Option<Action>) {
+        if let Some(Action::Activate(button)) = action {
             let next = if button == self.increment {
                 self.count() + 1
             } else if button == self.reset {

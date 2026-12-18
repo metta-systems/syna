@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+headless = ["syna/headless"]
+
 [dependencies]
 syna = { workspace = true, features = ["wgpu"] }
 epaint_default_fonts = "0.36.2"

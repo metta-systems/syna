@@ -6,12 +6,14 @@ publish.workspace = true
 description = "Application-facing API for Syna retained user interfaces"
 
 [features]
+headless = ["dep:syna-headless", "inspect", "render"]
 accesskit = ["dep:syna-a11y-accesskit"]
 inspect = ["dep:syna-inspect"]
 render = ["dep:syna-render"]
 wgpu = ["render", "dep:syna-wgpu"]
 
 [dependencies]
+syna-headless = { workspace = true, optional = true }
 syna-l10n.workspace = true
 syna-theme.workspace = true
 syna-layout-absolute.workspace = true

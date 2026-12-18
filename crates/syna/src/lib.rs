@@ -49,6 +49,8 @@ pub use syna_commands as commands;
 pub use syna_core as core;
 pub use syna_edit as edit;
 pub use syna_extract as extract;
+#[cfg(feature = "headless")]
+pub use syna_headless as headless;
 pub use syna_input as input;
 #[cfg(feature = "inspect")]
 pub use syna_inspect as inspect;

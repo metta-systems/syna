@@ -1,0 +1,18 @@
+viewport 640 360
+expect-text "Count: 0"
+tap 210 225
+expect-text "Count: 1"
+focus "Increment"
+expect-focus "Increment"
+key Enter
+expect-text "Count: 2"
+click "Reset"
+expect-text "Count: 0"
+viewport 480 320 scale=1.5
+click "Increment"
+advance 100
+expect-idle
+expect-text "Count: 1"
+screenshot "counter.png"
+dump-world "counter-world.json"
+dump-accessibility "counter-a11y.json"

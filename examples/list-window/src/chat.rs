@@ -13,6 +13,8 @@ use syna::{
 };
 
 mod editing;
+#[cfg(feature = "headless")]
+mod headless;
 pub mod menu;
 use editing::height;
 use menu::{Menu, MessageCommand};

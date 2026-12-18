@@ -543,6 +543,10 @@ impl ApplicationHandler<Action> for App {
 }
 fn main() -> Result<(), String> {
     match std::env::args().nth(1).as_deref() {
+        #[cfg(not(feature = "headless"))]
+        Some("--headless") => return Err("rebuild with --features headless".into()),
+        #[cfg(feature = "headless")]
+        Some("--headless") => return syna::headless::cli(widgets::WidgetCounter::default),
         Some("--record") => {
             replay(false)?;
             return widgets::replay(false);

@@ -1,0 +1,22 @@
+viewport 640 760
+focus 2
+expect-focus 2
+key ContextMenu
+expect-text "Save"
+key Escape
+expect-focus 2
+key F2
+key "Ctrl+a"
+text "Hello שלום"
+expect-text "Hello שלום"
+key Enter
+expect-text "Noah, Hello שלום  · Unsaved"
+expect-focus 2
+scroll 500
+advance 100
+viewport 400 540 scale=1.5
+key ArrowDown
+expect-focus 3
+screenshot "chat.png"
+dump-world "chat-world.json"
+dump-accessibility "chat-a11y.json"

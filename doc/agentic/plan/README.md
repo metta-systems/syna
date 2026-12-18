@@ -1,10 +1,10 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 29–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 30–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 
-Reviewed 2026-12-18. `just build`, `just clippy` and `cargo test --workspace --locked --all-features` passed. After the localization follow-up the suite reported 223 passes and one ignored profiling benchmark. Native presentation, profiling and GPU comparisons below rely on the linked phase records. This review did not rerun them.
+Reviewed 2026-12-18. `just build`, `just clippy` and all-feature Clippy passed. Through phase 29, the default suite passed 227 tests. All features passed 231 tests across two runs, with one ignored profiling benchmark. Native presentation, profiling and GPU comparisons below rely on the linked phase records. This review did not rerun them.
 
 | Phases | Evidence and disposition |
 | --- | --- |
@@ -19,6 +19,7 @@ Reviewed 2026-12-18. `just build`, `just clippy` and `cargo test --workspace --l
 | 26 and 26.1 | [Diagnostics](26.1-inspection.md#verification) explain reflow and compare compiled-out, detached and recording costs. [Tests](../../../crates/syna-inspect/tests/inspection.rs) cover dead owners, unmount and retained edges. When both endpoints survive, callers must register the expected release. |
 | 27 | Independent mounts, action routing, inspector projection and native cell metadata passed. [Spoken navigation](../implementation-plan.md#native-editing-and-accessibility) remains open. |
 | 28 | [Five-language tests](28-localization.md#host-results) cover source bytes, selection, IME, undo, focus, captions, accessible names, link hits and fresh RTL pixels. [Follow-up checks](28-localization.md#localization-follow-up) cover shaping, two views, RTL navigation, Tamil editing and chat. [External verification](../implementation-plan.md#28-localization) remains open. |
+| 29 | [Counter and chat](29-headless-runner.md#verification) match across fresh runs. Tree and pixel differences have focused regression tests. |
 
 ## Host phase records
 
@@ -56,6 +57,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [26.1. Inspection diagnostics](26.1-inspection.md) | Explain reflow for a selected entity, audit subscriptions and benchmark inspection overhead |
 | [27. Framework accessibility](27-accessibility.md) | Compose standard controls and independent providers, route actions and inspect the shared AccessKit projection |
 | [28. Localization](28-localization.md) | Switch languages during editing with scoped Fluent messages and RTL layout |
+| [29. Headless runner](29-headless-runner.md#verification) | Verify counter and chat scripts with `just headless` |
 
 ## Decisions
 

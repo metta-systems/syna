@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**Phase 29 is next.** Start with a shared headless runner. Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–28. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**Phase 30 is next.** See the [shared headless runner results](plan/29-headless-runner.md#verification). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–28. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -27,12 +27,6 @@
 ## Host sequence
 
 This sequence tracks [TODO.md](../../TODO.md). Agree on public interfaces before implementation. Keep the existing native and translation checks above open throughout.
-
-### 29. Shared headless runner
-
-The [counter](../../examples/counter-window/src/main.rs), [chat](../../examples/list-window/src/replay.rs) and [reader](../../examples/markdown-window/src/replay.rs) each have replay paths. [Rune](https://github.com/anomalyco/rune) advertises scripted input, PNG output and tree dumps for every application. Use those capabilities as comparison criteria. Put reusable support in Syna and keep scenarios in examples.
-
-**Check** drive two different apps without a window or GPU using the same clock, viewport, input and assertion tools. Capture pixels, focus, [world state](../../crates/syna-inspect/src/lib.rs) and the [semantic tree](../../crates/syna-a11y/src/lib.rs). Repeat a script with fixed inputs and report the first divergent action.
 
 ### 30. Keyboard navigation and accessibility
 

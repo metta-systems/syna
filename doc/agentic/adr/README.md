@@ -43,6 +43,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0039 — Independent Flutter adapter](0039-flutter-adapter.md) — Accepted. Keep toolkit behavior outside core.
 - [0040 — Optimization order](0040-optimization-order.md) — Accepted. Optimize after live reload and before optional adapters.
 - [0041 — Native expressions in Syna markup](0041-native-expressions.md) — Accepted. Use KDL-like nodes with Slint-like bindings and event handlers.
+- [0042 — Shared headless runner](0042-headless-runner.md) — Accepted. Expose typed steps and a file CLI through an optional runner with application adapters.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
