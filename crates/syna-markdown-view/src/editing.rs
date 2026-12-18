@@ -58,6 +58,8 @@ impl MarkdownView {
         }
         self.editing = editing;
         self.composition = None;
+        self.reading_focus = None;
+        self.semantic_revision += 1;
         self.link = None;
         self.focus(ui);
         self.refresh(ui, false);
@@ -257,6 +259,8 @@ impl MarkdownView {
         {
             return false;
         }
+        self.reading_focus = None;
+        self.semantic_revision += 1;
         self.link = None;
         let mut range = self.state.range();
         match command {
@@ -372,6 +376,8 @@ impl MarkdownView {
             },
             extend,
         );
+        self.reading_focus = None;
+        self.semantic_revision += 1;
         self.link = None;
         if self.editing {
             self.refresh(ui, false);
@@ -398,6 +404,7 @@ impl MarkdownView {
         }
     }
     pub fn focus_link(&mut self, ui: &mut Ui, reverse: bool) -> bool {
+        self.reading_focus = None;
         if self.editing {
             return false;
         }
@@ -460,6 +467,7 @@ impl MarkdownView {
         if !matches!(link.kind, InlineKind::Link(_)) {
             return false;
         }
+        self.reading_focus = None;
         self.link = Some(link.source.clone());
         true
     }

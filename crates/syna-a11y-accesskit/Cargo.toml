@@ -1,0 +1,30 @@
+[package]
+name = "syna-a11y-accesskit"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-core.workspace = true
+syna-edit.workspace = true
+syna-a11y.workspace = true
+accesskit = "0.21.1"
+accesskit_winit = "0.29.2"
+winit = "0.30.13"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+accesskit_macos = "0.22.2"
+objc2 = "0.5.3"
+objc2-app-kit = { version = "0.2.2", features = ["NSView"] }
+objc2-foundation = "0.2.2"
+
+# AppKit objects must be created on the main thread.
+[[test]]
+name = "native_table"
+harness = false
+
+[dev-dependencies]
+accesskit_consumer = "0.31.0"
+syna-markdown-view.workspace = true
+syna.workspace = true
+dejavu = "2.37.0"

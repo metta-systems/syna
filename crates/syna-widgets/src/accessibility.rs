@@ -1,0 +1,387 @@
+//! Automatic ECS extraction with optional replacement subtrees for virtual content.
+use crate::{
+    EditorView, Ui,
+    list::{KeyedList, ListAction, ListSemantics},
+};
+use alloc::collections::BTreeMap;
+use syna_a11y::{
+    Action, ActionData, Node, NodeId, ROOT, Request, Role, Subtree, TextPosition, TextSelection,
+    Window, byte_offset, character_count,
+};
+use syna_core::{Entity, PaintGeometry, Rect};
+use syna_edit::{Caret, Edit, Editor, Lines};
+
+impl Ui {
+    pub fn accessible_bounds(&self, entity: Entity) -> Option<Rect> {
+        if let Some(placement) = self.input().placement(entity) {
+            return Some(placement.bounds.clipped_to(placement.clip));
+        }
+        let mut path = Vec::new();
+        let mut cursor = Some(entity);
+        while let Some(current) = cursor {
+            let geometry = self.layout.paint_geometry(&self.world, current)?;
+            cursor = geometry.parent;
+            path.push(geometry);
+        }
+        let placement = path.into_iter().rev().fold(None, |parent, geometry| {
+            Some(geometry.in_window(parent.as_ref()))
+        })?;
+        Some(placement.bounds.clipped_to(placement.clip))
+    }
+
+    /// Name an application-defined control and suppress its decorative children.
+    pub fn accessible_button(
+        &self,
+        owner: Entity,
+        name: impl Into<String>,
+        bounds: Option<Rect>,
+    ) -> Subtree {
+        let mut node = Node::new(Role::Button);
+        node.set_label(name);
+        node.add_action(Action::Click);
+        node.bounds = bounds.or_else(|| self.accessible_bounds(owner));
+        Subtree {
+            revision: None,
+            owner,
+            root: ROOT,
+            nodes: vec![(ROOT, node)],
+            focus: (self.input().focus() == Some(owner)).then_some(ROOT),
+        }
+    }
+
+    pub fn accessibility(
+        &self,
+        window: &mut Window,
+        title: &str,
+        providers: impl IntoIterator<Item = Subtree>,
+    ) {
+        let mut custom: BTreeMap<_, _> = providers
+            .into_iter()
+            .map(|tree| (tree.owner, tree))
+            .collect();
+        let mut pending: Vec<_> = self.world.roots().rev().collect();
+        let mut trees = Vec::new();
+        while let Some(owner) = pending.pop() {
+            if let Some(tree) = custom.remove(&owner) {
+                trees.push(tree);
+                continue;
+            }
+            let Some(state) = self
+                .semantics(owner)
+                .filter(|state| state.role != crate::Role::Group)
+            else {
+                pending.extend(self.world.children(owner).rev());
+                continue;
+            };
+            let mut node = if state.role == crate::Role::Button {
+                let mut node = Node::new(Role::Button);
+                node.set_label(&state.name);
+                node.disabled = !state.enabled;
+                node.pressed = state.pressed;
+                if state.enabled {
+                    node.actions.extend([Action::Focus, Action::Click]);
+                }
+                node
+            } else {
+                if state.name.is_empty() {
+                    continue;
+                }
+                let mut node = Node::new(Role::Label);
+                node.set_value(&state.name);
+                node
+            };
+            node.bounds = self.accessible_bounds(owner);
+            trees.push(Subtree {
+                revision: None,
+                owner,
+                root: ROOT,
+                nodes: vec![(ROOT, node)],
+                focus: state.focused.then_some(ROOT),
+            });
+        }
+        // Explicit overlay mounts survive replacement of their visual ancestor.
+        trees.extend(custom.into_values().filter(|tree| {
+            self.world.contains(tree.owner)
+                && self
+                    .world
+                    .resolve(tree.owner, syna_core::LayoutStyle::OVERLAY)
+                    .is_some()
+        }));
+        window.compose(title, trees);
+    }
+
+    pub fn accessible_action(&mut self, request: &Request) -> Option<crate::Action> {
+        let target = request.owner;
+        if request.target != ROOT
+            || !self.world.contains(target)
+            || !self.semantics(target)?.enabled
+        {
+            return None;
+        }
+        match request.action {
+            Action::Focus => {
+                self.change_focus(|input, world| input.focus_entity(world, target));
+                None
+            }
+            Action::Click => self.semantics(target)?.action,
+            _ => None,
+        }
+    }
+
+    /// Resolve a live popup command. Focus requests use the same dispatcher as keys.
+    pub fn accessible_menu_action(
+        &mut self,
+        owner: Entity,
+        buttons: &[crate::Button],
+        request: Request,
+    ) -> Option<usize> {
+        if request.owner != owner || self.input().scope() != Some(owner) {
+            return None;
+        }
+        let index = usize::try_from(request.target.0.checked_sub(1)?).ok()?;
+        let button = buttons.get(index)?.0;
+        if !self.semantics(button)?.enabled {
+            return None;
+        }
+        match request.action {
+            Action::Focus => {
+                self.change_focus(|input, world| input.focus_entity(world, button));
+                None
+            }
+            Action::Click => Some(index),
+            _ => None,
+        }
+    }
+
+    pub fn accessible_menu(
+        &self,
+        owner: Entity,
+        name: &str,
+        items: impl IntoIterator<Item = (Entity, String, bool)>,
+    ) -> Subtree {
+        let mut menu = Node::new(Role::Menu);
+        menu.set_label(name);
+        menu.bounds = self.accessible_bounds(owner);
+        let mut nodes = Vec::new();
+        let mut focus = ROOT;
+        for (index, (entity, label, enabled)) in items.into_iter().enumerate() {
+            let id = NodeId(index as u128 + 1);
+            let mut item = Node::new(Role::MenuItem);
+            item.set_label(label);
+            item.bounds = self.accessible_bounds(entity);
+            item.disabled = !enabled;
+            if enabled {
+                item.actions.extend([Action::Click, Action::Focus]);
+            }
+            if self.input().focus() == Some(entity) {
+                focus = id;
+            }
+            menu.push_child(id);
+            nodes.push((id, item));
+        }
+        nodes.push((ROOT, menu));
+        Subtree {
+            revision: None,
+            owner,
+            root: ROOT,
+            nodes,
+            focus: Some(focus),
+        }
+    }
+}
+
+pub struct ListEditor<'a> {
+    pub key: u64,
+    pub serial: u64,
+    pub editor: &'a Editor,
+    pub view: &'a EditorView,
+    pub placement: PaintGeometry,
+    pub local: Rect,
+    pub name: String,
+}
+impl ListEditor<'_> {
+    fn id(&self) -> NodeId {
+        NodeId((1 << 127) | (u128::from(self.serial) << 56))
+    }
+    fn append(&self, nodes: &mut Vec<(NodeId, Node)>) -> NodeId {
+        let id = self.id();
+        let mut field = Node::new(if self.editor.lines() == Lines::Single {
+            Role::TextInput
+        } else {
+            Role::MultilineTextInput
+        });
+        field.set_label(&self.name);
+        field.set_bounds(
+            self.placement
+                .project(self.local)
+                .clipped_to(self.placement.clip),
+        );
+        let text = self.editor.display();
+        field.set_value(text);
+        field.actions.extend([
+            Action::Focus,
+            Action::SetValue,
+            Action::SetTextSelection,
+            Action::ReplaceSelectedText,
+        ]);
+        let lines = &self.view.shape.paragraph.lines;
+        let mut top = 0.;
+        for (index, line) in lines.iter().enumerate() {
+            let run_id = NodeId(id.0 + 1 + index as u128);
+            let mut run = Node::text_run(&text[line.range.clone()]);
+            let mut rect = self.local;
+            rect.y = top;
+            rect.size.height = line.height;
+            top += line.height;
+            run.set_bounds(self.placement.project(rect).clipped_to(self.placement.clip));
+            field.push_child(run_id);
+            nodes.push((run_id, run));
+        }
+        let position = |caret: Caret| {
+            let index = lines
+                .partition_point(|line| line.range.start <= caret.byte)
+                .saturating_sub(1);
+            TextPosition {
+                node: NodeId(id.0 + 1 + index as u128),
+                character_index: character_count(&text[lines[index].range.start..caret.byte]),
+            }
+        };
+        if !lines.is_empty()
+            && let Some((anchor, focus)) = self.editor.display_selection()
+        {
+            field.selection = Some(TextSelection {
+                anchor: position(anchor),
+                focus: position(focus),
+            });
+        }
+        nodes.push((id, field));
+        id
+    }
+    fn edit(&self, request: Request) -> Option<ListRequest> {
+        let caret = |position: TextPosition| {
+            let index = usize::try_from(position.node.0.checked_sub(self.id().0 + 1)?).ok()?;
+            let line = self.view.shape.paragraph.lines.get(index)?;
+            let offset = byte_offset(
+                self.editor.display().get(line.range.clone())?,
+                position.character_index,
+            )?;
+            Some(Caret::at(line.range.start + offset))
+        };
+        let edit = match (request.action, request.data) {
+            (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
+                Edit::Select {
+                    anchor: caret(selection.anchor)?,
+                    focus: caret(selection.focus)?,
+                }
+            }
+            (Action::SetValue, Some(ActionData::Value(text))) => Edit::SetValue(text.into()),
+            (Action::ReplaceSelectedText, Some(ActionData::Value(text))) => {
+                Edit::Insert(text.into())
+            }
+            (Action::Focus, _) => return Some(ListRequest::List(ListAction::Focus(true))),
+            _ => return None,
+        };
+        Some(ListRequest::Edit(edit))
+    }
+}
+pub enum ListRequest {
+    List(ListAction),
+    Edit(Edit),
+    Context(u64),
+}
+impl KeyedList {
+    pub fn accessibility(
+        &self,
+        ui: &Ui,
+        state: ListSemantics,
+        name: &str,
+        singular: &str,
+        plural: &str,
+        editor: Option<ListEditor<'_>>,
+    ) -> Subtree {
+        let mut list = Node::new(Role::ListBox);
+        list.set_label(name);
+        list.item_name = Some(plural.into());
+        list.total = Some(state.total);
+        list.scroll = Some((state.offset, state.max_offset));
+        list.bounds = ui.accessible_bounds(self.root.0);
+        list.actions
+            .extend([Action::Focus, Action::ScrollDown, Action::ScrollUp]);
+        let mut nodes = Vec::new();
+        let mut focus = state.focused.then_some(ROOT);
+        for item in state.items {
+            let Some(row) = self.mounted(item.key) else {
+                continue;
+            };
+            if let Some(field) = &editor
+                && field.key == item.key
+            {
+                let id = field.append(&mut nodes);
+                if state.focused {
+                    focus = Some(id);
+                }
+                list.push_child(id);
+                continue;
+            }
+            let id = NodeId(u128::from(item.key) + 1);
+            let mut node = Node::new(Role::ListBoxOption);
+            node.item_name = Some(singular.into());
+            node.total = Some(state.total);
+            node.set_label(item.name);
+            node.position = Some(item.index);
+            node.selected = Some(state.selected == Some(item.key));
+            node.bounds = ui.accessible_bounds(row);
+            node.actions.extend([
+                Action::Focus,
+                Action::Click,
+                Action::ScrollIntoView,
+                Action::ShowContextMenu,
+            ]);
+            if state.focused && node.selected == Some(true) {
+                focus = Some(id);
+            }
+            list.push_child(id);
+            nodes.push((id, node));
+        }
+        nodes.push((ROOT, list));
+        Subtree {
+            revision: None,
+            owner: self.root.0,
+            root: ROOT,
+            nodes,
+            focus,
+        }
+    }
+
+    pub fn accessible_request(
+        &self,
+        request: Request,
+        editor: Option<ListEditor<'_>>,
+    ) -> Option<ListRequest> {
+        if request.owner != self.root.0 {
+            return None;
+        }
+        if let Some(field) = editor
+            && request.target == field.id()
+        {
+            return field.edit(request);
+        }
+        if request.target == ROOT {
+            return Some(ListRequest::List(match request.action {
+                Action::Focus => ListAction::Focus(true),
+                Action::ScrollDown => ListAction::PageDown,
+                Action::ScrollUp => ListAction::PageUp,
+                _ => return None,
+            }));
+        }
+        let key = u64::try_from(request.target.0 - 1).ok()?;
+        self.mounted(key)?;
+        Some(ListRequest::List(match request.action {
+            Action::Focus => ListAction::Select(key),
+            Action::Click => ListAction::Activate(key),
+            Action::ScrollIntoView => ListAction::Reveal(key),
+            Action::ShowContextMenu => return Some(ListRequest::Context(key)),
+            _ => return None,
+        }))
+    }
+}

@@ -207,6 +207,7 @@ fn mount(
 }
 
 pub struct Chat {
+    pub bridge: syna::accesskit::Bridge,
     pub ui: Ui,
     pub list: KeyedList,
     pub extractor: Extractor,
@@ -220,7 +221,6 @@ pub struct Chat {
     summary: Entity,
     pub menu: Option<Menu>,
     pending_menu: Option<(u64, [f32; 2])>,
-    menu_serial: u64,
     selection: Signal<Option<u64>>,
     saved: BTreeSet<u64>,
     activated: Option<u64>,
@@ -259,6 +259,7 @@ impl Chat {
         let selection = ui.world.signal(None);
         Self {
             ui,
+            bridge: Default::default(),
             list,
             extractor: Extractor::default(),
             deadline: None,
@@ -271,7 +272,6 @@ impl Chat {
             summary,
             menu: None,
             pending_menu: None,
-            menu_serial: 0,
             selection,
             saved: BTreeSet::new(),
             activated: None,

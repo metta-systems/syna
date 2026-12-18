@@ -1,0 +1,418 @@
+//! Translate a Syna window snapshot and submit changes to AccessKit.
+use accesskit::{
+    Action, ActionData, Node, NodeId, Role, TextPosition, TextSelection, Tree, TreeUpdate,
+};
+pub use accesskit_winit::Event;
+use accesskit_winit::WindowEvent;
+extern crate alloc;
+use alloc::collections::BTreeMap;
+use syna_a11y as model;
+use syna_core::{Entity, World};
+use syna_edit::UnicodeSegmentation;
+
+pub fn screen(rect: syna_core::Rect, scale: f64) -> accesskit::Rect {
+    accesskit::Rect {
+        x0: f64::from(rect.x) * scale,
+        y0: f64::from(rect.y) * scale,
+        x1: f64::from(rect.x + rect.size.width) * scale,
+        y1: f64::from(rect.y + rect.size.height) * scale,
+    }
+}
+
+macro_rules! actions {
+    ($($name:ident),*)=>{
+        fn action(value:model::Action)->Action { match value { $(model::Action::$name=>Action::$name,)* } }
+        fn portable(value:Action)->Option<model::Action> {Some(match value { $(Action::$name=>model::Action::$name,)* _=>return None })}
+    }
+}
+actions!(
+    Focus,
+    Click,
+    ScrollUp,
+    ScrollDown,
+    ScrollIntoView,
+    ShowContextMenu,
+    SetValue,
+    SetTextSelection,
+    ReplaceSelectedText
+);
+
+fn role(value: model::Role) -> Role {
+    use model::Role as Portable;
+    // The pinned macOS adapter enumerates only Grid items as AXRows and
+    // announces mounted ListBox counts instead of the full virtual set.
+    match value {
+        Portable::Table if cfg!(target_os = "macos") => Role::Grid,
+        Portable::Row if cfg!(target_os = "macos") => Role::TreeItem,
+        Portable::ListBox if cfg!(target_os = "macos") => Role::Group,
+        Portable::ListBoxOption if cfg!(target_os = "macos") => Role::Button,
+        Portable::Window => Role::Window,
+        Portable::Group => Role::Group,
+        Portable::GenericContainer => Role::GenericContainer,
+        Portable::Button => Role::Button,
+        Portable::Label => Role::Label,
+        Portable::ListBox => Role::ListBox,
+        Portable::ListBoxOption => Role::ListBoxOption,
+        Portable::Menu => Role::Menu,
+        Portable::MenuItem => Role::MenuItem,
+        Portable::MultilineTextInput => Role::MultilineTextInput,
+        Portable::TextInput => Role::TextInput,
+        Portable::TextRun => Role::TextRun,
+        Portable::Document => Role::Document,
+        Portable::Heading => Role::Heading,
+        Portable::Code => Role::Code,
+        Portable::ListItem => Role::ListItem,
+        Portable::Link => Role::Link,
+        Portable::Table => Role::Table,
+        Portable::Row => Role::Row,
+        Portable::ColumnHeader => Role::ColumnHeader,
+        Portable::Cell => Role::Cell,
+    }
+}
+
+// AccessKit stores byte lengths as u8. Split oversized clusters for transport
+// and translate positions through byte offsets to reject partial clusters.
+fn lengths(text: &str) -> Vec<u8> {
+    let mut result = Vec::new();
+    for cluster in text.graphemes(true) {
+        if let Ok(length) = u8::try_from(cluster.len()) {
+            result.push(length);
+        } else {
+            result.extend(cluster.chars().map(|value| value.len_utf8() as u8));
+        }
+    }
+    result
+}
+fn segment(node: &mut Node, text: &str) {
+    let characters = lengths(text);
+    let mut words = Vec::new();
+    let mut remaining = characters.as_slice();
+    let mut bytes = 0;
+    for (offset, word) in text.split_word_bound_indices() {
+        let end = offset + word.len();
+        let mut count = 0;
+        while bytes < end && !remaining.is_empty() {
+            bytes += remaining[0] as usize;
+            remaining = &remaining[1..];
+            count += 1;
+            if count == u8::MAX {
+                words.push(count);
+                count = 0;
+            }
+        }
+        if count > 0 {
+            words.push(count);
+        }
+    }
+    node.set_character_lengths(characters);
+    node.set_word_lengths(words);
+}
+
+fn translate(
+    source: &model::Node,
+    window: &model::Window,
+    scale: f64,
+    cached: Option<&Node>,
+) -> Node {
+    let mut node = Node::new(role(source.role));
+    if let Some(label) = &source.label {
+        node.set_label(label.as_str());
+        if cfg!(target_os = "macos")
+            && let (Some(name), Some(total)) = (&source.item_name, source.total)
+        {
+            if let Some(index) = source.position {
+                let selected = if source.selected == Some(true) {
+                    "Selected. "
+                } else {
+                    ""
+                };
+                node.set_label(format!(
+                    "{name} {} of {total}. {selected}{label}",
+                    index + 1
+                ));
+            } else {
+                node.set_label(format!("{total} {name}. {label}"));
+            }
+        }
+    }
+    if let Some(text) = &source.value {
+        node.set_value(text.as_str());
+        if source.role == model::Role::TextRun {
+            if let Some(old) = cached
+                .filter(|old| old.role() == Role::TextRun && old.value() == Some(text.as_str()))
+            {
+                node.set_character_lengths(old.character_lengths());
+                node.set_word_lengths(old.word_lengths());
+            } else {
+                segment(&mut node, text);
+            }
+        }
+    }
+    if let Some(url) = &source.url {
+        node.set_url(url.as_str());
+    }
+    if let Some(rect) = source.bounds {
+        node.set_bounds(screen(rect, scale));
+    }
+    for child in &source.children {
+        node.push_child(NodeId(child.0 as u64));
+    }
+    for &command in &source.actions {
+        node.add_action(action(command));
+    }
+    if source.disabled {
+        node.set_disabled();
+    }
+    if source.read_only {
+        node.set_read_only();
+    }
+    if let Some(selected) = source.selected {
+        node.set_selected(selected);
+    }
+    if let Some(level) = source.level {
+        node.set_level(level);
+    }
+    if let Some(index) = source.row_index {
+        node.set_row_index(index);
+    }
+    if let Some(span) = source.column_span {
+        node.set_column_span(span);
+    }
+    if let Some(index) = source.column_index {
+        node.set_column_index(index);
+    }
+    if let Some(count) = source.row_count {
+        node.set_row_count(count);
+    }
+    if let Some(count) = source.column_count {
+        node.set_column_count(count);
+    }
+    if let Some(position) = source.position {
+        node.set_position_in_set(position);
+    }
+    if let Some(total) = source.total {
+        node.set_size_of_set(total);
+    }
+    if let Some((offset, max)) = source.scroll {
+        node.set_scroll_y(offset * scale);
+        node.set_scroll_y_min(0.);
+        node.set_scroll_y_max(max * scale);
+    }
+    if let Some(selection) = source.selection {
+        let convert = |position: model::TextPosition| {
+            let text = window.nodes[&position.node]
+                .value
+                .as_deref()
+                .unwrap_or_default();
+            let end = model::byte_offset(text, position.character_index).unwrap_or(text.len());
+            TextPosition {
+                node: NodeId(position.node.0 as u64),
+                character_index: lengths(&text[..end]).len(),
+            }
+        };
+        node.set_text_selection(TextSelection {
+            anchor: convert(selection.anchor),
+            focus: convert(selection.focus),
+        });
+    }
+    node
+}
+
+/// One per window. Both the inspector and native adapter read this projection.
+#[derive(Default)]
+pub struct Bridge {
+    pub window: model::Window,
+    projected: BTreeMap<NodeId, Node>,
+    scale: f64,
+    sequence: u64,
+}
+impl Bridge {
+    pub fn snapshot(&self) -> TreeUpdate {
+        TreeUpdate {
+            nodes: self
+                .projected
+                .iter()
+                .map(|(&id, node)| (id, node.clone()))
+                .collect(),
+            tree: Some(Tree::new(NodeId(0))),
+            focus: NodeId(self.window.focus().0 as u64),
+        }
+    }
+    pub fn update(&mut self, scale: f64) -> TreeUpdate {
+        let initial = self.projected.is_empty();
+        let incremental =
+            !initial && scale == self.scale && self.sequence + 1 == self.window.sequence();
+        self.scale = scale;
+        self.sequence = self.window.sequence();
+        let (changed, removed) = self.window.changes();
+        let keys = if incremental {
+            for id in removed {
+                self.projected.remove(&NodeId(id.0 as u64));
+            }
+            changed
+        } else {
+            self.projected.clear();
+            &self.window.nodes.keys().copied().collect::<Vec<_>>()
+        };
+        let mut nodes = Vec::new();
+        for &key in keys {
+            let source = &self.window.nodes[&key];
+            let id = NodeId(key.0 as u64);
+            let cached = self.projected.get(&id);
+            let node = translate(source, &self.window, scale, cached);
+            if cached != Some(&node) {
+                self.projected.insert(id, node.clone());
+                nodes.push((id, node));
+            }
+        }
+        TreeUpdate {
+            nodes,
+            tree: initial.then(|| Tree::new(NodeId(0))),
+            focus: NodeId(self.window.focus().0 as u64),
+        }
+    }
+    /// Release cached content while preserving the window identity counter.
+    pub fn clear(&mut self) {
+        self.window.clear();
+        self.reset();
+    }
+    /// Force a full platform snapshot at the next update.
+    pub fn reset(&mut self) {
+        self.projected.clear();
+    }
+    pub fn geometry(
+        &mut self,
+        changes: impl IntoIterator<Item = (Entity, syna_core::Rect)>,
+    ) -> TreeUpdate {
+        let mut nodes = Vec::new();
+        for (owner, rect) in changes {
+            let Some(key) = self.window.id(owner, model::ROOT) else {
+                continue;
+            };
+            let id = NodeId(key.0 as u64);
+            let Some(node) = self.projected.get_mut(&id) else {
+                continue;
+            };
+            self.window.nodes.get_mut(&key).unwrap().bounds = Some(rect);
+            let physical = screen(rect, self.scale);
+            if node.bounds() != Some(physical) {
+                node.set_bounds(physical);
+                nodes.push((id, node.clone()));
+            }
+        }
+        TreeUpdate {
+            nodes,
+            tree: None,
+            focus: NodeId(self.window.focus().0 as u64),
+        }
+    }
+    pub fn request(
+        &self,
+        world: &World,
+        target: NodeId,
+        command: Action,
+        data: Option<ActionData>,
+    ) -> Option<model::Request> {
+        let position = |value: TextPosition| {
+            let run = self.projected.get(&value.node)?;
+            let bytes: usize = run
+                .character_lengths()
+                .get(..value.character_index)?
+                .iter()
+                .map(|&len| usize::from(len))
+                .sum();
+            let text = run.value()?;
+            let index = model::character_count(text.get(..bytes)?);
+            if model::byte_offset(text, index) != Some(bytes) {
+                return None;
+            }
+            Some(model::TextPosition {
+                node: model::NodeId(value.node.0.into()),
+                character_index: index,
+            })
+        };
+        let data = match data {
+            Some(ActionData::SetTextSelection(selection)) => {
+                Some(model::ActionData::SetTextSelection(model::TextSelection {
+                    anchor: position(selection.anchor)?,
+                    focus: position(selection.focus)?,
+                }))
+            }
+            Some(ActionData::Value(text)) => Some(model::ActionData::Value(text)),
+            None => None,
+            _ => return None,
+        };
+        self.window.request(
+            world,
+            model::NodeId(target.0.into()),
+            portable(command)?,
+            data,
+        )
+    }
+}
+
+pub use accesskit::{ActionRequest, TreeUpdate as Update};
+
+use winit::{
+    event_loop::{ActiveEventLoop, EventLoopProxy},
+    window::{Window, WindowId},
+};
+
+/// Attach before showing the window. Forward native events and the proxy's Event.
+pub struct Adapter {
+    id: WindowId,
+    native: accesskit_winit::Adapter,
+    active: bool,
+}
+pub enum Response {
+    Refresh,
+    Request(model::Request),
+    Ignore,
+}
+impl Adapter {
+    pub fn attach<T: From<Event> + Send + 'static>(
+        events: &ActiveEventLoop,
+        window: &Window,
+        proxy: EventLoopProxy<T>,
+    ) -> Self {
+        Self {
+            id: window.id(),
+            native: accesskit_winit::Adapter::with_event_loop_proxy(events, window, proxy),
+            active: false,
+        }
+    }
+    pub fn process_event(&mut self, window: &Window, event: &winit::event::WindowEvent) {
+        if window.id() == self.id {
+            self.native.process_event(window, event);
+        }
+    }
+    pub fn active(&self) -> bool {
+        self.active
+    }
+    pub fn update_if_active(&mut self, build: impl FnOnce() -> Update) {
+        self.native.update_if_active(|| {
+            self.active = true;
+            build()
+        });
+    }
+    pub fn event(&mut self, event: Event, bridge: &mut Bridge, world: &World) -> Response {
+        if event.window_id != self.id {
+            return Response::Ignore;
+        }
+        match event.window_event {
+            WindowEvent::InitialTreeRequested => {
+                bridge.reset();
+                Response::Refresh
+            }
+            WindowEvent::AccessibilityDeactivated => {
+                self.active = false;
+                bridge.clear();
+                Response::Ignore
+            }
+            WindowEvent::ActionRequested(request) if self.active => bridge
+                .request(world, request.target, request.action, request.data)
+                .map_or(Response::Ignore, Response::Request),
+            _ => Response::Ignore,
+        }
+    }
+}

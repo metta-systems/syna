@@ -1,10 +1,9 @@
 # Syna implementation steps
 
-Host phases through 26.1 are complete. Continue with [phase 27 — framework accessibility](27-accessibility.md). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases through 27 are implemented. Continue with [phase 28 — localization](../implementation-plan.md#28-localization). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Upcoming host milestones
 
-- [27. Framework accessibility](27-accessibility.md)
 - [28. Localization](../implementation-plan.md#28-localization)
 - [29. Resource optimization](../implementation-plan.md#29-resource-optimization)
 
@@ -42,6 +41,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [25. Declarative animations](25-declarative-animations.md) | Reverse typed timelines and animate translated controls independently during UI stalls |
 | [26. Developer tools](26-developer-tools.md) | Inspect live entities and bindings, replay an edit and match layout changes to renderer damage |
 | [26.1. Inspection diagnostics](26.1-inspection.md) | Explain reflow for a selected entity, audit subscriptions and benchmark inspection overhead |
+| [27. Framework accessibility](27-accessibility.md) | Compose standard controls and independent providers, route actions and inspect the shared AccessKit projection |
 
 ## Decisions
 

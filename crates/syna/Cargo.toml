@@ -6,6 +6,7 @@ publish.workspace = true
 description = "Application-facing API for Syna retained user interfaces"
 
 [features]
+accesskit = ["dep:syna-a11y-accesskit"]
 inspect = ["dep:syna-inspect"]
 render = ["dep:syna-render"]
 wgpu = ["render", "dep:syna-wgpu"]
@@ -33,3 +34,5 @@ syna-widgets.workspace = true
 syna-world.workspace = true
 
 syna-inspect = { workspace = true, optional = true }
+syna-a11y.workspace = true
+syna-a11y-accesskit = { workspace = true, optional = true }

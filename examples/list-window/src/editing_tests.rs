@@ -141,7 +141,7 @@ fn shaping_matches_painted_mixed_text_after_reflow_and_pointer_selection() {
 fn accessible_runs_round_trip_graphemes_and_reject_old_sessions() {
     use accesskit::{Action, ActionData, Role, TextPosition, TextSelection};
     let mut chat = start();
-    let first = accessibility::tree(&chat, 1.).focus;
+    let first = accessibility::tree(&mut chat, 1.).focus;
     let value = "e\u{301} שלום\nnext";
     accessibility::request(
         &mut chat,
@@ -150,7 +150,7 @@ fn accessible_runs_round_trip_graphemes_and_reject_old_sessions() {
         Some(ActionData::Value(value.into())),
     );
     chat.frame(Duration::ZERO);
-    let tree = accessibility::tree(&chat, 1.5);
+    let tree = accessibility::tree(&mut chat, 1.5);
     let node = |id| {
         &tree
             .nodes
@@ -297,7 +297,7 @@ fn empty_and_trailing_lines_have_an_accessible_caret() {
     for value in ["", "first\n", "first\n\n"] {
         chat.edit(Custom(Edit::SetValue(value.into())));
         chat.frame(Duration::ZERO);
-        let tree = accessibility::tree(&chat, 1.);
+        let tree = accessibility::tree(&mut chat, 1.);
         let (_, field) = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
         assert_eq!(field.value(), Some(value));
         let caret = field.text_selection().unwrap().focus;
@@ -347,7 +347,7 @@ fn transformed_editor_projects_runs_caret_and_selection_after_scrolling() {
     check(caret.x, original_caret.x * 0.75);
     check(caret.y, project_y(original_caret.y));
     check(caret.size.height, original_caret.size.height * 0.8);
-    let tree = accessibility::tree(&chat, 1.5);
+    let tree = accessibility::tree(&mut chat, 1.5);
     let field = &tree
         .nodes
         .iter()

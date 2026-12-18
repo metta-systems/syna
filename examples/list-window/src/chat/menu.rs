@@ -21,7 +21,6 @@ pub const ITEMS: [(Operation, &str); 4] = [
 pub struct Menu {
     pub root: Container,
     pub buttons: [Button; 4],
-    pub serial: u64,
 }
 
 impl Chat {
@@ -133,12 +132,7 @@ impl Chat {
             input.focus_entity(world, self.list.root.0);
             input.push_scope(world, root.0);
         });
-        self.menu_serial += 1;
-        self.menu = Some(Menu {
-            root,
-            buttons,
-            serial: self.menu_serial,
-        });
+        self.menu = Some(Menu { root, buttons });
     }
 
     pub fn menu_pointer(&mut self, position: [f32; 2], change: PointerChange, at: Duration) {

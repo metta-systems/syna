@@ -142,6 +142,7 @@ impl Chat {
             ..Default::default()
         })
     }
+    #[cfg(test)]
     pub fn editor_bounds(&self) -> Option<Rect> {
         Some(
             self.editor_placement()?

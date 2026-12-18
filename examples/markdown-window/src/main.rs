@@ -4,7 +4,6 @@ mod keys;
 mod reader;
 mod replay;
 
-use accesskit_winit::{Adapter, WindowEvent as AccessEvent};
 use alloc::sync::Arc;
 use core::{
     sync::atomic::{AtomicU64, Ordering},
@@ -12,6 +11,7 @@ use core::{
 };
 use reader::Reader;
 use std::time::Instant;
+use syna::accesskit::{Adapter, Event as AccessEvent, Response};
 use syna::edit::{Edit, Movement};
 use syna::{
     Size,
@@ -44,9 +44,9 @@ enum Wake {
     AfterClose,
     Stopped,
 }
-impl From<accesskit_winit::Event> for Wake {
-    fn from(event: accesskit_winit::Event) -> Self {
-        Self::Access(event.window_event)
+impl From<syna::accesskit::Event> for Wake {
+    fn from(event: syna::accesskit::Event) -> Self {
+        Self::Access(event)
     }
 }
 
@@ -59,7 +59,6 @@ struct App {
     window: Option<Arc<Window>>,
     worker: Option<Worker>,
     adapter: Option<Adapter>,
-    access_focus: Option<accesskit::NodeId>,
     proxy: EventLoopProxy<Wake>,
     physical: Arc<AtomicU64>,
     recover: bool,
@@ -96,6 +95,9 @@ impl App {
             self.inspecting.store(false, Ordering::Relaxed);
             self.reader.history = None;
             self.reader.ui.layout.stop_trace();
+            if !self.adapter.as_ref().is_some_and(Adapter::active) {
+                self.reader.bridge.clear();
+            }
             let window = self.window.as_ref().unwrap();
             if !self.smoke && !window.has_focus() {
                 window.focus_window();
@@ -167,11 +169,10 @@ impl App {
         if let Some(destination) = self.reader.external.take() {
             window.set_title(&format!("Syna  /  {destination}"));
         }
-        self.adapter.as_mut().unwrap().update_if_active(|| {
-            let tree = self.reader.tree(scale);
-            self.access_focus = Some(tree.focus);
-            tree
-        });
+        self.adapter
+            .as_mut()
+            .unwrap()
+            .update_if_active(|| self.reader.accessibility(scale));
         if self.recover && worker.queued() != 0 {
             return;
         }
@@ -217,11 +218,7 @@ impl ApplicationHandler<Wake> for App {
                 )
                 .unwrap(),
         );
-        self.adapter = Some(Adapter::with_event_loop_proxy(
-            events,
-            &window,
-            self.proxy.clone(),
-        ));
+        self.adapter = Some(Adapter::attach(events, &window, self.proxy.clone()));
         let mut extent: (u32, u32) = window.inner_size().into();
         let mut gpu = Gpu::window(window.clone(), extent.0, extent.1).unwrap();
         let physical = self.physical.clone();
@@ -307,10 +304,11 @@ impl ApplicationHandler<Wake> for App {
                 if let Some(inspector) = &self.inspector {
                     inspector.refresh();
                 }
-                if let Some(focus) = self.access_focus {
-                    self.adapter.as_mut().unwrap().update_if_active(|| {
-                        self.reader.control_update(window.scale_factor(), focus)
-                    });
+                if self.adapter.as_ref().unwrap().active() {
+                    self.adapter
+                        .as_mut()
+                        .unwrap()
+                        .update_if_active(|| self.reader.control_update());
                 }
             }
             #[cfg(feature = "live-inspector")]
@@ -393,11 +391,16 @@ impl ApplicationHandler<Wake> for App {
                 self.retry
                     .get_or_insert_with(|| Instant::now() + Duration::from_millis(100));
             }
-            Wake::Access(AccessEvent::AccessibilityDeactivated) => self.access_focus = None,
-            Wake::Access(AccessEvent::InitialTreeRequested) => self.draw(false),
-            Wake::Access(AccessEvent::ActionRequested(request)) => {
-                self.reader
-                    .request(request.target, request.action, request.data);
+            Wake::Access(event) => {
+                match self.adapter.as_mut().unwrap().event(
+                    event,
+                    &mut self.reader.bridge,
+                    &self.reader.ui.world,
+                ) {
+                    Response::Ignore => return,
+                    Response::Refresh => {}
+                    Response::Request(request) => self.reader.dispatch_access(request),
+                }
                 self.draw(false);
             }
             Wake::Timeout => {
@@ -441,7 +444,10 @@ impl ApplicationHandler<Wake> for App {
             if matches!(event, WindowEvent::RedrawRequested) {
                 let window = self.window.as_ref().unwrap();
                 inspector.update_accessibility(window.has_focus(), || {
-                    self.reader.tree(window.scale_factor())
+                    if !self.adapter.as_ref().unwrap().active() {
+                        self.reader.accessibility(window.scale_factor());
+                    }
+                    self.reader.bridge.snapshot()
                 });
             }
             if !inspector
@@ -552,7 +558,7 @@ impl ApplicationHandler<Wake> for App {
                     return self.draw(false);
                 }
                 if let Key::Named(key) = event.logical_key {
-                    if !editing && self.access_focus.is_some() {
+                    if !editing && self.adapter.as_ref().unwrap().active() {
                         let direction = match key {
                             NamedKey::ArrowLeft => Some(Movement::Left),
                             NamedKey::ArrowRight => Some(Movement::Right),
@@ -663,7 +669,6 @@ fn main() {
         reader: Reader::new(source),
         window: None,
         adapter: None,
-        access_focus: None,
         worker: None,
         proxy: events.create_proxy(),
         physical: Arc::default(),

@@ -1456,7 +1456,6 @@ name = "list-window"
 version = "0.1.0"
 dependencies = [
  "accesskit",
- "accesskit_winit",
  "arboard",
  "dejavu",
  "epaint_default_fonts",
@@ -1497,14 +1496,9 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
- "accesskit_macos",
- "accesskit_winit",
  "arboard",
  "dejavu",
  "epaint_default_fonts",
- "objc2 0.5.3",
- "objc2-app-kit 0.2.2",
- "objc2-foundation 0.2.2",
  "syna",
  "syna-live-inspector",
  "syna-markdown",
@@ -2682,6 +2676,8 @@ dependencies = [
 name = "syna"
 version = "0.1.0"
 dependencies = [
+ "syna-a11y",
+ "syna-a11y-accesskit",
  "syna-animation",
  "syna-commands",
  "syna-core",
@@ -2703,6 +2699,34 @@ dependencies = [
  "syna-wgpu",
  "syna-widgets",
  "syna-world",
+]
+
+[[package]]
+name = "syna-a11y"
+version = "0.1.0"
+dependencies = [
+ "syna-core",
+ "syna-edit",
+]
+
+[[package]]
+name = "syna-a11y-accesskit"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "accesskit_macos",
+ "accesskit_winit",
+ "dejavu",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
+ "objc2-foundation 0.2.2",
+ "syna",
+ "syna-a11y",
+ "syna-core",
+ "syna-edit",
+ "syna-markdown-view",
+ "winit",
 ]
 
 [[package]]
@@ -2822,6 +2846,7 @@ dependencies = [
 name = "syna-markdown-view"
 version = "0.1.0"
 dependencies = [
+ "dejavu",
  "ropey",
  "syna",
  "syna-markdown",
@@ -2889,6 +2914,7 @@ dependencies = [
 name = "syna-widgets"
 version = "0.1.0"
 dependencies = [
+ "syna-a11y",
  "syna-animation",
  "syna-core",
  "syna-edit",

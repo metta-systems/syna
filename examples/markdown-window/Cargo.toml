@@ -5,13 +5,11 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna = { workspace = true, features = ["wgpu"] }
+syna = { workspace = true, features = ["wgpu", "accesskit"] }
 epaint_default_fonts = "0.36.2"
 dejavu = "2.37.0"
 winit = "0.30.13"
 
-accesskit = "0.21.1"
-accesskit_winit = "0.29.2"
 syna-markdown.workspace = true
 syna-markdown-view.workspace = true
 arboard = { version = "3.6.1", default-features = false }
@@ -24,14 +22,4 @@ live-inspector = ["inspect", "dep:syna-live-inspector"]
 
 [dev-dependencies]
 accesskit_consumer = "0.31.0"
-
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-accesskit_macos = "0.22.2"
-objc2 = "0.5.3"
-objc2-app-kit = { version = "0.2.2", features = ["NSView"] }
-objc2-foundation = "0.2.2"
-
-# AppKit objects must be created on the main thread.
-[[test]]
-name = "native_table"
-harness = false
+accesskit = "0.21.1"

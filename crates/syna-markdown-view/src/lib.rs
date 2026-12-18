@@ -1,5 +1,6 @@
 //! A document view mounted into a caller-owned UI. Supply fonts before resizing.
 extern crate alloc;
+mod accessibility;
 mod editing;
 mod projection;
 mod table;
@@ -127,6 +128,8 @@ fn styles(block: &Block) -> Vec<StyledRange> {
 /// Call [Self::resize] with the assigned content size, then [Self::update]
 /// before committing the host UI frame. Remove the subtree with [Self::unmount].
 pub struct MarkdownView {
+    semantic_revision: u64,
+    reading_focus: Option<syna::a11y::NodeId>,
     list: KeyedList,
     style: DocumentStyle,
     viewport: Size,
@@ -152,6 +155,8 @@ impl MarkdownView {
             .insert(list.root.0, syna::input::Interactive::default())
             .unwrap();
         let mut view = Self {
+            semantic_revision: 0,
+            reading_focus: None,
             style: DocumentStyle::resolve(ui, list.root.0),
             list,
             heights: vec![],
@@ -194,6 +199,7 @@ impl MarkdownView {
     }
     pub fn replace(&mut self, ui: &mut Ui, source: String) {
         self.state = Snapshot::new(&source);
+        self.reading_focus = None;
         self.undo.clear();
         self.redo.clear();
         self.link = None;
@@ -240,6 +246,7 @@ impl MarkdownView {
             .count();
         let count = new.len() - prefix - suffix;
         if prefix == old.len() && prefix == new.len() {
+            self.semantic_revision += 1;
             self.document = document;
             return;
         }
@@ -256,6 +263,7 @@ impl MarkdownView {
             .enumerate()
             .map(|(index, &key)| (key, index))
             .collect();
+        self.semantic_revision += 1;
         self.document = document;
         if self.viewport.width > 0. {
             self.reflow(ui, true);

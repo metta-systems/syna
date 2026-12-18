@@ -5,11 +5,12 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna = { workspace = true, features = ["wgpu"] }
+syna = { workspace = true, features = ["wgpu", "accesskit"] }
 epaint_default_fonts = "0.36.2"
 dejavu = "2.37.0"
 winit = "0.30.13"
 
-accesskit = "0.21.1"
-accesskit_winit = "0.29.2"
 arboard = { version = "3.6.1", default-features = false }
+
+[dev-dependencies]
+accesskit = "0.21.1"

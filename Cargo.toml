@@ -1,5 +1,7 @@
 [workspace]
 members = [
+    "crates/syna-a11y-accesskit",
+    "crates/syna-a11y",
     "crates/syna-live-inspector",
     "crates/syna-inspect",
     "crates/syna",
@@ -38,6 +40,8 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+syna-a11y-accesskit = { path = "crates/syna-a11y-accesskit" }
+syna-a11y = { path = "crates/syna-a11y" }
 syna-live-inspector = { path = "crates/syna-live-inspector" }
 syna-inspect = { path = "crates/syna-inspect" }
 syna = { path = "crates/syna" }

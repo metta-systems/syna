@@ -41,6 +41,9 @@
 //! renderer and worker, or `wgpu` for both renderers. The application owns
 //! the windowing backend.
 
+pub use syna_a11y as a11y;
+#[cfg(feature = "accesskit")]
+pub use syna_a11y_accesskit as accesskit;
 pub use syna_animation as animation;
 pub use syna_commands as commands;
 pub use syna_core as core;

@@ -6,7 +6,6 @@ mod keys;
 mod landscape;
 mod replay;
 
-use accesskit_winit::{Adapter, WindowEvent as AccessEvent};
 use alloc::sync::Arc;
 use chat::Chat;
 use core::{
@@ -14,6 +13,7 @@ use core::{
     time::Duration,
 };
 use std::time::Instant;
+use syna::accesskit::{Adapter, Event as AccessEvent, Response};
 use syna::{
     Command, ListAction, PointerButton, PointerChange, Size,
     edit::Edit,
@@ -40,9 +40,9 @@ enum Wake {
     Finish,
     Stopped,
 }
-impl From<accesskit_winit::Event> for Wake {
-    fn from(event: accesskit_winit::Event) -> Self {
-        Self::Access(event.window_event)
+impl From<syna::accesskit::Event> for Wake {
+    fn from(event: syna::accesskit::Event) -> Self {
+        Self::Access(event)
     }
 }
 
@@ -198,7 +198,7 @@ impl App {
         self.adapter
             .as_mut()
             .unwrap()
-            .update_if_active(|| accessibility::tree(&self.chat, scale));
+            .update_if_active(|| self.chat.accessibility(scale));
         if self.recover && worker.queued() != 0 {
             return;
         }
@@ -244,11 +244,7 @@ impl ApplicationHandler<Wake> for App {
                 )
                 .unwrap(),
         );
-        self.adapter = Some(Adapter::with_event_loop_proxy(
-            events,
-            &window,
-            self.proxy.clone(),
-        ));
+        self.adapter = Some(Adapter::attach(events, &window, self.proxy.clone()));
         let mut extent: (u32, u32) = window.inner_size().into();
         let mut gpu = Gpu::window(window.clone(), extent.0, extent.1).unwrap();
         let physical = self.physical.clone();
@@ -358,14 +354,16 @@ impl ApplicationHandler<Wake> for App {
                 self.retry
                     .get_or_insert_with(|| Instant::now() + Duration::from_millis(100));
             }
-            Wake::Access(AccessEvent::InitialTreeRequested) => self.draw(false),
-            Wake::Access(AccessEvent::ActionRequested(request)) => {
-                accessibility::request(
-                    &mut self.chat,
-                    request.target,
-                    request.action,
-                    request.data,
-                );
+            Wake::Access(event) => {
+                match self.adapter.as_mut().unwrap().event(
+                    event,
+                    &mut self.chat.bridge,
+                    &self.chat.ui.world,
+                ) {
+                    Response::Ignore => return,
+                    Response::Refresh => {}
+                    Response::Request(request) => self.chat.dispatch_access(request),
+                }
                 self.draw(false);
             }
             Wake::Timeout | Wake::Finish => self.shutdown(),
@@ -552,7 +550,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use accesskit::{Action, NodeId};
+    use accesskit::Action;
     #[test]
     fn host_actions_match_portable_state_and_restore_saved_messages() {
         let mut chat = Chat::new(100_000);
@@ -562,14 +560,19 @@ mod tests {
         });
         chat.action(ListAction::Focus(true));
         chat.frame(Duration::ZERO);
-        let tree = accessibility::tree(&chat, 1.5);
-        let node = |id| {
-            &tree
-                .nodes
-                .iter()
-                .find(|(target, _)| *target == NodeId(id))
-                .unwrap()
-                .1
+        let tree = accessibility::tree(&mut chat, 1.5);
+        let list = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.scroll_y().is_some())
+            .unwrap();
+        let first = list.1.children()[0];
+        let node = |index| {
+            if index == 1 {
+                &list.1
+            } else {
+                &tree.nodes.iter().find(|(id, _)| *id == first).unwrap().1
+            }
         };
         assert_eq!(node(1).size_of_set(), Some(100_000));
         assert_eq!(node(1).children().len(), chat.list.rows().count());
@@ -590,16 +593,16 @@ mod tests {
         assert_eq!(node(2).is_selected(), Some(true));
         assert_eq!(node(2).bounds().unwrap().y0, 102.);
         assert!(node(2).label().unwrap().contains("Sunset"));
-        assert_eq!(tree.focus, NodeId(2));
+        assert_eq!(tree.focus, first);
         chat.pointer(25., 90., true);
         chat.pointer(25., 90., false);
         assert!(chat.semantics().items[0].name.ends_with("Saved"));
-        chat.action(accessibility::route(NodeId(1), Action::ScrollDown).unwrap());
+        accessibility::handle(&mut chat, list.0, Action::ScrollDown);
         assert!(chat.list.selected().unwrap() > 0);
         chat.action(keyboard(&Key::Named(NamedKey::End), false).unwrap());
         chat.frame(Duration::from_secs(1));
-        let end = accessibility::tree(&chat, 1.);
-        assert_eq!(end.focus, NodeId(100001));
+        let end = accessibility::tree(&mut chat, 1.);
+        assert_ne!(end.focus, first);
         let last = &end.nodes.iter().find(|(id, _)| *id == end.focus).unwrap().1;
         assert_eq!(last.position_in_set(), Some(99999));
         if cfg!(target_os = "macos") {
@@ -610,10 +613,14 @@ mod tests {
             );
         }
         assert_eq!(last.is_selected(), Some(true));
-        chat.action(accessibility::route(NodeId(2), Action::Focus).unwrap());
+        accessibility::handle(&mut chat, first, Action::Focus);
+        assert_eq!(chat.list.selected(), Some(99999));
+        chat.action(ListAction::First);
         chat.frame(Duration::from_secs(2));
         assert!(chat.semantics().items[0].name.ends_with("Saved"));
-        chat.action(accessibility::route(NodeId(2), Action::Click).unwrap());
+        let current = accessibility::tree(&mut chat, 1.).focus;
+        accessibility::handle(&mut chat, current, Action::Focus);
+        accessibility::handle(&mut chat, current, Action::Click);
         assert!(chat.semantics().items[0].name.ends_with("Unsaved"));
         chat.action(keyboard(&Key::Named(NamedKey::Enter), false).unwrap());
         assert!(chat.semantics().items[0].name.ends_with("Saved"));
@@ -656,7 +663,7 @@ mod tests {
 #[cfg(test)]
 mod menu_tests {
     use super::*;
-    use accesskit::{Action, NodeId, Role};
+    use accesskit::{Action, Role};
     use syna::commands::Status;
 
     fn start() -> Chat {
@@ -714,7 +721,7 @@ mod menu_tests {
         press(&mut chat, NamedKey::ContextMenu);
         chat.frame(Duration::ZERO);
         let menu = chat.menu.unwrap();
-        let tree = accessibility::tree(&chat, 1.5);
+        let tree = accessibility::tree(&mut chat, 1.5);
         let entries = tree
             .nodes
             .iter()
@@ -748,7 +755,13 @@ mod menu_tests {
         assert!(chat.semantics().items[0].name.ends_with("Unsaved"));
         press(&mut chat, NamedKey::Escape);
         assert_eq!(chat.ui.input().focus(), Some(chat.list.root.0));
-        accessibility::handle(&mut chat, NodeId(3), Action::ShowContextMenu);
+        let second = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.position_in_set() == Some(1))
+            .unwrap()
+            .0;
+        accessibility::handle(&mut chat, second, Action::ShowContextMenu);
         chat.frame(Duration::ZERO);
         accessibility::handle(&mut chat, entries[2].0, Action::Click);
         assert_eq!(chat.semantics().total, 100_000);
@@ -757,7 +770,7 @@ mod menu_tests {
         assert_eq!(chat.list.selected(), Some(0));
         chat.context_for(1);
         chat.frame(Duration::ZERO);
-        let tree = accessibility::tree(&chat, 1.);
+        let tree = accessibility::tree(&mut chat, 1.);
         accessibility::handle(&mut chat, tree.focus, Action::Click);
         assert!(chat.semantics().items[1].name.ends_with("Unsaved"));
         assert!(chat.menu.is_none());
@@ -828,11 +841,11 @@ mod menu_tests {
         chat.frame(Duration::ZERO);
         assert_eq!(chat.list.selected(), Some(1));
         assert_eq!(chat.semantics().total, 99_999);
-        let tree = accessibility::tree(&chat, 1.);
+        let tree = accessibility::tree(&mut chat, 1.);
         let first = &tree
             .nodes
             .iter()
-            .find(|(id, _)| *id == NodeId(3))
+            .find(|(_, node)| node.position_in_set() == Some(0))
             .unwrap()
             .1;
         assert_eq!(first.position_in_set(), Some(0));

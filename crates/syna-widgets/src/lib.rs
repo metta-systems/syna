@@ -1,5 +1,6 @@
 //! Retained controls. The host owns extraction and presentation.
 extern crate alloc;
+pub mod accessibility;
 mod editor;
 pub mod list;
 pub use editor::EditorView;
