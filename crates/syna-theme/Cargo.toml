@@ -1,0 +1,12 @@
+[package]
+name = "syna-theme"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-world.workspace = true
+
+[[bench]]
+name = "tokens"
+harness = false

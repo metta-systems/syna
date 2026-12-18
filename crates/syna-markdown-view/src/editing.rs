@@ -84,8 +84,11 @@ impl MarkdownView {
         if self.viewport.width == 0. {
             return;
         }
-        let caret = shape(ui, block, self.viewport).caret(self.selection_in(index).1);
-        let padding = style(&block.kind, self.viewport.width).0.padding;
+        let caret = self
+            .style
+            .shape(ui, block, self.viewport)
+            .caret(self.selection_in(index).1);
+        let padding = self.style.block(&block.kind, self.viewport.width).0.padding;
         self.list
             .reveal_region(self.keys[index], padding.top + caret.y, caret.size.height);
     }
@@ -117,7 +120,7 @@ impl MarkdownView {
                     .set(entity, TextStyle::SPANS, styles(block))
                     .unwrap();
             }
-            let height = height(ui, block, self.viewport);
+            let height = self.style.height(ui, block, self.viewport);
             let delta = f64::from(height - self.heights[index]);
             self.heights[index] = height;
             self.list.set_height(key, height);
@@ -174,7 +177,7 @@ impl MarkdownView {
             return Caret::default();
         };
         let (anchor, focus) = self.selection_in(index);
-        let shaped = shape(ui, block, self.viewport);
+        let shaped = self.style.shape(ui, block, self.viewport);
         let result = shaped.navigate(anchor, focus, direction, extend);
         let mapped = projection::source(block, result.byte, result.upstream);
         if mapped != byte && result.byte != focus.byte {
@@ -204,7 +207,7 @@ impl MarkdownView {
         };
         if let Some(other) = adjacent.and_then(|index| self.document.blocks.get(index)) {
             let position = if matches!(direction, Movement::Up | Movement::Down) {
-                let target = shape(ui, other, self.viewport);
+                let target = self.style.shape(ui, other, self.viewport);
                 target
                     .hit(
                         shaped.caret(focus).x,
@@ -361,8 +364,8 @@ impl MarkdownView {
         self.focus(ui);
         let index = self.indices[&key];
         let block = &self.document.blocks[index];
-        let padding = style(&block.kind, self.viewport.width).0.padding;
-        let shaped = shape(ui, block, self.viewport);
+        let padding = self.style.block(&block.kind, self.viewport.width).0.padding;
+        let shaped = self.style.shape(ui, block, self.viewport);
         let x = point[0] - padding.left;
         let y = point[1] - self.list.row_top(key).unwrap() as f32 - padding.top;
         let hit = shaped.hit(x, y);
@@ -437,8 +440,11 @@ impl MarkdownView {
         };
         self.link = Some(inline.source.clone());
         let block = &self.document.blocks[index];
-        let caret = shape(ui, block, self.viewport).caret(Caret::at(inline.display.start));
-        let padding = style(&block.kind, self.viewport.width).0.padding;
+        let caret = self
+            .style
+            .shape(ui, block, self.viewport)
+            .caret(Caret::at(inline.display.start));
+        let padding = self.style.block(&block.kind, self.viewport.width).0.padding;
         self.list
             .reveal_region(self.keys[index], padding.top + caret.y, caret.size.height);
         true

@@ -7,6 +7,8 @@ pub enum Local<T> {
     #[default]
     Inherit,
     Value(T),
+    /// Supplied by a component while no application override is present.
+    Styled(T),
     Reset,
 }
 
@@ -44,6 +46,7 @@ pub enum Source {
     Theme,
     /// The entity supplying the value, possibly an ancestor.
     Local(Entity),
+    Styled(Entity),
     Reset {
         entity: Entity,
         themed: bool,

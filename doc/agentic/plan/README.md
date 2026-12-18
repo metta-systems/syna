@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-Host phases 1–23 are complete. Continue with [phase 24 — styling and themes](../implementation-plan.md#24-styling-and-themes). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases 1–24 are complete. Continue with [phase 25 — declarative animations](../implementation-plan.md#25-declarative-animations). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Completed host milestones
 
@@ -32,6 +32,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [21. Transforms and compositing](21-transforms-and-compositing.md) | Transform subtrees, isolate opacity and map pointer and editor geometry |
 | [22. Layout containers](22-layout-containers.md) | Compose independent algorithms with attached properties and read a virtualized Markdown document |
 | [23. Custom components](23-custom-components.md) | Mount independent document views and edit Markdown with contextual syntax reveal and Ropey history |
+| [24. Styling and themes](24-styling-and-themes.md) | Switch inherited colors and text size while preserving component overrides and editor state |
 
 ## Decisions
 

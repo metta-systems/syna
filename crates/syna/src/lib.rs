@@ -58,6 +58,7 @@ pub use syna_reactive as reactive;
 pub use syna_render as render;
 pub use syna_scene as scene;
 pub use syna_text as text;
+pub use syna_theme as theme;
 #[cfg(feature = "wgpu")]
 pub use syna_wgpu as wgpu;
 pub use syna_widgets as widgets;
@@ -80,6 +81,7 @@ pub mod prelude {
     };
     pub use crate::layout::{Align, Insets, LayoutAlgorithm, Placement, Rect, Size};
     pub use crate::stack::{Stack, StackPlacement};
+    pub use crate::theme::{Colors, Theme};
     pub use crate::widgets::list::{KeyedList, ListAction, ListSemantics};
     pub use crate::widgets::{
         Action, Button, ButtonStyle, Column, Container, LabelHandle, Palette, Role, Semantics, Ui,

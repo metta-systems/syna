@@ -2694,6 +2694,7 @@ dependencies = [
  "syna-render",
  "syna-scene",
  "syna-text",
+ "syna-theme",
  "syna-wgpu",
  "syna-widgets",
  "syna-world",
@@ -2838,6 +2839,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-theme"
+version = "0.1.0"
+dependencies = [
+ "syna-world",
+]
+
+[[package]]
 name = "syna-wgpu"
 version = "0.1.0"
 dependencies = [
@@ -2856,6 +2864,7 @@ dependencies = [
  "syna-edit",
  "syna-input",
  "syna-layout-flex",
+ "syna-theme",
 ]
 
 [[package]]

@@ -13,14 +13,9 @@ use syna::{
     text::{FaceStyle, StyledRange},
 };
 use syna_markdown::{Block, Document, InlineKind, Kind};
-const PAPER: u32 = 0xfffcf5ff;
-const INK: u32 = 0x203837ff;
-const GREEN: u32 = 0x12665fff;
-const RUST: u32 = 0xa84825ff;
-
 fn fill(ui: &mut Ui, entity: Entity, color: u32) {
     ui.world
-        .set(
+        .set_style(
             entity,
             PaintStyle::BACKGROUND,
             Background {
@@ -30,45 +25,71 @@ fn fill(ui: &mut Ui, entity: Entity, color: u32) {
         )
         .unwrap();
 }
-fn label(ui: &mut Ui, parent: Container, text: &str, size: f32, color: u32) -> Entity {
-    let entity = parent.label(ui, text).0;
-    ui.world.set(entity, TextStyle::SIZE, size).unwrap();
-    ui.world.set(entity, TextStyle::COLOR, color).unwrap();
-    entity
+#[derive(Clone, Copy)]
+struct DocumentStyle {
+    colors: Colors,
+    scale: f32,
 }
-fn style(kind: &Kind, width: f32) -> (Flex, f32, u32, u32) {
-    let (size, top, bottom, color, background) = match kind {
-        Kind::Heading(1) => (34., 34., 14., INK, PAPER),
-        Kind::Heading(_) => (24., 22., 10., GREEN, PAPER),
-        Kind::Quote => (17., 15., 15., GREEN, 0xeaf0e7ff),
-        Kind::Code | Kind::TableHeader => (15., 12., 12., INK, 0xeeeae2ff),
-        Kind::TableRow => (15., 7., 7., INK, 0xf6f3ebff),
-        Kind::Item { .. } => (16., 4., 5., INK, PAPER),
-        Kind::Footnote | Kind::Rule => (14., 14., 14., RUST, PAPER),
-        _ => (17., 4., 15., INK, PAPER),
-    };
-    let margin = ((width - 680.) / 2.).max((width * 0.07).min(42.));
-    let indent = match kind {
-        Kind::Item { depth } => 16. * (*depth).min(5) as f32,
-        Kind::Quote => 18.,
-        _ => 0.,
-    };
-    (
-        Flex {
-            padding: Insets {
-                left: margin + indent,
-                right: margin,
-                top,
-                bottom,
+impl DocumentStyle {
+    fn resolve(ui: &Ui, root: Entity) -> Self {
+        Self {
+            colors: Colors::resolve(&ui.world, root),
+            scale: ui.world.resolve(root, Theme::SCALE).unwrap().value,
+        }
+    }
+    fn block(self, kind: &Kind, width: f32) -> (Flex, f32, u32, u32) {
+        let colors = self.colors;
+        let (size, top, bottom, color, background) = match kind {
+            Kind::Heading(1) => (34., 34., 14., colors.text, colors.surface),
+            Kind::Heading(_) => (24., 22., 10., colors.accent, colors.surface),
+            Kind::Quote => (17., 15., 15., colors.accent, colors.tint),
+            Kind::Code | Kind::TableHeader => {
+                (15., 12., 12., colors.code_text, colors.code_surface)
+            }
+            Kind::TableRow => (15., 7., 7., colors.text, colors.subtle),
+            Kind::Item { .. } => (16., 4., 5., colors.text, colors.surface),
+            Kind::Footnote | Kind::Rule => (14., 14., 14., colors.emphasis, colors.surface),
+            _ => (17., 4., 15., colors.text, colors.surface),
+        };
+        let margin = ((width - 680.) / 2.).max((width * 0.07).min(42.));
+        let indent = match kind {
+            Kind::Item { depth } => 16. * (*depth).min(5) as f32,
+            Kind::Quote => 18.,
+            _ => 0.,
+        };
+        (
+            Flex {
+                padding: Insets {
+                    left: margin + indent,
+                    right: margin,
+                    top,
+                    bottom,
+                },
+                ..Default::default()
             },
-            ..Default::default()
-        },
-        size,
-        color,
-        background,
-    )
-}
+            size * self.scale,
+            color,
+            background,
+        )
+    }
 
+    fn shape(self, ui: &mut Ui, block: &Block, viewport: Size) -> Shaped {
+        let (layout, size, ..) = self.block(&block.kind, viewport.width);
+        ui.layout
+            .shape_styled(
+                &block.text,
+                size,
+                layout.padding.inner(viewport).width.max(1.),
+                &styles(block),
+            )
+            .expect("install fonts before laying out Markdown")
+    }
+
+    fn height(self, ui: &mut Ui, block: &Block, viewport: Size) -> f32 {
+        let padding = self.block(&block.kind, viewport.width).0.padding;
+        self.shape(ui, block, viewport).paragraph.size.height.ceil() + padding.top + padding.bottom
+    }
+}
 fn styles(block: &Block) -> Vec<StyledRange> {
     if block.kind == Kind::Code {
         return vec![StyledRange {
@@ -92,27 +113,12 @@ fn styles(block: &Block) -> Vec<StyledRange> {
         })
         .collect()
 }
-fn shape(ui: &mut Ui, block: &Block, viewport: Size) -> Shaped {
-    let (layout, size, ..) = style(&block.kind, viewport.width);
-    ui.layout
-        .shape_styled(
-            &block.text,
-            size,
-            layout.padding.inner(viewport).width.max(1.),
-            &styles(block),
-        )
-        .expect("install fonts before laying out Markdown")
-}
-
-fn height(ui: &mut Ui, block: &Block, viewport: Size) -> f32 {
-    let padding = style(&block.kind, viewport.width).0.padding;
-    shape(ui, block, viewport).paragraph.size.height.ceil() + padding.top + padding.bottom
-}
 /// Owns one virtualized subtree and its source, history and selection.
 /// Call [Self::resize] with the assigned content size, then [Self::update]
 /// before committing the host UI frame. Remove the subtree with [Self::unmount].
 pub struct MarkdownView {
     list: KeyedList,
+    style: DocumentStyle,
     viewport: Size,
     heights: Vec<f32>,
     document: Document,
@@ -136,6 +142,7 @@ impl MarkdownView {
             .insert(list.root.0, syna::input::Interactive::default())
             .unwrap();
         let mut view = Self {
+            style: DocumentStyle::resolve(ui, list.root.0),
             list,
             heights: vec![],
             viewport: Size::default(),
@@ -253,7 +260,7 @@ impl MarkdownView {
                 self.headings.push((index, offset));
             }
             if heights[index] == 0. {
-                heights[index] = height(ui, block, viewport);
+                heights[index] = self.style.height(ui, block, viewport);
             }
             offset += f64::from(heights[index]);
         }
@@ -264,11 +271,13 @@ impl MarkdownView {
         self.list
             .resize(viewport, |key| heights[self.indices[&key]]);
         for (key, row) in self.list.rows() {
-            let layout = style(
-                &self.document.blocks[self.indices[&key]].kind,
-                viewport.width,
-            )
-            .0;
+            let layout = self
+                .style
+                .block(
+                    &self.document.blocks[self.indices[&key]].kind,
+                    viewport.width,
+                )
+                .0;
             ui.world
                 .set(row, LayoutStyle::CONTAINER, layout.into())
                 .unwrap();
@@ -312,16 +321,27 @@ impl MarkdownView {
         let (anchor, focus) = self.display_selection();
         (local(anchor), local(focus))
     }
-    pub fn update(&mut self, ui: &mut Ui) {
+    /// Commit token bindings before resolving document metrics and paint.
+    pub fn update(&mut self, ui: &mut Ui) -> Result<(), syna::world::BindingError> {
+        ui.world.commit()?;
+        let previous = self.style;
+        self.style = DocumentStyle::resolve(ui, self.root());
+        let style = self.style;
+        let colors = style.colors;
+        if previous.scale != style.scale && self.viewport.width > 0. {
+            self.heights.fill(0.);
+            self.reflow(ui, true);
+            if self.caret.is_some() {
+                self.reveal_caret(ui);
+            }
+        }
+        fill(ui, self.root(), colors.surface);
         let viewport = self.viewport;
         self.list.reconcile(ui, |ui, key| {
             let block = &self.document.blocks[self.indices[&key]];
-            let (layout, size, color, background) = style(&block.kind, viewport.width);
+            let (layout, ..) = style.block(&block.kind, viewport.width);
             let row = ui.container(layout);
-            if background != PAPER {
-                fill(ui, row.0, background);
-            }
-            let entity = label(ui, row, &block.text, size, color);
+            let entity = row.label(ui, &block.text).0;
             let spans = styles(block);
             if !spans.is_empty() {
                 ui.world.set(entity, TextStyle::SPANS, spans).unwrap();
@@ -340,12 +360,21 @@ impl MarkdownView {
             let index = self.indices[&key];
             let block = &self.document.blocks[index];
             let entity = ui.world.children(row).next().unwrap();
+            let (_, size, color, background) = style.block(&block.kind, viewport.width);
+            if matches!(
+                block.kind,
+                Kind::Quote | Kind::Code | Kind::TableHeader | Kind::TableRow
+            ) {
+                fill(ui, row, background);
+            }
+            ui.world.set_style(entity, TextStyle::SIZE, size).unwrap();
+            ui.world.set_style(entity, TextStyle::COLOR, color).unwrap();
             let (anchor, focus) = self.selection_in(index);
             let mut marks = Decorations::default();
             let show_caret =
                 self.editing && index == active && ui.input().focus() == Some(self.root());
             if show_caret || !block.inline.is_empty() || anchor.byte != focus.byte {
-                let shaped = shape(ui, block, viewport);
+                let shaped = style.shape(ui, block, viewport);
                 for inline in &block.inline {
                     for mut rect in shaped.selection(
                         Caret::at(inline.display.start),
@@ -355,17 +384,20 @@ impl MarkdownView {
                             InlineKind::Strike => {
                                 rect.y += rect.size.height * 0.52;
                                 rect.size.height = 1.5;
-                                INK
+                                colors.text
                             }
                             InlineKind::Link(_) if self.link.as_ref() == Some(&inline.source) => {
-                                0x9bdcd5ff
+                                marks.marks.push((rect, colors.selection));
+                                rect.y += rect.size.height - 2.;
+                                rect.size.height = 2.;
+                                colors.focus
                             }
                             InlineKind::Link(_) => {
                                 rect.y += rect.size.height - 1.;
                                 rect.size.height = 1.;
-                                GREEN
+                                colors.accent
                             }
-                            InlineKind::Code => 0xeeeae2ff,
+                            InlineKind::Code => colors.code_surface,
                             _ => continue,
                         };
                         marks.marks.push((rect, color));
@@ -373,7 +405,7 @@ impl MarkdownView {
                 }
                 if anchor.byte != focus.byte {
                     for rect in shaped.selection(anchor, focus) {
-                        marks.marks.push((rect, 0xb6dedcff));
+                        marks.marks.push((rect, colors.selection));
                     }
                 }
                 if show_caret {
@@ -386,23 +418,30 @@ impl MarkdownView {
                         ) {
                             rect.y += rect.size.height - 2.;
                             rect.size.height = 2.;
-                            marks.marks.push((rect, RUST));
+                            marks.marks.push((rect, colors.emphasis));
                         }
                     }
-                    marks.marks.push((caret, RUST));
-                    let padding = style(&block.kind, viewport.width).0.padding;
+                    marks.marks.push((caret, colors.emphasis));
+                    let padding = style.block(&block.kind, viewport.width).0.padding;
                     caret.x += origin.x + padding.left;
                     caret.y += origin.y + padding.top + self.list.row_top(key).unwrap() as f32;
                     self.caret = Some(caret);
                 }
             }
             if marks.marks.is_empty() {
-                if ui.world.resolve(entity, TextStyle::DECORATIONS).is_some() {
+                if ui
+                    .world
+                    .resolve(entity, TextStyle::DECORATIONS)
+                    .is_some_and(|resolved| resolved.source == syna::world::Source::Styled(entity))
+                {
                     ui.world.clear(entity, TextStyle::DECORATIONS).unwrap();
                 }
             } else {
-                ui.world.set(entity, TextStyle::DECORATIONS, marks).unwrap();
+                ui.world
+                    .set_style(entity, TextStyle::DECORATIONS, marks)
+                    .unwrap();
             }
         }
+        Ok(())
     }
 }

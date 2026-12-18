@@ -65,7 +65,7 @@ pub fn run(use_gpu: bool) {
             anchor: focus,
             focus,
         }));
-        for step in 0..4 {
+        for step in 0..8 {
             match step {
                 1 => {
                     reader.edit(syna::Command::Custom(syna::edit::Edit::Insert(
@@ -75,7 +75,9 @@ pub fn run(use_gpu: bool) {
                 2 => {
                     reader.edit(syna::Command::Undo);
                 }
-                3 => reader.toggle(),
+                3 | 5 => reader.switch_colors(),
+                4 | 6 => reader.switch_type(),
+                7 => reader.toggle(),
                 _ => {}
             }
             let journal = reader.frame().unwrap();
@@ -93,7 +95,13 @@ pub fn run(use_gpu: bool) {
                 );
             } else {
                 let image = cpu_frame_scaled(&scene, pixels.0 as u16, pixels.1 as u16, scale);
-                if step == 0 {
+                if step == 4 {
+                    std::fs::write(
+                        format!("target/dark-{scale}.png"),
+                        image.into_png().unwrap(),
+                    )
+                    .unwrap();
+                } else if step == 0 {
                     std::fs::write(
                         format!("target/edit-{scale}.png"),
                         image.into_png().unwrap(),
@@ -117,6 +125,26 @@ pub fn run(use_gpu: bool) {
             reader
                 .extractor
                 .retire_through(reader.extractor.scene().epoch);
+        }
+        for (name, switch) in [
+            ("colors", Reader::switch_colors as fn(&mut Reader)),
+            ("type", Reader::switch_type),
+        ] {
+            let mut samples = Vec::new();
+            for _ in 0..100 {
+                let start = Instant::now();
+                switch(&mut reader);
+                reader.frame().unwrap();
+                samples.push(start.elapsed());
+                reader
+                    .extractor
+                    .retire_through(reader.extractor.scene().epoch);
+            }
+            samples.sort_unstable();
+            println!(
+                "{width} UI {name} p50 {:?} p95 {:?} p99 {:?}",
+                samples[49], samples[94], samples[98]
+            );
         }
         reflow.sort_unstable();
         println!(

@@ -222,6 +222,17 @@ fn paint_skips_widgets_and_input_while_bound_text_restyles_only_its_owner() {
     ui.reduced_motion = true;
     update(&mut ui);
     assert_eq!(ui.widget_visits(), 2);
+    // The local face color wins until cleared.
+    assert_eq!(
+        ui.world
+            .resolve(face, PaintStyle::BACKGROUND)
+            .unwrap()
+            .value
+            .color,
+        123
+    );
+    ui.world.clear(face, PaintStyle::BACKGROUND).unwrap();
+    update(&mut ui);
     assert_eq!(
         ui.world
             .resolve(face, PaintStyle::BACKGROUND)
@@ -301,4 +312,56 @@ fn keyboard_focus_updates_both_buttons_without_rebuilding_hit_geometry() {
     assert_eq!((ui.input().commit_visits(), ui.widget_visits()), (0, 2));
     assert_eq!(update(&mut ui).next_deadline, None);
     assert_eq!((ui.input().commit_visits(), ui.widget_visits()), (0, 0));
+}
+
+#[test]
+fn button_tokens_yield_to_palette_and_bound_text_and_restore_inherited_size() {
+    use syna_core::TextStyle;
+    use syna_theme::{Colors, Theme};
+    let mut ui = Ui::default();
+    ui.reduced_motion = true;
+    let column = ui.column();
+    let first = column.button(&mut ui, "First");
+    let second = column.button(&mut ui, "Second");
+    let face = ui.world.children(first.0).next().unwrap();
+    let label = ui.world.children(face).next().unwrap();
+    let other_face = ui.world.children(second.0).next().unwrap();
+    ui.world.set(column.0, TextStyle::SIZE, 16.).unwrap();
+    ui.world
+        .set(second.0, ButtonStyle::PALETTE, Palette::default())
+        .unwrap();
+    ui.world.bind(label, TextStyle::COLOR, |_| Ok(123)).unwrap();
+    let bounds = Rect {
+        size: Size {
+            width: 200.,
+            height: 100.,
+        },
+        ..Default::default()
+    };
+    column.arrange(&mut ui, bounds, 48.);
+    ui.update(bounds, Duration::ZERO).unwrap();
+    Colors::DARK.apply(&mut ui.world).unwrap();
+    let stats = ui.update(bounds, Duration::ZERO).unwrap();
+    assert_eq!((stats.measured, stats.arranged), (0, 0));
+    let background = |entity| {
+        ui.world
+            .resolve(entity, PaintStyle::BACKGROUND)
+            .unwrap()
+            .value
+            .color
+    };
+    assert_eq!(background(face), Colors::DARK.control);
+    assert_eq!(background(other_face), Colors::LIGHT.control);
+    assert_eq!(
+        ui.world.resolve(label, TextStyle::COLOR).unwrap().value,
+        123
+    );
+    for (scale, expected) in [(1.25, 20.), (1., 16.)] {
+        ui.world.set_theme(Theme::SCALE, Some(scale)).unwrap();
+        ui.update(bounds, Duration::ZERO).unwrap();
+        assert_eq!(
+            ui.world.resolve(label, TextStyle::SIZE).unwrap().value,
+            expected
+        );
+    }
 }

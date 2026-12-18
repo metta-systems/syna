@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Continue with [phase 24](#24-styling-and-themes). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 25](#25-declarative-animations). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -44,6 +44,8 @@ Add a Typora-like edit mode in the same document. Reveal syntax around the activ
 **Check** switching modes without edits preserves source bytes. Test cross-block selection, undo/redo, IME, focus, scroll anchoring and teardown. Compare edited output with a fresh parse.
 
 ## 24. Styling and themes
+
+Completed under [ADR 0031](adr/0031-styling-and-themes.md). See the [host walkthrough and scaling limits](plan/24-styling-and-themes.md#host-walkthrough).
 
 Introduce inherited style values, design tokens and interaction states. Define precedence with local overrides. Use document typography, code colors, focus indicators and selection colors as fixtures.
 

@@ -54,7 +54,7 @@ impl Label {
 
     pub fn text(&self) -> &str {
         match &self.text {
-            Local::Value(text) => text,
+            Local::Value(text) | Local::Styled(text) => text,
             _ => "",
         }
     }

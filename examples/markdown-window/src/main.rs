@@ -238,6 +238,8 @@ impl ApplicationHandler<Wake> for App {
                 if self.smoke {
                     println!("Presented before input at {:?}", self.start.elapsed());
                     let _ = window.request_inner_size(LogicalSize::new(520, 600));
+                    self.reader.switch_colors();
+                    self.reader.switch_type();
                     self.reader.toggle();
                     self.reader
                         .edit(syna::Command::Custom(Edit::Insert("Sample ".into())));
@@ -332,6 +334,19 @@ impl ApplicationHandler<Wake> for App {
                 _ => return,
             },
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
+                if !event.repeat {
+                    match &event.logical_key {
+                        Key::Named(NamedKey::F3) => {
+                            self.reader.switch_colors();
+                            return self.draw(false);
+                        }
+                        Key::Named(NamedKey::F4) => {
+                            self.reader.switch_type();
+                            return self.draw(false);
+                        }
+                        _ => {}
+                    }
+                }
                 if self.reader.view.composing() {
                     return;
                 }

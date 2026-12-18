@@ -91,6 +91,32 @@ impl World {
         Ok(())
     }
 
+    /// Publish a component style without displacing a literal, reset or binding.
+    /// After an override is cleared the next styling pass supplies the current value.
+    pub fn set_style<C: Component + Clone + Default, T: 'static>(
+        &mut self,
+        entity: Entity,
+        property: &'static Property<C, T>,
+        value: T,
+    ) -> Result<(), PropertyError> {
+        if !self.contains(entity) {
+            return Err(PropertyError::Stale);
+        }
+        self.properties.register::<C>();
+        let property = self.properties.field(property)?.descriptor;
+        if self.bindings.writers.contains_key(&(entity, property.id())) {
+            return Ok(());
+        }
+        if let Some(component) = self.get::<C>(entity) {
+            match (property.read)(component) {
+                Local::Value(_) | Local::Reset => return Ok(()),
+                Local::Styled(old) if (property.equal)(old, &value) => return Ok(()),
+                _ => {}
+            }
+        }
+        self.write_local(entity, property, Local::Styled(value))
+    }
+
     pub fn set<C: Component + Default + Clone, T: 'static>(
         &mut self,
         entity: Entity,

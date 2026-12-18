@@ -7,6 +7,7 @@ mod motion;
 use core::time::Duration;
 use motion::ButtonMotion;
 use syna_animation::{Frame, Timing};
+use syna_core::Source;
 pub use syna_core::{Attached, LayoutAlgorithm, LayoutStyle};
 use syna_core::{
     Background, Component, Entity, FrameStats, Label, Layout, Local, PaintStyle, Property,
@@ -14,6 +15,7 @@ use syna_core::{
 };
 use syna_input::{Dispatcher, Event, Interactive};
 pub use syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify};
+use syna_theme::{Colors, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Container(pub Entity);
@@ -69,12 +71,17 @@ pub struct Palette {
 }
 impl Default for Palette {
     fn default() -> Self {
+        Self::from(Colors::LIGHT)
+    }
+}
+impl From<Colors> for Palette {
+    fn from(colors: Colors) -> Self {
         Self {
-            normal: 0x274876ff,
-            hovered: 0x3461a0ff,
-            pressed: 0x183359ff,
-            disabled: 0x202c3bff,
-            focus: 0x70e2ccff,
+            normal: colors.control,
+            hovered: colors.hover,
+            pressed: colors.pressed,
+            disabled: colors.disabled,
+            focus: colors.focus,
         }
     }
 }
@@ -122,8 +129,8 @@ struct Content {
 impl Component for Content {}
 
 #[derive(Debug)]
-struct ButtonLabel(Entity);
-impl Component for ButtonLabel {}
+struct ButtonPart(Entity);
+impl Component for ButtonPart {}
 
 #[derive(Default)]
 pub struct Ui {
@@ -205,26 +212,98 @@ impl Ui {
         self.world.commit().map_err(UpdateError::Binding)?;
         self.binding_evaluations = self.world.binding_stats().evaluations;
         for change in self.world.pending_property_changes() {
+            // Equal-valued palette overrides still switch between the component
+            // palette and inherited tokens. Clearing a part restores styling.
+            if change.property == ButtonStyle::PALETTE.id() {
+                self.dirty.push(change.entity);
+                continue;
+            }
+            if (change.property == PaintStyle::BACKGROUND.id()
+                || change.property == TextStyle::COLOR.id()
+                || change.property == TextStyle::SIZE.id())
+                && matches!(change.previous,Some(Source::Local(owner)|Source::Reset{entity:owner,..}) if owner==change.entity)
+                && !matches!(change.current,Some(Source::Local(owner)|Source::Reset{entity:owner,..}) if owner==change.entity)
+            {
+                if let Some(part) = self.world.get::<ButtonPart>(change.entity) {
+                    self.dirty.push(part.0);
+                } else if self.world.get::<Content>(change.entity).is_some() {
+                    self.dirty.push(change.entity);
+                }
+            }
             if !change.value_changed {
                 continue;
             }
             if change.property == ButtonStyle::ENABLED.id()
-                || change.property == ButtonStyle::PALETTE.id()
+                || (self.world.get::<Content>(change.entity).is_some()
+                    && [
+                        Theme::CONTROL.id(),
+                        Theme::HOVER.id(),
+                        Theme::PRESSED.id(),
+                        Theme::DISABLED.id(),
+                        Theme::ON_CONTROL.id(),
+                        Theme::ON_DISABLED.id(),
+                        Theme::FOCUS.id(),
+                        Theme::SCALE.id(),
+                    ]
+                    .contains(&change.property))
             {
                 self.dirty.push(change.entity);
+            } else if (change.property == Label::TEXT.id()
+                || change.property == TextStyle::SIZE.id())
+                && let Some(part) = self.world.get::<ButtonPart>(change.entity)
+            {
+                self.dirty.push(part.0);
             } else if change.property == Label::TEXT.id() {
-                self.dirty.push(
+                self.dirty.push(change.entity);
+            }
+        }
+        self.dirty.sort_unstable();
+        self.dirty.dedup();
+        // Restore cleared paint anchors before publishing hit geometry.
+        for &entity in &self.dirty {
+            let Some(content) = self.world.get::<Content>(entity).copied() else {
+                continue;
+            };
+            for part in [entity, content.face] {
+                if self.world.resolve(part, PaintStyle::BACKGROUND).is_none() {
                     self.world
-                        .get::<ButtonLabel>(change.entity)
-                        .map_or(change.entity, |owner| owner.0),
-                );
+                        .set_style(
+                            part,
+                            PaintStyle::BACKGROUND,
+                            Background {
+                                bounds: None,
+                                color: 0,
+                            },
+                        )
+                        .unwrap();
+                }
+            }
+            let scale = self.world.resolve(entity, Theme::SCALE).unwrap().value;
+            if scale != 1. {
+                let base = self
+                    .world
+                    .resolve(content.face, TextStyle::SIZE)
+                    .unwrap()
+                    .value;
+                self.world
+                    .set_style(
+                        content.label,
+                        TextStyle::SIZE,
+                        (base * scale).clamp(f32::MIN_POSITIVE, f32::MAX),
+                    )
+                    .unwrap();
+            } else if self
+                .world
+                .resolve(content.label, TextStyle::SIZE)
+                .is_some_and(|size| size.source == Source::Styled(content.label))
+            {
+                self.world.clear(content.label, TextStyle::SIZE).unwrap();
             }
         }
         let mut stats = self.layout.update(&mut self.world, bounds, now)?;
         self.widget_visits = 0;
         let mut controls = core::mem::take(&mut self.dirty);
-        controls.sort_unstable();
-        controls.dedup();
+
         controls.retain(|&entity| {
             if self.world.get::<Content>(entity).is_some() {
                 return true;
@@ -337,11 +416,13 @@ impl Ui {
         node.hovered = enabled && self.input.hovered() == Some(entity);
         node.pressed = enabled && self.input.pressed(entity);
         node.action = enabled.then_some(Action::Activate(Button(entity)));
-        let colors = self
-            .world
-            .resolve(entity, ButtonStyle::PALETTE)
-            .unwrap()
-            .value;
+        let tokens = Colors::resolve(&self.world, entity);
+        let palette = self.world.resolve(entity, ButtonStyle::PALETTE).unwrap();
+        let colors = if palette.source == Source::Default {
+            Palette::from(tokens)
+        } else {
+            palette.value
+        };
         let fill = if !enabled {
             colors.disabled
         } else if node.pressed {
@@ -371,7 +452,7 @@ impl Ui {
         let border = if node.focused { colors.focus } else { fill };
         for (part, color) in [(entity, border), (content.face, fill)] {
             self.world
-                .set(
+                .set_style(
                     part,
                     PaintStyle::BACKGROUND,
                     Background {
@@ -382,10 +463,14 @@ impl Ui {
                 .unwrap();
         }
         self.world
-            .set(
+            .set_style(
                 content.label,
                 TextStyle::COLOR,
-                if enabled { 0xf4f7ffff } else { 0x8c9aadff },
+                if enabled {
+                    tokens.on_control
+                } else {
+                    tokens.on_disabled
+                },
             )
             .unwrap();
         if self.semantics(entity) != Some(&node) {
@@ -427,13 +512,14 @@ impl Container {
         ui.world.attach(face, label).unwrap();
         ui.world.insert(label, Label::new(text)).unwrap();
         ui.world.insert(entity, Content { face, label }).unwrap();
-        ui.world.insert(label, ButtonLabel(entity)).unwrap();
+        ui.world.insert(label, ButtonPart(entity)).unwrap();
+        ui.world.insert(face, ButtonPart(entity)).unwrap();
         ui.dirty.push(entity);
         // Establish both clip anchors before the first input publication.
         // Styling supplies their colors after resolving hover and focus.
         for part in [entity, face] {
             ui.world
-                .set(
+                .set_style(
                     part,
                     PaintStyle::BACKGROUND,
                     Background {

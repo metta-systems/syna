@@ -9,11 +9,6 @@ use syna_markdown::{InlineKind, Kind};
 use syna_markdown_view::MarkdownView;
 
 const FOOTER: f32 = 64.;
-const PAPER: u32 = 0xfffcf5ff;
-const INK: u32 = 0x203837ff;
-const GREEN: u32 = 0x12665fff;
-const RUST: u32 = 0xa84825ff;
-
 fn fonts() -> Text {
     let data: [Arc<[u8]>; 6] = [
         dejavu::sans::regular().into(),
@@ -28,7 +23,7 @@ fn fonts() -> Text {
 
 fn fill(ui: &mut Ui, entity: Entity, color: u32) {
     ui.world
-        .set(
+        .set_style(
             entity,
             PaintStyle::BACKGROUND,
             Background {
@@ -40,8 +35,8 @@ fn fill(ui: &mut Ui, entity: Entity, color: u32) {
 }
 fn label(ui: &mut Ui, parent: Container, text: &str, size: f32, color: u32) -> Entity {
     let entity = parent.label(ui, text).0;
-    ui.world.set(entity, TextStyle::SIZE, size).unwrap();
-    ui.world.set(entity, TextStyle::COLOR, color).unwrap();
+    ui.world.set_style(entity, TextStyle::SIZE, size).unwrap();
+    ui.world.set_style(entity, TextStyle::COLOR, color).unwrap();
     entity
 }
 fn short_title(title: &str) -> String {
@@ -93,6 +88,11 @@ fn lengths(text: &str) -> Vec<u8> {
 }
 pub struct Reader {
     pub ui: Ui,
+    root: Container,
+    theme_button: Container,
+    type_button: Container,
+    dark: bool,
+    large: bool,
     grid: Container,
     sidebar: Container,
     button: Container,
@@ -112,7 +112,7 @@ impl Reader {
         let mut ui = Ui::default();
         ui.layout.set_text(fonts(), 1.);
         let root = ui.container(Stack::default());
-        fill(&mut ui, root.0, PAPER);
+
         let grid = root.child(&mut ui, columns(0.));
         let sidebar = grid.child(
             &mut ui,
@@ -127,7 +127,7 @@ impl Reader {
                 ..Default::default()
             },
         );
-        fill(&mut ui, sidebar.0, 0xebece2ff);
+
         let view = MarkdownView::mount(&mut ui, grid, source);
         ui.world
             .set(
@@ -137,53 +137,43 @@ impl Reader {
             )
             .unwrap();
         let controls = root.child(&mut ui, Absolute::default());
-        let button = controls.child(
-            &mut ui,
-            Flex {
-                justify: Justify::Center,
-                align: Align::Center,
-                ..Default::default()
-            },
-        );
-        ui.world
-            .set(
-                button.0,
-                Attached::<AbsolutePlacement>::VALUE,
-                AbsolutePlacement {
-                    right: Some(14.),
-                    bottom: Some(14.),
-                    width: Some(40.),
-                    height: Some(40.),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        fill(&mut ui, button.0, GREEN);
-        label(&mut ui, button, "↑", 22., PAPER);
-        let toggle = controls.child(
-            &mut ui,
-            Flex {
-                justify: Justify::Center,
-                align: Align::Center,
-                ..Default::default()
-            },
-        );
-        ui.world
-            .set(
-                toggle.0,
-                Attached::<AbsolutePlacement>::VALUE,
-                AbsolutePlacement {
-                    right: Some(60.),
-                    bottom: Some(14.),
-                    width: Some(76.),
-                    height: Some(40.),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        fill(&mut ui, toggle.0, INK);
-        let caption = label(&mut ui, toggle, "Edit", 15., PAPER);
+        let mut control =
+            |text: &str, left: Option<f32>, right: Option<f32>, width: f32, size: f32| {
+                let part = controls.child(
+                    &mut ui,
+                    Flex {
+                        justify: Justify::Center,
+                        align: Align::Center,
+                        ..Default::default()
+                    },
+                );
+                ui.world
+                    .set(
+                        part.0,
+                        Attached::<AbsolutePlacement>::VALUE,
+                        AbsolutePlacement {
+                            left,
+                            right,
+                            bottom: Some(14.),
+                            width: Some(width),
+                            height: Some(40.),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                let caption = label(&mut ui, part, text, size, Colors::LIGHT.surface);
+                (part, caption)
+            };
+        let (button, _) = control("↑", None, Some(14.), 40., 22.);
+        let (toggle, caption) = control("Edit", None, Some(60.), 76., 15.);
+        let (theme_button, _) = control("Theme", Some(14.), None, 82., 15.);
+        let (type_button, _) = control("Aa", Some(102.), None, 48., 16.);
         Self {
+            root,
+            theme_button,
+            type_button,
+            dark: false,
+            large: false,
             ui,
             grid,
             sidebar,
@@ -198,6 +188,51 @@ impl Reader {
             side: 0.,
             outline: vec![],
             outline_range: 0..0,
+        }
+    }
+    pub fn switch_colors(&mut self) {
+        self.dark = !self.dark;
+        let preset = if self.dark {
+            Colors::DARK
+        } else {
+            Colors::LIGHT
+        };
+        preset.apply(&mut self.ui.world).unwrap();
+    }
+    pub fn switch_type(&mut self) {
+        self.large = !self.large;
+        self.ui
+            .world
+            .set_theme(Theme::SCALE, Some(if self.large { 1.25 } else { 1. }))
+            .unwrap();
+    }
+    fn style_chrome(&mut self, colors: Colors) {
+        fill(&mut self.ui, self.root.0, colors.surface);
+        fill(&mut self.ui, self.sidebar.0, colors.panel);
+        for (part, background, foreground) in [
+            (self.button, colors.accent, colors.surface),
+            (self.toggle, colors.text, colors.surface),
+            (self.theme_button, colors.panel, colors.text),
+            (
+                self.type_button,
+                if self.large {
+                    colors.accent
+                } else {
+                    colors.panel
+                },
+                if self.large {
+                    colors.surface
+                } else {
+                    colors.text
+                },
+            ),
+        ] {
+            fill(&mut self.ui, part.0, background);
+            let label = self.ui.world.children(part.0).next().unwrap();
+            self.ui
+                .world
+                .set_style(label, TextStyle::COLOR, foreground)
+                .unwrap();
         }
     }
     pub fn edit(&mut self, operation: Operation) -> bool {
@@ -292,7 +327,7 @@ impl Reader {
         }
         self.outline_range = 0..0;
     }
-    fn update_outline(&mut self) {
+    fn update_outline(&mut self, colors: Colors) {
         let offset = self.offset();
         let active = self
             .view
@@ -322,7 +357,7 @@ impl Reader {
             for index in range {
                 let block = &self.view.document().blocks[self.view.headings()[index].0];
                 let title = short_title(&block.text);
-                let entity = label(&mut self.ui, self.sidebar, &title, 14., INK);
+                let entity = label(&mut self.ui, self.sidebar, &title, 14., colors.text);
                 self.ui
                     .world
                     .set(entity, TextStyle::SINGLE_LINE, true)
@@ -333,16 +368,24 @@ impl Reader {
         for &(index, entity) in &self.outline {
             self.ui
                 .world
-                .set(
+                .set_style(
                     entity,
                     TextStyle::COLOR,
-                    if index == active { RUST } else { INK },
+                    if index == active {
+                        colors.emphasis
+                    } else {
+                        colors.text
+                    },
                 )
                 .unwrap();
         }
     }
     pub fn click(&mut self, point: [f32; 2]) -> bool {
-        if self.ui.input().contains_point(self.toggle.0, point) {
+        if self.ui.input().contains_point(self.theme_button.0, point) {
+            self.switch_colors();
+        } else if self.ui.input().contains_point(self.type_button.0, point) {
+            self.switch_type();
+        } else if self.ui.input().contains_point(self.toggle.0, point) {
             self.toggle();
         } else if self.ui.input().contains_point(self.button.0, point) {
             self.scroll(-f32::MAX);
@@ -359,7 +402,14 @@ impl Reader {
         false
     }
     pub fn frame(&mut self) -> Option<Transaction> {
-        self.update_outline();
+        self.frame_stats().0
+    }
+
+    fn frame_stats(&mut self) -> (Option<Transaction>, syna::core::FrameStats) {
+        self.view.update(&mut self.ui).unwrap();
+        let colors = Colors::resolve(&self.ui.world, self.root.0);
+        self.style_chrome(colors);
+        self.update_outline(colors);
         self.ui
             .world
             .set(
@@ -372,7 +422,6 @@ impl Reader {
                 },
             )
             .unwrap();
-        self.view.update(&mut self.ui);
         let stats = self
             .ui
             .update(
@@ -383,9 +432,11 @@ impl Reader {
                 Duration::ZERO,
             )
             .unwrap();
-        self.extractor
+        let transaction = self
+            .extractor
             .extract(&self.ui.world, &self.ui.layout, &stats)
-            .unwrap()
+            .unwrap();
+        (transaction, stats)
     }
     fn screen(rect: syna::Rect, scale: f64) -> accesskit::Rect {
         accesskit::Rect {
@@ -495,6 +546,36 @@ impl Reader {
             window.push_child(id);
             nodes.push((id, node));
         }
+        for (id, control, description) in [
+            (
+                NodeId(4),
+                self.theme_button,
+                if self.dark {
+                    "Use light theme"
+                } else {
+                    "Use dark theme"
+                },
+            ),
+            (
+                NodeId(5),
+                self.type_button,
+                if self.large {
+                    "Use normal text"
+                } else {
+                    "Use larger text"
+                },
+            ),
+        ] {
+            let mut node = Node::new(Role::Button);
+            node.set_label(description);
+            node.add_action(Action::Click);
+            node.set_bounds(Self::screen(
+                self.ui.layout.geometry(control.0).unwrap().0,
+                scale,
+            ));
+            window.push_child(id);
+            nodes.push((id, node));
+        }
         window.push_child(NodeId(1));
         let mut button = Node::new(Role::Button);
         button.set_label("Back to top");
@@ -572,6 +653,8 @@ impl Reader {
             (NodeId(1), Action::ScrollUp) => self.page(-1.),
             (NodeId(2), Action::Click) => self.scroll(-f32::MAX),
             (NodeId(3), Action::Click) => self.toggle(),
+            (NodeId(4), Action::Click) => self.switch_colors(),
+            (NodeId(5), Action::Click) => self.switch_type(),
             (_, Action::Click) if id.0 & LINK != 0 && !self.view.editing() => {
                 for item in self.view.list().semantics(|_| String::new()).items {
                     let index = (id.0 & 0xffffff) as usize;
@@ -614,6 +697,88 @@ mod tests {
         (item.key, reader.ui.layout.geometry(row).unwrap().0.y)
     }
     #[test]
+    fn color_skips_layout_and_type_preserves_anchor_and_matches_fresh_pixels() {
+        let mut reader = Reader::new(SAMPLE.into());
+        reader.resize(size(960.));
+        reader.frame();
+        reader.section(true);
+        reader.scroll(7.);
+        reader.frame();
+        let anchor = first(&reader);
+        let before = reader.ui.layout.text_stats().unwrap();
+        reader.switch_colors();
+        let (transaction, stats) = reader.frame_stats();
+        assert!(transaction.is_some());
+        assert_eq!((stats.measured, stats.arranged), (0, 0));
+        let after = reader.ui.layout.text_stats().unwrap();
+        assert_eq!(
+            (before.shapes, before.layouts),
+            (after.shapes, after.layouts)
+        );
+        assert!(reader.frame().is_none());
+        reader.switch_type();
+        let (_, stats) = reader.frame_stats();
+        assert!(stats.measured > 0);
+        assert_eq!(first(&reader), anchor);
+        let mut fresh = Reader::new(SAMPLE.into());
+        fresh.switch_colors();
+        fresh.switch_type();
+        fresh.resize(size(960.));
+        fresh.frame();
+        fresh.scroll(reader.offset() as f32);
+        fresh.frame();
+        for scale in [1., 1.5] {
+            let image = |reader: &Reader| {
+                syna::render::cpu_frame_scaled(
+                    reader.extractor.scene(),
+                    (960. * scale) as u16,
+                    (420. * scale) as u16,
+                    scale,
+                )
+            };
+            assert!(image(&reader).data_as_u8_slice() == image(&fresh).data_as_u8_slice());
+        }
+    }
+
+    #[test]
+    fn independent_view_scopes_survive_row_recycling() {
+        let mut ui = Ui::default();
+        ui.layout.set_text(fonts(), 1.);
+        let root = ui.column();
+        let mut left = MarkdownView::mount(&mut ui, root, "First paragraph\n\n".repeat(80));
+        let mut right = MarkdownView::mount(&mut ui, root, "Second paragraph".into());
+        ui.world.set(left.root(), Theme::TEXT, 123).unwrap();
+        ui.world.set(left.root(), Theme::SCALE, 1.5).unwrap();
+        for view in [&mut left, &mut right] {
+            view.resize(&mut ui, size(400.));
+            view.update(&mut ui).unwrap();
+        }
+        let key = left.key(0);
+        let old = left.list().mounted(key).unwrap();
+        left.scroll(2000.);
+        left.update(&mut ui).unwrap();
+        assert!(left.list().mounted(key).is_none());
+        Colors::DARK.apply(&mut ui.world).unwrap();
+        left.scroll(-2000.);
+        for (view, color, font_size) in
+            [(&mut left, 123, 25.5), (&mut right, Colors::DARK.text, 17.)]
+        {
+            view.update(&mut ui).unwrap();
+            let row = view.list().mounted(view.key(0)).unwrap();
+            let label = ui.world.children(row).next().unwrap();
+            assert_eq!(
+                ui.world.resolve(label, TextStyle::COLOR).unwrap().value,
+                color
+            );
+            assert_eq!(
+                ui.world.resolve(label, TextStyle::SIZE).unwrap().value,
+                font_size
+            );
+        }
+        assert_ne!(left.list().mounted(key), Some(old));
+    }
+
+    #[test]
     fn anchor_survives_reflow_and_prepend_and_matches_fresh_pixels() {
         let mut reader = Reader::new(SAMPLE.into());
         reader.resize(size(960.));
@@ -647,6 +812,14 @@ mod tests {
         let mut reader = Reader::new(SAMPLE.into());
         reader.resize(size(960.));
         reader.frame();
+        reader.click([48., 390.]);
+        reader.click([120., 390.]);
+        reader.frame();
+        assert!(reader.dark && reader.large);
+        reader.access(NodeId(4), Action::Click);
+        reader.access(NodeId(5), Action::Click);
+        reader.frame();
+        assert!(!reader.dark && !reader.large);
         let tree = reader.tree(1.5);
         assert!(
             tree.nodes
@@ -703,6 +876,36 @@ mod editing_tests {
             focus: Caret::at(end)
         })));
     }
+    #[test]
+    fn theme_switches_preserve_composition_focus_selection_and_undo() {
+        let mut reader = setup("First paragraph");
+        reader.toggle();
+        select(&mut reader, 0, 5);
+        reader.edit(Command::Custom(Edit::Insert("Next".into())));
+        select(&mut reader, 1, 3);
+        reader.frame();
+        let selection = reader.view.selection();
+        reader.switch_colors();
+        reader.frame();
+        assert_eq!(reader.view.selection(), selection);
+        reader
+            .view
+            .preedit(&mut reader.ui, "日本".into(), Some((3, 3)));
+        reader.frame();
+        for _ in 0..2 {
+            reader.switch_type();
+            reader.switch_colors();
+            reader.frame();
+            assert!(reader.view.composing());
+            assert!(reader.view.caret().is_some());
+            assert_eq!(reader.ui.input().focus(), Some(reader.view.root()));
+            assert_eq!(reader.view.source().to_string(), "Next paragraph");
+        }
+        reader.view.preedit(&mut reader.ui, String::new(), None);
+        reader.edit(Command::Undo);
+        assert_eq!(reader.view.source().to_string(), "First paragraph");
+    }
+
     #[test]
     fn edit_splits_merges_undoes_and_preserves_original_bytes() {
         let original = "# Title\r\n\r\nOne **two**.\r\n\r\nThree ✅";
@@ -935,7 +1138,7 @@ mod editing_tests {
         };
         for view in [&mut first, &mut other] {
             view.resize(&mut ui, size);
-            view.update(&mut ui);
+            view.update(&mut ui).unwrap();
         }
         ui.update(rect, Duration::ZERO).unwrap();
         let mut clipboard = Memory(String::new());

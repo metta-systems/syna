@@ -32,6 +32,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0028 — Markdown document model and dialect](0028-markdown-model.md) — Accepted. Share source mapping and enable four CommonMark extensions.
 - [0029 — Independent layouts](0029-independent-layouts.md) — Accepted. Use separate algorithm crates and typed ECS placement properties.
 - [0030 — Reusable Markdown view](0030-markdown-view.md) — Accepted. Use Ropey and reveal inline syntax around the caret.
+- [0031 — Typed semantic tokens and component styles](0031-styling-and-themes.md) — Accepted. Resolve independent tokens and map component states locally.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

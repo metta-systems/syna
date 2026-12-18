@@ -33,6 +33,10 @@ impl<C: Component, T: Clone + 'static> Field<C, T> {
                 value: value.clone(),
                 source: Source::Local(entity),
             }),
+            Local::Styled(value) => Some(Resolved {
+                value: value.clone(),
+                source: Source::Styled(entity),
+            }),
             Local::Reset => self.fallback().map(|mut result| {
                 result.source = Source::Reset {
                     entity,
@@ -166,7 +170,7 @@ impl<C: Component, T: Clone + 'static> Registered for Field<C, T> {
 
     fn valid(&self, component: &dyn Any) -> bool {
         match (self.descriptor.read)(component.downcast_ref().unwrap()) {
-            Local::Value(value) => (self.descriptor.validate)(value),
+            Local::Value(value) | Local::Styled(value) => (self.descriptor.validate)(value),
             _ => true,
         }
     }

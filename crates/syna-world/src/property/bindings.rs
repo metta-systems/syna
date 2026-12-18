@@ -12,7 +12,7 @@ type Publish = Box<dyn Fn(&mut World, &Dependencies)>;
 #[derive(Default)]
 pub(crate) struct Bindings {
     graph: Dependencies,
-    writers: HashMap<Target, Publish>,
+    pub(super) writers: HashMap<Target, Publish>,
     // Include descriptors read before the first component of their type exists.
     fields: RefCell<BTreeSet<PropertyId>>,
 }
