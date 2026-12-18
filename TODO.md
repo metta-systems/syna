@@ -23,9 +23,42 @@ Portability:
 GUI requirements list from ogres:
 1. first class keyboard navigation
 2. first class accessibility, a11y tree easily accessible by readers and test frameworks ✅
-3. high performance, 120fps ✅
+3. high performance, 120fps
 4. low memory usage, no GC hiccups
 5. gpu rendering supported ✅
 6. small app size
 7. animation support ✅
 8. localization support ✅
+
+---
+
+## Proposed implementation order
+
+| Phase | Scope | Current status |
+|---|---|---|
+| 29 | Shared headless runner | Individual demo replays exist |
+| 30 | First-class keyboard navigation and accessibility | Partially implemented |
+| 31 | Custom component authoring and extensibility | Mechanisms exist, developer experience needs work |
+| 32 | Declarative UI composition and stable identity | Missing |
+| 33 | Declarative styling, CSS and animation ergonomics | Typed foundations exist |
+| 34 | Live reload with state preservation | Missing |
+| 35 | Performance, memory and application size optimization | Existing benchmarks and known bottlenecks |
+
+The ordering is deliberate. A shared headless runner gives us reusable verification for everything that follows. Declarative composition establishes the identity and update mechanisms needed for reliable hot reload.
+
+## Further work requiring design decisions
+
+I've also included these in the plan as follow-up options.
+
+| Area | Outstanding work |
+|---|---|
+| UI format importers | Slint, Glade, Qt Designer and QML |
+| Rust declarative syntax | Dioxus-style rsx!, view! |
+| Flutter compatibility | Widget adapters, layout semantics and Riverpod-style providers |
+| A2UI | Component catalogs, incremental updates and action routing |
+| Web | WASM rendering, webpage embedding and browser accessibility |
+| Mobile | iOS and Android feasibility |
+| PDF | Potential second substantial reusable document component |
+| Vesper | Metta and Baldr integration, still deferred |
+
+I also checked Rune (https://github.com/anomalyco/rune). Its advertised application-independent headless execution, scripted input, PNG rendering and tree inspection are particularly relevant to phase 29.

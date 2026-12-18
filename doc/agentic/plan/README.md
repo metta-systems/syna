@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and [phase 29](../implementation-plan.md#29-resource-optimization) for performance work. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 29–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 
@@ -9,13 +9,13 @@ Reviewed 2026-12-18. `just build`, `just clippy` and `cargo test --workspace --l
 | Phases | Evidence and disposition |
 | --- | --- |
 | 1–12, including 11.1 | Retire the host checks for storage, hierarchy, properties, scheduling, bindings, render isolation, shaping, extraction, input, controls, sizing and animation. The [window test](11.1-window-sizing.md#results) requests the minimum programmatically. |
-| 13–16 | Recovery, credit accounting, incremental publication and damage replay have regression coverage. Keep the outstanding recovery measurements, scaling costs and display timing in [29](../implementation-plan.md#29-resource-optimization). |
+| 13–16 | Recovery, credit accounting, incremental publication and damage replay have regression coverage. Keep the outstanding recovery measurements, scaling costs and display timing in [resource optimization](../implementation-plan.md#35-resource-optimization). |
 | 17–19 | Keyed rows, command routing, editing and accessible actions have automated coverage. [Native interaction checks](../implementation-plan.md#native-editing-and-accessibility) remain. |
 | 20 | [Independent damage checks](20-rich-painting.md#independent-damage-verification) passed for all eight layers and the shape clip at both scales. The CPU replay runs with workspace tests. |
 | 21 | Retire overlap, affine damage, pointer mapping and transformed bounds checks. The [scrolled editor test](../../../examples/list-window/src/editing_tests.rs) also checks collapse and recovery. Native IME and speech remain open. |
 | 22–23 | [Reader tests](../../../examples/markdown-window/src/reader.rs) cover narrow and wide layouts, long tokens, nested lists, anchor preservation, source identity, cross-block editing, distant links, history, IME and fresh parse and pixel comparisons. [Mount tests](../../../crates/syna-markdown-view/tests/accessibility.rs) cover teardown. Native editing checks remain. |
 | 24 | Retire the theme checks. [Color changes skip layout](24-styling-and-themes.md#verification), font scaling remeasures and the editor preserves selection, preedit and undo. [Later smoke runs](25-declarative-animations.md#results) supersede the locked-session result. |
-| 25 | Retire reversal, removal, reduced motion and return-to-idle checks. Independent motion through stalls passed. Frame pacing remains in phase 29. |
+| 25 | Retire reversal, removal, reduced motion and return-to-idle checks. Independent motion through stalls passed. Frame pacing remains in the resource optimization phase. |
 | 26 and 26.1 | [Diagnostics](26.1-inspection.md#verification) explain reflow and compare compiled-out, detached and recording costs. [Tests](../../../crates/syna-inspect/tests/inspection.rs) cover dead owners, unmount and retained edges. When both endpoints survive, callers must register the expected release. |
 | 27 | Independent mounts, action routing, inspector projection and native cell metadata passed. [Spoken navigation](../implementation-plan.md#native-editing-and-accessibility) remains open. |
 | 28 | [Five-language tests](28-localization.md#host-results) cover source bytes, selection, IME, undo, focus, captions, accessible names, link hits and fresh RTL pixels. [Follow-up checks](28-localization.md#localization-follow-up) cover shaping, two views, RTL navigation, Tamil editing and chat. [External verification](../implementation-plan.md#28-localization) remains open. |

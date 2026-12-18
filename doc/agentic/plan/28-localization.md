@@ -38,7 +38,7 @@ Generate Rust tables or package complete Fluent entries into a marked PO/MO cata
 - Check Tamil grapheme navigation and fallback. Test Hebrew mixed with numbers and Latin links.
 - Switch one view during selection and IME composition. Check source bytes, undo, visual caret motion, link hits, table traversal, focus and accessible names. Confirm the other view stays unchanged.
 - Compare incremental output with a fresh layout. Check translation expansion, clipped controls, font fallback and missing glyph diagnostics. Record color emoji rendering separately from glyph coverage.
-- Run [workspace validation](README.md#validation-across-phases). Measure switching, steady-state typing and idle work for [phase 29](../implementation-plan.md#29-resource-optimization). Report native speech separately from semantic tree tests.
+- Run [workspace validation](README.md#validation-across-phases). Measure switching, steady-state typing and idle work for [resource optimization](../implementation-plan.md#35-resource-optimization). Report native speech separately from semantic tree tests.
 
 ## Host results
 
@@ -48,7 +48,7 @@ Run `cargo run -p markdown-window` and press **F5** to cycle English, Spanish, T
 - Runtime tests compare FTL, GNU MO and Rust entries. They cover terms, attributes, exact numbers, selectors, malformed catalogs, explicit parent fallback and equal-to-source translations. Static lookup compiles without default features. Full evaluation still uses the standard library.
 - Inherited catalog changes update bound widgets. Flex, Grid and Stack mirror logical child slots and preserve physical padding. Absolute positioning stays physical. The reader explicitly isolates document layout from chrome direction.
 - The five-language editor test checks IME, focus, selection, undo, source bytes, visible captions and AccessKit names. A mixed Hebrew and Latin link test checks pointer hits and visual caret movement. The demo bundles [Noto Sans Tamil](https://github.com/google/fonts/tree/main/ofl/notosanstamil) with its [license](../../../examples/markdown-window/fonts/OFL.txt). Existing monochrome emoji tests establish glyph coverage only. Color font rendering remains separate.
-- The native window presented before input and passed resize. Live Weblate exchanges, spoken VoiceOver output, translation review by native speakers and target-platform evaluation remain unverified. Carry catalog startup, binary size and switching costs into phase 29.
+- The native window presented before input and passed resize. Live Weblate exchanges, spoken VoiceOver output, translation review by native speakers and target-platform evaluation remain unverified. Carry catalog startup, binary size and switching costs into the resource optimization phase.
 
 ### Localization follow-up
 
@@ -73,6 +73,6 @@ Run `cargo run -p markdown-window --all-features -- --locales` from the workspac
 
 Before adding the status bar, on Apple M3 in the debug profile, the first switch to each language took 1.90–4.09 ms. Across 100 cached switches the UI update and accessibility snapshot took 1.65 ms p50, 1.79 ms p95 and 1.86 ms p99. Image generation, GPU submission and presentation were outside the timer. The CPU replay was running concurrently. These measurements do not establish a release frame rate.
 
-The localized Arabic reader matched a fresh CPU render at 1× and 1.5×. The general GPU replay also passed at both scales. Debug scrolling exceeded the 8.33 ms target at both sizes. Repeat in release for phase 29.
+The localized Arabic reader matched a fresh CPU render at 1× and 1.5×. The general GPU replay also passed at both scales. Debug scrolling exceeded the 8.33 ms target at both sizes. Repeat in release for the resource optimization phase.
 
 With the status bar and paragraph locale bindings enabled, the all-features debug replay on the same host measured 3.91–8.23 ms for first switches. Across 100 cached switches the UI and accessibility work took 3.19 ms p50, 4.41 ms p95 and 4.58 ms p99. The workload and build features changed, so repeat both configurations in release before attributing the difference.

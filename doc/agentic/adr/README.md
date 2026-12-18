@@ -39,6 +39,10 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0035 — Framework accessibility](0035-accessibility.md) — Accepted. Compose portable ECS semantics and custom subtrees with an optional AccessKit backend.
 - [0036 — Localization backends and host languages](0036-localization.md) — Accepted. Support MO and optional Rust tables.
 - [0037 — Source-keyed Fluent messages](0037-fluent.md) — Accepted. Keep Fluent identifiers internal.
+- [0038 — Syna declarative language first](0038-declarative-language.md) — Accepted. See ADR 0041 for the syntax direction.
+- [0039 — Independent Flutter adapter](0039-flutter-adapter.md) — Accepted. Keep toolkit behavior outside core.
+- [0040 — Optimization order](0040-optimization-order.md) — Accepted. Optimize after live reload and before optional adapters.
+- [0041 — Native expressions in Syna markup](0041-native-expressions.md) — Accepted. Use KDL-like nodes with Slint-like bindings and event handlers.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
