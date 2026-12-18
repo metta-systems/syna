@@ -3,3 +3,7 @@ name = "syna-animation"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[[bench]]
+name = "tracks"
+harness = false

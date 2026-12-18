@@ -1,13 +1,16 @@
 //! Deterministic transitions. The caller supplies one monotonic time per frame.
+extern crate alloc;
+mod track;
 use core::time::Duration;
+pub use track::Track;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Easing {
     Linear,
     #[default]
     CubicOut,
 }
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Timing {
     pub delay: Duration,
     pub duration: Duration,
@@ -111,10 +114,16 @@ pub struct Frame {
     pub now: Duration,
     reduced: bool,
     next: Option<Duration>,
+    tick: Duration,
 }
 impl Frame {
     pub fn new(now: Duration, reduced: bool) -> Self {
+        // Align to the shared clock so late timer wakes do not accumulate drift.
+        let nanos = u64::from(now.subsec_nanos());
+        let next = (nanos * 120 / 1_000_000_000 + 1) * 1_000_000_000;
+        let tick = Duration::from_nanos(next.div_ceil(120) - nanos);
         Self {
+            tick,
             now,
             reduced,
             next: None,

@@ -7,3 +7,6 @@ publish.workspace = true
 [dependencies]
 syna-scene.workspace = true
 vello_cpu = "0.1.0"
+
+[dev-dependencies]
+syna-animation.workspace = true

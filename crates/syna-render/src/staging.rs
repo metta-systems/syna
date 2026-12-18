@@ -67,6 +67,7 @@ impl Transfer {
                     _ => 0,
                 },
                 Op::Load(_, bytes) if !bytes.is_empty() => 1,
+                Op::Motion(_, motion) => motion.bytes(),
                 _ => 0,
             })
             .max()

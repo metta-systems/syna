@@ -30,6 +30,7 @@ use winit::{
 #[derive(Debug)]
 enum Wake {
     Credit,
+    Geometry,
     Show,
     Presented,
     Retry,
@@ -55,6 +56,7 @@ struct App {
     cursor: [f32; 2],
     start: Instant,
     smoke: bool,
+    reduced: bool,
     presented: bool,
     hidden: bool,
     retry: Option<Instant>,
@@ -87,7 +89,10 @@ impl App {
             width: logical.width,
             height: logical.height,
         });
-        let delta = self.reader.frame();
+        let delta = self.reader.frame_at(worker.elapsed(), self.reduced).0;
+        if delta.is_some() {
+            self.reader.watch_controls();
+        }
         if self.ime != self.reader.view.editing() {
             self.ime = self.reader.view.editing();
             window.set_ime_allowed(self.ime);
@@ -168,6 +173,7 @@ impl ApplicationHandler<Wake> for App {
         let mut first = true;
         let mut awaiting_presentation = true;
         let smoke = self.smoke;
+        let feedback = self.reader.presentation.clone();
         self.worker = Some(Worker::spawn_with_retirement(
             2,
             2 * 1024 * 1024,
@@ -184,6 +190,9 @@ impl ApplicationHandler<Wake> for App {
                 }
                 let scale = extent.0 as f32 / scene.items()[0].bounds.size.width;
                 let retired = gpu.draw_scaled(scene, Some(damage), scale)?;
+                if gpu.last_draw_presented() && feedback.publish(scene) {
+                    let _ = display.send_event(Wake::Geometry);
+                }
                 if first {
                     first = false;
                     let _ = display.send_event(Wake::Show);
@@ -219,6 +228,13 @@ impl ApplicationHandler<Wake> for App {
         };
         let window = self.window.as_ref().unwrap();
         match wake {
+            Wake::Geometry => {
+                self.reader.presentation.acknowledge();
+                self.adapter
+                    .as_mut()
+                    .unwrap()
+                    .update_if_active(|| self.reader.tree(window.scale_factor()));
+            }
             Wake::Credit => {
                 while let Some(event) = worker.poll() {
                     match event {
@@ -303,6 +319,7 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::CloseRequested => return self.shutdown(),
             WindowEvent::Occluded(hidden) => {
                 self.hidden = hidden;
+                self.worker.as_mut().unwrap().set_occluded(hidden);
                 return self.draw(true);
             }
             WindowEvent::RedrawRequested | WindowEvent::ScaleFactorChanged { .. } => {
@@ -434,8 +451,12 @@ impl ApplicationHandler<Wake> for App {
 }
 const SAMPLE: &str = include_str!("../sample.md");
 fn main() {
-    let argument = std::env::args().nth(1);
+    let reduced = std::env::args().any(|arg| arg == "--reduced-motion");
+    let argument = std::env::args()
+        .skip(1)
+        .find(|arg| arg != "--reduced-motion");
     let source = match argument.as_deref() {
+        Some("--gpu-stall") => return replay::gpu_stall(),
         Some("--typing") => return replay::typing(),
         Some("--gpu-replay") => return replay::run(true),
         Some("--replay") => return replay::run(false),
@@ -456,6 +477,7 @@ fn main() {
         cursor: [0.; 2],
         start: Instant::now(),
         presented: false,
+        reduced,
         smoke: argument.as_deref() == Some("--smoke"),
         hidden: false,
         retry: None,

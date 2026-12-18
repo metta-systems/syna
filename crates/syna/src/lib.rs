@@ -74,12 +74,14 @@ pub mod prelude {
         Background, Component, Entity, Label, Layout, LayoutStyle, PaintStyle, Signal, TextStyle,
         WindowSize, World,
     };
+    pub use crate::extract::Transitions;
     pub use crate::flex::{Axis, Flex, FlexItem, Justify};
     pub use crate::grid::{Grid, GridPlacement, Track};
     pub use crate::input::{
         Button as PointerButton, Event as InputEvent, Input, Key, Modifiers, PointerChange,
     };
     pub use crate::layout::{Align, Insets, LayoutAlgorithm, Placement, Rect, Size};
+    pub use crate::scene::Animate;
     pub use crate::stack::{Stack, StackPlacement};
     pub use crate::theme::{Colors, Theme};
     pub use crate::widgets::list::{KeyedList, ListAction, ListSemantics};

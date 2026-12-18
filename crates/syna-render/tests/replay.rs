@@ -458,3 +458,164 @@ fn a_new_generation_cannot_alias_a_live_slot_in_a_transaction() {
     assert_eq!(scene.apply(&collision), Err(Error::Visual));
     assert_eq!(scene, Scene::default());
 }
+
+#[test]
+fn worker_animates_a_single_epoch_while_ui_is_stalled_then_sleeps() {
+    use syna_animation::{Timing, Track};
+    use syna_scene::Motion;
+    let id = Ids::default().allocate();
+    let (sender, receiver) = mpsc::channel();
+    let mut worker = Worker::spawn(
+        2,
+        4096,
+        || {},
+        move |scene, damage, ops| {
+            assert_eq!(scene.epoch, 1);
+            assert!(!damage.is_empty());
+            sender
+                .send((scene.visual(id).unwrap().translation[0], ops.len()))
+                .unwrap();
+            Ok(())
+        },
+    );
+    let mut visual = panel(0xffffffff);
+    visual.translation = [30., 0.];
+    let track =
+        Track::new(worker.elapsed(), [0., 0.]).then(visual.translation, Timing::millis(160));
+    worker
+        .offer(delta(
+            1,
+            vec![
+                Op::Create(id, visual),
+                Op::Motion(
+                    id,
+                    Motion {
+                        offset: Some(track),
+                        ..Default::default()
+                    }
+                    .into(),
+                ),
+            ],
+        ))
+        .unwrap();
+    // Deliberately do not poll credits or submit model updates.
+    std::thread::sleep(Duration::from_millis(210));
+    let mut samples = vec![];
+    loop {
+        let (position, commands) = receiver.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(commands, if samples.is_empty() { 2 } else { 0 });
+        samples.push(position);
+        if position == 30. {
+            break;
+        }
+    }
+    assert!(samples.len() > 2 && samples.windows(2).all(|pair| pair[0] <= pair[1]));
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_millis(35)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    assert!(matches!(
+        worker.poll(),
+        Some(Event::Applied {
+            epoch: 1,
+            result: Ok(()),
+            ..
+        })
+    ));
+    assert!(worker.poll().is_none());
+}
+
+#[test]
+fn motion_recovery_and_removal_are_atomic_and_generation_safe() {
+    use syna_animation::{Rgba, Timing, Track};
+    use syna_scene::Motion;
+    let mut ids = Ids::default();
+    let id = ids.allocate();
+    let mut model = Scene::default();
+    let motion = Motion {
+        color: Some(Track::new(Duration::ZERO, Rgba(0)).then(Rgba(42), Timing::millis(200))),
+        ..Default::default()
+    };
+    model
+        .apply(&delta(
+            1,
+            vec![
+                Op::Create(id, panel(42)),
+                Op::Motion(id, motion.clone().into()),
+            ],
+        ))
+        .unwrap();
+    let mut recovered = Scene::default();
+    recovered.apply(&model.snapshot()).unwrap();
+    assert_eq!(
+        model.sample(Duration::from_millis(80)),
+        recovered.sample(Duration::from_millis(80))
+    );
+    let invalid = delta(
+        2,
+        vec![Op::Set(id, panel(43)), Op::Motion(id, motion.into())],
+    );
+    assert_eq!(model.apply(&invalid), Err(Error::Geometry));
+    assert_eq!(model, recovered);
+    model.apply(&delta(2, vec![Op::Destroy(id)])).unwrap();
+    ids.retire(id);
+    let next = ids.allocate();
+    assert!(next.same_slot(id));
+    model
+        .apply(&delta(3, vec![Op::Create(next, panel(12))]))
+        .unwrap();
+    assert!(model.sample(Duration::from_millis(90)).is_none());
+}
+
+#[test]
+fn timeline_respects_queue_budget_and_occlusion_catches_up_on_expose() {
+    use syna_animation::{Rgba, Timing, Track};
+    use syna_scene::Motion;
+    let id = Ids::default().allocate();
+    let (sender, receiver) = mpsc::channel();
+    let mut worker = Worker::spawn(
+        1,
+        4096,
+        || {},
+        move |scene, _, _| {
+            sender.send(scene.visual(id).unwrap().color).unwrap();
+            Ok(())
+        },
+    );
+    let build = |start| {
+        let track = Track::new(start, Rgba(0)).then(Rgba(u32::MAX), Timing::millis(100));
+        delta(
+            1,
+            vec![
+                Op::Create(id, panel(u32::MAX)),
+                Op::Motion(
+                    id,
+                    Motion {
+                        color: Some(track),
+                        ..Default::default()
+                    }
+                    .into(),
+                ),
+            ],
+        )
+    };
+    let journal = build(Duration::ZERO);
+    let minimum = size_of::<Transaction>() + journal.ops[1].bytes();
+    let mut small = Worker::spawn(1, minimum - 1, || {}, |_, _, _| Ok(()));
+    assert!(
+        matches!(small.offer(journal),Err(OfferError::BudgetTooSmall{minimum:actual,..}) if actual==minimum)
+    );
+    worker.set_occluded(true);
+    worker.offer(build(worker.elapsed())).unwrap();
+    receiver.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(matches!(worker.poll(), Some(Event::Applied { .. })));
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_millis(130)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    worker.set_occluded(false);
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_secs(2)).unwrap(),
+        u32::MAX
+    );
+}

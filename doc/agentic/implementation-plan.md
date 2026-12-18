@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Continue with [phase 25](#25-declarative-animations). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 26](#26-developer-tools). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -52,6 +52,8 @@ Introduce inherited style values, design tokens and interaction states. Define p
 **Check** live theme changes preserve the draft and selection. Paint-only changes should skip layout. Font changes must remeasure affected text.
 
 ## 25. Declarative animations
+
+Completed under [ADR 0032](adr/0032-declarative-motion.md). See the [walkthrough and frame pacing results](plan/25-declarative-animations.md#host-walkthrough).
 
 Describe transitions, sequences, parallel tracks and easing. Define interruption and cancellation. Revisit displayed versus committed hit testing before moving sampling off the UI thread.
 

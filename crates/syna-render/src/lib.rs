@@ -2,11 +2,15 @@
 extern crate alloc;
 
 mod cpu;
+mod presentation;
+pub use presentation::Presentation;
 mod staging;
-use alloc::collections::VecDeque;
+use alloc::{collections::VecDeque, sync::Arc};
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
 pub use cpu::*;
 use staging::{Assembly, Chunk, Transfer};
-use std::{sync::mpsc, thread};
+use std::{sync::mpsc, thread, time::Instant};
 use syna_scene::{Error, Op, Rect, Scene, Transaction};
 
 #[derive(Debug)]
@@ -102,6 +106,8 @@ impl core::fmt::Display for OfferError {
 }
 
 pub struct Worker {
+    origin: Instant,
+    occluded: Arc<AtomicBool>,
     sender: Option<mpsc::SyncSender<Option<Chunk>>>,
     events: mpsc::Receiver<Event>,
     thread: Option<thread::JoinHandle<()>>,
@@ -142,12 +148,32 @@ impl Worker {
         // Reserve one control slot for a coalesced window expose.
         let (sender, receiver) = mpsc::sync_channel::<Option<Chunk>>(limit + 1);
         let (feedback, events) = mpsc::channel();
+        let origin = Instant::now();
+        let occluded = Arc::new(AtomicBool::new(false));
+        let hidden = occluded.clone();
         let thread = thread::spawn(move || {
             let mut scene = Scene::default();
             let mut retired = 0;
             let mut assembly = Assembly::default();
-            for message in receiver {
-                let (damage, ops) = if let Some(chunk) = message {
+            let mut deadline: Option<Duration> = None;
+            let mut previous: Option<Scene> = None;
+            loop {
+                // Timer draws consume neither producer credit nor an epoch.
+                let message = if let Some(next) = deadline {
+                    match receiver.recv_timeout(next.saturating_sub(origin.elapsed())) {
+                        Ok(message) => Some(message),
+                        Err(mpsc::RecvTimeoutError::Timeout) => None,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    }
+                } else {
+                    let Ok(message) = receiver.recv() else { break };
+                    Some(message)
+                };
+                if message.is_none() && hidden.load(Ordering::Relaxed) {
+                    deadline = None;
+                    continue;
+                }
+                let (mut damage, ops) = if let Some(Some(chunk)) = message {
                     let bytes = chunk.journal.bytes();
                     let Some(journal) = assembly.push(chunk) else {
                         if feedback.send(Event::Staged { bytes }).is_err() {
@@ -169,16 +195,35 @@ impl Worker {
                     let Ok(damage) = result else { continue };
                     (damage, journal.ops)
                 } else {
-                    if feedback.send(Event::Redrawn).is_err() {
-                        break;
+                    if message.is_some() {
+                        if feedback.send(Event::Redrawn).is_err() {
+                            break;
+                        }
+                        wake();
                     }
-                    wake();
                     if scene.epoch == 0 {
                         continue;
                     }
                     (Vec::new(), Vec::new())
                 };
-                match render(&scene, &damage, &ops) {
+                let sample = scene.sample(origin.elapsed());
+                deadline = sample.as_ref().map(|(_, next)| *next);
+                let current = sample.as_ref().map_or(&scene, |(sample, _)| sample);
+                if previous.is_some() || sample.is_some() {
+                    let before = previous.as_ref().unwrap_or(&scene);
+                    match current.damage_since(before) {
+                        Ok(changes) => damage.extend(changes),
+                        Err(error) => {
+                            let _ = feedback
+                                .send(Event::Failed(format!("animation geometry {error:?}")));
+                            wake();
+                            break;
+                        }
+                    }
+                }
+                let result = render(current, &damage, &ops);
+                previous = sample.map(|(scene, _)| scene);
+                match result {
                     Ok(Some(through)) if through > retired => {
                         assert!(through < scene.epoch);
                         retired = through;
@@ -195,6 +240,8 @@ impl Worker {
             }
         });
         Self {
+            origin,
+            occluded,
             sender: Some(sender),
             events,
             thread: Some(thread),
@@ -214,6 +261,19 @@ impl Worker {
         assert!(bytes >= self.byte_limit && self.transfer.is_none());
         self.staging_limit = bytes;
         self
+    }
+
+    /// Use this clock for all absolute track origins submitted to this worker.
+    pub fn elapsed(&self) -> Duration {
+        self.origin.elapsed()
+    }
+
+    /// Suspend autonomous draws while hidden. Catch up on the same timeline
+    /// on expose. Transactions still apply and return credit while hidden.
+    pub fn set_occluded(&mut self, hidden: bool) {
+        if self.occluded.swap(hidden, Ordering::Relaxed) && !hidden {
+            self.request_redraw();
+        }
     }
 
     pub fn byte_limit(&self) -> usize {

@@ -4,6 +4,7 @@ use accesskit::{
 use alloc::sync::Arc;
 use core::time::Duration;
 use syna::edit::{Caret, Clipboard, Edit, Operation, UnicodeSegmentation};
+use syna::{animation::Timing, extract::VisualRole, render::Presentation};
 use syna::{extract::Extractor, prelude::*, scene::Transaction, text::Text};
 use syna_markdown::{InlineKind, Kind};
 use syna_markdown_view::MarkdownView;
@@ -86,7 +87,22 @@ fn lengths(text: &str) -> Vec<u8> {
     }
     result
 }
+fn animate(ui: &mut Ui, entity: Entity) {
+    let timing = Some(Timing::millis(240));
+    ui.world
+        .insert(
+            entity,
+            Transitions(Animate {
+                offset: timing,
+                opacity: timing,
+                color: timing,
+            }),
+        )
+        .unwrap();
+}
 pub struct Reader {
+    pub presentation: Presentation,
+    live: bool,
     pub ui: Ui,
     root: Container,
     theme_button: Container,
@@ -168,7 +184,10 @@ impl Reader {
         let (toggle, caption) = control("Edit", None, Some(60.), 76., 15.);
         let (theme_button, _) = control("Theme", Some(14.), None, 82., 15.);
         let (type_button, _) = control("Aa", Some(102.), None, 48., 16.);
+        animate(&mut ui, toggle.0);
         Self {
+            presentation: Presentation::default(),
+            live: false,
             root,
             theme_button,
             type_button,
@@ -362,6 +381,13 @@ impl Reader {
                     .world
                     .set(entity, TextStyle::SINGLE_LINE, true)
                     .unwrap();
+                // Keep one stable anchor for text runs. Fade the ink directly
+                // to avoid a separate full-surface layer per inactive heading.
+                self.ui
+                    .world
+                    .set_style(entity, PaintStyle::GROUP_OPACITY, 1.)
+                    .unwrap();
+                animate(&mut self.ui, entity);
                 self.outline.push((index, entity));
             }
         }
@@ -370,29 +396,53 @@ impl Reader {
                 .world
                 .set_style(
                     entity,
+                    PaintStyle::OFFSET,
+                    [if index == active { 9. } else { 0. }, 0.],
+                )
+                .unwrap();
+            self.ui
+                .world
+                .set_style(
+                    entity,
                     TextStyle::COLOR,
                     if index == active {
                         colors.emphasis
                     } else {
-                        colors.text
+                        (colors.text & !255) | ((colors.text & 255) * 78 / 100)
                     },
                 )
                 .unwrap();
         }
+    }
+    fn displayed(&self, entity: Entity) -> Option<Rect> {
+        let id = self.extractor.id(entity, VisualRole::Group)?;
+        if self.live {
+            self.presentation.bounds(id)
+        } else {
+            self.extractor.scene().visible_bounds(id)
+        }
+    }
+    fn hit(&self, entity: Entity, [x, y]: [f32; 2]) -> bool {
+        self.displayed(entity).is_some_and(|rect| {
+            x >= rect.x
+                && x < rect.x + rect.size.width
+                && y >= rect.y
+                && y < rect.y + rect.size.height
+        })
     }
     pub fn click(&mut self, point: [f32; 2]) -> bool {
         if self.ui.input().contains_point(self.theme_button.0, point) {
             self.switch_colors();
         } else if self.ui.input().contains_point(self.type_button.0, point) {
             self.switch_type();
-        } else if self.ui.input().contains_point(self.toggle.0, point) {
+        } else if self.hit(self.toggle.0, point) {
             self.toggle();
         } else if self.ui.input().contains_point(self.button.0, point) {
             self.scroll(-f32::MAX);
         } else if let Some(&(index, _)) = self
             .outline
             .iter()
-            .find(|(_, entity)| self.ui.input().contains_point(*entity, point))
+            .find(|(_, entity)| self.hit(*entity, point))
         {
             self.view.jump(index);
         } else if point[0] >= self.side && point[1] < self.size.height - FOOTER {
@@ -406,6 +456,30 @@ impl Reader {
     }
 
     fn frame_stats(&mut self) -> (Option<Transaction>, syna::core::FrameStats) {
+        self.frame_at(Duration::ZERO, true)
+    }
+    pub fn frame_at(
+        &mut self,
+        now: Duration,
+        reduced: bool,
+    ) -> (Option<Transaction>, syna::core::FrameStats) {
+        self.ui.reduced_motion = reduced;
+        self.ui
+            .world
+            .set_style(
+                self.toggle.0,
+                PaintStyle::GROUP_OPACITY,
+                if self.view.editing() { 1. } else { 0.88 },
+            )
+            .unwrap();
+        self.ui
+            .world
+            .set_style(
+                self.toggle.0,
+                PaintStyle::OFFSET,
+                [0., if self.view.editing() { -9. } else { 0. }],
+            )
+            .unwrap();
         self.view.update(&mut self.ui).unwrap();
         let colors = Colors::resolve(&self.ui.world, self.root.0);
         self.style_chrome(colors);
@@ -429,14 +503,22 @@ impl Reader {
                     size: self.size,
                     ..Default::default()
                 },
-                Duration::ZERO,
+                now,
             )
             .unwrap();
         let transaction = self
             .extractor
-            .extract(&self.ui.world, &self.ui.layout, &stats)
+            .extract_at(&self.ui.world, &self.ui.layout, &stats, now, reduced)
             .unwrap();
         (transaction, stats)
+    }
+    pub fn watch_controls(&mut self) {
+        self.live = true;
+        self.presentation.watch(
+            core::iter::once(self.toggle.0)
+                .chain(self.outline.iter().map(|&(_, entity)| entity))
+                .filter_map(|entity| self.extractor.id(entity, VisualRole::Group)),
+        );
     }
     fn screen(rect: syna::Rect, scale: f64) -> accesskit::Rect {
         accesskit::Rect {
@@ -540,7 +622,7 @@ impl Reader {
             );
             node.add_action(Action::Click);
             node.set_bounds(Self::screen(
-                self.ui.layout.geometry(entity).unwrap().0,
+                self.displayed(entity).unwrap_or_default(),
                 scale,
             ));
             window.push_child(id);
@@ -592,7 +674,7 @@ impl Reader {
             "Edit document"
         });
         toggle.set_bounds(Self::screen(
-            self.ui.layout.geometry(self.toggle.0).unwrap().0,
+            self.displayed(self.toggle.0).unwrap_or_default(),
             scale,
         ));
         toggle.add_action(Action::Click);
@@ -685,6 +767,83 @@ mod tests {
             width,
             height: 420.,
         }
+    }
+    #[test]
+    fn presentation_controls_hit_testing_and_accessibility_during_reversal() {
+        let mut reader = Reader::new(SAMPLE.into());
+        let ms = Duration::from_millis;
+        reader.resize(size(960.));
+        reader.frame_at(ms(0), false);
+        reader.watch_controls();
+        reader.presentation.publish(reader.extractor.scene());
+        let initial = reader.displayed(reader.toggle.0).unwrap();
+        reader.toggle();
+        reader.frame_at(ms(10), false);
+        let id = reader
+            .extractor
+            .id(reader.toggle.0, VisualRole::Group)
+            .unwrap();
+        let target = reader.extractor.scene().visible_bounds(id).unwrap();
+        assert_eq!(initial.y - target.y, 9.);
+        let bottom = [initial.x + 1., initial.y + initial.size.height - 1.];
+        assert!(reader.hit(reader.toggle.0, bottom));
+        let (sample, _) = reader.extractor.scene().sample(ms(70)).unwrap();
+        reader.presentation.publish(&sample);
+        let shown = reader.displayed(reader.toggle.0).unwrap();
+        assert!(target.y < shown.y && shown.y < initial.y);
+        assert!(!reader.hit(reader.toggle.0, bottom));
+        let tree = reader.tree(1.5);
+        let (_, button) = tree.nodes.iter().find(|(id, _)| *id == NodeId(3)).unwrap();
+        assert_eq!(button.bounds(), Some(Reader::screen(shown, 1.5)));
+        reader.click([shown.x + 1., shown.y + 1.]);
+        assert!(!reader.view.editing());
+        reader.frame_at(ms(70), false);
+        let (reverse, _) = reader.extractor.scene().sample(ms(70)).unwrap();
+        assert_eq!(reverse.visible_bounds(id), Some(shown));
+        assert!(reader.extractor.scene().sample(ms(130)).is_none());
+        assert_eq!(reader.extractor.scene().visible_bounds(id), Some(initial));
+    }
+
+    #[test]
+    fn reduced_motion_and_outline_recycling_stop_visual_tracks() {
+        let mut reader = Reader::new(SAMPLE.into());
+        reader.resize(size(960.));
+        reader.frame_at(Duration::ZERO, false);
+        reader.section(true);
+        reader.frame_at(Duration::ZERO, false);
+        assert!(
+            reader
+                .extractor
+                .scene()
+                .sample(Duration::from_millis(10))
+                .is_some()
+        );
+        reader.resize(size(480.));
+        reader.frame_at(Duration::from_millis(15), false);
+        assert!(reader.extractor.scene().motions().next().is_none());
+        reader.toggle();
+        reader.frame_at(Duration::from_millis(20), false);
+        assert!(
+            reader
+                .extractor
+                .scene()
+                .sample(Duration::from_millis(40))
+                .is_some()
+        );
+        reader.frame_at(Duration::from_millis(40), true);
+        assert!(
+            reader
+                .extractor
+                .scene()
+                .sample(Duration::from_millis(41))
+                .is_none()
+        );
+        assert!(
+            reader
+                .frame_at(Duration::from_millis(50), false)
+                .0
+                .is_none()
+        );
     }
     fn first(reader: &Reader) -> (u64, f32) {
         let item = reader

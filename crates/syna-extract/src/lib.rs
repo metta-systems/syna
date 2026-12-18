@@ -2,8 +2,14 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+use core::time::Duration;
 use syna_core::{Entity, FrameStats, Layout, PaintStyle, World};
 use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, VisualId};
+
+/// Attach to a control to animate changes in its resolved visual properties.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Transitions(pub syna_scene::Animate);
+impl syna_core::Component for Transitions {}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum VisualRole {
@@ -53,9 +59,24 @@ impl Extractor {
         layout: &Layout,
         frame: &FrameStats,
     ) -> Result<Option<Transaction>, Error> {
+        self.extract_at(world, layout, frame, Duration::ZERO, true)
+    }
+
+    /// Use the render worker clock. Reduced motion also stops in-flight tracks
+    /// on frames where the model did not change.
+    pub fn extract_at(
+        &mut self,
+        world: &World,
+        layout: &Layout,
+        frame: &FrameStats,
+        now: Duration,
+        reduced: bool,
+    ) -> Result<Option<Transaction>, Error> {
         self.visited = 0;
         let full = !self.initialized || frame.tree_changed;
+        let stop = reduced && self.scene.motions().next().is_some();
         if !full
+            && !stop
             && frame.changed.is_empty()
             && frame.removed.is_empty()
             && frame.geometry_changed.is_empty()
@@ -86,6 +107,9 @@ impl Extractor {
         }
         let base = self.scene.epoch;
         let mut ops = Vec::new();
+        if stop {
+            ops.extend(self.scene.motions().map(Op::StopMotion));
+        }
         let mut fonts = self.fonts.clone();
         let mut allocated = Vec::new();
         let mut destroyed = Vec::new();
@@ -115,7 +139,17 @@ impl Extractor {
                 }
                 let id = if let Some(id) = self.id(entity, role) {
                     if self.scene.visual(id) != Some(&visual) {
+                        let motion = if reduced {
+                            None
+                        } else {
+                            world
+                                .get::<Transitions>(entity)
+                                .and_then(|rule| self.scene.transition(id, &visual, rule.0, now))
+                        };
                         ops.push(Op::Set(id, visual));
+                        if let Some(motion) = motion {
+                            ops.push(Op::Motion(id, motion.into()));
+                        }
                     }
                     id
                 } else {

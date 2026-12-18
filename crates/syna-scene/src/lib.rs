@@ -1,5 +1,7 @@
 //! Immutable render transactions. Coordinates and clips are in logical pixels.
 extern crate alloc;
+mod motion;
+pub use motion::{Animate, Motion};
 
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -100,6 +102,9 @@ pub enum Op {
     Release(u64),
     /// Ordered animation command. The UI supplies the sampled property changes.
     Animate(VisualId, u64),
+    /// Replace the timeline of a live visual. A Set or Destroy clears it.
+    Motion(VisualId, Arc<Motion>),
+    StopMotion(VisualId),
 }
 #[derive(Clone, Debug)]
 pub struct Transaction {
@@ -153,6 +158,7 @@ impl Op {
             + match self {
                 Op::Create(_, visual) | Op::Set(_, visual) => visual.paint.extra_bytes(),
                 Op::Load(_, bytes) => bytes.len(),
+                Op::Motion(_, motion) => motion.bytes(),
                 _ => 0,
             }
     }
@@ -169,6 +175,7 @@ impl Transaction {
 #[derive(Default, Clone, Debug, PartialEq)]
 pub struct Scene {
     pub epoch: u64,
+    motions: BTreeMap<VisualId, Arc<Motion>>,
     visuals: BTreeMap<VisualId, Visual>,
     fonts: BTreeMap<u64, Arc<[u8]>>,
 }
@@ -199,6 +206,11 @@ impl Scene {
             self.visuals
                 .iter()
                 .map(|(&id, visual)| Op::Create(id, visual.clone())),
+        );
+        ops.extend(
+            self.motions
+                .iter()
+                .map(|(&id, motion)| Op::Motion(id, motion.clone())),
         );
         Transaction {
             base: None,
@@ -248,6 +260,7 @@ impl Scene {
             }
             for op in &transaction.ops {
                 if let Op::Set(id, new) = op {
+                    self.motions.remove(id);
                     self.visuals.insert(*id, new.clone());
                 }
             }
@@ -265,9 +278,11 @@ impl Scene {
                     next.visuals.insert(*id, visual.clone());
                 }
                 Op::Set(id, visual) => {
+                    next.motions.remove(id);
                     *next.visuals.get_mut(id).ok_or(Error::Visual)? = visual.clone()
                 }
                 Op::Destroy(id) => {
+                    next.motions.remove(id);
                     next.visuals.remove(id).ok_or(Error::Visual)?;
                 }
                 Op::Load(id, data) => {
@@ -279,6 +294,15 @@ impl Scene {
                 }
                 Op::Release(id) => {
                     next.fonts.remove(id).ok_or(Error::Resource)?;
+                }
+                Op::Motion(id, motion) => {
+                    if !motion.valid(next.visual(*id).ok_or(Error::Visual)?) {
+                        return Err(Error::Geometry);
+                    }
+                    next.motions.insert(*id, motion.clone());
+                }
+                Op::StopMotion(id) if next.visuals.contains_key(id) => {
+                    next.motions.remove(id);
                 }
                 Op::Animate(id, _) if next.visuals.contains_key(id) => {}
                 _ => return Err(Error::Visual),
@@ -298,22 +322,7 @@ impl Scene {
             *self = next;
             return Ok(damage);
         }
-        let after = next.flatten()?;
-        let before = self.flatten()?;
-        let mut damage = Vec::new();
-        // Compare resolved placement as well as payloads. Parent moves and
-        // changes to painter order can affect otherwise unchanged children.
-        for index in 0..before.len().max(after.len()) {
-            let old = before.get(index);
-            let new = after.get(index);
-            if old != new || self.fonts != next.fonts {
-                for item in [old, new].into_iter().flatten() {
-                    if let Some(area) = item.bounds.intersect(item.clip) {
-                        damage.push(area)
-                    }
-                }
-            }
-        }
+        let damage = next.damage_since(self)?;
         *self = next;
         Ok(damage)
     }

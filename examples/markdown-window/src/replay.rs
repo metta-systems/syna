@@ -9,6 +9,7 @@ pub fn run(use_gpu: bool) {
         let pixels = ((width * scale) as u32, (height * scale) as u32);
         let mut gpu = use_gpu.then(|| Gpu::offscreen(pixels.0, pixels.1).unwrap());
         let mut scene = Scene::default();
+        motion(size, scale, gpu.as_mut());
         reader.resize(size);
         let mut timings = vec![];
         let mut mounted = 0;
@@ -154,6 +155,78 @@ pub fn run(use_gpu: bool) {
     }
 }
 
+fn motion(size: Size, scale: f32, mut gpu: Option<&mut Gpu>) {
+    use core::time::Duration;
+    let mut reader = Reader::new(SAMPLE.into());
+    reader.resize(size);
+    let mut model = Scene::default();
+    let mut previous = Scene::default();
+    let mut timings = Vec::new();
+    for step in 0..=120 {
+        let now = Duration::from_secs_f64(f64::from(step) / 120.);
+        if step == 0 || step % 15 == 1 {
+            if step != 0 {
+                reader.toggle();
+                if step % 30 == 1 {
+                    reader.section(true);
+                } else {
+                    reader.section(false);
+                }
+            }
+            if let Some(delta) = reader.frame_at(now, false).0 {
+                model.apply(&delta).unwrap();
+                reader.extractor.retire_through(model.epoch);
+            }
+        }
+        let start = Instant::now();
+        let sample = model.sample(now);
+        let current = sample.as_ref().map_or(&model, |(scene, _)| scene);
+        let damage = current.damage_since(&previous).unwrap();
+        let reference = step % 15 == 8 || step % 15 == 0;
+        if let Some(gpu) = gpu.as_deref_mut() {
+            gpu.draw_scaled(current, Some(&damage), scale).unwrap();
+            timings.push(start.elapsed());
+            if reference {
+                let retained = gpu.readback().unwrap();
+                gpu.draw_scaled(current, None, scale).unwrap();
+                assert!(
+                    retained
+                        .iter()
+                        .zip(gpu.readback().unwrap())
+                        .all(|(left, right)| left.abs_diff(right) <= 1)
+                );
+            }
+        } else {
+            let render = |scene: &Scene| {
+                cpu_frame_scaled(
+                    scene,
+                    (size.width * scale) as u16,
+                    (size.height * scale) as u16,
+                    scale,
+                )
+            };
+            let image = render(current);
+            timings.push(start.elapsed());
+            if reference {
+                let mut recovered = Scene::default();
+                recovered
+                    .apply(&reader.extractor.scene().snapshot())
+                    .unwrap();
+                let restored = recovered.sample(now);
+                let full = render(restored.as_ref().map_or(&recovered, |(scene, _)| scene));
+                assert!(image.data_as_u8_slice() == full.data_as_u8_slice());
+            }
+        }
+        previous = current.clone();
+    }
+    timings.remove(0);
+    timings.sort_unstable();
+    println!(
+        "{} @{scale} motion p50 {:?} p95 {:?} p99 {:?}",
+        size.width, timings[59], timings[113], timings[118]
+    );
+}
+
 pub fn typing() {
     use syna::{
         Command,
@@ -236,4 +309,62 @@ pub fn typing() {
             snapshot[98], parse[98], typing[49], typing[94], typing[98]
         );
     }
+}
+
+/// Block the producer after each change. Only the worker can produce samples.
+pub fn gpu_stall() {
+    use core::time::Duration;
+    use std::sync::mpsc;
+    use syna::render::{Event, Worker};
+    let mut reader = Reader::new(SAMPLE.into());
+    reader.resize(Size {
+        width: 1000.,
+        height: 760.,
+    });
+    let mut gpu = Gpu::offscreen(1000, 760).unwrap();
+    let (sender, receiver) = mpsc::channel();
+    let mut worker = Worker::spawn_with_retirement(
+        2,
+        32 * 1024 * 1024,
+        || {},
+        move |scene, damage, ops| {
+            let retired = gpu.draw(scene, Some(damage))?;
+            sender
+                .send((Instant::now(), scene.epoch, ops.len()))
+                .unwrap();
+            Ok(retired)
+        },
+    );
+    let initial = reader.frame_at(worker.elapsed(), false).0.unwrap();
+    worker.offer(initial).unwrap();
+    receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+    let mut intervals = Vec::new();
+    for _ in 0..6 {
+        while let Some(event) = worker.poll() {
+            if let Event::Retired { through } = event {
+                reader.extractor.retire_through(through);
+            }
+        }
+        reader.toggle();
+        let delta = reader.frame_at(worker.elapsed(), false).0.unwrap();
+        let epoch = delta.epoch;
+        worker.offer(delta).unwrap();
+        std::thread::sleep(Duration::from_millis(320));
+        let frames = receiver.try_iter().collect::<Vec<_>>();
+        assert!(frames.len() > 2 && frames.iter().all(|sample| sample.1 == epoch));
+        assert!(frames[1..].iter().all(|sample| sample.2 == 0));
+        intervals.extend(frames.windows(2).map(|pair| pair[1].0 - pair[0].0));
+    }
+    intervals.sort_unstable();
+    let count = intervals.len();
+    let late = intervals
+        .iter()
+        .filter(|&&gap| gap > Duration::from_millis(12))
+        .count();
+    println!(
+        "{count} worker intervals during six 320 ms stalls, p50 {:?} p95 {:?} p99 {:?}, {late} over 12 ms",
+        intervals[count / 2],
+        intervals[count * 95 / 100],
+        intervals[count * 99 / 100]
+    );
 }
