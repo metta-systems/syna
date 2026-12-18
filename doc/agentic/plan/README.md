@@ -1,6 +1,12 @@
 # Syna implementation steps
 
-Host phases 1–26 are complete. Continue with [phase 27 — localization](../implementation-plan.md#27-localization). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases 1–26 are complete. Continue with [phase 27 — framework accessibility](27-accessibility.md). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+
+## Upcoming host milestones
+
+- [27. Framework accessibility](27-accessibility.md)
+- [28. Localization](../implementation-plan.md#28-localization)
+- [29. Resource optimization](../implementation-plan.md#29-resource-optimization)
 
 ## Completed host milestones
 

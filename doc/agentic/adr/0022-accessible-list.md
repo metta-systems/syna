@@ -15,3 +15,5 @@ The user chose option A for all three questions.
 [KeyedList](../../../crates/syna-widgets/src/list.rs) uses cumulative heights to locate partially visible rows. Width changes reflow the model. Scrolling mounts only entering subtrees and drops departing bindings. The existing fixed-height label helper remains available.
 
 The list has one keyboard stop. Wheel input preserves selection. Navigation reveals the selected key. When that item scrolls out of view, the host exposes focus on the list until the item reappears. Semantic requests resolve against current keys. Test reorder, removal, offscreen navigation and activation across remounts.
+
+[ADR 0035](0035-accessibility.md) revises accessibility ownership for phase 27. Syna supplies the shared backend and component semantics. Applications retain window integration and command policy.

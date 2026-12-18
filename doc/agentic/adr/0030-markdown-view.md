@@ -7,3 +7,5 @@ Accepted for [phase 23](../plan/23-custom-components.md) on 2026-12-17. Extends 
 3. **B.** Reveal Markdown syntax at the inline construct containing the caret and relevant block delimiters. Keep adjacent inline constructs rendered. Exercise block splitting, merging, distant references and source selection across recycled rows. A whole-block source editor would skip these interactions.
 
 The document uses shared editing commands with application-defined key bindings. Changing modes leaves history and bytes intact. File persistence remains a host responsibility.
+
+[ADR 0035](0035-accessibility.md) revises accessibility ownership for phase 27. Syna supplies the shared backend and component semantics. Applications retain window integration and command policy.

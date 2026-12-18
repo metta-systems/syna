@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Continue with [phase 27](#27-localization). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 27](#27-framework-accessibility). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -67,13 +67,21 @@ Inspect live entities, effective properties, dependency edges and layout bounds.
 
 **Check** explain why a paragraph reflowed, detect stale subscriptions after unmounting and measure inspection overhead when disabled.
 
-## 27. Localization
+## 27. Framework accessibility
+
+[Implementation steps](plan/27-accessibility.md) · [ADR 0035](adr/0035-accessibility.md)
+
+Move reusable accessibility behavior from the chat and Markdown examples into Syna. Compose ECS semantics and custom subtrees through `syna-a11y`. Translate them through the optional `syna-a11y-accesskit` backend.
+
+**Check** two Markdown views in one window expose independent content, focus targets and actions without application-specific tree construction. Verify native table navigation and inspect the shared tree.
+
+## 28. Localization
 
 Add translated interface strings, locale-sensitive formatting and right-to-left layout. Test mixed-direction documents, font fallback and missing-glyph diagnostics. Evaluate color emoji separately from monochrome coverage.
 
 **Check** switch locale while editing. Verify reading order, caret navigation, link targeting, accessible names and unchanged Markdown source.
 
-## 28. Resource optimization
+## 29. Resource optimization
 
 Profile allocation churn, peak memory, retained caches, startup time and release binary size. Compare the counter, chat and large Markdown documents against earlier baselines. Optimize measured bottlenecks and record trade-offs.
 
