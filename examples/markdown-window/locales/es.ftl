@@ -16,3 +16,6 @@ msg-count-words-69bce9b4ac203b5e = { $count ->
    *[other] { $count } palabras
 }
 msg-last-edited-by-author-c4f5f2c7cd11cbb9 = Última edición de { $author }
+msg-editing-in-memory-esc-to-47c40033367ff30e = Edición en memoria  ·  Esc para ver
+msg-reading-room-d8300d0accc94073 = Sala de lectura
+msg-reading-room-f2-to-edit-dee96ccfec4ced37 = Sala de lectura  ·  F2 para editar

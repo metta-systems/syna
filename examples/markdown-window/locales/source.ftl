@@ -7,6 +7,8 @@ msg-edit-543843d1db89d72a = Edit
 
 msg-edit-document-02ffbb4df4ac8deb = Edit document
 
+msg-editing-in-memory-esc-to-47c40033367ff30e = Editing in memory  ·  Esc to view
+
 # The demo editor's gender is male or female. Use it if the verb requires agreement.
 # $author
 # $gender
@@ -15,6 +17,10 @@ msg-last-edited-by-author-c4f5f2c7cd11cbb9 = Last edited by { $author }
 msg-markdown-document-62fcab2c4a4d214e = Markdown document
 
 msg-markdown-source-f00c93cc8f9a317a = Markdown source
+
+msg-reading-room-d8300d0accc94073 = Reading room
+
+msg-reading-room-f2-to-edit-dee96ccfec4ced37 = Reading room  ·  F2 to edit
 
 msg-theme-e7582c691e4717b7 = Theme
 

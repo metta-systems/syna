@@ -470,7 +470,17 @@ impl State {
                     .map(|property| property.value)
                     .unwrap_or_default();
                 let paragraph = engine
-                    .styled(&label.value, font, *scale, f32::INFINITY, &styles)
+                    .styled_in(
+                        &label.value,
+                        font,
+                        *scale,
+                        f32::INFINITY,
+                        &styles,
+                        world
+                            .resolve(entity, Label::LOCALE)
+                            .map(|property| property.value)
+                            .unwrap_or_default(),
+                    )
                     .paragraph;
                 Measurement {
                     size: paragraph.size,
@@ -805,7 +815,17 @@ impl State {
                     .map(|property| property.value)
                     .unwrap_or_default();
                 let paragraph = engine
-                    .styled(&text.value, size, *scale, width, &styles)
+                    .styled_in(
+                        &text.value,
+                        size,
+                        *scale,
+                        width,
+                        &styles,
+                        world
+                            .resolve(entity, Label::LOCALE)
+                            .map(|property| property.value)
+                            .unwrap_or_default(),
+                    )
                     .paragraph;
                 #[cfg(feature = "inspect")]
                 if self.inspection.is_some() {

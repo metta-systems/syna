@@ -20,3 +20,6 @@ msg-count-words-69bce9b4ac203b5e = { $count ->
    *[other] { $count } كلمة
 }
 msg-last-edited-by-author-c4f5f2c7cd11cbb9 = آخر تعديل بواسطة { $author }
+msg-editing-in-memory-esc-to-47c40033367ff30e = التحرير في الذاكرة  ·  Esc للعرض
+msg-reading-room-d8300d0accc94073 = غرفة القراءة
+msg-reading-room-f2-to-edit-dee96ccfec4ced37 = غرفة القراءة  ·  F2 للتحرير

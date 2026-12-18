@@ -64,6 +64,12 @@ fn keyboard(key: &Key, repeat: bool) -> Option<ListAction> {
 
 fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersState) {
     use NamedKey::*;
+    if *key == Key::Named(F5) {
+        if !repeat {
+            chat.switch_language();
+        }
+        return;
+    }
     if chat.session.is_some() && chat.menu.is_none() {
         edit_key(chat, key, None, modifiers);
         return;
@@ -237,7 +243,7 @@ impl ApplicationHandler<Wake> for App {
             events
                 .create_window(
                     Window::default_attributes()
-                        .with_title("Syna  /  Field notes")
+                        .with_title(self.chat.window_title())
                         .with_visible(false)
                         .with_inner_size(LogicalSize::new(640, 760))
                         .with_min_inner_size(LogicalSize::new(340, 300)),
@@ -389,7 +395,8 @@ impl ApplicationHandler<Wake> for App {
             | WindowEvent::ScaleFactorChanged { .. } => return self.draw(true),
             WindowEvent::Focused(focused) => self.chat.window_focus(focused, self.start.elapsed()),
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
-                if self.chat.session.is_some() && self.chat.menu.is_none() {
+                let switch_language = event.logical_key == Key::Named(NamedKey::F5);
+                if self.chat.session.is_some() && self.chat.menu.is_none() && !switch_language {
                     edit_key(
                         &mut self.chat,
                         &event.logical_key,
@@ -403,6 +410,9 @@ impl ApplicationHandler<Wake> for App {
                         event.repeat,
                         self.modifiers,
                     );
+                    if switch_language && !event.repeat {
+                        window.set_title(&self.chat.window_title());
+                    }
                 }
             }
             WindowEvent::Ime(event) if self.ime_allowed => {
@@ -583,6 +593,7 @@ mod tests {
                 node(2)
                     .label()
                     .unwrap()
+                    .replace(['\u{2068}', '\u{2069}', ','], "")
                     .starts_with("Message 1 of 100000. Selected.")
             );
         } else {
@@ -609,6 +620,7 @@ mod tests {
             assert!(
                 last.label()
                     .unwrap()
+                    .replace(['\u{2068}', '\u{2069}', ','], "")
                     .starts_with("Message 100000 of 100000.")
             );
         }
@@ -716,6 +728,40 @@ mod menu_tests {
     }
 
     #[test]
+    fn changing_language_keeps_menu_focus_commands_and_list_positions() {
+        let mut chat = start();
+        press(&mut chat, NamedKey::ContextMenu);
+        chat.frame(Duration::ZERO);
+        let menu = chat.menu.unwrap();
+        for (caption, selection) in [
+            ("Guardar", "Seleccionado"),
+            ("சேமி", "தேர்ந்தெடுக்கப்பட்டது"),
+            ("حفظ", "محددة"),
+            ("שמירה", "נבחרה"),
+            ("Save", "Selected"),
+        ] {
+            press(&mut chat, NamedKey::F5);
+            chat.frame(Duration::ZERO);
+            assert_eq!(chat.ui.input().focus(), Some(menu.buttons[0].0));
+            assert_eq!(chat.ui.semantics(menu.buttons[0].0).unwrap().name, caption);
+            let tree = accessibility::tree(&mut chat, 1.);
+            assert!(
+                tree.nodes.iter().any(|(_, node)| node.role() == Role::MenuItem && node.label() == Some(caption))
+            );
+            if cfg!(target_os = "macos") {
+                assert!(
+                    tree.nodes
+                        .iter()
+                        .any(|(_, node)| node.position_in_set() == Some(0)
+                            && node.label().unwrap().contains(selection)),
+                    "{selection}"
+                );
+            }
+            assert_eq!(chat.run_command(chat::menu::ITEMS[1].0), Status::Disabled);
+        }
+    }
+
+    #[test]
     fn menu_rechecks_disabled_commands_and_rejects_stale_accessibility_actions() {
         let mut chat = start();
         press(&mut chat, NamedKey::ContextMenu);
@@ -813,6 +859,7 @@ mod menu_tests {
     #[test]
     fn anchored_menu_clamps_tracks_scroll_and_dies_with_owner() {
         let mut chat = start();
+        let persistent_edges = chat.ui.world.binding_stats().edges - chat.list.rows().count();
         chat.context_at([639., 759.]);
         chat.frame(Duration::ZERO);
         let menu = chat.menu.unwrap();
@@ -850,14 +897,20 @@ mod menu_tests {
             .1;
         assert_eq!(first.position_in_set(), Some(0));
         if cfg!(target_os = "macos") {
-            assert!(first.label().unwrap().starts_with("Message 1 of 99999."));
+            assert!(
+                first
+                    .label()
+                    .unwrap()
+                    .replace(['\u{2068}', '\u{2069}', ','], "")
+                    .starts_with("Message 1 of 99999.")
+            );
         }
         assert!(!chat.ui.world.contains(menu.root.0));
         assert!(chat.menu.is_none());
         assert_eq!(chat.ui.input().scope(), None);
         assert_eq!(
             chat.ui.world.binding_stats().edges,
-            chat.list.rows().count()
+            persistent_edges + chat.list.rows().count()
         );
         chat.context_for(1);
         chat.frame(Duration::ZERO);

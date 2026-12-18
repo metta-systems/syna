@@ -105,6 +105,36 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
     assert!(select(other_run).is_none());
     let selection = select(run).unwrap();
     first.accessible_request(&mut ui, selection, &mut NoClipboard);
+    let selected = first.selection();
+    first.preedit(&mut ui, "אב".into(), None);
+    let catalog = syna::l10n::Catalog::new(
+        "he",
+        "source = מקור",
+        &[("Markdown source", None, "source")],
+    )
+    .unwrap();
+    ui.world
+        .set(
+            first.root(),
+            syna::prelude::Localization::CATALOG,
+            Some(Arc::new(catalog)),
+        )
+        .unwrap();
+    refresh(&mut ui, &mut window, &mut first, &mut second);
+    assert!(first.composing());
+    assert_eq!(first.selection(), selected);
+    assert_eq!(window.focus(), editor);
+    assert_eq!(ui.input().focus(), Some(first.root()));
+    assert_eq!(window.nodes[&editor].label.as_deref(), Some("מקור"));
+    assert!(
+        window
+            .nodes
+            .values()
+            .any(|node| node.label.as_deref() == Some("Markdown document"))
+    );
+    assert_eq!(second.source().to_string(), "Other\n\n[two](https://two)");
+    first.commit_ime(&mut ui, "");
+    refresh(&mut ui, &mut window, &mut first, &mut second);
     let replace = window
         .request(
             &ui.world,

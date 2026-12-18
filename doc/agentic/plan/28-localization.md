@@ -50,6 +50,17 @@ Run `cargo run -p markdown-window` and press **F5** to cycle English, Spanish, T
 - The five-language editor test checks IME, focus, selection, undo, source bytes, visible captions and AccessKit names. A mixed Hebrew and Latin link test checks pointer hits and visual caret movement. The demo bundles [Noto Sans Tamil](https://github.com/google/fonts/tree/main/ofl/notosanstamil) with its [license](../../../examples/markdown-window/fonts/OFL.txt). Existing monochrome emoji tests establish glyph coverage only. Color font rendering remains separate.
 - The native window presented before input and passed resize. Live Weblate exchanges, spoken VoiceOver output, translation review by native speakers and target-platform evaluation remain unverified. Carry catalog startup, binary size and switching costs into phase 29.
 
+### Localization follow-up
+
+Press **F5** in either `markdown-window` or `list-window`. The chat keeps an open menu, its commands and focus across a switch. The list widget formats position and selection descriptions for the macOS adapter. Other platforms retain the structured set metadata. Each example owns its catalog and includes the messages of its providers.
+
+- [Bound labels](../../../crates/syna-widgets/src/localization.rs) pass language and base direction to Parley for measurement and layout. Both participate in the [shaping cache](../../../crates/syna-text/src/lib.rs). Plain document text keeps automatic direction.
+- The [two-view test](../../../crates/syna-markdown-view/tests/accessibility.rs) exposed stale editor labels during composition. Incremental accessibility updates now include changed labels. Changing the catalog also refreshes offscreen blank cells.
+- [Reader checks](../../../examples/markdown-window/src/reader.rs) exercise reading order and table navigation in Arabic and Hebrew interfaces, mixed-direction caret movement, Tamil grapheme editing and expanded captions at 340 × 300. [Catalog tests](../../../crates/syna-l10n/tests/messages.rs) cover filename isolation and migration of stale Fluent references.
+- The [extractor tests](../../../crates/syna-l10n-macros/src/main.rs) compare both domains with their source calls and report stale and missing generated keys in the four translated demo catalogs. These checks run locally. A Weblate exchange and human review remain open.
+
+**Color emoji evaluation.** The [paint test](../../../examples/list-window/src/editing_tests.rs) verifies ink for ✅. The bundled Noto Emoji face has outlines and no color tables. The macOS Apple Color Emoji file on this host has two faces with `sbix` bitmap strikes. [Text::new](../../../crates/syna-text/src/lib.rs) rejects collections and [font submission](../../../crates/syna-render/src/cpu.rs) uses face zero. Color output remains unsupported in this configuration. A future implementation needs a compatible single-face color font or face selection through shaping and rendering, plus CPU and GPU pixel checks.
+
 ### Translator-controlled status bar
 
 The demo passes `tr!("{count} words")` and `tr!("Last edited by {author}", author = "Alex", gender)`. One random choice at startup determines the demo editor’s gender for the process. The Hebrew translation selects the verb. The Arabic translation selects all six plural categories. Press **F2** and edit the document to exercise 0, 1, 2, 3, 11 and 100 words. The count includes Unicode words in committed Markdown source, including link destinations. Splices recount only affected lines, and undo restores the cached count.
@@ -63,3 +74,5 @@ Run `cargo run -p markdown-window --all-features -- --locales` from the workspac
 Before adding the status bar, on Apple M3 in the debug profile, the first switch to each language took 1.90–4.09 ms. Across 100 cached switches the UI update and accessibility snapshot took 1.65 ms p50, 1.79 ms p95 and 1.86 ms p99. Image generation, GPU submission and presentation were outside the timer. The CPU replay was running concurrently. These measurements do not establish a release frame rate.
 
 The localized Arabic reader matched a fresh CPU render at 1× and 1.5×. The general GPU replay also passed at both scales. Debug scrolling exceeded the 8.33 ms target at both sizes. Repeat in release for phase 29.
+
+With the status bar and paragraph locale bindings enabled, the all-features debug replay on the same host measured 3.91–8.23 ms for first switches. Across 100 cached switches the UI and accessibility work took 3.19 ms p50, 4.41 ms p95 and 4.58 ms p99. The workload and build features changed, so repeat both configurations in release before attributing the difference.

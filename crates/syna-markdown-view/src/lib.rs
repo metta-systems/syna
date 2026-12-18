@@ -129,6 +129,7 @@ fn styles(block: &Block) -> Vec<StyledRange> {
 /// before committing the host UI frame. Remove the subtree with [Self::unmount].
 pub struct MarkdownView {
     semantic_revision: u64,
+    catalog: Option<alloc::sync::Arc<syna::l10n::Catalog>>,
     reading_focus: Option<syna::a11y::NodeId>,
     list: KeyedList,
     style: DocumentStyle,
@@ -156,6 +157,7 @@ impl MarkdownView {
             .unwrap();
         let mut view = Self {
             semantic_revision: 0,
+            catalog: None,
             reading_focus: None,
             style: DocumentStyle::resolve(ui, list.root.0),
             list,
@@ -367,6 +369,17 @@ impl MarkdownView {
     /// Commit token bindings before resolving document metrics and paint.
     pub fn update(&mut self, ui: &mut Ui) -> Result<(), syna::world::BindingError> {
         ui.world.commit()?;
+        // A new catalog can change even offscreen empty-cell descriptions.
+        let catalog = ui
+            .world
+            .resolve(self.root(), Localization::CATALOG)
+            .and_then(|property| property.value);
+        if self.catalog.as_ref().map(alloc::sync::Arc::as_ptr)
+            != catalog.as_ref().map(alloc::sync::Arc::as_ptr)
+        {
+            self.semantic_revision += 1;
+            self.catalog = catalog;
+        }
         let previous = self.style;
         self.style = DocumentStyle::resolve(ui, self.root());
         let style = self.style;

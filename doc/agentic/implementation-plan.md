@@ -25,16 +25,10 @@
 
 ## 28. Localization
 
-**Implementation gaps**
+**External verification remains open.** See the [host results](plan/28-localization.md#localization-follow-up) for automated coverage and the color emoji evaluation.
 
-- Route the [reader title](../../examples/markdown-window/src/main.rs), [accessible window name](../../examples/markdown-window/src/reader.rs), [chat menu](../../examples/list-window/src/chat/menu.rs) and [list position and selection announcements](../../crates/syna-a11y-accesskit/src/lib.rs) through the active catalog. Preserve command identity and user content.
-- Pass language and paragraph direction to [text shaping](../../crates/syna-text/src/lib.rs) where supported. Keep document direction independent of interface mirroring. Evaluate color emoji separately from the [monochrome glyph check](plan/19-text-editing.md#emoji-fallback).
-
-**Checks still open**
-
-- Switch one of two mounted Markdown views during selection and composition. Confirm the other view’s content, focus and locale stay unchanged. While Arabic or Hebrew is active, verify accessible reading order, table traversal and visual caret motion. The [current test](../../examples/markdown-window/src/reader.rs) clicks links in every locale but moves the caret only after returning to English.
-- Check Tamil grapheme navigation, an RTL sentence containing an LTR filename, and long translations at minimum width for clipping. Verify missing-glyph diagnostics separately from successful fallback.
-- Complete a [Weblate](localization-research.md) round trip. Edit a source key, review stale translations and references, regenerate with [`just l10n`](../../crates/syna-l10n/README.md#maintain-one-catalog-domain) and compare the resulting FTL, MO and Rust tables. Have native speakers review translations and check spoken labels in each locale.
+- Complete a live [Weblate](localization-research.md) round trip for a changed source key. Review references, import the translation, regenerate with [`just l10n`](../../crates/syna-l10n/README.md#maintain-one-catalog-domain) and compare FTL, MO and Rust output.
+- Have native speakers review the translations. Check VoiceOver speech in each locale, including the reader title, empty table cells, chat menu and selected message position.
 
 ## 29. Resource optimization
 

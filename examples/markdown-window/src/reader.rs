@@ -298,7 +298,23 @@ impl Reader {
         preset.apply(&mut self.ui.world).unwrap();
     }
     fn rtl(&self) -> bool {
-        matches!(LANGUAGES[self.language].0, "ar" | "he")
+        self.catalogs[self.language]
+            .as_ref()
+            .is_some_and(|catalog| catalog.is_rtl())
+    }
+
+    pub fn window_title(&self) -> String {
+        let title = if self.view.editing() {
+            tr!("Editing in memory  ·  Esc to view")
+        } else {
+            tr!("Reading room  ·  F2 to edit")
+        };
+        format!(
+            "Syna  /  {}",
+            self.ui
+                .translate(self.root.0, &title)
+                .expect("reader title")
+        )
     }
 
     pub fn switch_language(&mut self) -> &'static str {
@@ -789,7 +805,7 @@ impl Reader {
             .collect::<Vec<_>>();
         self.ui.accessibility(
             &mut self.bridge.window,
-            "Reading room",
+            &localized(tr!("Reading room")),
             controls.into_iter().chain(outline),
         );
         self.bridge.update(scale)
@@ -1369,11 +1385,22 @@ mod editing_tests {
 
     #[test]
     fn accessible_table_arrows_follow_readable_cell_children() {
+        for language in [0, 3, 4] {
+            check_table_navigation(language);
+        }
+    }
+
+    fn check_table_navigation(language: usize) {
         let mut reader = setup(
             "Before\n\n| Target | Direction | Instrument |\n|---|---|---|\n| Vega | Overhead | Naked eye |\n| Lagoon Nebula | South | Binoculars |\n\nAfter",
         );
+        reader.set_language(language);
+        reader.frame();
         let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
         let document = tree.state().focus().unwrap();
+        let reading_order = document.document_range().text();
+        assert!(reading_order.find("Before").unwrap() < reading_order.find("Target").unwrap());
+        assert!(reading_order.find("Binoculars").unwrap() < reading_order.find("After").unwrap());
         let table = document
             .filtered_children(&accesskit_consumer::common_filter)
             .nth(1)
@@ -1541,21 +1568,123 @@ mod editing_tests {
             assert!(reader.click([bounds.x + 9., bounds.y + 6.]));
             assert_eq!(reader.view.destination(), Some("https://example.org"));
         }
+        for language in [3, 4] {
+            reader.set_language(language);
+            reader.frame();
+            assert!(reader.rtl());
+            reader.toggle();
+            reader.frame();
+            let byte = source.find('ו').unwrap();
+            select(&mut reader, byte, byte);
+            reader.edit(Command::Custom(Edit::Move {
+                direction: Movement::Right,
+                extend: false,
+            }));
+            assert_eq!(reader.view.selection().1.byte, source.find('ל').unwrap());
+            reader.edit(Command::Custom(Edit::Move {
+                direction: Movement::Left,
+                extend: false,
+            }));
+            assert_eq!(reader.view.selection().1.byte, byte);
+            assert_eq!(reader.view.source().to_string(), source);
+            reader.toggle();
+            reader.frame();
+        }
+    }
+
+    #[test]
+    fn tamil_caret_skips_vowel_sign_and_undo_restores_the_cluster() {
+        let mut reader = setup("கி அ");
+        reader.set_language(2);
         reader.toggle();
         reader.frame();
-        let byte = source.find('ו').unwrap();
-        select(&mut reader, byte, byte);
+        select(&mut reader, 0, 0);
         reader.edit(Command::Custom(Edit::Move {
             direction: Movement::Right,
             extend: false,
         }));
-        assert_eq!(reader.view.selection().1.byte, source.find('ל').unwrap());
-        reader.edit(Command::Custom(Edit::Move {
-            direction: Movement::Left,
-            extend: false,
-        }));
-        assert_eq!(reader.view.selection().1.byte, byte);
-        assert_eq!(reader.view.source().to_string(), source);
+        assert_eq!(reader.view.selection().1.byte, "கி".len());
+        reader.edit(Command::Custom(Edit::Backspace));
+        assert_eq!(reader.view.source().to_string(), " அ");
+        reader.edit(Command::Undo);
+        assert_eq!(reader.view.source().to_string(), "கி அ");
+    }
+
+    #[test]
+    fn switching_locale_refreshes_offscreen_empty_cells_and_window_name() {
+        let mut reader = setup(&format!(
+            "{}| A | B |\n|---|---|\n|  | x |",
+            "Paragraph\n\n".repeat(40)
+        ));
+        let tree = reader.tree(1.);
+        let blank = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Blank"))
+            .unwrap()
+            .0;
+        reader.switch_language();
+        reader.frame();
+        let tree = reader.tree(1.);
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(id, node)| *id == blank && node.label() == Some("En blanco"))
+        );
+        assert!(tree.nodes.iter().any(
+            |(_, node)| node.role() == Role::Window && node.label() == Some("Sala de lectura")
+        ));
+    }
+
+    #[test]
+    fn translated_controls_fit_minimum_width() {
+        let mut reader = setup("one two three");
+        reader.resize(Size {
+            width: 340.,
+            height: 300.,
+        });
+        for language in 0..LANGUAGES.len() {
+            reader.set_language(language);
+            assert_eq!(
+                reader.window_title().contains("Reading room"),
+                language == 0
+            );
+            assert_controls_fit(&mut reader);
+        }
+        // Exercise expansion beyond the shipped translations.
+        reader.catalogs[1] = Some(Arc::new(
+            syna::l10n::Catalog::new("es", "edit = Editar texto", &[("Edit", None, "edit")])
+                .unwrap(),
+        ));
+        reader.set_language(1);
+        assert_controls_fit(&mut reader);
+        assert_eq!(
+            reader.ui.semantics(reader.caption).unwrap().name,
+            "Editar texto"
+        );
+    }
+
+    fn assert_controls_fit(reader: &mut Reader) {
+        reader.frame();
+        let title = reader.window_title();
+
+        for parent in [reader.status, reader.theme_button, reader.toggle] {
+            let area = reader.ui.layout.geometry(parent.0).unwrap().0;
+            for child in reader.ui.world.children(parent.0) {
+                let label = reader.ui.layout.label(child).unwrap();
+                let paragraph = label.paragraph.as_ref().unwrap();
+                assert_eq!(paragraph.missing, 0);
+                assert!(
+                    label.bounds.x >= area.x - 0.1
+                        && label.bounds.x + paragraph.size.width <= area.x + area.size.width + 0.1
+                        && paragraph.size.height <= area.size.height + 0.1,
+                    "{title} {:?} {:?} {:?}",
+                    area,
+                    label.bounds,
+                    paragraph.size
+                );
+            }
+        }
     }
 
     #[test]

@@ -16,8 +16,16 @@ mod editing;
 pub mod menu;
 use editing::height;
 use menu::{Menu, MessageCommand};
-fn summary(count: usize) -> String {
-    format!("{count} messages  ·  F2 to edit  ·  Right-click")
+const LANGUAGES: [(&str, &str); 5] = [
+    ("en", include_str!("../locales/source.ftl")),
+    ("es", include_str!("../locales/es.ftl")),
+    ("ta", include_str!("../locales/ta.ftl")),
+    ("ar", include_str!("../locales/ar.ftl")),
+    ("he", include_str!("../locales/he.ftl")),
+];
+
+fn summary_message(count: usize) -> syna::l10n::Message {
+    tr!("{count} messages  ·  F2 to edit  ·  Right-click")
 }
 pub const HEADER: f32 = 68.;
 const MESSAGES: [(&str, &str, Option<usize>); 8] = [
@@ -51,8 +59,11 @@ fn message(key: u64) -> (&'static str, &'static str, Option<usize>) {
     MESSAGES[key as usize % MESSAGES.len()]
 }
 fn fonts() -> Text {
-    let data: [Arc<[u8]>; 3] = [
+    let data: [Arc<[u8]>; 4] = [
         dejavu::sans::regular().into(),
+        include_bytes!("../../markdown-window/fonts/NotoSansTamil.ttf")
+            .as_slice()
+            .into(),
         epaint_default_fonts::HACK_REGULAR.into(),
         epaint_default_fonts::NOTO_EMOJI_REGULAR.into(),
     ];
@@ -219,6 +230,9 @@ pub struct Chat {
     edit_serial: u64,
     clipboard: Box<dyn syna::edit::Clipboard>,
     summary: Entity,
+    root: Entity,
+    language: usize,
+    catalogs: [Option<Arc<syna::l10n::Catalog>>; LANGUAGES.len()],
     pub menu: Option<Menu>,
     pending_menu: Option<(u64, [f32; 2])>,
     selection: Signal<Option<u64>>,
@@ -228,6 +242,32 @@ pub struct Chat {
     measure: Text,
 }
 impl Chat {
+    fn install_catalog(&mut self) {
+        let (locale, ftl) = LANGUAGES[self.language];
+        let catalog = self.catalogs[self.language].get_or_insert_with(|| {
+            Arc::new(
+                syna::l10n::Catalog::new(locale, ftl, include!("../locales/keys.rs"))
+                    .expect("chat catalog"),
+            )
+        });
+        self.ui
+            .world
+            .set(self.root, Localization::CATALOG, Some(Arc::clone(catalog)))
+            .unwrap();
+    }
+    pub fn window_title(&self) -> String {
+        format!("Syna  /  {}", self.localized(tr!("Field notes")))
+    }
+    pub fn switch_language(&mut self) {
+        self.language = (self.language + 1) % LANGUAGES.len();
+        self.install_catalog();
+    }
+    pub fn localized(&self, message: syna::l10n::Message) -> String {
+        self.ui
+            .translate(self.root, &message)
+            .expect("chat translation")
+    }
+
     pub fn new(count: usize) -> Self {
         let mut ui = Ui::default();
         // Layout uses logical pixels. Both renderers apply the device scale.
@@ -249,7 +289,8 @@ impl Chat {
         item(&mut ui, header.0, FlexItem::fixed(HEADER));
         fill(&mut ui, header.0, 0x0b1320ff);
         label(&mut ui, header, "#  field-notes", 20., 0x88e4cfff);
-        let summary = label(&mut ui, header, &summary(count), 12., 0xa7bad0ff);
+        let summary = label(&mut ui, header, "", 12., 0xa7bad0ff);
+        ui.bind_message(LabelHandle(summary), summary_message(count));
         let list = KeyedList::new(&mut ui);
         ui.world.attach(root.0, list.root.0).unwrap();
         ui.world
@@ -257,7 +298,7 @@ impl Chat {
             .unwrap();
         item(&mut ui, list.root.0, FlexItem::weighted(1.));
         let selection = ui.world.signal(None);
-        Self {
+        let mut chat = Self {
             ui,
             bridge: Default::default(),
             list,
@@ -270,6 +311,9 @@ impl Chat {
             edit_serial: 0,
             clipboard: Box::<editing::SystemClipboard>::default(),
             summary,
+            root: root.0,
+            language: 0,
+            catalogs: Default::default(),
             menu: None,
             pending_menu: None,
             selection,
@@ -280,7 +324,9 @@ impl Chat {
                 super::landscape::postcard(true),
             ],
             measure: fonts(),
-        }
+        };
+        chat.install_catalog();
+        chat
     }
     pub fn resize(&mut self, size: Size) {
         if size == self.size {
@@ -375,9 +421,9 @@ impl Chat {
             let body = self.body(key);
             let image = attachment.map_or("", |index| ALT[index]);
             let state = if self.saved.contains(&key) {
-                "Saved"
+                self.localized(tr!("Saved"))
             } else {
-                "Unsaved"
+                self.localized(tr!("Unsaved"))
             };
             format!("{sender}, {body} {image} · {state}")
         })
@@ -429,11 +475,11 @@ impl Chat {
                 .as_ref()
                 .is_some_and(|session| session.key == key)
             {
-                "  ·  Editing"
+                format!("  ·  {}", self.localized(tr!("Editing")))
             } else if self.saved.contains(&key) {
-                "  ·  Saved"
+                format!("  ·  {}", self.localized(tr!("Saved")))
             } else {
-                ""
+                String::new()
             };
             let title = format!("{}   /   {:06}{saved}", message(key).0, key + 1);
             self.ui.world.set(row.title, Label::TEXT, title).unwrap();

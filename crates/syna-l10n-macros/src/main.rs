@@ -248,3 +248,79 @@ fn checked_in_reader_catalog_matches_the_source() {
         include_str!("../../../examples/markdown-window/locales/keys.rs")
     );
 }
+
+#[test]
+fn chat_catalog_matches_widget_and_application_sources() {
+    let mut extracted = Extractor::default();
+    for (name, source) in [
+        (
+            "chat.rs",
+            include_str!("../../../examples/list-window/src/chat.rs"),
+        ),
+        (
+            "menu.rs",
+            include_str!("../../../examples/list-window/src/chat/menu.rs"),
+        ),
+        (
+            "accessibility.rs",
+            include_str!("../../../examples/list-window/src/accessibility.rs"),
+        ),
+        (
+            "widgets.rs",
+            include_str!("../../syna-widgets/src/accessibility.rs"),
+        ),
+    ] {
+        extracted
+            .scan(
+                source.parse().unwrap(),
+                name,
+                &source.lines().collect::<Vec<_>>(),
+            )
+            .unwrap();
+    }
+    assert_eq!(
+        extracted.emit(false).unwrap(),
+        include_str!("../../../examples/list-window/locales/source.ftl")
+    );
+    assert_eq!(
+        extracted.emit(true).unwrap(),
+        include_str!("../../../examples/list-window/locales/keys.rs")
+    );
+}
+
+#[test]
+fn translated_demo_catalogs_have_no_stale_or_missing_source_keys() {
+    use fluent_syntax::{ast::Entry, parser};
+    fn keys(resource: &str) -> BTreeSet<&str> {
+        parser::parse(resource)
+            .unwrap()
+            .body
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Entry::Message(message) if message.id.name.starts_with("msg-") => {
+                    Some(message.id.name)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+    for domain in ["list-window", "markdown-window"] {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples")
+            .join(domain)
+            .join("locales");
+        let source = std::fs::read_to_string(directory.join("source.ftl")).unwrap();
+        let current = keys(&source);
+        for locale in ["es", "ta", "ar", "he"] {
+            let resource =
+                std::fs::read_to_string(directory.join(format!("{locale}.ftl"))).unwrap();
+            let translated = keys(&resource);
+            let stale = translated.difference(&current).collect::<Vec<_>>();
+            let missing = current.difference(&translated).collect::<Vec<_>>();
+            assert!(
+                stale.is_empty() && missing.is_empty(),
+                "{domain}/{locale}.ftl — review stale IDs {stale:?}, their references and new keys {missing:?}"
+            );
+        }
+    }
+}

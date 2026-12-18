@@ -87,6 +87,14 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    pub fn locale(&self) -> String {
+        self.bundle.locales[0].to_string()
+    }
+
+    pub fn is_rtl(&self) -> bool {
+        self.bundle.locales[0].character_direction() == unic_langid::CharacterDirection::RTL
+    }
+
     /// Load generated Rust entries using the same evaluator as FTL files.
     pub fn from_table(locale: &str, table: Table<'_>) -> Result<Self, String> {
         let mut resource = String::new();

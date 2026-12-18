@@ -118,21 +118,9 @@ fn translate(
     if let Some(label) = &source.label {
         node.set_label(label.as_str());
         if cfg!(target_os = "macos")
-            && let (Some(name), Some(total)) = (&source.item_name, source.total)
+            && let Some(prefix) = &source.position_description
         {
-            if let Some(index) = source.position {
-                let selected = if source.selected == Some(true) {
-                    "Selected. "
-                } else {
-                    ""
-                };
-                node.set_label(format!(
-                    "{name} {} of {total}. {selected}{label}",
-                    index + 1
-                ));
-            } else {
-                node.set_label(format!("{total} {name}. {label}"));
-            }
+            node.set_label(format!("{prefix} {label}"));
         }
     }
     if let Some(text) = &source.value {

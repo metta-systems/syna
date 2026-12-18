@@ -1,0 +1,17 @@
+msg-delete-message-0ef3f2b08fca15a6 = מחיקת הודעה
+msg-edit-message-f2-f32d10c4a4714fda = עריכת הודעה  ·  F2
+msg-edit-message-position-of-total-4f67d330d42f1675 = עריכת הודעה { $position } מתוך { $total }
+msg-editing-6386ad3d428ebbf0 = בעריכה
+msg-field-notes-68ad34fca461022f = רשימות שטח
+msg-message-bdef601c60314b81 = הודעה
+msg-message-actions-f2daa959d1338538 = פעולות להודעה
+msg-messages-activate-to-toggle-saved-14d41b685a7e1b77 = הודעות. יש להפעיל כדי לשנות את מצב השמירה.
+msg-remove-from-saved-96c2f85e5418dc9d = הסרה מהשמורים
+msg-save-44faa273e1e873b5 = שמירה
+msg-saved-1c7d54e8dc6b3601 = נשמרה
+msg-unsaved-832220d71699ec12 = לא נשמרה
+msg-messages-f17b243c15acf9de = הודעות
+msg-count-messages-f2-to-edit-d2f6a4ed1faa95a3 = { $count } הודעות  ·  F2 לעריכה  ·  לחיצה ימנית
+msg-singular-position-of-total-85720df70bc00fa3 = { $singular } { $position } מתוך { $total }.
+msg-singular-position-of-total-selected-b6c8b52830abe798 = { $singular } { $position } מתוך { $total }. נבחרה.
+msg-total-plural-a61f54452429854c = { $total } { $plural }.

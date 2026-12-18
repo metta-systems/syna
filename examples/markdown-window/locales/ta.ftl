@@ -16,3 +16,6 @@ msg-count-words-69bce9b4ac203b5e = { $count ->
    *[other] { $count } சொற்கள்
 }
 msg-last-edited-by-author-c4f5f2c7cd11cbb9 = கடைசியாகத் திருத்தியவர் { $author }
+msg-editing-in-memory-esc-to-47c40033367ff30e = நினைவகத்தில் திருத்தம்  ·  பார்க்க Esc
+msg-reading-room-d8300d0accc94073 = வாசிப்பு அறை
+msg-reading-room-f2-to-edit-dee96ccfec4ced37 = வாசிப்பு அறை  ·  திருத்த F2

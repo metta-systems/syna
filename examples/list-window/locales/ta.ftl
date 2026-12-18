@@ -1,0 +1,17 @@
+msg-delete-message-0ef3f2b08fca15a6 = செய்தியை நீக்கு
+msg-edit-message-f2-f32d10c4a4714fda = திருத்து  ·  F2
+msg-edit-message-position-of-total-4f67d330d42f1675 = { $total } இல் { $position } ஆம் செய்தியைத் திருத்து
+msg-editing-6386ad3d428ebbf0 = திருத்தப்படுகிறது
+msg-field-notes-68ad34fca461022f = களக் குறிப்புகள்
+msg-message-bdef601c60314b81 = செய்தி
+msg-message-actions-f2daa959d1338538 = செய்தி செயல்கள்
+msg-messages-activate-to-toggle-saved-14d41b685a7e1b77 = செய்திகள். சேமிப்பு நிலையை மாற்றச் செயல்படுத்தவும்.
+msg-remove-from-saved-96c2f85e5418dc9d = சேமிப்பிலிருந்து நீக்கு
+msg-save-44faa273e1e873b5 = சேமி
+msg-saved-1c7d54e8dc6b3601 = சேமிக்கப்பட்டது
+msg-unsaved-832220d71699ec12 = சேமிக்கப்படவில்லை
+msg-messages-f17b243c15acf9de = செய்திகள்
+msg-count-messages-f2-to-edit-d2f6a4ed1faa95a3 = { $count } செய்திகள்  ·  திருத்த F2  ·  வலது கிளிக்
+msg-singular-position-of-total-85720df70bc00fa3 = { $total } இல் { $position } ஆம் { $singular }.
+msg-singular-position-of-total-selected-b6c8b52830abe798 = { $total } இல் { $position } ஆம் { $singular }. தேர்ந்தெடுக்கப்பட்டது.
+msg-total-plural-a61f54452429854c = { $total } { $plural }.

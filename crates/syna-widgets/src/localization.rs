@@ -47,6 +47,16 @@ impl Ui {
 
     pub fn bind_message(&mut self, label: LabelHandle, message: Message) {
         self.world
+            .bind(label.0, Label::LOCALE, move |context| {
+                Ok(context
+                    .property(label.0, Localization::CATALOG)?
+                    .map(|catalog| {
+                        syna_core::ParagraphLocale::new(&catalog.locale(), catalog.is_rtl())
+                    })
+                    .unwrap_or_default())
+            })
+            .expect("live label");
+        self.world
             .bind(label.0, Label::TEXT, move |context| {
                 let catalog = context.property(label.0, Localization::CATALOG)?;
                 match catalog {
@@ -96,7 +106,8 @@ fn scoped_catalog_updates_only_dependent_controls() {
     update(&mut ui);
     assert_eq!(ui.semantics(first.0).unwrap().name, "Guardar");
     assert_eq!(ui.semantics(second.0).unwrap().name, "Save");
-    assert_eq!(ui.binding_evaluations(), 1);
+    // The translated caption and its shaping locale are separate dependencies.
+    assert_eq!(ui.binding_evaluations(), 2);
     update(&mut ui);
     assert_eq!(ui.binding_evaluations(), 0);
 }

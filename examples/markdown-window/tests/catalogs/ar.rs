@@ -14,4 +14,7 @@
     ("msg-view-document-5de5bc2caaf6471a", "msg-view-document-5de5bc2caaf6471a = عرض المستند\n"),
     ("msg-count-words-69bce9b4ac203b5e", "msg-count-words-69bce9b4ac203b5e =\n    { $count ->\n        [zero] لا توجد كلمات\n        [one] كلمة واحدة\n        [two] كلمتان\n        [few] { $count } كلمات\n        [many] { $count } كلمة\u{64b}\n       *[other] { $count } كلمة\n    }\n"),
     ("msg-last-edited-by-author-c4f5f2c7cd11cbb9", "msg-last-edited-by-author-c4f5f2c7cd11cbb9 = آخر تعديل بواسطة { $author }\n"),
+    ("msg-editing-in-memory-esc-to-47c40033367ff30e", "msg-editing-in-memory-esc-to-47c40033367ff30e = التحرير في الذاكرة  ·  Esc للعرض\n"),
+    ("msg-reading-room-d8300d0accc94073", "msg-reading-room-d8300d0accc94073 = غرفة القراءة\n"),
+    ("msg-reading-room-f2-to-edit-dee96ccfec4ced37", "msg-reading-room-f2-to-edit-dee96ccfec4ced37 = غرفة القراءة  ·  F2 للتحرير\n"),
 ]

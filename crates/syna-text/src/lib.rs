@@ -66,7 +66,29 @@ pub enum FaceStyle {
     Emphasis,
     Monospace,
 }
+/// Explicit language and paragraph direction for translated UI. Ordinary
+/// document text defaults to first-strong direction, independent of the UI.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ParagraphLocale {
+    language: Option<parley::style::Language>,
+    direction: parley::BaseDirection,
+}
+
+impl ParagraphLocale {
+    pub fn new(language: &str, rtl: bool) -> Self {
+        Self {
+            language: language.parse().ok(),
+            direction: if rtl {
+                parley::BaseDirection::Rtl
+            } else {
+                parley::BaseDirection::Ltr
+            },
+        }
+    }
+}
+
 struct Cached {
+    locale: ParagraphLocale,
     styles: Vec<StyledRange>,
     text: Arc<str>,
     size: f32,
@@ -156,12 +178,25 @@ impl Text {
         width: f32,
         styles: &[StyledRange],
     ) -> Shaped {
+        self.styled_in(text, size, scale, width, styles, ParagraphLocale::default())
+    }
+
+    pub fn styled_in(
+        &mut self,
+        text: &str,
+        size: f32,
+        scale: f32,
+        width: f32,
+        styles: &[StyledRange],
+        locale: ParagraphLocale,
+    ) -> Shaped {
         assert!(width >= 0. && size > 0. && scale > 0. && (size * scale).is_finite());
         let index = self.cache.iter().position(|entry| {
             entry.size == size
                 && entry.scale == scale
                 && entry.text.as_ref() == text
                 && entry.styles == styles
+                && entry.locale == locale
         });
         let mut layout = if let Some(index) = index {
             let entry = self.cache.remove(index).unwrap();
@@ -181,6 +216,8 @@ impl Text {
             let mut builder = self
                 .context
                 .ranged_builder(&mut self.fonts, text, scale, false);
+            builder.set_base_direction(locale.direction);
+            builder.push_default(StyleProperty::Locale(locale.language));
             builder.push_default(self.families.as_slice());
             builder.push_default(StyleProperty::FontSize(size));
             builder.push_default(OverflowWrap::Anywhere);
@@ -229,6 +266,7 @@ impl Text {
             }
             self.stats.bytes += bytes;
             self.cache.push_front(Cached {
+                locale,
                 styles: styles.to_vec(),
                 text: text.into(),
                 size,
@@ -354,6 +392,38 @@ mod tests {
         assert_eq!(empty.size.width, 0.);
         assert!(empty.ink.is_none());
     }
+    #[test]
+    fn locale_and_base_direction_are_part_of_the_shaping_cache_key() {
+        let mut engine = engine(1024 * 1024);
+        for (language, rtl) in [("en", false), ("es", false), ("he", true), ("he", false)] {
+            let shaped = engine.styled_in(
+                "report.txt",
+                16.,
+                1.,
+                200.,
+                &[],
+                ParagraphLocale::new(language, rtl),
+            );
+            assert_eq!(shaped.layout.is_rtl(), rtl);
+        }
+        assert_eq!(engine.stats().shapes, 4);
+        assert!(
+            engine
+                .styled_in(
+                    "report.txt",
+                    16.,
+                    1.,
+                    200.,
+                    &[],
+                    ParagraphLocale::new("he", true)
+                )
+                .layout
+                .is_rtl()
+        );
+        assert_eq!(engine.stats().hits, 1);
+        assert!(!engine.shaped("report.txt", 16., 1., 200.).layout.is_rtl());
+    }
+
     #[test]
     fn cursor_map_survives_reflow_and_eviction() {
         let mut text = engine(32768);

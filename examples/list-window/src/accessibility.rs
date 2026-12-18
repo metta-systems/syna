@@ -4,6 +4,7 @@ use syna::{
     a11y::Request,
     accesskit::Update,
     commands::{self, Status},
+    l10n::tr,
     widgets::accessibility::{ListEditor, ListRequest},
 };
 
@@ -19,7 +20,11 @@ impl Chat {
             view: &session.view,
             placement: self.editor_placement()?,
             local: self.editor_local_bounds()?,
-            name: format!("Edit message {} of {}", item.index + 1, state.total),
+            name: self.localized(tr!(
+                "Edit message {position} of {total}",
+                position = item.index + 1,
+                total = state.total
+            )),
         })
     }
 
@@ -27,30 +32,31 @@ impl Chat {
         let list = self.list.accessibility(
             &self.ui,
             self.semantics(),
-            "Messages. Activate to toggle saved status.",
-            "Message",
-            "messages",
+            &self.localized(tr!("Messages. Activate to toggle saved status.")),
+            &self.localized(tr!("Message")),
+            &self.localized(tr!("messages")),
             self.accessible_editor(),
         );
         let menu = self.menu.map(|menu| {
             self.ui.accessible_menu(
                 menu.root.0,
-                "Message actions",
+                &self.localized(tr!("Message actions")),
                 menu.buttons
                     .iter()
                     .zip(ITEMS)
                     .map(|(button, (command, name))| {
                         (
                             button.0,
-                            name.into(),
+                            self.localized(name()),
                             commands::status(self, button.0, &command) == Status::Enabled,
                         )
                     }),
             )
         });
+        let title = self.localized(tr!("Field notes"));
         self.ui.accessibility(
             &mut self.bridge.window,
-            "Field notes",
+            &title,
             core::iter::once(list).chain(menu),
         );
         self.bridge.update(scale)

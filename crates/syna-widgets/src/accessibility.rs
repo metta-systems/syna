@@ -299,7 +299,15 @@ impl KeyedList {
         plural: &str,
         editor: Option<ListEditor<'_>>,
     ) -> Subtree {
+        use syna_l10n::tr;
+        let describe = |message| {
+            ui.translate(self.root.0, &message)
+                .or_else(|_| message.english())
+                .ok()
+        };
+        let total = state.total;
         let mut list = Node::new(Role::ListBox);
+        list.position_description = describe(tr!("{total} {plural}."));
         list.set_label(name);
         list.item_name = Some(plural.into());
         list.total = Some(state.total);
@@ -325,6 +333,12 @@ impl KeyedList {
             }
             let id = NodeId(u128::from(item.key) + 1);
             let mut node = Node::new(Role::ListBoxOption);
+            let position = item.index + 1;
+            node.position_description = describe(if state.selected == Some(item.key) {
+                tr!("{singular} {position} of {total}. Selected.")
+            } else {
+                tr!("{singular} {position} of {total}.")
+            });
             node.item_name = Some(singular.into());
             node.total = Some(state.total);
             node.set_label(item.name);

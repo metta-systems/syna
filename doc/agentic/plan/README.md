@@ -4,7 +4,7 @@ See the [active plan](../implementation-plan.md) for open checks and [phase 29](
 
 ## Acceptance review
 
-Reviewed 2026-12-18. `just build`, `just clippy` and `cargo test --workspace --locked --all-features` passed. The suite reported 214 passes and one ignored profiling benchmark. Native presentation, profiling and GPU comparisons below rely on the linked phase records. This review did not rerun them.
+Reviewed 2026-12-18. `just build`, `just clippy` and `cargo test --workspace --locked --all-features` passed. After the localization follow-up the suite reported 223 passes and one ignored profiling benchmark. Native presentation, profiling and GPU comparisons below rely on the linked phase records. This review did not rerun them.
 
 | Phases | Evidence and disposition |
 | --- | --- |
@@ -18,7 +18,7 @@ Reviewed 2026-12-18. `just build`, `just clippy` and `cargo test --workspace --l
 | 25 | Retire reversal, removal, reduced motion and return-to-idle checks. Independent motion through stalls passed. Frame pacing remains in phase 29. |
 | 26 and 26.1 | [Diagnostics](26.1-inspection.md#verification) explain reflow and compare compiled-out, detached and recording costs. [Tests](../../../crates/syna-inspect/tests/inspection.rs) cover dead owners, unmount and retained edges. When both endpoints survive, callers must register the expected release. |
 | 27 | Independent mounts, action routing, inspector projection and native cell metadata passed. [Spoken navigation](../implementation-plan.md#native-editing-and-accessibility) remains open. |
-| 28 | [Five-language tests](28-localization.md#host-results) cover source bytes, selection, IME, undo, focus, captions, accessible names, link hits and fresh RTL pixels. See [remaining implementation and verification](../implementation-plan.md#28-localization). |
+| 28 | [Five-language tests](28-localization.md#host-results) cover source bytes, selection, IME, undo, focus, captions, accessible names, link hits and fresh RTL pixels. [Follow-up checks](28-localization.md#localization-follow-up) cover shaping, two views, RTL navigation, Tamil editing and chat. [External verification](../implementation-plan.md#28-localization) remains open. |
 
 ## Host phase records
 

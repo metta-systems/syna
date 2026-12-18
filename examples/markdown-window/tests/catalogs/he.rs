@@ -14,4 +14,7 @@
     ("msg-view-document-5de5bc2caaf6471a", "msg-view-document-5de5bc2caaf6471a = הצגת המסמך\n"),
     ("msg-count-words-69bce9b4ac203b5e", "msg-count-words-69bce9b4ac203b5e =\n    { $count ->\n        [one] מילה אחת\n       *[other] { $count } מילים\n    }\n"),
     ("msg-last-edited-by-author-c4f5f2c7cd11cbb9", "msg-last-edited-by-author-c4f5f2c7cd11cbb9 =\n    { $gender ->\n        [female] { $author } ערכה לאחרונה\n        [male] { $author } ערך לאחרונה\n       *[other] עריכה אחרונה של { $author }\n    }\n"),
+    ("msg-editing-in-memory-esc-to-47c40033367ff30e", "msg-editing-in-memory-esc-to-47c40033367ff30e = עריכה בזיכרון  ·  Esc לתצוגה\n"),
+    ("msg-reading-room-d8300d0accc94073", "msg-reading-room-d8300d0accc94073 = חדר קריאה\n"),
+    ("msg-reading-room-f2-to-edit-dee96ccfec4ced37", "msg-reading-room-f2-to-edit-dee96ccfec4ced37 = חדר קריאה  ·  F2 לעריכה\n"),
 ]

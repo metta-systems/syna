@@ -20,3 +20,6 @@ msg-last-edited-by-author-c4f5f2c7cd11cbb9 = { $gender ->
     [male] { $author } ערך לאחרונה
    *[other] עריכה אחרונה של { $author }
 }
+msg-editing-in-memory-esc-to-47c40033367ff30e = עריכה בזיכרון  ·  Esc לתצוגה
+msg-reading-room-d8300d0accc94073 = חדר קריאה
+msg-reading-room-f2-to-edit-dee96ccfec4ced37 = חדר קריאה  ·  F2 לעריכה

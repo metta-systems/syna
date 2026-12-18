@@ -1,0 +1,17 @@
+msg-delete-message-0ef3f2b08fca15a6 = Eliminar mensaje
+msg-edit-message-f2-f32d10c4a4714fda = Editar mensaje  ·  F2
+msg-edit-message-position-of-total-4f67d330d42f1675 = Editar mensaje { $position } de { $total }
+msg-editing-6386ad3d428ebbf0 = Editando
+msg-field-notes-68ad34fca461022f = Notas de campo
+msg-message-bdef601c60314b81 = Mensaje
+msg-message-actions-f2daa959d1338538 = Acciones del mensaje
+msg-messages-activate-to-toggle-saved-14d41b685a7e1b77 = Mensajes. Activa para guardar o quitar de guardados.
+msg-remove-from-saved-96c2f85e5418dc9d = Quitar de guardados
+msg-save-44faa273e1e873b5 = Guardar
+msg-saved-1c7d54e8dc6b3601 = Guardado
+msg-unsaved-832220d71699ec12 = Sin guardar
+msg-messages-f17b243c15acf9de = mensajes
+msg-count-messages-f2-to-edit-d2f6a4ed1faa95a3 = { $count } mensajes  ·  F2 para editar  ·  Clic derecho
+msg-singular-position-of-total-85720df70bc00fa3 = { $singular } { $position } de { $total }.
+msg-singular-position-of-total-selected-b6c8b52830abe798 = { $singular } { $position } de { $total }. Seleccionado.
+msg-total-plural-a61f54452429854c = { $total } { $plural }.

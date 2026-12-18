@@ -154,11 +154,7 @@ impl App {
         if self.ime != self.reader.view.editing() {
             self.ime = self.reader.view.editing();
             window.set_ime_allowed(self.ime);
-            window.set_title(if self.ime {
-                "Syna  /  Editing in memory  ·  Esc to view"
-            } else {
-                "Syna  /  Reading room  ·  F2 to edit"
-            });
+            window.set_title(&self.reader.window_title());
         }
         if let Some(rect) = self.reader.view.caret() {
             window.set_ime_cursor_area(
@@ -211,7 +207,7 @@ impl ApplicationHandler<Wake> for App {
             events
                 .create_window(
                     Window::default_attributes()
-                        .with_title("Syna  /  Reading room")
+                        .with_title(self.reader.window_title())
                         .with_visible(false)
                         .with_inner_size(LogicalSize::new(1000, 760))
                         .with_min_inner_size(LogicalSize::new(340, 300)),
@@ -522,6 +518,7 @@ impl ApplicationHandler<Wake> for App {
                         }
                         Key::Named(NamedKey::F5) => {
                             self.reader.switch_language();
+                            window.set_title(&self.reader.window_title());
                             return self.draw(false);
                         }
                         Key::Named(NamedKey::F4) => {

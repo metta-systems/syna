@@ -12,6 +12,7 @@ pub use layout::{FrameStats, LabelOutput, Layout, UpdateError, VirtualList};
 #[cfg(feature = "inspect")]
 pub use layout::{LayoutEvent, LayoutTrace};
 pub use syna_layout::{Constraints, Measurement, Rect, Size, WindowSize};
+pub use syna_text::ParagraphLocale;
 pub use syna_world::schedule::{NonConvergent, Scheduler};
 mod style;
 pub use style::{Decorations, TextStyle, Tooltip, passes};
@@ -26,11 +27,13 @@ pub use syna_world::{
 #[derive(Debug, Clone, Default)]
 pub struct Label {
     text: Local<String>,
+    locale: Local<ParagraphLocale>,
 }
 
 impl Component for Label {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
         registry.register(Self::TEXT);
+        registry.register(Self::LOCALE);
     }
 }
 
@@ -46,11 +49,22 @@ static LABEL_TEXT: Property<Label, String> = Property {
 };
 
 impl Label {
+    pub const LOCALE: &'static Property<Self, ParagraphLocale> = &Property {
+        name: "paragraph locale",
+        read: |label| &label.locale,
+        write: |label| &mut label.locale,
+        default: None,
+        inherit: false,
+        validate: |_| true,
+        equal: PartialEq::eq,
+        affects: passes::TEXT | passes::MEASURE | passes::PAINT,
+    };
     pub const TEXT: &'static Property<Self, String> = &LABEL_TEXT;
 
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: Local::Value(text.into()),
+            ..Default::default()
         }
     }
 

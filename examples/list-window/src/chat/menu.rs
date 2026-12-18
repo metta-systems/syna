@@ -7,14 +7,15 @@ pub enum MessageCommand {
     Edit,
 }
 pub type Operation = Command<MessageCommand>;
-pub const ITEMS: [(Operation, &str); 4] = [
-    (Command::Save, "Save"),
-    (
-        Command::Custom(MessageCommand::RemoveSaved),
-        "Remove from saved",
-    ),
-    (Command::Delete, "Delete message"),
-    (Command::Custom(MessageCommand::Edit), "Edit message  ·  F2"),
+pub const ITEMS: [(Operation, fn() -> syna::l10n::Message); 4] = [
+    (Command::Save, || tr!("Save")),
+    (Command::Custom(MessageCommand::RemoveSaved), || {
+        tr!("Remove from saved")
+    }),
+    (Command::Delete, || tr!("Delete message")),
+    (Command::Custom(MessageCommand::Edit), || {
+        tr!("Edit message  ·  F2")
+    }),
 ];
 
 #[derive(Clone, Copy)]
@@ -118,7 +119,7 @@ impl Chat {
             .unwrap();
         fill(&mut self.ui, root.0, 0x08111eff);
         let buttons = ITEMS.map(|(command, name)| {
-            let button = root.button(&mut self.ui, name);
+            let button = root.localized_button(&mut self.ui, name());
             item(&mut self.ui, button.0, FlexItem::fixed(38.));
             let enabled = commands::status(self, button.0, &command) == Status::Enabled;
             self.ui
@@ -228,9 +229,7 @@ impl Responder<MessageCommand> for Chat {
                     }
                     self.count -= 1;
                     self.ui
-                        .world
-                        .set(self.summary, Label::TEXT, summary(self.count))
-                        .unwrap();
+                        .bind_message(LabelHandle(self.summary), summary_message(self.count));
                 }
                 return;
             }

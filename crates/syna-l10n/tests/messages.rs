@@ -157,3 +157,48 @@ fn raw_source_supports_nested_selectors_and_named_attributes() {
         "Read only"
     );
 }
+
+#[test]
+fn rtl_sentence_isolates_a_latin_filename() {
+    let filename = "report-2026.md";
+    let catalog = Catalog::new(
+        "ar",
+        "saved = تم حفظ { $filename } بنجاح.",
+        &[("Saved {filename}", None, "saved")],
+    )
+    .unwrap();
+    assert!(catalog.is_rtl());
+    assert_eq!(
+        catalog.format(&tr!("Saved {filename}")).unwrap(),
+        "تم حفظ \u{2068}report-2026.md\u{2069} بنجاح."
+    );
+}
+
+#[test]
+fn edited_source_requires_migrating_translations_and_fluent_references() {
+    let keys = [("Save document", None, "new-save"), ("Hint", None, "hint")];
+    let stale = Catalog::new("es", "old-save = Guardar\nhint = Pulse { old-save }", &keys).unwrap();
+    assert_eq!(
+        stale.format(&tr!("Save document")).unwrap(),
+        "Save document"
+    );
+    let broken = Catalog::new(
+        "es",
+        "new-save = Guardar documento\nhint = Pulse { old-save }",
+        &keys,
+    )
+    .unwrap();
+    assert!(broken.format(&tr!("Hint")).is_err());
+    let migrated = Catalog::new(
+        "es",
+        "new-save = Guardar documento\nhint = Pulse { new-save }",
+        &keys,
+    )
+    .unwrap();
+    assert!(
+        migrated
+            .format(&tr!("Hint"))
+            .unwrap()
+            .contains("Guardar documento")
+    );
+}

@@ -88,6 +88,8 @@ pub struct Node {
     pub selection: Option<TextSelection>,
     pub position: Option<usize>,
     pub total: Option<usize>,
+    /// Localized prefix for clients that cannot report virtual set positions.
+    pub position_description: Option<String>,
     pub item_name: Option<String>,
     pub scroll: Option<(f64, f64)>,
 }
@@ -114,6 +116,7 @@ impl Node {
             selection: None,
             position: None,
             total: None,
+            position_description: None,
             item_name: None,
             scroll: None,
         }
@@ -149,7 +152,7 @@ pub fn byte_offset(text: &str, index: usize) -> Option<usize> {
         .chain(core::iter::once(text.len()))
         .nth(index)
 }
-/// With a stable revision, supply visible geometry and changed text values.
+/// With a stable revision, supply visible geometry and changed labels and text values.
 /// The child graph, labels, actions and roles stay fixed. Omitted nodes lose
 /// bounds and retain their text. Change the revision for structural changes.
 pub struct Subtree {
@@ -240,6 +243,10 @@ impl Window {
                     if node.bounds.is_some() {
                         stored.bounds = node.bounds;
                         mount.visible.push(id);
+                        self.changed.push(id);
+                    }
+                    if node.label.is_some() && stored.label != node.label {
+                        stored.label = node.label;
                         self.changed.push(id);
                     }
                     if node.value.is_some() && stored.value != node.value {
