@@ -172,6 +172,16 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
     pub fn links(&self, key: Node<K>) -> Option<&Links<K>> {
         self.entries.get(&key).map(|entry| &entry.links)
     }
+    #[cfg(feature = "inspect")]
+    pub fn nodes(&self) -> impl Iterator<Item = (Node<K>, &Links<K>, bool)> {
+        self.entries.iter().map(|(&key, entry)| {
+            (
+                key,
+                &entry.links,
+                self.dirty.contains(&key) || self.sources.contains(&key),
+            )
+        })
+    }
     pub fn stats(&self) -> Stats {
         Stats {
             nodes: self.entries.len(),

@@ -164,6 +164,31 @@ impl<C: Component, T: Clone + 'static> Field<C, T> {
 }
 
 impl<C: Component, T: Clone + 'static> Registered for Field<C, T> {
+    #[cfg(feature = "inspect")]
+    fn inspect(&self, world: &World, entity: Entity, visit: &mut dyn FnMut(FieldView<'_>)) {
+        let component = world.get::<C>(entity);
+        let property = self.id();
+        let bound = world.bindings.writers.contains_key(&(entity, property));
+        if component.is_none() && !self.descriptor.inherit && !bound {
+            return;
+        }
+        let local = match self.local(component) {
+            Local::Inherit => "inherit",
+            Local::Reset => "reset",
+            Local::Value(_) => "literal",
+            Local::Styled(_) => "style",
+        };
+        let resolved = self.resolve(world, entity, component);
+        visit(FieldView {
+            component: core::any::type_name::<C>(),
+            property,
+            local,
+            value: resolved.as_ref().map(|result| &result.value as &dyn Any),
+            source: resolved.as_ref().map(|result| result.source),
+            bound,
+            affects: self.descriptor.affects,
+        });
+    }
     fn id(&self) -> PropertyId {
         self.descriptor.id()
     }

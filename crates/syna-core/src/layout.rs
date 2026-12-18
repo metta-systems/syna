@@ -66,6 +66,8 @@ struct Node {
 
 #[derive(Default)]
 struct State {
+    #[cfg(feature = "inspect")]
+    inspection: Option<LayoutTrace>,
     text: Option<(Text, f32)>,
     nodes: HashMap<Entity, Node>,
     labels: HashMap<Entity, LabelOutput>,
@@ -97,6 +99,45 @@ fn changes_hit_geometry(change: &crate::PropertyChange) -> bool {
             && change.previous.is_some() != change.current.is_some())
 }
 
+#[cfg(feature = "inspect")]
+#[derive(Debug)]
+pub enum LayoutEvent {
+    Property(crate::PropertyChange),
+    Tree(TreeEdit),
+    Pass(Entity, u32),
+    Measured(Entity, f32),
+}
+#[cfg(feature = "inspect")]
+#[derive(Default)]
+pub struct LayoutTrace {
+    pub events: Vec<LayoutEvent>,
+    pub dropped: usize,
+}
+#[cfg(feature = "inspect")]
+fn record(trace: &mut Option<LayoutTrace>, event: LayoutEvent) {
+    if let Some(trace) = trace {
+        if trace.events.len() < 4096 {
+            trace.events.push(event);
+        } else {
+            trace.dropped += 1;
+        }
+    }
+}
+#[cfg(feature = "inspect")]
+impl Layout {
+    /// Start one observation across both layout and widget presentation passes.
+    pub fn begin_trace(&mut self) {
+        let trace = self.state.inspection.get_or_insert_with(Default::default);
+        trace.events.clear();
+        trace.dropped = 0;
+    }
+    pub fn trace(&self) -> Option<&LayoutTrace> {
+        self.state.inspection.as_ref()
+    }
+    pub fn stop_trace(&mut self) {
+        self.state.inspection = None;
+    }
+}
 impl Layout {
     /// A pending presentation edit can move a control before the next layout pass.
     /// In that interval, consumers must read live placements without caching them.
@@ -265,6 +306,8 @@ impl Layout {
         }
         for edit in world.drain_tree_edits() {
             self.sizing = None;
+            #[cfg(feature = "inspect")]
+            record(&mut state.inspection, LayoutEvent::Tree(edit));
             stats.tree_changed = true;
             match edit {
                 TreeEdit::Spawn(entity) => scheduler.invalidate(entity, MEASURE),
@@ -316,6 +359,8 @@ impl Layout {
             {
                 node.resized = true;
             }
+            #[cfg(feature = "inspect")]
+            record(&mut state.inspection, LayoutEvent::Property(change.clone()));
             scheduler.invalidate(change.entity, change.affects);
             if change.affects == 0 {
                 stats.metadata.push(change);
@@ -334,6 +379,8 @@ impl Layout {
                     begin_pass(pass);
                     previous_pass = pass;
                 }
+                #[cfg(feature = "inspect")]
+                record(&mut state.inspection, LayoutEvent::Pass(entity, pass));
                 *visits += 1;
                 match pass {
                     TEXT => work.invalidate(entity, MEASURE),
@@ -676,6 +723,11 @@ impl State {
             height: f32::INFINITY,
         };
         let metric = if let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER) {
+            #[cfg(feature = "inspect")]
+            record(
+                &mut self.inspection,
+                LayoutEvent::Measured(entity, available.width),
+            );
             stats.measured += 1;
             self.solve(world, entity, container.value, available, stats)
                 .0
@@ -723,6 +775,11 @@ impl State {
                     .styled(&text.value, size, *scale, width, &styles)
                     .paragraph;
                 node.shaped = Some((node.revision, available.width, paragraph));
+                #[cfg(feature = "inspect")]
+                record(
+                    &mut self.inspection,
+                    LayoutEvent::Measured(entity, available.width),
+                );
                 stats.measured += 1;
             } else {
                 node.shaped = None;
@@ -767,6 +824,11 @@ impl State {
         if reused {
             stats.cache_hits += 1;
         } else {
+            #[cfg(feature = "inspect")]
+            record(
+                &mut self.inspection,
+                LayoutEvent::Measured(entity, available.width),
+            );
             stats.measured += 1;
         }
         node.measured

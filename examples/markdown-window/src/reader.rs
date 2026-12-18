@@ -10,7 +10,7 @@ use syna_markdown::{InlineKind, Kind};
 use syna_markdown_view::MarkdownView;
 
 const FOOTER: f32 = 64.;
-fn fonts() -> Text {
+pub(crate) fn fonts() -> Text {
     let data: [Arc<[u8]>; 6] = [
         dejavu::sans::regular().into(),
         dejavu::sans::bold().into(),
@@ -101,6 +101,8 @@ fn animate(ui: &mut Ui, entity: Entity) {
         .unwrap();
 }
 pub struct Reader {
+    #[cfg(feature = "inspect")]
+    pub history: Option<syna::inspect::History>,
     pub presentation: Presentation,
     live: bool,
     pub ui: Ui,
@@ -185,7 +187,15 @@ impl Reader {
         let (theme_button, _) = control("Theme", Some(14.), None, 82., 15.);
         let (type_button, _) = control("Aa", Some(102.), None, 48., 16.);
         animate(&mut ui, toggle.0);
+        // Keep the caption legible when the theme changes.
+        ui.world
+            .bind(caption, TextStyle::COLOR, move |context| {
+                context.property(root.0, Theme::SURFACE)
+            })
+            .unwrap();
         Self {
+            #[cfg(feature = "inspect")]
+            history: None,
             presentation: Presentation::default(),
             live: false,
             root,
@@ -210,6 +220,10 @@ impl Reader {
         }
     }
     pub fn switch_colors(&mut self) {
+        #[cfg(feature = "inspect")]
+        if let Some(history) = &mut self.history {
+            history.action = "palette";
+        }
         self.dark = !self.dark;
         let preset = if self.dark {
             Colors::DARK
@@ -219,6 +233,10 @@ impl Reader {
         preset.apply(&mut self.ui.world).unwrap();
     }
     pub fn switch_type(&mut self) {
+        #[cfg(feature = "inspect")]
+        if let Some(history) = &mut self.history {
+            history.action = "text scale";
+        }
         self.large = !self.large;
         self.ui
             .world
@@ -247,6 +265,9 @@ impl Reader {
             ),
         ] {
             fill(&mut self.ui, part.0, background);
+            if part == self.toggle {
+                continue;
+            }
             let label = self.ui.world.children(part.0).next().unwrap();
             self.ui
                 .world
@@ -255,6 +276,18 @@ impl Reader {
         }
     }
     pub fn edit(&mut self, operation: Operation) -> bool {
+        #[cfg(feature = "inspect")]
+        if let Some(history) = &mut self.history {
+            history.action = match &operation {
+                Command::Custom(Edit::Insert(_)) => "insert",
+                Command::Custom(Edit::Newline) => "newline",
+                Command::Custom(Edit::Backspace) => "backspace",
+                Command::Undo => "undo",
+                Command::Redo => "redo",
+                Command::Paste => "paste",
+                _ => "command",
+            };
+        }
         self.view.focus(&mut self.ui);
         self.view
             .command(&mut self.ui, operation, &mut self.clipboard)
@@ -463,6 +496,10 @@ impl Reader {
         now: Duration,
         reduced: bool,
     ) -> (Option<Transaction>, syna::core::FrameStats) {
+        #[cfg(feature = "inspect")]
+        if self.history.is_some() {
+            self.ui.layout.begin_trace();
+        }
         self.ui.reduced_motion = reduced;
         self.ui
             .world
@@ -510,7 +547,35 @@ impl Reader {
             .extractor
             .extract_at(&self.ui.world, &self.ui.layout, &stats, now, reduced)
             .unwrap();
+        #[cfg(feature = "inspect")]
+        if let Some(history) = &mut self.history {
+            let subject = Self::inspection_subject(&self.view, &self.ui.world);
+            history.capture(
+                subject,
+                &self.ui.layout,
+                &stats,
+                &self.extractor,
+                transaction.as_ref(),
+            );
+        }
         (transaction, stats)
+    }
+    #[cfg(feature = "inspect")]
+    pub fn inspection_subject(view: &MarkdownView, world: &World) -> syna::inspect::Subject {
+        let byte = view.display_selection().1.byte;
+        let blocks = &view.document().blocks;
+        let index = blocks
+            .partition_point(|block| block.source.start <= byte)
+            .saturating_sub(1);
+        let block = blocks.get(index).map(|_| view.key(index));
+        let label = block
+            .and_then(|key| view.list().mounted(key))
+            .and_then(|row| world.children(row).next());
+        syna::inspect::Subject {
+            block,
+            label,
+            bytes: view.source().len_bytes(),
+        }
     }
     pub fn watch_controls(&mut self) {
         self.live = true;
@@ -1314,7 +1379,18 @@ mod editing_tests {
             .unwrap();
         ui.update(rect, Duration::ZERO).unwrap();
         let old = first.root();
+        #[cfg(feature = "inspect")]
+        let previous = syna::inspect::Graph::capture(&ui.world);
         first.unmount(&mut ui);
+        #[cfg(feature = "inspect")]
+        {
+            assert_eq!(previous.stale(&ui.world).len(), 1);
+            assert!(
+                syna::inspect::Graph::capture(&ui.world)
+                    .stale(&ui.world)
+                    .is_empty()
+            );
+        }
         ui.update(rect, Duration::ZERO).unwrap();
         assert!(!ui.world.contains(old));
         assert_eq!(ui.world.binding_stats().edges, 0);

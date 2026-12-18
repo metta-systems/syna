@@ -7,3 +7,6 @@ publish.workspace = true
 [[bench]]
 name = "bindings"
 harness = false
+
+[features]
+inspect = []

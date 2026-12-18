@@ -4,6 +4,8 @@ use core::marker::PhantomData;
 use std::collections::HashMap;
 
 pub(super) trait Registered: Any {
+    #[cfg(feature = "inspect")]
+    fn inspect(&self, world: &World, entity: Entity, visit: &mut dyn FnMut(FieldView<'_>));
     fn id(&self) -> PropertyId;
     fn valid(&self, component: &dyn Any) -> bool;
     fn edited(
@@ -129,5 +131,32 @@ impl World {
         }
         self.bindings.changed(&changes.events[start..]);
         self.changes = changes;
+    }
+}
+
+#[cfg(feature = "inspect")]
+pub struct FieldView<'a> {
+    pub component: &'static str,
+    pub property: PropertyId,
+    pub local: &'static str,
+    pub value: Option<&'a dyn Any>,
+    pub source: Option<Source>,
+    pub bound: bool,
+    pub affects: u32,
+}
+#[cfg(feature = "inspect")]
+impl World {
+    pub fn component_names(&self, entity: Entity) -> impl Iterator<Item = &'static str> {
+        self.stores
+            .values()
+            .filter(move |_| self.contains(entity))
+            .filter_map(move |store| store.attached_type(entity))
+    }
+    pub fn inspect_fields(&self, entity: Entity, mut visit: impl FnMut(FieldView<'_>)) {
+        if self.contains(entity) {
+            for field in self.properties.fields.values().flatten() {
+                field.inspect(self, entity, &mut visit);
+            }
+        }
     }
 }

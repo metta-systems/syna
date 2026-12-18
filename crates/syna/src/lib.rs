@@ -47,6 +47,8 @@ pub use syna_core as core;
 pub use syna_edit as edit;
 pub use syna_extract as extract;
 pub use syna_input as input;
+#[cfg(feature = "inspect")]
+pub use syna_inspect as inspect;
 pub use syna_layout as layout;
 pub use syna_layout_absolute as absolute;
 pub use syna_layout_flex as flex;

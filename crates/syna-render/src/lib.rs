@@ -169,7 +169,8 @@ impl Worker {
                     let Ok(message) = receiver.recv() else { break };
                     Some(message)
                 };
-                if message.is_none() && hidden.load(Ordering::Relaxed) {
+                let autonomous = message.is_none();
+                if autonomous && hidden.load(Ordering::Relaxed) {
                     deadline = None;
                     continue;
                 }
@@ -220,6 +221,12 @@ impl Worker {
                             break;
                         }
                     }
+                }
+                // Rounded samples may already match the endpoint. Keep the
+                // deadline, but reserve empty draws for explicit exposes.
+                if autonomous && damage.is_empty() {
+                    previous = sample.map(|(scene, _)| scene);
+                    continue;
                 }
                 let result = render(current, &damage, &ops);
                 previous = sample.map(|(scene, _)| scene);

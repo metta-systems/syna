@@ -1,0 +1,11 @@
+[package]
+name = "syna-inspect"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-core = { workspace = true, features = ["inspect"] }
+syna-world = { workspace = true, features = ["inspect"] }
+syna-scene.workspace = true
+syna-extract.workspace = true

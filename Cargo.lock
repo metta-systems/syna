@@ -1503,6 +1503,7 @@ dependencies = [
  "dejavu",
  "epaint_default_fonts",
  "syna",
+ "syna-live-inspector",
  "syna-markdown",
  "syna-markdown-view",
  "winit",
@@ -2684,6 +2685,7 @@ dependencies = [
  "syna-edit",
  "syna-extract",
  "syna-input",
+ "syna-inspect",
  "syna-layout",
  "syna-layout-absolute",
  "syna-layout-flex",
@@ -2748,6 +2750,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-inspect"
+version = "0.1.0"
+dependencies = [
+ "syna-core",
+ "syna-extract",
+ "syna-scene",
+ "syna-world",
+]
+
+[[package]]
 name = "syna-layout"
 version = "0.1.0"
 dependencies = [
@@ -2781,6 +2793,15 @@ name = "syna-layout-stack"
 version = "0.1.0"
 dependencies = [
  "syna-layout",
+]
+
+[[package]]
+name = "syna-live-inspector"
+version = "0.1.0"
+dependencies = [
+ "dejavu",
+ "syna",
+ "winit",
 ]
 
 [[package]]

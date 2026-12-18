@@ -168,6 +168,8 @@ impl Markers {
 }
 
 pub(super) trait ErasedStore: core::any::Any {
+    #[cfg(feature = "inspect")]
+    fn attached_type(&self, entity: Entity) -> Option<&'static str>;
     fn detach(&mut self, entity: Entity);
 }
 
@@ -183,6 +185,10 @@ enum Backing<T> {
 }
 
 impl<T: Component> ErasedStore for Store<T> {
+    #[cfg(feature = "inspect")]
+    fn attached_type(&self, entity: Entity) -> Option<&'static str> {
+        self.get(entity).map(|_| core::any::type_name::<T>())
+    }
     fn detach(&mut self, entity: Entity) {
         self.remove(entity);
     }

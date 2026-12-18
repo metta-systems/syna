@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-Host phases 1–25 are complete. Continue with [phase 26 — developer tools](../implementation-plan.md#26-developer-tools). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+Host phases 1–26 are complete. Continue with [phase 27 — localization](../implementation-plan.md#27-localization). The [research review](../research-coverage.md) explains the outstanding gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Completed host milestones
 
@@ -34,6 +34,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [23. Custom components](23-custom-components.md) | Mount independent document views and edit Markdown with contextual syntax reveal and Ropey history |
 | [24. Styling and themes](24-styling-and-themes.md) | Switch inherited colors and text size while preserving component overrides and editor state |
 | [25. Declarative animations](25-declarative-animations.md) | Reverse typed timelines and animate translated controls independently during UI stalls |
+| [26. Developer tools](26-developer-tools.md) | Inspect live entities and bindings, replay an edit and match layout changes to renderer damage |
 
 ## Decisions
 

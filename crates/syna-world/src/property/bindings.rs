@@ -200,6 +200,10 @@ impl World {
         result.map(|_| ())
     }
 
+    #[cfg(feature = "inspect")]
+    pub fn binding_nodes(&self) -> impl Iterator<Item = (Node<Target>, &Links<Target>, bool)> {
+        self.bindings.graph.nodes()
+    }
     pub fn binding_stats(&self) -> Stats {
         self.bindings.graph.stats()
     }

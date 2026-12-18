@@ -15,3 +15,9 @@ accesskit_winit = "0.29.2"
 syna-markdown.workspace = true
 syna-markdown-view.workspace = true
 arboard = { version = "3.6.1", default-features = false }
+
+syna-live-inspector = { workspace = true, optional = true }
+
+[features]
+inspect = ["syna/inspect"]
+live-inspector = ["inspect", "dep:syna-live-inspector"]

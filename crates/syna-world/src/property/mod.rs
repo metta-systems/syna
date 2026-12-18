@@ -6,6 +6,8 @@ mod resolution;
 
 use crate::{Component, Entity, World};
 pub use descriptor::*;
+#[cfg(feature = "inspect")]
+pub use registry::FieldView;
 pub(crate) use registry::Properties;
 pub use registry::PropertyRegistry;
 use registry::Registered;

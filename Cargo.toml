@@ -1,5 +1,7 @@
 [workspace]
 members = [
+    "crates/syna-live-inspector",
+    "crates/syna-inspect",
     "crates/syna",
     "crates/syna-animation",
     "crates/syna-commands",
@@ -36,6 +38,8 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+syna-live-inspector = { path = "crates/syna-live-inspector" }
+syna-inspect = { path = "crates/syna-inspect" }
 syna = { path = "crates/syna" }
 syna-animation = { path = "crates/syna-animation" }
 syna-commands = { path = "crates/syna-commands" }

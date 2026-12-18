@@ -9,6 +9,8 @@ pub use paint::{Background, Bitmap, PaintGeometry, PaintStyle};
 pub use syna_paint as painting;
 mod layout;
 pub use layout::{FrameStats, LabelOutput, Layout, UpdateError, VirtualList};
+#[cfg(feature = "inspect")]
+pub use layout::{LayoutEvent, LayoutTrace};
 pub use syna_layout::{Constraints, Measurement, Rect, Size, WindowSize};
 pub use syna_world::schedule::{NonConvergent, Scheduler};
 mod style;

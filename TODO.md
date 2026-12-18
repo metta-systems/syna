@@ -1,3 +1,6 @@
+Developer qol:
+- live reloading/hotreload
+
 Declarative UI:
 - parsing slint/glade/qt declarative formats and mapping them to our widgets layouts
 - parsing dioxus rsx!/view! macros

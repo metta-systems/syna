@@ -41,6 +41,14 @@ impl Extractor {
     pub fn visited(&self) -> usize {
         self.visited
     }
+    /// All current visuals of this generation in role order.
+    pub fn visuals(&self, entity: Entity) -> impl Iterator<Item = (VisualRole, VisualId)> + '_ {
+        self.roles
+            .get(&entity)
+            .into_iter()
+            .flatten()
+            .map(|(&role, &id)| (role, id))
+    }
     pub fn id(&self, entity: Entity, role: VisualRole) -> Option<VisualId> {
         self.roles.get(&entity)?.get(&role).copied()
     }

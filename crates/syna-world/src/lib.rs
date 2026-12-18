@@ -233,3 +233,6 @@ impl World {
             })
     }
 }
+
+#[cfg(feature = "inspect")]
+pub use property::FieldView;

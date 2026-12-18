@@ -5,6 +5,7 @@ use syna::{Size, render::cpu_frame_scaled, scene::Scene, wgpu::Gpu};
 pub fn run(use_gpu: bool) {
     for (width, height, scale) in [(1000., 760., 1.), (480., 600., 1.5)] {
         let mut reader = Reader::new(format!("{SAMPLE}\n\n").repeat(10));
+        recording(&mut reader);
         let size = Size { width, height };
         let pixels = ((width * scale) as u32, (height * scale) as u32);
         let mut gpu = use_gpu.then(|| Gpu::offscreen(pixels.0, pixels.1).unwrap());
@@ -239,6 +240,7 @@ pub fn typing() {
             })
             .collect::<String>();
         let mut reader = Reader::new(text);
+        recording(&mut reader);
         reader.resize(Size {
             width: 860.,
             height: 600.,
@@ -367,4 +369,108 @@ pub fn gpu_stall() {
         intervals[count * 95 / 100],
         intervals[count * 99 / 100]
     );
+}
+
+#[cfg(feature = "inspect")]
+fn inspection_fixture(record: bool) -> Reader {
+    use syna::{
+        Command,
+        edit::{Caret, Edit},
+        inspect::{Damage, History},
+    };
+    let mut reader = Reader::new("One short paragraph in the editor\n\nAnother paragraph".into());
+    reader.history = record.then(|| History::new(8));
+    reader.resize(Size {
+        width: 340.,
+        height: 420.,
+    });
+    let mut scene = Scene::default();
+    let mut frame = |reader: &mut Reader| {
+        let journal = reader.frame().unwrap();
+        let damage = scene.apply(&journal).unwrap();
+        let _image = cpu_frame_scaled(&scene, 340, 420, 1.);
+        if let Some(history) = &mut reader.history {
+            history.rendered(Damage::new(scene.epoch, false, &damage));
+        }
+        reader.extractor.retire_through(scene.epoch);
+    };
+    frame(&mut reader);
+    reader.toggle();
+    let end = Caret::at(5);
+    reader.edit(Command::Custom(Edit::Select {
+        anchor: end,
+        focus: end,
+    }));
+    frame(&mut reader);
+    reader.edit(Command::Custom(Edit::Insert("W".into())));
+    frame(&mut reader);
+    reader.edit(Command::Custom(Edit::Newline));
+    frame(&mut reader);
+    reader.switch_colors();
+    frame(&mut reader);
+    reader
+}
+
+#[cfg(feature = "inspect")]
+pub fn inspect() {
+    use syna::inspect::Graph;
+    let reader = inspection_fixture(true);
+    for record in reader.history.as_ref().unwrap().frames() {
+        println!("{}", record.lines().join("\n"));
+    }
+    let graph = Graph::capture(&reader.ui.world);
+    println!(
+        "{} binding nodes   {} stale",
+        graph.nodes.len(),
+        graph.stale(&reader.ui.world).len()
+    );
+}
+
+#[cfg(all(test, feature = "inspect"))]
+#[test]
+fn keystroke_wrap_replacement_and_paint_are_distinct_and_read_only() {
+    use syna::core::passes;
+    let reader = inspection_fixture(true);
+    let baseline = inspection_fixture(false);
+    let history = reader.history.as_ref().unwrap();
+    let frames = history.frames();
+    let edit = &frames[2];
+    assert_eq!(edit.action, "insert");
+    assert_eq!(edit.after.bytes, edit.before.bytes + 1);
+    assert_eq!(edit.before.label, edit.after.label);
+    assert!(
+        edit.causes
+            .iter()
+            .any(|(name, mask)| *name == "text" && mask & passes::MEASURE != 0)
+    );
+    assert_ne!(edit.passes & passes::EXTRACT, 0);
+    assert!(edit.measured_width.is_some());
+    assert!(edit.bounds.unwrap().size.height > frames[1].bounds.unwrap().size.height);
+    assert!(
+        edit.damage
+            .unwrap()
+            .region
+            .unwrap()
+            .intersect(edit.bounds.unwrap())
+            .is_some()
+    );
+    assert!(!edit.visuals.is_empty());
+    assert!(frames[3].removed && frames[3].after.label != edit.after.label);
+    assert_eq!(frames[4].counts, (0, 0));
+    assert_eq!(frames[4].passes & passes::MEASURE, 0);
+    assert_eq!(reader.view.selection(), baseline.view.selection());
+    assert_eq!(reader.ui.input().focus(), baseline.ui.input().focus());
+    assert_eq!(
+        reader.ui.world.binding_stats(),
+        baseline.ui.world.binding_stats()
+    );
+    let image = |reader: &Reader| cpu_frame_scaled(reader.extractor.scene(), 340, 420, 1.);
+    assert!(image(&reader).data_as_u8_slice() == image(&baseline).data_as_u8_slice());
+}
+
+fn recording(_reader: &mut Reader) {
+    #[cfg(feature = "inspect")]
+    if std::env::args().any(|arg| arg == "--record") {
+        _reader.history = Some(syna::inspect::History::new(120));
+    }
 }

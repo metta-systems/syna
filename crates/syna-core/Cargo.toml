@@ -17,3 +17,10 @@ harness = false
 [[bench]]
 name = "layout"
 harness = false
+
+[features]
+inspect = ["syna-world/inspect"]
+
+[[bench]]
+name = "inspection"
+harness = false

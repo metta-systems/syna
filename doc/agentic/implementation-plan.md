@@ -1,6 +1,6 @@
 # Host implementation plan
 
-Continue with [phase 26](#26-developer-tools). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
+Continue with [phase 27](#27-localization). Use one [Markdown viewer and editor](adr/0025-markdown-demo.md) to exercise the toolkit across phases. Keep the counter and chat timeline as regression fixtures. [Completed milestones and measurements](plan/README.md) remain available separately.
 
 ## Working agreement
 
@@ -60,6 +60,8 @@ Describe transitions, sequences, parallel tracks and easing. Define interruption
 **Check** animate the outline and editing controls, reverse a transition midway, remove its owner and verify reduced motion and return to idle.
 
 ## 26. Developer tools
+
+Completed under [ADR 0033](adr/0033-inspection.md). See the [inspector walkthrough and profiling results](plan/26-developer-tools.md#host-walkthrough).
 
 Inspect live entities, effective properties, dependency edges and layout bounds. Trace a keystroke from document mutation through invalidation to the painted region.
 

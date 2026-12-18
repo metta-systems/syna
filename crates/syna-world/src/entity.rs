@@ -11,3 +11,10 @@ pub struct Entity {
 }
 
 const _: () = assert!(size_of::<Entity>() == 8);
+
+#[cfg(feature = "inspect")]
+impl Entity {
+    pub fn identity(self) -> (u32, u32) {
+        (self.index, self.generation.get())
+    }
+}

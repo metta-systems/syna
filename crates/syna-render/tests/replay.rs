@@ -619,3 +619,39 @@ fn timeline_respects_queue_budget_and_occlusion_catches_up_on_expose() {
         u32::MAX
     );
 }
+
+#[test]
+fn unchanged_timer_samples_skip_draws_but_an_explicit_expose_still_presents() {
+    use syna_animation::{Rgba, Timing, Track};
+    use syna_scene::Motion;
+    let id = Ids::default().allocate();
+    let (sender, receiver) = mpsc::channel();
+    let mut worker = Worker::spawn(
+        1,
+        4096,
+        || {},
+        move |_, damage, _| {
+            sender.send(damage.len()).unwrap();
+            Ok(())
+        },
+    );
+    let hold = Track::new(worker.elapsed(), Rgba(42)).then(Rgba(42), Timing::millis(80));
+    let motion = Motion {
+        color: Some(hold),
+        ..Default::default()
+    };
+    worker
+        .offer(delta(
+            1,
+            vec![Op::Create(id, panel(42)), Op::Motion(id, motion.into())],
+        ))
+        .unwrap();
+    assert!(receiver.recv_timeout(Duration::from_secs(2)).unwrap() > 0);
+    assert!(matches!(worker.poll(), Some(Event::Applied { .. })));
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_millis(110)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    worker.request_redraw();
+    assert_eq!(receiver.recv_timeout(Duration::from_secs(2)).unwrap(), 0);
+}

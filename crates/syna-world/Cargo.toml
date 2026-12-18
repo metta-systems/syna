@@ -14,3 +14,6 @@ harness = false
 
 [dependencies]
 syna-reactive.workspace = true
+
+[features]
+inspect = ["syna-reactive/inspect"]

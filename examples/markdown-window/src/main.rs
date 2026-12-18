@@ -30,6 +30,8 @@ use winit::{
 #[derive(Debug)]
 enum Wake {
     Credit,
+    #[cfg(feature = "live-inspector")]
+    Damage(syna::inspect::Damage),
     Geometry,
     Show,
     Presented,
@@ -46,6 +48,10 @@ impl From<accesskit_winit::Event> for Wake {
 }
 
 struct App {
+    #[cfg(feature = "live-inspector")]
+    inspector: Option<syna_live_inspector::Inspector>,
+    #[cfg(feature = "live-inspector")]
+    inspecting: Arc<core::sync::atomic::AtomicBool>,
     reader: Reader,
     window: Option<Arc<Window>>,
     worker: Option<Worker>,
@@ -67,6 +73,27 @@ struct App {
 }
 
 impl App {
+    #[cfg(feature = "live-inspector")]
+    fn toggle_inspector(&mut self, events: &ActiveEventLoop) {
+        if self.inspector.take().is_some() {
+            self.inspecting.store(false, Ordering::Relaxed);
+            self.reader.history = None;
+            self.reader.ui.layout.stop_trace();
+        } else {
+            let inspector = syna_live_inspector::Inspector::open(events, reader::fonts()).unwrap();
+            inspector.refresh();
+            self.inspector = Some(inspector);
+            let mut history = syna::inspect::History::new(120);
+            if self.reader.extractor.scene().epoch != 0 {
+                history.attach(Reader::inspection_subject(
+                    &self.reader.view,
+                    &self.reader.ui.world,
+                ));
+            }
+            self.reader.history = Some(history);
+            self.inspecting.store(true, Ordering::Relaxed);
+        }
+    }
     fn draw(&mut self, redraw: bool) {
         let Some(worker) = self.worker.as_mut() else {
             return;
@@ -90,6 +117,12 @@ impl App {
             height: logical.height,
         });
         let delta = self.reader.frame_at(worker.elapsed(), self.reduced).0;
+        #[cfg(feature = "live-inspector")]
+        if delta.is_some()
+            && let Some(inspector) = &self.inspector
+        {
+            inspector.refresh();
+        }
         if delta.is_some() {
             self.reader.watch_controls();
         }
@@ -174,13 +207,15 @@ impl ApplicationHandler<Wake> for App {
         let mut awaiting_presentation = true;
         let smoke = self.smoke;
         let feedback = self.reader.presentation.clone();
+        #[cfg(feature = "live-inspector")]
+        let inspecting = self.inspecting.clone();
         self.worker = Some(Worker::spawn_with_retirement(
             2,
             2 * 1024 * 1024,
             move || {
                 let _ = credit.send_event(Wake::Credit);
             },
-            move |scene, damage, _| {
+            move |scene, damage, _ops| {
                 let size = physical.load(Ordering::Relaxed);
                 let next = ((size >> 32) as u32, size as u32);
                 if next != extent {
@@ -190,6 +225,14 @@ impl ApplicationHandler<Wake> for App {
                 }
                 let scale = extent.0 as f32 / scene.items()[0].bounds.size.width;
                 let retired = gpu.draw_scaled(scene, Some(damage), scale)?;
+                #[cfg(feature = "live-inspector")]
+                if inspecting.load(Ordering::Relaxed) {
+                    let _ = display.send_event(Wake::Damage(syna::inspect::Damage::new(
+                        scene.epoch,
+                        _ops.is_empty(),
+                        damage,
+                    )));
+                }
                 if gpu.last_draw_presented() && feedback.publish(scene) {
                     let _ = display.send_event(Wake::Geometry);
                 }
@@ -208,6 +251,10 @@ impl ApplicationHandler<Wake> for App {
             },
         ));
         self.window = Some(window);
+        #[cfg(feature = "live-inspector")]
+        if std::env::args().any(|arg| arg == "--inspect") {
+            self.toggle_inspector(events);
+        }
         self.draw(true);
         if self.smoke {
             let proxy = self.proxy.clone();
@@ -234,6 +281,17 @@ impl ApplicationHandler<Wake> for App {
                     .as_mut()
                     .unwrap()
                     .update_if_active(|| self.reader.tree(window.scale_factor()));
+            }
+            #[cfg(feature = "live-inspector")]
+            Wake::Damage(damage) => {
+                if let (Some(history), Some(inspector)) =
+                    (&mut self.reader.history, &self.inspector)
+                {
+                    history.rendered(damage);
+                    if !damage.redraw {
+                        inspector.refresh();
+                    }
+                }
             }
             Wake::Credit => {
                 while let Some(event) = worker.poll() {
@@ -308,7 +366,27 @@ impl ApplicationHandler<Wake> for App {
         }
     }
 
-    fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, _events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        #[cfg(feature = "live-inspector")]
+        if let Some(inspector) = &mut self.inspector
+            && id == inspector.id()
+        {
+            if !inspector
+                .event(
+                    event,
+                    &self.reader.ui.world,
+                    &self.reader.ui.layout,
+                    self.reader.history.as_ref().unwrap(),
+                )
+                .unwrap()
+            {
+                self.toggle_inspector(_events);
+            }
+            return;
+        }
+        if self.window.as_ref().is_none_or(|window| window.id() != id) {
+            return;
+        }
         if self.worker.is_none() {
             return;
         }
@@ -353,6 +431,11 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
                 if !event.repeat {
                     match &event.logical_key {
+                        #[cfg(feature = "live-inspector")]
+                        Key::Named(NamedKey::F12) => {
+                            self.toggle_inspector(_events);
+                            return;
+                        }
                         Key::Named(NamedKey::F3) => {
                             self.reader.switch_colors();
                             return self.draw(false);
@@ -452,10 +535,24 @@ impl ApplicationHandler<Wake> for App {
 const SAMPLE: &str = include_str!("../sample.md");
 fn main() {
     let reduced = std::env::args().any(|arg| arg == "--reduced-motion");
-    let argument = std::env::args()
-        .skip(1)
-        .find(|arg| arg != "--reduced-motion");
+    let argument = std::env::args().skip(1).find(|arg| {
+        arg != "--reduced-motion"
+            && !(cfg!(feature = "inspect") && arg == "--record")
+            && !(cfg!(feature = "live-inspector") && arg == "--inspect")
+    });
     let source = match argument.as_deref() {
+        #[cfg(feature = "inspect")]
+        Some("--inspect-trace") => return replay::inspect(),
+        #[cfg(not(feature = "live-inspector"))]
+        Some("--inspect") => {
+            eprintln!("Enable the live-inspector feature to open the inspector window.");
+            return;
+        }
+        #[cfg(not(feature = "inspect"))]
+        Some("--inspect-trace" | "--record") => {
+            eprintln!("Enable the inspect feature to record a trace.");
+            return;
+        }
         Some("--gpu-stall") => return replay::gpu_stall(),
         Some("--typing") => return replay::typing(),
         Some("--gpu-replay") => return replay::run(true),
@@ -467,6 +564,10 @@ fn main() {
     };
     let events = EventLoop::<Wake>::with_user_event().build().unwrap();
     let mut app = App {
+        #[cfg(feature = "live-inspector")]
+        inspector: None,
+        #[cfg(feature = "live-inspector")]
+        inspecting: Arc::default(),
         reader: Reader::new(source),
         window: None,
         adapter: None,
@@ -490,5 +591,18 @@ fn main() {
     if app.smoke {
         assert!(app.presented, "missing startup frame");
         assert!(app.resized, "missing resize");
+        #[cfg(feature = "live-inspector")]
+        if let Some(inspector) = app.inspector {
+            assert!(inspector.presented(), "missing inspector frame");
+            assert!(
+                app.reader
+                    .history
+                    .unwrap()
+                    .frames()
+                    .iter()
+                    .any(|record| record.damage.is_some())
+            );
+            println!("Inspector presented and received renderer damage");
+        }
     }
 }
