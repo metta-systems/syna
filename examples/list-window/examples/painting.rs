@@ -462,8 +462,15 @@ fn replay(scale: f32, use_gpu: bool) {
         );
     }
 }
+/// Exercise painting and damage tracking.
+#[derive(argh::FromArgs)]
+struct Options {
+    /// also render on the GPU
+    #[argh(switch)]
+    gpu: bool,
+}
 fn main() {
-    let gpu = std::env::args().any(|arg| arg == "--gpu");
+    let Options { gpu } = argh::from_env();
     for scale in [1., 1.5] {
         replay(scale, gpu);
     }

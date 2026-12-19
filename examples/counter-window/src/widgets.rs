@@ -178,7 +178,7 @@ pub fn check_startup(data: &[u8], width: u32, scale: f32) {
     assert!((141..186).any(|y| (134..275).any(|x| pixel(x, y)[0] > 160)));
 }
 
-pub fn replay(gpu: bool) -> Result<(), String> {
+pub fn replay(gpu: bool, record: bool) -> Result<(), String> {
     use crate::{HEIGHT, WIDTH, input};
     let mut counter = WidgetCounter::default();
     let mut scene = syna::scene::Scene::default();
@@ -270,7 +270,7 @@ pub fn replay(gpu: bool) -> Result<(), String> {
                 }
             }
         }
-        if std::env::args().nth(1).as_deref() == Some("--record") && matches!(step, 0 | 15) {
+        if record && matches!(step, 0 | 15) {
             std::fs::write(
                 format!("target/widgets-{step}.png"),
                 cpu.into_png().unwrap(),
@@ -284,7 +284,7 @@ pub fn replay(gpu: bool) -> Result<(), String> {
 
 #[test]
 fn widget_cpu_trace() {
-    replay(false).unwrap();
+    replay(false, false).unwrap();
 }
 
 #[cfg(test)]

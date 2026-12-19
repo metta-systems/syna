@@ -168,16 +168,33 @@ pub fn verify<A: HeadlessApp>(
     Ok(())
 }
 
-/// Call before creating any host window or event loop.
+/// Standalone entry point for applications with only a replay CLI.
+/// Applications with other options should parse once and call [run_script].
 pub fn cli<A: HeadlessApp>(create: impl FnMut() -> A) -> Result<(), String> {
-    let arguments = std::env::args_os().skip(2).collect::<Vec<_>>();
-    let [script, output] = arguments.as_slice() else {
-        return Err("usage: --headless SCRIPT.kdl OUTPUT_DIRECTORY".into());
-    };
-    let source = fs::read_to_string(script)
-        .map_err(|error| format!("{}: {error}", Path::new(script).display()))?;
+    /// Verify a headless replay and save its captures.
+    #[derive(argh::FromArgs)]
+    struct Options {
+        /// input KDL script
+        #[argh(option, long = "headless")]
+        script: std::path::PathBuf,
+        /// capture directory
+        #[argh(positional)]
+        output: std::path::PathBuf,
+    }
+    let options: Options = argh::from_env();
+    run_script(create, &options.script, &options.output)
+}
+
+/// Execute a parsed script path before creating a host window or event loop.
+pub fn run_script<A: HeadlessApp>(
+    create: impl FnMut() -> A,
+    script: &Path,
+    output: &Path,
+) -> Result<(), String> {
+    let source =
+        fs::read_to_string(script).map_err(|error| format!("{}: {error}", script.display()))?;
     let steps = parse(&source)?;
-    verify(create, &steps, Some(Path::new(output)))?;
+    verify(create, &steps, Some(output))?;
     println!("Verified {} steps across two independent runs", steps.len());
     Ok(())
 }

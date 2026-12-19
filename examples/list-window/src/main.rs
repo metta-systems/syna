@@ -516,24 +516,60 @@ impl ApplicationHandler<Wake> for App {
         events.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }
-fn main() {
-    let argument = std::env::args().nth(1);
-    if argument.as_deref() == Some("--headless") {
+/// Run the list window.
+#[derive(argh::FromArgs)]
+struct Options {
+    /// run the native smoke test
+    #[argh(switch)]
+    smoke: bool,
+    /// replay on the GPU
+    #[argh(switch)]
+    gpu_replay: bool,
+    /// replay on the CPU
+    #[argh(switch)]
+    replay: bool,
+    /// run a headless KDL script and write captures to OUTPUT
+    #[argh(option, arg_name = "script")]
+    headless: Option<std::path::PathBuf>,
+    /// capture directory for --headless
+    #[argh(positional)]
+    output: Option<std::path::PathBuf>,
+}
+fn main() -> Result<(), String> {
+    let options: Options = argh::from_env();
+    if [
+        options.smoke,
+        options.gpu_replay,
+        options.replay,
+        options.headless.is_some(),
+    ]
+    .into_iter()
+    .filter(|enabled| *enabled)
+    .count()
+        > 1
+    {
+        return Err("choose one run mode".into());
+    }
+    if let Some(script) = options.headless {
+        let output = options.output.ok_or("--headless requires SCRIPT OUTPUT")?;
         #[cfg(feature = "headless")]
-        let result = syna::headless::cli(Chat::headless);
+        return syna::headless::run_script(Chat::headless, &script, &output);
         #[cfg(not(feature = "headless"))]
-        let result: Result<(), String> = Err("rebuild with --features headless".into());
-        if let Err(error) = result {
-            eprintln!("{error}");
-            std::process::exit(1);
+        {
+            let _ = (script, output);
+            return Err("rebuild with --features headless".into());
         }
-        return;
     }
-    if argument.as_deref() == Some("--gpu-replay") {
-        return replay::gpu();
+    if options.output.is_some() {
+        return Err("unexpected output directory without --headless".into());
     }
-    if argument.as_deref() == Some("--replay") {
-        return replay::run();
+    if options.gpu_replay {
+        replay::gpu();
+        return Ok(());
+    }
+    if options.replay {
+        replay::run();
+        return Ok(());
     }
     let events = EventLoop::<Wake>::with_user_event().build().unwrap();
     let mut app = App {
@@ -548,7 +584,7 @@ fn main() {
         modifiers: Modifiers::default(),
         start: Instant::now(),
         presented: false,
-        smoke: argument.as_deref() == Some("--smoke"),
+        smoke: options.smoke,
         hidden: false,
         retry: None,
         ime_allowed: false,
@@ -565,6 +601,7 @@ fn main() {
         );
         assert!(app.chat.caret_bounds().is_some());
     }
+    Ok(())
 }
 
 #[cfg(test)]

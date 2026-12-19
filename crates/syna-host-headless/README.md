@@ -13,7 +13,7 @@ Run `just host-headless` for the [shared client](../../examples/host/src/lib.rs)
 
 ## Rust integration
 
-Enable the `headless` feature of `syna`. Implement `HeadlessApp` using your normal input handlers and frame update. Override `semantics` for custom providers. Create a fresh app each time with fixed data and a private `MemoryClipboard`. Call `cli(factory)` before opening a window, or use typed steps directly.
+Enable the `headless` feature of `syna`. Implement `HeadlessApp` using your normal input handlers and frame update. Override `semantics` for custom providers. Create a fresh app each time with fixed data and a private `MemoryClipboard`. For a replay-only binary, call `cli(factory)`. It uses `argh` to handle `--headless SCRIPT OUTPUT`, help and usage errors. In a multi-mode application, parse the arguments once and call `run_script(factory, &script, &output)` before opening a window.
 
 ```rust
 use syna::headless::{HeadlessApp, Step, verify};

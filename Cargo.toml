@@ -55,6 +55,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+argh = { version = "0.1.19", default-features = false, features = ["help"] }
 markdown-common = { path = "examples/markdown-common" }
 syna-components = { path = "crates/syna-components" }
 syna-contracts = { path = "crates/syna-contracts" }

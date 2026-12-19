@@ -17,13 +17,32 @@ fn generated() -> Document {
     include!(concat!(env!("OUT_DIR"), "/toolbar.rs"))
 }
 
-fn description() -> Result<Document, Box<dyn std::error::Error>> {
+/// Mount a declarative UI.
+#[derive(argh::FromArgs)]
+struct Options {
+    /// use the generated composition example
+    #[argh(switch)]
+    composition: bool,
+    /// runtime .syna file
+    #[argh(positional)]
+    path: Option<String>,
+}
+fn description(options: Options) -> Result<Document, Box<dyn std::error::Error>> {
+    if options.composition && options.path.is_some() {
+        return Err("choose --composition or a file".into());
+    }
+    if options.composition && !cfg!(feature = "generated") {
+        return Err("--composition requires generated".into());
+    }
+    if options.path.is_some() && !cfg!(feature = "runtime") {
+        return Err("file loading requires runtime".into());
+    }
     #[cfg(feature = "generated")]
-    if std::env::args().nth(1).as_deref() == Some("--composition") {
+    if options.composition {
         return Ok(include!(concat!(env!("OUT_DIR"), "/composition.rs")));
     }
     #[cfg(feature = "runtime")]
-    if let Some(path) = std::env::args().nth(1) {
+    if let Some(path) = options.path {
         return Ok(syna_declarative::syntax::parse(
             &path,
             &std::fs::read_to_string(&path)?,
@@ -89,7 +108,7 @@ fn bounds() -> Rect {
     }
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let document = description()?;
+    let document = description(argh::from_env())?;
     let (mut ui, parent, title, dirty) = setup();
     let mut registry = registry(title, dirty);
     let model = composition::install(&mut registry, bounds().size.width);

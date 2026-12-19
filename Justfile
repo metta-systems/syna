@@ -97,4 +97,4 @@ markdown-compare:
         cargo run --release "${flags[@]}" -- --compare "$output"
         cargo run --release "${flags[@]}" -- --headless examples/markdown-common/keyboard.kdl "$output/keyboard"
     done
-    python3 examples/markdown-common/compare.py target/markdown-comparison/ecs target/markdown-comparison/runtime target/markdown-comparison/generated
+    cargo run --release --locked -p markdown-common --example compare -- target/markdown-comparison/ecs target/markdown-comparison/runtime target/markdown-comparison/generated

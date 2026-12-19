@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+argh.workspace = true
 syna-host-winit = { workspace = true, optional = true }
 markdown-common.workspace = true
 syna-text-field.workspace = true

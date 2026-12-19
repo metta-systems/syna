@@ -41,7 +41,7 @@ fn check_pixels(pixels: &[u8]) {
         "missing glyphs"
     );
 }
-fn replay(gpu: bool) -> Result<(), String> {
+fn replay(gpu: bool, record: bool) -> Result<(), String> {
     let mut counter = Counter::default();
     let mut scene = Scene::default();
     let mut renderer = if gpu {
@@ -62,7 +62,7 @@ fn replay(gpu: bool) -> Result<(), String> {
         let pixels = cpu_frame(&scene, WIDTH as u16, HEIGHT as u16);
         let elapsed = start.elapsed();
         check_pixels(pixels.data_as_u8_slice());
-        if std::env::args().nth(1).as_deref() == Some("--record") {
+        if record {
             std::fs::write(
                 format!("target/counter-{}.png", scene.epoch),
                 pixels.into_png().unwrap(),
@@ -541,30 +541,88 @@ impl ApplicationHandler<Action> for App {
         }
     }
 }
+/// Run the counter window.
+#[derive(argh::FromArgs)]
+struct Options {
+    /// run the native smoke test
+    #[argh(switch)]
+    smoke: bool,
+    /// save CPU reference frames
+    #[argh(switch)]
+    record: bool,
+    /// replay animation
+    #[argh(switch)]
+    motion: bool,
+    /// trace layout changes
+    #[argh(switch)]
+    layout: bool,
+    /// run the widget CPU replay
+    #[argh(switch)]
+    cpu: bool,
+    /// run offscreen GPU checks
+    #[argh(switch)]
+    offscreen: bool,
+    /// reduce animation
+    #[argh(switch)]
+    reduced_motion: bool,
+    /// run a headless KDL script and write captures to OUTPUT
+    #[argh(option, arg_name = "script")]
+    headless: Option<std::path::PathBuf>,
+    /// capture directory for --headless
+    #[argh(positional)]
+    output: Option<std::path::PathBuf>,
+}
 fn main() -> Result<(), String> {
-    match std::env::args().nth(1).as_deref() {
-        #[cfg(not(feature = "headless"))]
-        Some("--headless") => return Err("rebuild with --features headless".into()),
+    let options: Options = argh::from_env();
+    if [
+        options.smoke,
+        options.record,
+        options.motion,
+        options.layout,
+        options.cpu,
+        options.offscreen,
+        options.headless.is_some(),
+    ]
+    .into_iter()
+    .filter(|enabled| *enabled)
+    .count()
+        > 1
+    {
+        return Err("choose one run mode".into());
+    }
+    if let Some(script) = options.headless {
+        let output = options.output.ok_or("--headless requires SCRIPT OUTPUT")?;
         #[cfg(feature = "headless")]
-        Some("--headless") => return syna::headless::cli(widgets::WidgetCounter::default),
-        Some("--record") => {
-            replay(false)?;
-            return widgets::replay(false);
+        return syna::headless::run_script(widgets::WidgetCounter::default, &script, &output);
+        #[cfg(not(feature = "headless"))]
+        {
+            let _ = (script, output);
+            return Err("rebuild with --features headless".into());
         }
-        Some("--motion") => return widgets::animation::replay(false),
-        Some("--layout") => {
-            widgets::resize_trace();
-            return Ok(());
-        }
-        Some("--cpu") => return widgets::replay(false),
-        Some("--offscreen") => {
-            damage::replay(Some(Gpu::offscreen(64, 48)?))?;
-            replay(true)?;
-            widgets::scaled_frames(true)?;
-            widgets::animation::replay(true)?;
-            return widgets::replay(true);
-        }
-        _ => {}
+    }
+    if options.output.is_some() {
+        return Err("unexpected output directory without --headless".into());
+    }
+    if options.record {
+        replay(false, true)?;
+        return widgets::replay(false, true);
+    }
+    if options.motion {
+        return widgets::animation::replay(false);
+    }
+    if options.layout {
+        widgets::resize_trace();
+        return Ok(());
+    }
+    if options.cpu {
+        return widgets::replay(false, false);
+    }
+    if options.offscreen {
+        damage::replay(Some(Gpu::offscreen(64, 48)?))?;
+        replay(true, false)?;
+        widgets::scaled_frames(true)?;
+        widgets::animation::replay(true)?;
+        return widgets::replay(true, false);
     }
     let events = EventLoop::with_user_event()
         .build()
@@ -574,7 +632,7 @@ fn main() -> Result<(), String> {
         window: None,
         limits: None,
         worker: None,
-        counter: WidgetCounter::live(std::env::args().any(|arg| arg == "--reduced-motion")),
+        counter: WidgetCounter::live(options.reduced_motion),
         physical: Arc::new(AtomicU64::default()),
         input: HostInput::default(),
         start: Instant::now(),
@@ -583,7 +641,7 @@ fn main() -> Result<(), String> {
         recover: false,
         snapshot_epoch: None,
         commands: Default::default(),
-        smoke: std::env::args().nth(1).as_deref() == Some("--smoke"),
+        smoke: options.smoke,
         hidden: false,
         presented: false,
     };
@@ -591,7 +649,7 @@ fn main() -> Result<(), String> {
 }
 #[test]
 fn cpu_replay() {
-    replay(false).unwrap()
+    replay(false, false).unwrap()
 }
 
 #[test]

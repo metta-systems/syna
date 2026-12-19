@@ -10,6 +10,7 @@ runtime = ["syna-declarative/runtime"]
 generated = ["dep:syna-syntax"]
 
 [dependencies]
+argh.workspace = true
 syna.workspace = true
 syna-declarative.workspace = true
 dejavu = "2.37.0"

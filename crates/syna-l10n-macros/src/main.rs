@@ -206,23 +206,65 @@ fn package(file: &str, rust: bool) -> Result<String, String> {
     Ok(output)
 }
 
+/// Extract messages or package a Fluent catalog.
+#[derive(argh::FromArgs)]
+struct Options {
+    #[argh(subcommand)]
+    command: Command,
+}
+#[derive(argh::FromArgs)]
+#[argh(subcommand)]
+enum Command {
+    Rust(Rust),
+    Ftl(Ftl),
+    Po(Po),
+    Table(Table),
+}
+/// Extract Rust lookup keys.
+#[derive(argh::FromArgs)]
+#[argh(subcommand, name = "rust")]
+struct Rust {
+    #[argh(positional)]
+    files: Vec<String>,
+}
+/// Extract a Fluent template.
+#[derive(argh::FromArgs)]
+#[argh(subcommand, name = "ftl")]
+struct Ftl {
+    #[argh(positional)]
+    files: Vec<String>,
+}
+/// Convert one Fluent catalog to PO.
+#[derive(argh::FromArgs)]
+#[argh(subcommand, name = "po")]
+struct Po {
+    #[argh(positional)]
+    file: String,
+}
+/// Compile one Fluent catalog to a Rust table.
+#[derive(argh::FromArgs)]
+#[argh(subcommand, name = "table")]
+struct Table {
+    #[argh(positional)]
+    file: String,
+}
+
 fn main() -> Result<(), String> {
-    let mut args = std::env::args().skip(1);
-    let rust = match args.next().as_deref() {
-        Some(mode @ ("po" | "table")) => {
-            let file = args.next().ok_or("expected an FTL file")?;
-            if args.next().is_some() {
-                return Err("expected one FTL file".into());
-            }
-            print!("{}", package(&file, mode == "table")?);
+    let Options { command } = argh::from_env();
+    let (files, rust) = match command {
+        Command::Rust(args) => (args.files, true),
+        Command::Ftl(args) => (args.files, false),
+        Command::Po(args) => {
+            print!("{}", package(&args.file, false)?);
             return Ok(());
         }
-        Some("rust") => true,
-        Some("ftl") => false,
-        _ => return Err("expected rust/ftl and Rust sources or table/po and an FTL file".into()),
+        Command::Table(args) => {
+            print!("{}", package(&args.file, true)?);
+            return Ok(());
+        }
     };
     let mut extractor = Extractor::default();
-    for file in args {
+    for file in files {
         let source = std::fs::read_to_string(&file).map_err(|error| format!("{file}: {error}"))?;
         extractor.source(&file, &source)?;
     }

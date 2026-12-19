@@ -8,65 +8,56 @@ mod replay;
 
 use markdown_common::SAMPLE;
 use reader::Reader;
-fn main() {
+#[path = "../../markdown-common/checks/cli.rs"]
+mod cli;
+fn main() -> Result<(), String> {
+    let options: cli::Options = argh::from_env();
+    options.validate()?;
     #[cfg(feature = "headless")]
-    if std::env::args().nth(1).as_deref() == Some("--compare") {
-        let directory = std::env::args_os()
-            .nth(2)
-            .expect("--compare OUTPUT_DIRECTORY");
-        reader::commands::compare(std::path::Path::new(&directory)).unwrap();
-        return;
-    }
-    if std::env::args().nth(1).as_deref() == Some("--headless") {
-        #[cfg(feature = "headless")]
-        let result = syna::headless::cli(Reader::headless);
-        #[cfg(not(feature = "headless"))]
-        let result: Result<(), String> = Err("rebuild with --features headless".into());
-        if let Err(error) = result {
-            eprintln!("{error}");
-            std::process::exit(1);
+    {
+        if let Some(directory) = &options.compare {
+            return reader::commands::compare(directory);
         }
-        return;
+        if let (Some(script), Some(output)) = (&options.headless, &options.path) {
+            return syna::headless::run_script(Reader::headless, script, output);
+        }
     }
     #[cfg(not(feature = "desktop"))]
-    panic!("Use --headless or enable desktop");
+    return Err("use --headless or --compare, or enable desktop".into());
     #[cfg(feature = "desktop")]
-    desktop();
+    desktop(options)
 }
 #[cfg(feature = "desktop")]
-fn desktop() {
-    let reduced = std::env::args().any(|arg| arg == "--reduced-motion");
-    let argument = std::env::args().skip(1).find(|arg| {
-        arg != "--reduced-motion"
-            && !(cfg!(feature = "inspect") && arg == "--record")
-            && !(cfg!(feature = "live-inspector") && arg == "--inspect")
-    });
-    let source = match argument.as_deref() {
-        #[cfg(feature = "inspect")]
-        Some("--inspect-trace") => return replay::inspect(),
-        #[cfg(not(feature = "live-inspector"))]
-        Some("--inspect") => {
-            eprintln!("Enable the live-inspector feature to open the inspector window.");
-            return;
-        }
-        #[cfg(not(feature = "inspect"))]
-        Some("--inspect-trace" | "--record") => {
-            eprintln!("Enable the inspect feature to record a trace.");
-            return;
-        }
-        Some("--gpu-stall") => return replay::gpu_stall(),
-        Some("--locales") => return replay::locales(),
-        Some("--typing") => return replay::typing(),
-        Some("--gpu-replay") => return replay::run(true),
-        Some("--replay") => return replay::run(false),
-        Some("--smoke") | None => SAMPLE.to_owned(),
-        Some(path) => {
-            std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{path} {error}"))
-        }
+fn desktop(args: cli::Options) -> Result<(), String> {
+    #[cfg(feature = "inspect")]
+    if args.inspect_trace {
+        replay::inspect();
+        return Ok(());
+    }
+    if args.gpu_stall {
+        replay::gpu_stall();
+        return Ok(());
+    }
+    if args.locales {
+        replay::locales();
+        return Ok(());
+    }
+    if args.typing {
+        replay::typing(args.record);
+        return Ok(());
+    }
+    if args.gpu_replay || args.replay {
+        replay::run(args.gpu_replay, args.record);
+        return Ok(());
+    }
+    let source = match args.path {
+        None => SAMPLE.to_owned(),
+        Some(path) => std::fs::read_to_string(&path)
+            .map_err(|error| format!("{}: {error}", path.display()))?,
     };
     let mut reader = Reader::new(source);
-    reader.reduced = reduced;
-    reader.smoke = argument.as_deref() == Some("--smoke");
+    reader.reduced = args.reduced_motion;
+    reader.smoke = args.smoke;
     reader.clipboard = Box::<syna_host_winit::SystemClipboard>::default();
     let options = syna_host_winit::Options {
         title: reader.window_title(),
@@ -81,7 +72,7 @@ fn desktop() {
         #[cfg(feature = "live-inspector")]
         inspector_fonts: Some(reader::fonts),
         #[cfg(feature = "live-inspector")]
-        open_inspector: std::env::args().any(|arg| arg == "--inspect"),
+        open_inspector: args.inspect,
     };
-    syna_host_winit::run(reader, options).unwrap();
+    syna_host_winit::run(reader, options)
 }

@@ -12,7 +12,7 @@ use syna_scene::{Scene, Transaction};
 use syna_widgets::Ui;
 
 pub use capture::Capture;
-pub use script::{cli, parse, verify};
+pub use script::{cli, parse, run_script, verify};
 
 pub use syna_host::MemoryClipboard;
 /// Keep key mapping and command policy in the application.

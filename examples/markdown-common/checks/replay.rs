@@ -2,7 +2,7 @@ use crate::{SAMPLE, reader::Reader};
 use std::time::Instant;
 use syna::{Size, render::cpu_frame_scaled, scene::Scene, wgpu::Gpu};
 
-pub fn run(use_gpu: bool) {
+pub fn run(use_gpu: bool, record: bool) {
     // Measure through the first UI transaction before warming the font cache.
     let start = Instant::now();
     let mut first = Reader::new(SAMPLE.into());
@@ -19,7 +19,7 @@ pub fn run(use_gpu: bool) {
 
     for (width, height, scale) in [(1000., 760., 1.), (480., 600., 1.5)] {
         let mut reader = Reader::new(format!("{SAMPLE}\n\n").repeat(10));
-        recording(&mut reader);
+        recording(&mut reader, record);
         let size = Size { width, height };
         let pixels = ((width * scale) as u32, (height * scale) as u32);
         let mut gpu = use_gpu.then(|| Gpu::offscreen(pixels.0, pixels.1).unwrap());
@@ -242,7 +242,7 @@ fn motion(size: Size, scale: f32, mut gpu: Option<&mut Gpu>) {
     );
 }
 
-pub fn typing() {
+pub fn typing(record: bool) {
     use syna::{
         Command,
         edit::{Caret, Edit},
@@ -254,7 +254,7 @@ pub fn typing() {
             })
             .collect::<String>();
         let mut reader = Reader::new(text);
-        recording(&mut reader);
+        recording(&mut reader, record);
         reader.resize(Size {
             width: 860.,
             height: 600.,
@@ -482,9 +482,9 @@ fn keystroke_wrap_replacement_and_paint_are_distinct_and_read_only() {
     assert!(image(&reader).data_as_u8_slice() == image(&baseline).data_as_u8_slice());
 }
 
-fn recording(_reader: &mut Reader) {
+fn recording(_reader: &mut Reader, _record: bool) {
     #[cfg(feature = "inspect")]
-    if std::env::args().any(|arg| arg == "--record") {
+    if _record {
         _reader.history = Some(syna::inspect::History::new(120));
     }
 }

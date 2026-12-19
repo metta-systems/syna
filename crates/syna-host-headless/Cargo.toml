@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+argh.workspace = true
 syna-host.workspace = true
 syna-core.workspace = true
 syna-a11y.workspace = true
