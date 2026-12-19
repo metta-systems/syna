@@ -28,6 +28,8 @@ pub(super) struct Plan {
     pub mounted_rows: usize,
     pub version: Rc<()>,
     pub source: usize,
+    outer: Option<syna::style::Sheet>,
+    has_scope: bool,
     dependencies: Fields,
     collections: BTreeSet<String>,
     parent_layout: Option<Algorithm>,
@@ -122,6 +124,7 @@ impl<C> Check<'_, C> {
         };
         if let Some(old) = previous
             && old.parent_layout == parent_layout
+            && (!old.has_scope || old.outer.as_ref() == outer)
             && old.collections.is_disjoint(self.changed)
             && old
                 .dependencies
@@ -175,9 +178,9 @@ impl<C> Check<'_, C> {
         let rules = node
             .children
             .iter()
-            .take_while(|child| child.name == "style")
+            .take_while(|child| matches!(child.name.as_str(), "style" | "state" | "transition"))
             .count();
-        styling.scope = styles::scope(self.resolver.file, &node.children[..rules])?;
+        styling.scope = styles::scope(&self.resolver, &scope, &node.children[..rules])?;
         if let (Some(outer), Some(inner)) = (outer, &styling.scope) {
             styling.scope = Some(outer.scoped(inner));
         }
@@ -502,7 +505,10 @@ impl<C> Check<'_, C> {
                 ));
             }
         }
+        // Plain children inherit through ECS. Only nested sheets need recomposition.
+        let has_scope = styling.scope.is_some() || children.iter().any(|child| child.has_scope);
         Ok(Plan {
+            has_scope,
             key: key.map_or(Key::Slot(0), Key::Named),
             name: name.into(),
             kind,
@@ -519,6 +525,7 @@ impl<C> Check<'_, C> {
             dependencies,
             collections,
             parent_layout,
+            outer: if has_scope { outer.cloned() } else { None },
             slot,
             span,
         })

@@ -1,7 +1,10 @@
 //! Typed component styles. Parsing and visual-part ownership live in adapters.
 #![no_std]
 extern crate alloc;
+mod states;
 use alloc::{sync::Arc, vec::Vec};
+use states::{Group, History};
+pub use states::{NamedState, StateTransition};
 pub use syna_animation::{Easing, Timing};
 use syna_theme::Colors;
 
@@ -154,21 +157,47 @@ impl Declarations {
 }
 
 #[derive(Default, Clone, Debug, PartialEq)]
-pub struct Sheet(Arc<[(Selector, Declarations)]>);
+pub struct Sheet {
+    rules: Arc<[(Selector, Declarations)]>,
+    groups: Arc<[Group]>,
+}
 impl Sheet {
     pub fn new(mut rules: Vec<(Selector, Declarations)>) -> Self {
         // Stable ordering makes later declarations win ties, per property.
         rules.sort_by_key(|(selector, _)| selector.specificity());
-        Self(rules.into())
+        Self {
+            rules: rules.into(),
+            ..Self::default()
+        }
     }
     /// Compose nested scopes once. Inner rules override only the fields they supply.
     pub fn scoped(&self, inner: &Self) -> Self {
-        Self(self.0.iter().chain(inner.0.iter()).cloned().collect())
+        Self {
+            rules: self
+                .rules
+                .iter()
+                .chain(inner.rules.iter())
+                .cloned()
+                .collect(),
+            groups: self
+                .groups
+                .iter()
+                .chain(inner.groups.iter())
+                .cloned()
+                .collect(),
+        }
     }
 
     pub fn resolve(&self, name: &str, classes: &str, state: State) -> Declarations {
+        let mut result = self.base(name, classes, state);
+        for group in self.groups.iter() {
+            group.apply(None, name, classes, state, &mut result);
+        }
+        result
+    }
+    fn base(&self, name: &str, classes: &str, state: State) -> Declarations {
         let mut result = Declarations::default();
-        for (selector, values) in self.0.iter() {
+        for (selector, values) in self.rules.iter() {
             if selector.matches(name, classes, state) {
                 result.overlay(*values)
             }
@@ -176,7 +205,7 @@ impl Sheet {
         result
     }
     fn valid(&self) -> bool {
-        self.0.iter().all(|(_, values)| values.valid())
+        self.rules.iter().all(|(_, values)| values.valid())
     }
 }
 
@@ -228,9 +257,18 @@ impl Style {
         let classes = world.resolve(entity, Self::CLASS);
         let classes = classes.as_ref().map_or("", |value| value.value.as_ref());
         let mut result = Declarations::default();
-        for property in [Self::SHEET, Self::SCOPE] {
-            if let Some(sheet) = world.resolve(entity, property) {
-                result.overlay(sheet.value.resolve(name, classes, state));
+        let sheets = [Self::SHEET, Self::SCOPE].map(|property| world.resolve(entity, property));
+        for sheet in sheets.iter().flatten() {
+            result.overlay(sheet.value.base(name, classes, state));
+        }
+        for (layer, sheet) in sheets.iter().enumerate() {
+            if let Some(sheet) = sheet {
+                for (index, group) in sheet.value.groups.iter().enumerate() {
+                    let previous = world
+                        .get::<History>(entity)
+                        .and_then(|history| history.0[layer].as_ref()?.get(index));
+                    group.apply(previous, name, classes, state, &mut result);
+                }
             }
         }
         if let Some(local) = world.resolve(entity, Self::LOCAL) {

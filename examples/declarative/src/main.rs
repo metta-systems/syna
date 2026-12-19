@@ -118,6 +118,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .expect("validated SCSS");
     }
     let mut registry = registry(title, dirty);
+    registry.input("document.preview", Binding::Bool(ui.world.signal(true)));
     let model = composition::install(&mut registry, bounds().size.width);
     let mut screen =
         std::sync::Arc::new(registry).mount_with(&mut ui, parent, &document, &model)?;

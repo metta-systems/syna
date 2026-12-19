@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**Next up is [phase 33.1](plan/33.1-named-states.md).** See [phase 33 measurements](plan/33-styling-and-motion.md#verification). The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**Next up is [phase 34, live reload](#34-live-reload).** See [phase 33 measurements](plan/33-styling-and-motion.md#verification). The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -65,9 +65,7 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 ### 33.1. Named presentation states
 
-Build on [shared styling and motion](adr/0065-style-authoring.md). Define [named states](plan/33.1-named-states.md) and directional transitions once per component or group.
-
-**Check** Enter, interrupt and reverse a state without losing bindings or focus. Verify reduced motion and parity between runtime and generated markup.
+[Phase 33.1](plan/33.1-named-states.md) · Named presentation states and directional transitions share typed rules across Rust, runtime markup and generated Rust. See [ADR 0066](adr/0066-named-states.md).
 
 ### 34. Live reload
 

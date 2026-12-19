@@ -74,7 +74,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [32.5. Portable hosting and winit integration](32.5-portable-host.md) | [Verified](32.5-portable-host.md#verification) portable replay, native presentation, recovery and inspector closure. |
 | [32.6. Markdown migration and comparison](32.6-markdown-migration.md) | [Verified](32.6-markdown-migration.md#verification) both hosts, all three reader builds, description changes and command parity. |
 | [33. Styling and motion authoring](33-styling-and-motion.md) | Typed themes, scoped motion and optional CSS/SCSS implemented. |
-| [33.1. Named states](33.1-named-states.md) | Next. Named presentation states and directional transitions. |
+| [33.1. Named states](33.1-named-states.md) | Concurrent predicates, directional timings and sampled parity across three authoring paths. |
 
 ## Decisions
 

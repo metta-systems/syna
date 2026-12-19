@@ -2,7 +2,14 @@ fn main() {
     #[cfg(feature = "generated")]
     {
         let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-        for name in ["toolbar", "avatar", "composition", "responsive", "services"] {
+        for name in [
+            "toolbar",
+            "avatar",
+            "composition",
+            "responsive",
+            "services",
+            "states",
+        ] {
             let path = format!("ui/{name}.syna");
             println!("cargo:rerun-if-changed={path}");
             let source = std::fs::read_to_string(&path).unwrap();

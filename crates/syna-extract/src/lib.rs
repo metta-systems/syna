@@ -160,7 +160,8 @@ impl Extractor {
                                     .get::<syna_style::OpacityTiming>(entity)
                                     .map(|timing| timing.0);
                             }
-                            if rule.opacity.is_some()
+                            if role == VisualRole::Group
+                                || rule.opacity.is_some()
                                 || rule.color.is_some()
                                 || rule.offset.is_some()
                             {

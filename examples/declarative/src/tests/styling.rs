@@ -256,3 +256,5 @@ fn inner_scope_keeps_outer_motion_and_overrides_only_font_size() {
             .animate_background
     );
 }
+
+mod named;

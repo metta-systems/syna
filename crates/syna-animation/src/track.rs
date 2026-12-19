@@ -75,6 +75,15 @@ impl<T: Interpolate> Track<T> {
         self.origin = now;
         self.backwards = !self.backwards;
     }
+    /// A directional rule with a different timing starts at the current sample.
+    /// Matching timings retain the ordinary playhead reversal behavior.
+    pub fn retarget_timed(&mut self, now: Duration, target: T, timing: Timing) {
+        if self.target() != target && self.segments.len() == 1 && self.segments[0].0 != timing {
+            *self = Self::new(now, self.value(now)).then(target, timing);
+        } else {
+            self.retarget(now, target, timing);
+        }
+    }
     pub fn retarget(&mut self, now: Duration, target: T, timing: Timing) {
         if self.target() == target {
             return;

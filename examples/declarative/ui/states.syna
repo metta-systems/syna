@@ -1,0 +1,24 @@
+column {
+    state name="preview" when=document.preview {
+        style target="button" translate-y=0 opacity=1
+    }
+    state name="editing" when=document.dirty {
+        style target="button" translate-y=8 opacity=0.5
+    }
+    transition from="*" to="editing" {
+        animate offset { duration = 400ms; easing = "linear" }
+    }
+    transition from="preview" to="editing" {
+        animate offset { duration = 200ms; easing = "linear" }
+        animate opacity { duration = 200ms; easing = "linear" }
+    }
+    transition from="editing" to="preview" {
+        animate offset { duration = 80ms; easing = "linear" }
+        animate opacity { duration = 80ms; easing = "linear" }
+    }
+    row key="bar" {
+        style target="button" font-size=18
+        button key="save" text="Save"
+        if document.dirty {button key="late" text="Discard"}
+    }
+}

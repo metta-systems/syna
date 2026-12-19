@@ -33,9 +33,16 @@ fn transition<T: Interpolate>(
     previous: &Option<Track<T>>,
     timing: Option<Timing>,
 ) -> Option<Track<T>> {
+    // Geometry can change while the renderer is still fading the same target.
+    if old == new {
+        return previous
+            .as_ref()
+            .filter(|track| !track.finished(now))
+            .cloned();
+    }
     let timing = timing?;
     let mut track = previous.clone().unwrap_or_else(|| Track::new(now, old));
-    track.retarget(now, new, timing);
+    track.retarget_timed(now, new, timing);
     (!track.finished(now)).then_some(track)
 }
 

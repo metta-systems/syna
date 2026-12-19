@@ -84,6 +84,37 @@ Rules resolve per property. Theme rules override defaults, nested scopes overrid
 
 Buttons consume `background`, `color`, `font-size`, `opacity` and `translate-y`. Use theme tokens such as `"control"` or `"#RRGGBB"` with optional alpha. Animate `background`, `offset` or `opacity` with integer durations from 0 to 60000 ms and `linear`, `ease-out`, `ease-in-out` or the default `cubic-out`. Custom components map supported fields from `Style::resolve` to their own visual parts.
 
+### Named presentation states
+
+Declare a state with a boolean expression and ordinary style rules. Keep the declarations before the first child. Each matching button reacts to the same signal, including buttons mounted while a state is active.
+
+```syna
+column {
+    state name="preview" when=document.preview {
+        style target="button" opacity=1
+    }
+    state name="editing" when=document.dirty {
+        style target="button" opacity=0.5
+    }
+    transition from="preview" to="editing" {
+        animate opacity { duration = 200ms; easing = "linear" }
+    }
+    transition from="editing" to="*" {
+        animate opacity { duration = 80ms; easing = "linear" }
+    }
+    button key="save" text="Save"
+}
+```
+
+- Predicates read model inputs. Keep command availability in `enabled` bindings. A dimmed button can still receive focus and clicks.
+- Multiple states can be active. For each property the last matching active state wins. An inner scope follows the outer one. A state overrides ordinary rules and yields to instance declarations and explicit ECS claims. Leaving a state reveals the current underlying value.
+- Transitions use the previous and current winning state for each property in the same scope. In the example, `preview` can stay true throughout. When `editing` becomes true it takes over opacity. A wildcard matches any endpoint, including the absence of a named state. Exact pairs outrank wildcard rules and later rules break ties. Missing timings fall back to ordinary property animation.
+- Use `background`, `offset` or `opacity` for animation targets. New controls start at their current target. Interruptions sample the in-flight value. The renderer can reverse a matching opacity timeline. A different duration or easing starts a new timeline at that sample.
+
+In Rust, pass `NamedState` snapshots and `StateTransition` rules to `Sheet::with_states`. Install the result on `Style::SHEET` or `Style::SCOPE`. Update the snapshot when predicate inputs change. Buttons track state history automatically. Custom controls that consume directional timings call `Style::commit_states` once after resolving all properties for that update.
+
+See [the full markup](../examples/declarative/ui/states.syna) and [equivalent Rust rules](../examples/declarative/src/tests/styling/named.rs). Run `cargo test -p declarative directional_states` to compare sampled values across Rust, runtime markup and generated Rust.
+
 ### Optional CSS and SCSS
 
 Enable Syna's `css` or `scss` feature. Compile with `syna::css::css(file, source)` or `syna::css::scss(file, source)` before installing the resulting sheet. Keep the current sheet on error. Grass compiles in memory without filesystem imports. CSS validation errors after Sass compilation refer to generated CSS.

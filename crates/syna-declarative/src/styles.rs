@@ -1,6 +1,8 @@
 //! Style declarations are metadata. They never create sibling slots or entities.
 use super::syntax::{Diagnostic, Expr, Node, Property};
+use super::template::{Fields, Resolver};
 use std::sync::Arc;
+use syna::style::{NamedState, StateTransition};
 use syna::{
     prelude::*,
     style::{Color, Declarations, Selector, Sheet, Style, Timing},
@@ -122,45 +124,127 @@ pub(super) fn declarations(file: &str, fields: &[Property]) -> Result<Declaratio
     Ok(values)
 }
 
-pub(super) fn scope(file: &str, nodes: &[Node]) -> Result<Option<Sheet>, Diagnostic> {
+fn rule(file: &str, node: &Node) -> Result<(Selector, Declarations), Diagnostic> {
+    if node.name != "style" {
+        return Err(Diagnostic::new(
+            file,
+            node.span.clone(),
+            "expected a style rule",
+        ));
+    }
+    let mut selector = Selector::default();
+    let mut fields = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for field in &node.properties {
+        let error = |message| Diagnostic::new(file, field.value_span.clone(), message);
+        if !seen.insert(&field.name) {
+            return Err(error("duplicate style property"));
+        }
+        match (field.name.as_str(), &field.value) {
+            ("target", Expr::Text(name)) if !name.is_empty() => {
+                selector.component = Some(name.as_str().into())
+            }
+            ("class", Expr::Text(class)) if class.split_ascii_whitespace().count() == 1 => {
+                selector.class = Some(class.as_str().into())
+            }
+            ("when", Expr::Text(state)) => match state.as_str() {
+                "hover" => selector.state.hovered = true,
+                "active" => selector.state.active = true,
+                "focus" => selector.state.focused = true,
+                "disabled" => selector.state.disabled = true,
+                _ => return Err(error("unsupported interaction state")),
+            },
+            _ => fields.push(field.clone()),
+        }
+    }
+    if !node.children.is_empty() || (selector.component.is_none() && selector.class.is_none()) {
+        return Err(Diagnostic::new(
+            file,
+            node.span.clone(),
+            "style requires target or class and no child controls",
+        ));
+    }
+    Ok((selector, declarations(file, &fields)?))
+}
+
+pub(super) fn scope(
+    resolver: &Resolver<'_>,
+    fields: &Fields,
+    nodes: &[Node],
+) -> Result<Option<Sheet>, Diagnostic> {
     if nodes.is_empty() {
         return Ok(None);
     }
     let mut rules = Vec::new();
+    let mut states = Vec::new();
+    let mut transitions = Vec::new();
     for node in nodes {
-        let mut selector = Selector::default();
-        let mut fields = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        for field in &node.properties {
-            let error = |message| Diagnostic::new(file, field.value_span.clone(), message);
-            if !seen.insert(&field.name) {
-                return Err(error("duplicate style property"));
-            }
-            match (field.name.as_str(), &field.value) {
-                ("target", Expr::Text(name)) if !name.is_empty() => {
-                    selector.component = Some(name.as_str().into())
-                }
-                ("class", Expr::Text(class)) if class.split_ascii_whitespace().count() == 1 => {
-                    selector.class = Some(class.as_str().into())
-                }
-                ("when", Expr::Text(state)) => match state.as_str() {
-                    "hover" => selector.state.hovered = true,
-                    "active" => selector.state.active = true,
-                    "focus" => selector.state.focused = true,
-                    "disabled" => selector.state.disabled = true,
-                    _ => return Err(error("unsupported interaction state")),
-                },
-                _ => fields.push(field.clone()),
-            }
+        if node.name == "style" {
+            rules.push(rule(resolver.file, node)?);
+            continue;
         }
-        if !node.children.is_empty() || (selector.component.is_none() && selector.class.is_none()) {
-            return Err(Diagnostic::new(
-                file,
-                node.span.clone(),
-                "style requires target or class and no child controls",
-            ));
+        let error = |message: &str| resolver.error(&node.span, message);
+        let property = |name: &str| {
+            node.properties
+                .iter()
+                .find(|field| field.name == name)
+                .ok_or_else(|| resolver.error(&node.span, format!("{} requires {name}", node.name)))
+        };
+        let text =
+            |name: &str| {
+                let field = property(name)?;
+                match &field.value {
+                    Expr::Text(value) => Ok(Arc::<str>::from(value.as_str())),
+                    _ => Err(resolver
+                        .error(&field.value_span, format!("{name} requires a literal name"))),
+                }
+            };
+        if node.name == "state" {
+            if node.properties.len() != 2 {
+                return Err(error("state requires name and when"));
+            }
+            let predicate = property("when")?;
+            let Expr::Bool(active) =
+                resolver.eval(&predicate.value, fields, &predicate.value_span)?
+            else {
+                return Err(
+                    resolver.error(&predicate.value_span, "state predicate must be boolean")
+                );
+            };
+            states.push(NamedState {
+                name: text("name")?,
+                active,
+                rules: node
+                    .children
+                    .iter()
+                    .map(|child| rule(resolver.file, child))
+                    .collect::<Result<_, _>>()?,
+            });
+        } else {
+            let animations: Vec<_> = node
+                .properties
+                .iter()
+                .filter(|field| field.name.starts_with("animate."))
+                .cloned()
+                .collect();
+            if !node.children.is_empty() || animations.len() + 2 != node.properties.len() {
+                return Err(error("transition accepts only from, to and animations"));
+            }
+            let timing = declarations(resolver.file, &animations)?;
+            transitions.push(StateTransition {
+                from: text("from")?,
+                to: text("to")?,
+                background: timing.animate_background,
+                offset: timing.animate_offset,
+                opacity: timing.animate_opacity,
+            });
         }
-        rules.push((selector, declarations(file, &fields)?));
     }
-    Ok(Some(Sheet::new(rules)))
+    let mut sheet = Sheet::new(rules);
+    if !states.is_empty() || !transitions.is_empty() {
+        sheet = sheet
+            .with_states(states, transitions)
+            .map_err(|message| resolver.error(&nodes.last().unwrap().span, message))?;
+    }
+    Ok(Some(sheet))
 }

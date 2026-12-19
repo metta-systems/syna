@@ -427,6 +427,7 @@ impl Ui {
                 .get::<Interactive>(entity)
                 .is_some_and(|input| input.enabled);
             self.style(entity, content, enabled, &mut frame);
+            Style::commit_states(&mut self.world, entity);
             self.widget_visits += 1;
             if self
                 .world
