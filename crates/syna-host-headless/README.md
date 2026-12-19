@@ -7,6 +7,10 @@ cargo run --release --locked -p counter-window --features headless -- \
     --headless examples/counter-window/counter.kdl target/headless
 ```
 
+## Portable applications
+
+Run `just host-headless` for the [shared client](../../examples/host/src/lib.rs). This recipe rejects native window, GPU, AccessKit and system clipboard dependencies. It runs with the default desktop feature disabled. Use `Hosted::new(app)` to adapt an implementation of `syna::host::Application` to the script runner. Each frame pumps one bounded batch of messages with virtual time and a private memory clipboard.
+
 ## Rust integration
 
 Enable the `headless` feature of `syna`. Implement `HeadlessApp` using your normal input handlers and frame update. Override `semantics` for custom providers. Create a fresh app each time with fixed data and a private `MemoryClipboard`. Call `cli(factory)` before opening a window, or use typed steps directly.

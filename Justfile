@@ -52,8 +52,20 @@ l10n:
     cp "$stage"/es.{rs,mo} "$data/"
     cargo test -p declarative -p syna-l10n -p syna-l10n-macros -p markdown-window-ecs -p markdown-window-syna -p list-window
 
+# Check the portable application without any desktop adapter.
+host-headless:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    flags=(--locked -p host-demo --no-default-features --features headless)
+    dependencies=$(cargo tree "${flags[@]}" --edges normal --prefix none)
+    if grep -E '^(syna-host-winit|winit|wgpu|accesskit|arboard) ' <<< "$dependencies"; then
+        echo "Desktop dependency in portable replay" >&2
+        exit 1
+    fi
+    cargo run "${flags[@]}"
+
 # Verify scripted CPU replays and save PNG and JSON checkpoints.
-headless:
+headless: host-headless
     cargo run --release --locked -p counter-window --features headless -- --headless examples/counter-window/counter.kdl target/headless
     cargo run --release --locked -p list-window --features headless -- --headless examples/list-window/chat.kdl target/headless
     cargo run --release --locked -p list-window --features headless -- --headless examples/list-window/keyboard.kdl target/headless

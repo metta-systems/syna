@@ -1,5 +1,7 @@
 //! Deterministic host-side execution without a native window or GPU.
 mod capture;
+mod hosted;
+pub use hosted::{Hosted, replay_key};
 mod script;
 
 use core::time::Duration;
@@ -27,6 +29,8 @@ impl syna_edit::Clipboard for MemoryClipboard {
 
 /// Keep key mapping and command policy in the application.
 pub trait HeadlessApp {
+    fn scale_changed(&mut self, _scale: f32) {}
+    fn presented(&mut self, _epoch: u64, _at: Duration) {}
     fn ui(&self) -> &Ui;
     fn input(&mut self, event: Event<'_>, at: Duration) -> Result<(), String>;
     fn frame(&mut self, size: Size, at: Duration) -> Frame<'_>;
@@ -136,14 +140,19 @@ impl<A: HeadlessApp> Runner<A> {
     }
 
     fn commit(&mut self) -> Result<(), String> {
+        let mut presented = false;
         let frame = self.app.frame(self.size, self.now);
         if let Some(transaction) = frame.transaction {
             self.scene
                 .apply(&transaction)
                 .map_err(|error| format!("scene update failed: {error:?}"))?;
             frame.extractor.retire_through(self.scene.epoch);
+            presented = true;
         }
         self.deadline = frame.next_deadline;
+        if presented {
+            self.app.presented(self.scene.epoch, self.now);
+        }
         self.app.semantics(&mut self.window);
         Ok(())
     }
@@ -167,6 +176,7 @@ impl<A: HeadlessApp> Runner<A> {
                 }
                 self.size = *size;
                 self.scale = *scale;
+                self.app.scale_changed(*scale);
                 self.pixels = dimensions.map(|value| value as u16);
                 return self.commit();
             }

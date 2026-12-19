@@ -1,0 +1,381 @@
+//! One serialized application owner per surface. Adapters supply time and presentation.
+#![no_std]
+extern crate alloc;
+use alloc::string::String;
+use core::time::Duration;
+use syna_core::{Rect, Size};
+use syna_edit::Clipboard;
+use syna_extract::Extractor;
+pub use syna_input::Modifiers;
+use syna_input::PointerChange;
+use syna_messaging::{Handler, Looper, Messenger};
+use syna_scene::Transaction;
+use syna_widgets::Ui;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Key {
+    Character(String),
+    Named(NamedKey),
+    Other,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamedKey {
+    Tab,
+    Space,
+    Enter,
+    Escape,
+    Backspace,
+    Delete,
+    ArrowUp,
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+    ContextMenu,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Scroll {
+    Lines([f32; 2]),
+    Pixels([f32; 2]),
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Viewport {
+    pub size: Size,
+    pub scale: f64,
+}
+#[derive(Debug)]
+pub enum Event {
+    Viewport(Viewport),
+    Occluded(bool),
+    Focus(bool),
+    Key {
+        key: Key,
+        text: Option<String>,
+        modifiers: Modifiers,
+        pressed: bool,
+        repeat: bool,
+    },
+    Pointer {
+        position: [f32; 2],
+        change: PointerChange,
+        modifiers: Modifiers,
+    },
+    Scroll(Scroll),
+    Preedit(String, Option<(usize, usize)>),
+    Commit(String),
+    CancelIme,
+    Access(syna_a11y::Request),
+    Presented(u64),
+    Closing,
+}
+
+#[derive(Default)]
+pub struct Requests {
+    pub title: Option<String>,
+    /// None means unchanged. Some(None) disables input.
+    pub ime: Option<Option<Rect>>,
+    redraw: bool,
+    deadline: Option<Duration>,
+    close: bool,
+}
+pub struct HostContext<'a> {
+    pub now: Duration,
+    pub viewport: Viewport,
+    pub clipboard: &'a mut dyn Clipboard,
+    requests: &'a mut Requests,
+}
+impl HostContext<'_> {
+    pub fn request_redraw(&mut self) {
+        self.requests.redraw = true;
+    }
+    pub fn request_frame_at(&mut self, deadline: Duration) {
+        self.requests.deadline = Some(
+            self.requests
+                .deadline
+                .map_or(deadline, |old| old.min(deadline)),
+        );
+    }
+    pub fn set_title(&mut self, title: impl Into<String>) {
+        self.requests.title = Some(title.into());
+    }
+    pub fn set_ime_area(&mut self, area: Option<Rect>) {
+        self.requests.ime = Some(area);
+    }
+    pub fn close(&mut self) {
+        self.requests.close = true;
+    }
+}
+
+#[derive(Default)]
+pub struct Frame {
+    pub transaction: Option<Transaction>,
+    pub stats: syna_core::FrameStats,
+}
+
+/// Owned by a single looper. Native input and queued messages are never reentrant.
+pub trait Application: for<'a> Handler<Self::Message, HostContext<'a>> {
+    type Message: Send + 'static;
+    fn started(&mut self, _address: Messenger<Self::Message>, _host: &mut HostContext<'_>) {}
+    fn event(&mut self, event: Event, host: &mut HostContext<'_>);
+    fn frame(&mut self, host: &mut HostContext<'_>) -> Frame;
+    fn resources(&mut self) -> (&mut Ui, &mut Extractor);
+    fn extractor(&mut self) -> &mut Extractor {
+        self.resources().1
+    }
+    fn ui(&self) -> &Ui;
+    fn ui_mut(&mut self) -> &mut Ui {
+        self.resources().0
+    }
+    fn semantics(&self, window: &mut syna_a11y::Window) {
+        self.ui().accessibility(window, "Application", []);
+    }
+}
+
+pub struct Window<A: Application> {
+    pub app: A,
+    looper: Looper<A::Message>,
+    pub requests: Requests,
+    viewport: Viewport,
+    hidden: bool,
+    recovery: bool,
+    started: bool,
+}
+impl<A: Application> Window<A> {
+    pub fn new(app: A, wake: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            app,
+            looper: Looper::new(256, wake),
+            requests: Requests::default(),
+            viewport: Viewport::default(),
+            hidden: false,
+            recovery: false,
+            started: false,
+        }
+    }
+    pub fn messenger(&self) -> Messenger<A::Message> {
+        self.looper.messenger()
+    }
+    pub fn closing(&self) -> bool {
+        self.requests.close
+    }
+    pub fn visible(&self) -> bool {
+        !self.hidden && self.viewport.size.width > 0. && self.viewport.size.height > 0.
+    }
+    pub fn deadline(&self) -> Option<Duration> {
+        self.requests.deadline
+    }
+    pub fn pending(&self) -> bool {
+        self.looper.pending()
+    }
+    pub fn due(&self, now: Duration) -> bool {
+        !self.closing()
+            && self.visible()
+            && (self.requests.redraw || self.deadline().is_some_and(|deadline| deadline <= now))
+    }
+    pub fn event(&mut self, event: Event, now: Duration, clipboard: &mut dyn Clipboard) {
+        match event {
+            Event::Viewport(viewport) => {
+                if self.started && viewport == self.viewport {
+                    return;
+                }
+                self.viewport = viewport;
+                self.requests.redraw = true;
+            }
+            Event::Occluded(hidden) => {
+                self.hidden = hidden;
+                self.requests.redraw |= !hidden;
+            }
+            Event::Closing => {
+                self.looper.close();
+                self.requests.close = true;
+            }
+            _ => {}
+        }
+        let mut host = HostContext {
+            now,
+            viewport: self.viewport,
+            clipboard,
+            requests: &mut self.requests,
+        };
+        if !self.started && matches!(event, Event::Viewport(_)) {
+            self.started = true;
+            self.app.started(self.looper.messenger(), &mut host);
+        }
+        self.app.event(event, &mut host);
+    }
+    pub fn dispatch(&mut self, now: Duration, clipboard: &mut dyn Clipboard) {
+        self.looper.dispatch(
+            32,
+            &mut self.app,
+            &mut HostContext {
+                now,
+                viewport: self.viewport,
+                clipboard,
+                requests: &mut self.requests,
+            },
+        );
+    }
+    /// A rejected delta invalidates subsequent deltas until a full snapshot is accepted.
+    pub fn recover(&mut self) {
+        self.recovery = true;
+    }
+    pub fn recovering(&self) -> bool {
+        self.recovery
+    }
+    /// Wait for outstanding credit before replacing a broken delta chain.
+    pub fn take_recovery(&mut self, queue_empty: bool) -> bool {
+        queue_empty && self.visible() && core::mem::take(&mut self.recovery)
+    }
+    pub fn frame(&mut self, now: Duration, clipboard: &mut dyn Clipboard) -> Frame {
+        if !self.visible() || self.closing() {
+            return Frame::default();
+        }
+        self.requests.redraw = false;
+        if self.deadline().is_some_and(|deadline| deadline <= now) {
+            self.requests.deadline = None;
+        }
+        let mut host = HostContext {
+            now,
+            viewport: self.viewport,
+            clipboard,
+            requests: &mut self.requests,
+        };
+        let frame = self.app.frame(&mut host);
+        if let Some(deadline) = frame.stats.next_deadline {
+            host.request_frame_at(deadline);
+        }
+        frame
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syna_messaging::SendError;
+    #[derive(Default)]
+    struct Client {
+        ui: Ui,
+        extractor: Extractor,
+        frames: usize,
+        seen: usize,
+        scale: f64,
+    }
+    struct Unavailable;
+    impl Clipboard for Unavailable {
+        fn read(&mut self) -> Option<String> {
+            None
+        }
+        fn write(&mut self, _: &str) -> bool {
+            false
+        }
+    }
+    impl Handler<(), HostContext<'_>> for Client {
+        fn handle(&mut self, _: (), host: &mut HostContext<'_>) {
+            self.seen += 1;
+            host.request_redraw();
+        }
+    }
+    impl Application for Client {
+        type Message = ();
+        fn ui(&self) -> &Ui {
+            &self.ui
+        }
+        fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
+            (&mut self.ui, &mut self.extractor)
+        }
+        fn event(&mut self, event: Event, host: &mut HostContext<'_>) {
+            if let Event::Focus(true) = event {
+                assert!(host.clipboard.read().is_none());
+                host.set_title("Focused");
+                host.set_ime_area(Some(Rect::default()));
+                host.request_frame_at(Duration::from_millis(12));
+                host.request_frame_at(Duration::from_millis(8));
+            }
+        }
+        fn frame(&mut self, host: &mut HostContext<'_>) -> Frame {
+            self.frames += 1;
+            self.scale = host.viewport.scale;
+            Frame::default()
+        }
+    }
+    fn viewport(scale: f64) -> Event {
+        Event::Viewport(Viewport {
+            size: Size {
+                width: 480.,
+                height: 240.,
+            },
+            scale,
+        })
+    }
+    #[test]
+    fn idle_deadline_scale_and_restore() {
+        let mut window = Window::new(Client::default(), || {});
+        let now = Duration::ZERO;
+        window.event(viewport(1.), now, &mut Unavailable);
+        assert!(window.due(now));
+        window.frame(now, &mut Unavailable);
+        window.event(viewport(1.), now, &mut Unavailable);
+        assert!(!window.due(now));
+        window.event(Event::Focus(true), now, &mut Unavailable);
+        assert_eq!(window.requests.title.as_deref(), Some("Focused"));
+        assert_eq!(window.requests.ime, Some(Some(Rect::default())));
+        let deadline = Duration::from_millis(8);
+        assert_eq!(window.deadline(), Some(deadline));
+        assert!(!window.due(now));
+        assert!(window.due(deadline));
+        window.event(Event::Occluded(true), deadline, &mut Unavailable);
+        window.event(viewport(2.), deadline, &mut Unavailable);
+        window.frame(deadline, &mut Unavailable);
+        assert!(!window.due(deadline));
+        assert_eq!(window.app.frames, 1);
+        window.event(Event::Occluded(false), deadline, &mut Unavailable);
+        assert!(window.due(deadline));
+        window.frame(deadline, &mut Unavailable);
+        assert_eq!(window.app.scale, 2.);
+        assert!(!window.due(deadline));
+        window.event(
+            Event::Viewport(Viewport::default()),
+            deadline,
+            &mut Unavailable,
+        );
+        assert!(!window.visible());
+    }
+    #[test]
+    fn independent_windows_bound_work_and_wait_for_credit() {
+        let mut first = Window::new(Client::default(), || {});
+        let mut second = Window::new(Client::default(), || {});
+        let address = first.messenger();
+        for _ in 0..50 {
+            address.send(()).unwrap();
+        }
+        second.messenger().send(()).unwrap();
+        let now = Duration::ZERO;
+        first.dispatch(now, &mut Unavailable);
+        second.dispatch(now, &mut Unavailable);
+        assert_eq!((first.app.seen, second.app.seen), (32, 1));
+        assert!(first.pending());
+        first.event(viewport(1.), now, &mut Unavailable);
+        first.recover();
+        assert!(!first.take_recovery(false));
+        assert!(first.take_recovery(true));
+        assert!(!first.take_recovery(true));
+        first.event(Event::Closing, now, &mut Unavailable);
+        assert!(matches!(address.send(()), Err(SendError::Closed(()))));
+        assert!(!first.due(now));
+    }
+}

@@ -1,6 +1,6 @@
 use super::*;
 use syna::headless::{Event, Frame, HeadlessApp, MemoryClipboard};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use syna::host::{Key, Modifiers, NamedKey};
 
 impl Reader {
     pub fn headless() -> Self {
@@ -22,7 +22,7 @@ impl HeadlessApp for Reader {
     fn input(&mut self, event: Event<'_>, _: Duration) -> Result<(), String> {
         match event {
             Event::Key(name) => {
-                let (key, modifiers) = crate::replay_key::replay_key(name)?;
+                let (key, modifiers) = syna::headless::replay_key(name)?;
                 if key == Key::Named(NamedKey::F5) {
                     self.switch_language();
                 } else {
@@ -32,7 +32,7 @@ impl HeadlessApp for Reader {
             Event::Text(text) if self.text_input_focused() => self.key(
                 &Key::Character(text.into()),
                 Some(text),
-                ModifiersState::empty(),
+                Modifiers::default(),
                 false,
             ),
             Event::Text(_) => return Err("no focused Markdown editor".into()),

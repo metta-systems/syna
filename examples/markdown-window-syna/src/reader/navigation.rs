@@ -1,6 +1,6 @@
 use super::*;
 use syna::edit::{Edit, Movement};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use syna::host::{Key, Modifiers, NamedKey};
 
 impl Reader {
     pub fn editor_focused(&self) -> bool {
@@ -73,7 +73,7 @@ impl Reader {
         }
     }
 
-    pub fn key(&mut self, key: &Key, text: Option<&str>, modifiers: ModifiersState, repeat: bool) {
+    pub fn key(&mut self, key: &Key, text: Option<&str>, modifiers: Modifiers, repeat: bool) {
         use NamedKey::*;
         if self.view.composing() || self.find_key(key, text, modifiers, repeat) {
             return;
@@ -82,7 +82,7 @@ impl Reader {
         match key {
             Key::Named(F2) if !repeat => return self.toggle(),
             Key::Named(Escape) if editing && !repeat => return self.toggle(),
-            Key::Named(Tab) => return self.traverse(modifiers.shift_key()),
+            Key::Named(Tab) => return self.traverse(modifiers.shift),
             _ => {}
         }
         if let Some(owner) = self
@@ -115,7 +115,7 @@ impl Reader {
             }
             return;
         }
-        if (editing || modifiers.shift_key() || modifiers.control_key() || modifiers.super_key())
+        if (editing || modifiers.shift || modifiers.control || modifiers.meta)
             && let Some(operation) = crate::keys::editor_key(key, text, modifiers, Edit::Newline)
         {
             self.edit(operation);
@@ -175,7 +175,7 @@ fn reading_mode_changes_arrows_but_preserves_tab_and_editor_selection() {
             reader.key(&Key::Named(key), None, modifiers, false);
             reader.frame();
         };
-        press(&mut reader, NamedKey::ArrowDown, ModifiersState::empty());
+        press(&mut reader, NamedKey::ArrowDown, Modifiers::default());
         assert_eq!(
             reader.offset(),
             if status == ScreenReader::Active {
@@ -184,17 +184,24 @@ fn reading_mode_changes_arrows_but_preserves_tab_and_editor_selection() {
                 44.
             }
         );
-        press(&mut reader, NamedKey::Tab, ModifiersState::empty());
-        press(&mut reader, NamedKey::Enter, ModifiersState::empty());
+        press(&mut reader, NamedKey::Tab, Modifiers::default());
+        press(&mut reader, NamedKey::Enter, Modifiers::default());
         assert_eq!(reader.external.as_deref(), Some("https://example.org"));
-        press(&mut reader, NamedKey::F2, ModifiersState::empty());
+        press(&mut reader, NamedKey::F2, Modifiers::default());
         reader.edit(Command::SelectAll);
         let selection = reader.view.selection();
         assert_ne!(selection.0, selection.1);
-        press(&mut reader, NamedKey::Tab, ModifiersState::empty());
+        press(&mut reader, NamedKey::Tab, Modifiers::default());
         assert!(!reader.editor_focused());
         assert!(reader.view.caret().is_none());
-        press(&mut reader, NamedKey::Tab, ModifiersState::SHIFT);
+        press(
+            &mut reader,
+            NamedKey::Tab,
+            Modifiers {
+                shift: true,
+                ..Default::default()
+            },
+        );
         assert!(reader.editor_focused());
         assert_eq!(selection, reader.view.selection());
         assert!(reader.view.caret().is_some());

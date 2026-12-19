@@ -12,7 +12,7 @@
 
 ## Implementation
 
-[ADR 0042](../adr/0042-headless-runner.md) records the packaging, script and adapter decisions. The [runner guide](../../../crates/syna-headless/README.md) covers the API and command syntax.
+[ADR 0042](../adr/0042-headless-runner.md) records the packaging, script and adapter decisions. The [runner guide](../../../crates/syna-host-headless/README.md) covers the API and command syntax.
 
 1. Confirm the runner dependency tree excludes native window and GPU backends. Keep scenario setup, domain commands and sample data in the applications.
 2. Give each run a fresh app, a monotonic manual clock, a logical viewport, scale and deterministic inputs. Reject invalid extents or time travel. Advance animations explicitly and bound any wait for idle because chat avatars loop.
@@ -27,9 +27,9 @@
 
 Run `just headless`. Both release binaries handle the CLI before creating an event loop. Each compares two fresh instances after every step, including semantic and keyboard focus, world properties, tree structure and CPU pixels. The [counter](../../../examples/counter-window/counter.kdl) exercises 18 steps with a settled idle check. The [chat](../../../examples/list-window/chat.kdl) exercises 22 steps with a 1,000-message list, context menu, bilingual edit, scroll and selection. Both start at 1× and resize to 1.5×. The final images under `target/headless` measure 720 × 480 and 600 × 810 respectively.
 
-A script containing `viewport 640 360`, `advance 15` and `expect-text "Count: 99"` exited with status 1 at step 3 and 15 ms. The [runner tests](../../../crates/syna-headless/src/tests.rs) separately inject a divergent Enter handler, exercise invalid and stale targets, and verify pixel diagnostics.
+A script containing `viewport 640 360`, `advance 15` and `expect-text "Count: 99"` exited with status 1 at step 3 and 15 ms. The [runner tests](../../../crates/syna-host-headless/src/tests.rs) separately inject a divergent Enter handler, exercise invalid and stale targets, and verify pixel diagnostics.
 
-The normal dependency tree of `syna-headless` excludes winit, wgpu, AccessKit and arboard. Existing desktop examples still link native backends. Clipboard integration, IME, GPU presentation and spoken navigation require native checks. Replays compare instances on one host with matching fonts and locale.
+The normal dependency tree of `syna-host-headless` excludes winit, wgpu, AccessKit and arboard. Existing desktop examples still link native backends. Clipboard integration, IME, GPU presentation and spoken navigation require native checks. Replays compare instances on one host with matching fonts and locale.
 
 Separate CLI invocations produced byte-identical copies of all six files. Formatting, build, default and all-feature Clippy, and `just test` passed. The first all-feature run passed the isolated paint test but overlapping builds invalidated two doctest dependencies. After rebuilding, `cargo test --workspace --locked --all-features -- --skip isolated_paint_damage_matches_fresh_extraction` passed the remaining 230 tests, including the doctests. One profiling benchmark remains ignored.
 

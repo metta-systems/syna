@@ -1,20 +1,20 @@
 //! Window keyboard policy. The editor itself never sees a virtual key.
 use syna::edit::{Command, Edit, Movement, Operation};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use syna::host::{Key, Modifiers, NamedKey};
 
 pub fn editor_key(
     key: &Key,
     text: Option<&str>,
-    modifiers: ModifiersState,
+    modifiers: Modifiers,
     enter: Edit,
 ) -> Option<Operation> {
     use NamedKey::*;
-    let extend = modifiers.shift_key();
-    let shortcut = modifiers.super_key() || modifiers.control_key();
-    let word = modifiers.alt_key() || modifiers.control_key();
+    let extend = modifiers.shift;
+    let shortcut = modifiers.meta || modifiers.control;
+    let word = modifiers.alt || modifiers.control;
     if let Key::Character(letter) = key
         && shortcut
-        && !modifiers.alt_key()
+        && !modifiers.alt
     {
         return Some(match letter.to_ascii_lowercase().as_str() {
             "a" => Command::SelectAll,
@@ -32,8 +32,8 @@ pub fn editor_key(
         Key::Named(Escape) => Edit::Cancel,
         Key::Named(Backspace) => Edit::Backspace,
         Key::Named(Delete) => return Some(Command::Delete),
-        Key::Named(ArrowLeft) if modifiers.super_key() => movement(Movement::LineStart),
-        Key::Named(ArrowRight) if modifiers.super_key() => movement(Movement::LineEnd),
+        Key::Named(ArrowLeft) if modifiers.meta => movement(Movement::LineStart),
+        Key::Named(ArrowRight) if modifiers.meta => movement(Movement::LineEnd),
         Key::Named(ArrowLeft) if word => movement(Movement::WordLeft),
         Key::Named(ArrowRight) if word => movement(Movement::WordRight),
         Key::Named(ArrowLeft) => movement(Movement::Left),

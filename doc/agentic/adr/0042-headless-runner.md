@@ -2,6 +2,8 @@
 
 Accepted 2026-12-18 · [Phase 29](../plan/29-headless-runner.md)
 
+[0062](0062-host-services.md) supersedes the package name and preserves the umbrella export.
+
 ## Context
 
 The counter and chat have different shortcut policies, accessibility providers and performance replays. Both need deterministic input, inspection and CPU output for functional testing.

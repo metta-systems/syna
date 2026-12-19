@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**[Phase 32.5](plan/32.5-portable-host.md) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**[Phase 32.6](plan/32.6-markdown-migration.md) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -57,9 +57,7 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 ### 32.5. Portable hosting and winit integration
 
-[Implementation steps](plan/32.5-portable-host.md) · Introduce `syna-host` and `syna-host-winit`. Separate portable application services from platform events and rendering.
-
-**Check** Run a small host client. Verify first presentation, resize, recovery, inspector closure, continued input and clean shutdown.
+[Phase 32.5 verification](plan/32.5-portable-host.md#verification) · Typed window messaging, desktop-free replay, native presentation, resize, recovery and both inspector close paths passed on the small client.
 
 ### 32.6. Markdown migration and comparison
 
@@ -69,7 +67,7 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 ### 33. Styling and motion authoring
 
-[Tokens, inheritance and overrides](adr/0031-styling-and-themes.md) exist. Evaluate a bounded CSS subset that maps to typed properties. Decide separately whether to accept precompiled Sass output or support SCSS directly. Compare declaring a transition with the existing Rust API before changing animation ergonomics.
+[Tokens, inheritance and overrides](adr/0031-styling-and-themes.md) exist. Evaluate a bounded CSS subset that maps to typed properties. Decide separately whether to accept precompiled Sass output or support SCSS directly. Compare declaring a transition with the existing Rust API before changing animation ergonomics. CSS should be an ADDITIONAL path, not replacing current theming capabilities.
 
 **Check** show precedence, state changes, theme switching and reduced motion on one component. Color changes skip measurement, typography triggers reflow and unsupported selectors or units produce diagnostics.
 

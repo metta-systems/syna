@@ -1,7 +1,7 @@
 use super::*;
 use syna::edit::{Edit, Lines};
+use syna::host::{Key, Modifiers, NamedKey};
 use syna_text_field::{MountedField, TextField};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 pub(super) struct Find {
     panel: Container,
@@ -187,7 +187,7 @@ impl Reader {
         &mut self,
         key: &Key,
         text: Option<&str>,
-        modifiers: ModifiersState,
+        modifiers: Modifiers,
         repeat: bool,
     ) -> bool {
         if self
@@ -197,7 +197,7 @@ impl Reader {
         {
             return true;
         }
-        if (modifiers.super_key() || modifiers.control_key())
+        if (modifiers.meta || modifiers.control)
             && matches!(key,Key::Character(letter) if letter.eq_ignore_ascii_case("f"))
         {
             if !repeat {

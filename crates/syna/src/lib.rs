@@ -51,8 +51,9 @@ pub use syna_contracts as contracts;
 pub use syna_core as core;
 pub use syna_edit as edit;
 pub use syna_extract as extract;
+pub use syna_host as host;
 #[cfg(feature = "headless")]
-pub use syna_headless as headless;
+pub use syna_host_headless as headless;
 pub use syna_input as input;
 #[cfg(feature = "inspect")]
 pub use syna_inspect as inspect;
@@ -63,6 +64,7 @@ pub use syna_layout_absolute as absolute;
 pub use syna_layout_flex as flex;
 pub use syna_layout_grid as grid;
 pub use syna_layout_stack as stack;
+pub use syna_messaging as messaging;
 pub use syna_paint as paint;
 pub use syna_reactive as reactive;
 #[cfg(feature = "render")]

@@ -707,6 +707,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
 dependencies = [
  "bitflags 2.13.2",
+ "block2 0.6.2",
+ "libc",
  "objc2 0.6.5",
 ]
 
@@ -1210,6 +1212,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "host-demo"
+version = "0.1.0"
+dependencies = [
+ "dejavu",
+ "dispatch2",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "syna",
+ "syna-host-winit",
+]
+
+[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1597,6 +1611,7 @@ dependencies = [
  "epaint_default_fonts",
  "kurbo",
  "syna",
+ "syna-host-winit",
  "syna-text-field",
  "winit",
 ]
@@ -1644,6 +1659,7 @@ dependencies = [
  "fastrand",
  "markdown-common",
  "syna",
+ "syna-host-winit",
  "syna-live-inspector",
  "syna-markdown",
  "syna-markdown-view",
@@ -1664,6 +1680,7 @@ dependencies = [
  "markdown-common",
  "syna",
  "syna-declarative",
+ "syna-host-winit",
  "syna-live-inspector",
  "syna-markdown",
  "syna-markdown-view",
@@ -2886,7 +2903,8 @@ dependencies = [
  "syna-core",
  "syna-edit",
  "syna-extract",
- "syna-headless",
+ "syna-host",
+ "syna-host-headless",
  "syna-input",
  "syna-inspect",
  "syna-l10n",
@@ -2895,6 +2913,7 @@ dependencies = [
  "syna-layout-flex",
  "syna-layout-grid",
  "syna-layout-stack",
+ "syna-messaging",
  "syna-paint",
  "syna-reactive",
  "syna-render",
@@ -3001,7 +3020,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "syna-headless"
+name = "syna-host"
+version = "0.1.0"
+dependencies = [
+ "syna-a11y",
+ "syna-core",
+ "syna-edit",
+ "syna-extract",
+ "syna-input",
+ "syna-messaging",
+ "syna-scene",
+ "syna-widgets",
+]
+
+[[package]]
+name = "syna-host-headless"
 version = "0.1.0"
 dependencies = [
  "kdl",
@@ -3010,11 +3043,31 @@ dependencies = [
  "syna-core",
  "syna-edit",
  "syna-extract",
+ "syna-host",
+ "syna-input",
  "syna-inspect",
  "syna-render",
  "syna-scene",
  "syna-widgets",
  "vello_cpu",
+]
+
+[[package]]
+name = "syna-host-winit"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "syna-a11y-accesskit",
+ "syna-core",
+ "syna-edit",
+ "syna-host",
+ "syna-input",
+ "syna-inspect",
+ "syna-live-inspector",
+ "syna-render",
+ "syna-text",
+ "syna-wgpu",
+ "winit",
 ]
 
 [[package]]
@@ -3129,6 +3182,13 @@ dependencies = [
  "syna-declarative",
  "syna-markdown",
  "syna-text-field",
+]
+
+[[package]]
+name = "syna-messaging"
+version = "0.1.0"
+dependencies = [
+ "concurrent-queue",
 ]
 
 [[package]]

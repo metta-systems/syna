@@ -8,6 +8,7 @@ publish.workspace = true
 headless = ["syna/headless"]
 
 [dependencies]
+syna-host-winit.workspace = true
 syna-text-field.workspace = true
 syna = { workspace = true, features = ["wgpu", "accesskit"] }
 epaint_default_fonts = "0.36.2"

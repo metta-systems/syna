@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-host-winit.workspace = true
 markdown-common.workspace = true
 syna-text-field.workspace = true
 syna = { workspace = true, features = ["wgpu", "accesskit"] }

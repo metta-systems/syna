@@ -17,7 +17,7 @@
 
 1. Record the chosen policies in an ADR. Keep focus traversal and eligibility in Syna. Share control activation across pointer, keyboard and accessibility. Ensure the focused control has visible feedback and its semantic provider reports focus.
 2. Exercise forward and reverse traversal, hidden and disabled controls, changing viewport, removal and RTL. Check focus pixels at fixed times and ensure changing focus alone cannot invoke a command. Keep logical order stable across mirrored layouts.
-3. Add a deterministic reader adapter to the [runner](../../../crates/syna-headless/README.md). Share native key handling, use a memory clipboard and capture outgoing URLs locally. Start with keyboard input only. Visit controls, follow a link, edit text, verify the result and restore focus.
+3. Add a deterministic reader adapter to the [runner](../../../crates/syna-host-headless/README.md). Share native key handling, use a memory clipboard and capture outgoing URLs locally. Start with keyboard input only. Visit controls, follow a link, edit text, verify the result and restore focus.
 4. Drive chat by keyboard from startup. Select a message, open the menu, skip disabled entries, invoke a command and check focus restoration on dismissal. Recycle the owner and verify stale targets cannot receive actions.
 5. Include the scenarios in `just headless`. Compare fresh runs and run [workspace checks](README.md#validation-across-phases). Record VoiceOver and Linux AT-SPI/Orca separately. Portable tree assertions cannot verify speech.
 

@@ -1,0 +1,16 @@
+[package]
+name = "syna-host"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-messaging.workspace = true
+syna-core.workspace = true
+syna-input.workspace = true
+syna-edit.workspace = true
+syna-scene.workspace = true
+syna-extract.workspace = true
+syna-widgets.workspace = true
+syna-a11y.workspace = true
+

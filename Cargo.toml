@@ -1,12 +1,16 @@
 [workspace]
 members = [
+    "examples/host",
     "crates/syna-components",
     "crates/syna-contracts",
     "crates/syna-syntax",
     "crates/syna-declarative",
     "examples/declarative",
     "crates/syna-text-field",
-    "crates/syna-headless",
+    "crates/syna-messaging",
+    "crates/syna-host",
+    "crates/syna-host-winit",
+    "crates/syna-host-headless",
     "crates/syna-l10n",
     "crates/syna-l10n-macros",
     "crates/syna-a11y-accesskit",
@@ -57,7 +61,10 @@ syna-contracts = { path = "crates/syna-contracts" }
 syna-syntax = { path = "crates/syna-syntax", default-features = false }
 syna-declarative = { path = "crates/syna-declarative", default-features = false }
 syna-text-field = { path = "crates/syna-text-field" }
-syna-headless = { path = "crates/syna-headless" }
+syna-messaging = { path = "crates/syna-messaging" }
+syna-host = { path = "crates/syna-host" }
+syna-host-winit = { path = "crates/syna-host-winit" }
+syna-host-headless = { path = "crates/syna-host-headless" }
 syna-l10n = { path = "crates/syna-l10n" }
 syna-a11y-accesskit = { path = "crates/syna-a11y-accesskit" }
 syna-a11y = { path = "crates/syna-a11y" }

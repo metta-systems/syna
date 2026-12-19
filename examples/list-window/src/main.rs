@@ -5,9 +5,6 @@ mod chat;
 mod keys;
 mod landscape;
 mod replay;
-#[cfg(feature = "headless")]
-#[path = "../../common/replay_key.rs"]
-mod replay_key;
 
 use alloc::sync::Arc;
 use chat::Chat;
@@ -17,6 +14,7 @@ use core::{
 };
 use std::time::Instant;
 use syna::accesskit::{Adapter, Event as AccessEvent, Response};
+use syna::host::{Key, Modifiers, NamedKey};
 use syna::{
     Command, ListAction, PointerButton, PointerChange, Size,
     edit::Edit,
@@ -28,7 +26,6 @@ use winit::{
     dpi::{LogicalPosition, LogicalSize},
     event::{Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::{Key, ModifiersState, NamedKey},
     window::{Window, WindowId},
 };
 
@@ -65,7 +62,7 @@ fn keyboard(key: &Key, repeat: bool) -> Option<ListAction> {
     })
 }
 
-fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersState) {
+fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: Modifiers) {
     use NamedKey::*;
     if *key == Key::Named(F5) {
         if !repeat {
@@ -84,10 +81,9 @@ fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersSta
                 return;
             }
             Key::Character(letter)
-                if (modifiers.super_key() || modifiers.control_key())
-                    && letter.eq_ignore_ascii_case("s") =>
+                if (modifiers.meta || modifiers.control) && letter.eq_ignore_ascii_case("s") =>
             {
-                let command = if modifiers.shift_key() {
+                let command = if modifiers.shift {
                     Command::Custom(chat::menu::MessageCommand::RemoveSaved)
                 } else {
                     Command::Save
@@ -100,7 +96,7 @@ fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersSta
                 return;
             }
             Key::Named(ContextMenu) | Key::Named(F10)
-                if *key == Key::Named(ContextMenu) || modifiers.shift_key() =>
+                if *key == Key::Named(ContextMenu) || modifiers.shift =>
             {
                 if chat.menu.is_none()
                     && let Some(key) = chat.list.selected()
@@ -117,7 +113,7 @@ fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersSta
             Key::Named(Escape) => chat.dismiss(),
             Key::Named(ArrowUp) => chat.menu_step(true),
             Key::Named(ArrowDown) => chat.menu_step(false),
-            Key::Named(Tab) => chat.menu_step(modifiers.shift_key()),
+            Key::Named(Tab) => chat.menu_step(modifiers.shift),
             Key::Named(Enter | Space) if !repeat => chat.menu_activate(),
             _ => {}
         }
@@ -126,8 +122,8 @@ fn key_pressed(chat: &mut Chat, key: &Key, repeat: bool, modifiers: ModifiersSta
     }
 }
 
-fn edit_key(chat: &mut Chat, key: &Key, text: Option<&str>, modifiers: ModifiersState) {
-    let enter = if modifiers.shift_key() {
+fn edit_key(chat: &mut Chat, key: &Key, text: Option<&str>, modifiers: Modifiers) {
+    let enter = if modifiers.shift {
         Edit::Newline
     } else {
         Edit::Commit
@@ -155,7 +151,7 @@ struct App {
     physical: Arc<AtomicU64>,
     recover: bool,
     cursor: [f32; 2],
-    modifiers: ModifiersState,
+    modifiers: Modifiers,
     start: Instant,
     smoke: bool,
     presented: bool,
@@ -407,21 +403,12 @@ impl ApplicationHandler<Wake> for App {
             | WindowEvent::ScaleFactorChanged { .. } => return self.draw(true),
             WindowEvent::Focused(focused) => self.chat.window_focus(focused, self.start.elapsed()),
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
-                let switch_language = event.logical_key == Key::Named(NamedKey::F5);
+                let key = syna_host_winit::keyboard::logical_key(&event.logical_key);
+                let switch_language = key == Key::Named(NamedKey::F5);
                 if self.chat.session.is_some() && self.chat.menu.is_none() && !switch_language {
-                    edit_key(
-                        &mut self.chat,
-                        &event.logical_key,
-                        event.text.as_deref(),
-                        self.modifiers,
-                    );
+                    edit_key(&mut self.chat, &key, event.text.as_deref(), self.modifiers);
                 } else {
-                    key_pressed(
-                        &mut self.chat,
-                        &event.logical_key,
-                        event.repeat,
-                        self.modifiers,
-                    );
+                    key_pressed(&mut self.chat, &key, event.repeat, self.modifiers);
                     if switch_language && !event.repeat {
                         window.set_title(&self.chat.window_title());
                     }
@@ -431,7 +418,7 @@ impl ApplicationHandler<Wake> for App {
                 ime(&mut self.chat, event);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
-                self.modifiers = modifiers.state();
+                self.modifiers = syna_host_winit::keyboard::modifiers(modifiers.state());
                 return;
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -477,7 +464,7 @@ impl ApplicationHandler<Wake> for App {
                     self.chat.edit_pointer(
                         self.cursor,
                         Some(state.is_pressed()),
-                        self.modifiers.shift_key(),
+                        self.modifiers.shift,
                     );
                 } else {
                     self.chat
@@ -558,7 +545,7 @@ fn main() {
         physical: Arc::default(),
         recover: false,
         cursor: [0.; 2],
-        modifiers: ModifiersState::default(),
+        modifiers: Modifiers::default(),
         start: Instant::now(),
         presented: false,
         smoke: argument.as_deref() == Some("--smoke"),
@@ -713,7 +700,7 @@ mod menu_tests {
         chat
     }
     fn press(chat: &mut Chat, key: NamedKey) {
-        key_pressed(chat, &Key::Named(key), false, ModifiersState::default());
+        key_pressed(chat, &Key::Named(key), false, Modifiers::default());
     }
 
     #[test]
@@ -817,7 +804,11 @@ mod menu_tests {
             &mut chat,
             &Key::Character("s".into()),
             false,
-            ModifiersState::CONTROL | ModifiersState::SHIFT,
+            Modifiers {
+                control: true,
+                shift: true,
+                ..Default::default()
+            },
         );
         assert_eq!(chat.run_command(chat::menu::ITEMS[1].0), Status::Disabled);
         assert!(chat.menu.is_some());
@@ -862,7 +853,10 @@ mod menu_tests {
             &mut chat,
             &Key::Named(NamedKey::F10),
             false,
-            ModifiersState::SHIFT,
+            Modifiers {
+                shift: true,
+                ..Default::default()
+            },
         );
         chat.frame(Duration::ZERO);
         chat.menu_pointer(

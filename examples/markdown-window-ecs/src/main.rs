@@ -4,9 +4,6 @@ mod keys;
 mod reader;
 #[path = "../../markdown-common/checks/replay.rs"]
 mod replay;
-#[cfg(feature = "headless")]
-#[path = "../../common/replay_key.rs"]
-mod replay_key;
 
 use alloc::sync::Arc;
 use core::{
@@ -17,6 +14,7 @@ use reader::Reader;
 use std::time::Instant;
 use syna::accesskit::{Adapter, Event as AccessEvent, Response};
 use syna::edit::Edit;
+use syna::host::{Key, Modifiers, NamedKey};
 use syna::{
     Size,
     render::{Event, OfferError, Worker},
@@ -27,7 +25,6 @@ use winit::{
     dpi::{LogicalPosition, LogicalSize},
     event::{Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::{Key, ModifiersState, NamedKey},
     window::{Window, WindowId},
 };
 
@@ -75,7 +72,7 @@ struct App {
     retry: Option<Instant>,
     resized: bool,
     dragging: bool,
-    modifiers: ModifiersState,
+    modifiers: Modifiers,
     ime: bool,
 }
 
@@ -497,13 +494,13 @@ impl ApplicationHandler<Wake> for App {
             }
             WindowEvent::Resized(_) => return self.draw(true),
             WindowEvent::ModifiersChanged(modifiers) => {
-                self.modifiers = modifiers.state();
+                self.modifiers = syna_host_winit::keyboard::modifiers(modifiers.state());
                 return;
             }
             WindowEvent::Focused(true) => {}
             WindowEvent::Focused(false) => {
                 self.dragging = false;
-                self.modifiers = ModifiersState::default();
+                self.modifiers = Modifiers::default();
                 if self.reader.view.composing() || self.reader.find_focused() {
                     self.reader.preedit(String::new(), None);
                 }
@@ -515,8 +512,9 @@ impl ApplicationHandler<Wake> for App {
                 _ => return,
             },
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
+                let key = syna_host_winit::keyboard::logical_key(&event.logical_key);
                 if !event.repeat {
-                    match &event.logical_key {
+                    match &key {
                         #[cfg(feature = "live-inspector")]
                         Key::Named(NamedKey::F12) => {
                             self.toggle_inspector(_events);
@@ -538,12 +536,8 @@ impl ApplicationHandler<Wake> for App {
                         _ => {}
                     }
                 }
-                self.reader.key(
-                    &event.logical_key,
-                    event.text.as_deref(),
-                    self.modifiers,
-                    event.repeat,
-                );
+                self.reader
+                    .key(&key, event.text.as_deref(), self.modifiers, event.repeat);
             }
             WindowEvent::MouseWheel { delta, .. } => self.reader.scroll(match delta {
                 MouseScrollDelta::LineDelta(_, lines) => -lines * 44.,
@@ -647,7 +641,7 @@ fn main() {
         retry: None,
         resized: false,
         dragging: false,
-        modifiers: ModifiersState::default(),
+        modifiers: Modifiers::default(),
         ime: false,
     };
     events.run_app(&mut app).unwrap();

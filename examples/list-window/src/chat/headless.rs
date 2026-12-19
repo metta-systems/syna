@@ -43,7 +43,7 @@ impl HeadlessApp for Chat {
                 self.compose(text, None, true);
             }
             Event::Key(name) => {
-                let (key, modifiers) = crate::replay_key::replay_key(name)?;
+                let (key, modifiers) = syna::headless::replay_key(name)?;
                 crate::key_pressed(self, &key, false, modifiers);
             }
         }

@@ -16,7 +16,7 @@ fn start() -> Chat {
         &mut chat,
         &Key::Named(NamedKey::F2),
         false,
-        ModifiersState::default(),
+        Modifiers::default(),
     );
     chat.frame(Duration::ZERO);
     chat
@@ -26,10 +26,10 @@ fn insert(chat: &mut Chat, text: &str) {
         chat,
         &Key::Character(text.into()),
         Some(text),
-        ModifiersState::default(),
+        Modifiers::default(),
     );
 }
-fn enter(chat: &mut Chat, modifiers: ModifiersState) {
+fn enter(chat: &mut Chat, modifiers: Modifiers) {
     edit_key(chat, &Key::Named(NamedKey::Enter), Some("\r"), modifiers);
 }
 
@@ -38,12 +38,18 @@ fn application_selects_enter_binding_independently_of_line_policy() {
     let mut chat = start();
     chat.edit(Command::SelectAll);
     insert(&mut chat, "first");
-    enter(&mut chat, ModifiersState::SHIFT);
+    enter(
+        &mut chat,
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
     insert(&mut chat, "second");
     let document_enter = keys::editor_key(
         &Key::Named(NamedKey::Enter),
         Some("\r"),
-        ModifiersState::default(),
+        Modifiers::default(),
         Edit::Newline,
     )
     .unwrap();
@@ -56,7 +62,7 @@ fn application_selects_enter_binding_independently_of_line_policy() {
         chat.session.as_ref().unwrap().field.editor().text(),
         "first\nsecond\n"
     );
-    enter(&mut chat, ModifiersState::default());
+    enter(&mut chat, Modifiers::default());
     chat.frame(Duration::ZERO);
     assert!(chat.session.is_none());
     assert!(chat.semantics().items[0].name.contains("first\nsecond\n"));
@@ -69,7 +75,7 @@ fn ime_and_recycling_preserve_the_draft_and_cancel_restores_original() {
     let first = chat.session.as_ref().unwrap().label.unwrap();
     chat.edit(Command::SelectAll);
     ime(&mut chat, Ime::Preedit("か".into(), Some((3, 3))));
-    enter(&mut chat, ModifiersState::default());
+    enter(&mut chat, Modifiers::default());
     assert!(chat.session.is_some());
     ime(&mut chat, Ime::Preedit("".into(), None));
     ime(&mut chat, Ime::Commit("仮".into()));
@@ -199,7 +205,7 @@ fn accessible_runs_round_trip_graphemes_and_reject_old_sessions() {
         &mut chat,
         &Key::Named(NamedKey::F2),
         false,
-        ModifiersState::default(),
+        Modifiers::default(),
     );
     chat.frame(Duration::ZERO);
     accessibility::request(
@@ -281,7 +287,10 @@ fn visual_navigation_and_focus_loss_preserve_graphemes() {
         &mut chat,
         &Key::Named(NamedKey::ArrowLeft),
         None,
-        ModifiersState::SHIFT,
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
     );
     let (anchor, focus) = chat.session.as_ref().unwrap().field.editor().selection();
     assert_eq!(anchor.byte, "A👩‍💻".len());
@@ -298,7 +307,7 @@ fn visual_navigation_and_focus_loss_preserve_graphemes() {
         &mut chat,
         &Key::Named(NamedKey::Backspace),
         None,
-        ModifiersState::default(),
+        Modifiers::default(),
     );
     assert_eq!(chat.session.as_ref().unwrap().field.editor().text(), "A");
 }

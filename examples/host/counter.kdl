@@ -1,0 +1,5 @@
+viewport 440 240
+expect-text "Count: 0"
+key "Space"
+expect-text "Count: 1"
+expect-idle
