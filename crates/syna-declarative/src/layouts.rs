@@ -57,8 +57,23 @@ impl LayoutComponent for Flex {
             } else {
                 Axis::Column
             },
+            padding: Insets {
+                left: number(fields, "left").unwrap_or_default(),
+                right: number(fields, "right").unwrap_or_default(),
+                top: number(fields, "top").unwrap_or_default(),
+                bottom: number(fields, "bottom").unwrap_or_default(),
+            },
+            align: if matches!(fields.get("center"), Some(Expr::Bool(true))) {
+                Align::Center
+            } else {
+                Flex::default().align
+            },
+            justify: if matches!(fields.get("center"), Some(Expr::Bool(true))) {
+                Justify::Center
+            } else {
+                Justify::Start
+            },
             gap: number(fields, "gap").unwrap_or_default(),
-            ..Default::default()
         })
     }
 }
@@ -109,9 +124,19 @@ impl LayoutComponent for Grid {
             }
             Ok(value as usize)
         };
-        Ok(GridPlacement::cell(
+        let mut cell = GridPlacement::cell(
             index("grid.row", self.rows.len())?,
             index("grid.column", self.columns.len())?,
-        ))
+        );
+        let span = |name: &str, available: usize| {
+            let value = number(fields, name).unwrap_or(1.);
+            if value.fract() != 0. || value < 1. || value > available as f32 {
+                return Err(format!("{name} exceeds the grid"));
+            }
+            Ok(value as usize)
+        };
+        cell.row_span = span("grid.row_span", self.rows.len() - cell.row)?;
+        cell.column_span = span("grid.column_span", self.columns.len() - cell.column)?;
+        Ok(cell)
     }
 }

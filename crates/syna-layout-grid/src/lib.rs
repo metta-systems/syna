@@ -218,5 +218,7 @@ impl syna_contracts::ComponentContract for Grid {
             .range("gap", 0.0..=100000.)
             .attached::<f32>("grid.column")
             .attached::<f32>("grid.row")
+            .attached::<f32>("grid.row_span")
+            .attached::<f32>("grid.column_span")
     }
 }

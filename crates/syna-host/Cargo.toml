@@ -14,3 +14,7 @@ syna-extract.workspace = true
 syna-widgets.workspace = true
 syna-a11y.workspace = true
 
+syna-inspect = { workspace = true, optional = true }
+
+[features]
+inspect = ["dep:syna-inspect"]

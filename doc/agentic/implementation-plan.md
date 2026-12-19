@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**[Phase 32.6](plan/32.6-markdown-migration.md) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**[Phase 33](#33-styling-and-motion-authoring) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -61,9 +61,7 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 ### 32.6. Markdown migration and comparison
 
-[Implementation steps](plan/32.6-markdown-migration.md) · Migrate both readers to shared hosting. Keep ECS composition independent and drive the declarative reader through the unified registry.
-
-**Check** Repeat `just markdown-compare`, compare command traces and test changes to the description itself. Publish costs and remaining native checks.
+[Phase 32.6 verification](plan/32.6-markdown-migration.md#verification) · Both readers use the portable host. ECS, runtime and generated builds agree on the command trace, document state, pixels and semantic trees. Native speech and physical input remain in the manual checks above.
 
 ### 33. Styling and motion authoring
 

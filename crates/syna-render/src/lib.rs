@@ -2,8 +2,7 @@
 extern crate alloc;
 
 mod cpu;
-mod presentation;
-pub use presentation::Presentation;
+pub use syna_scene::Presentation;
 mod staging;
 use alloc::{collections::VecDeque, sync::Arc};
 use core::sync::atomic::{AtomicBool, Ordering};

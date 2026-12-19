@@ -171,15 +171,11 @@ impl Reader {
         }
         if let Some(offset) = next {
             let end = offset + query.len();
-            self.view.focus(&mut self.ui);
-            self.view.command(
-                &mut self.ui,
-                Command::Custom(Edit::Select {
-                    anchor: Caret::at(offset),
-                    focus: Caret::at(end),
-                }),
-                self.clipboard.as_mut(),
-            );
+            self.edit(Command::Custom(Edit::Select {
+                anchor: Caret::at(offset),
+                focus: Caret::at(end),
+            }));
+            let find = self.find.as_mut().unwrap();
             find.field.focus(&mut self.ui);
         }
     }

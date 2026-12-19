@@ -93,7 +93,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (mut ui, parent, title, dirty) = setup();
     let mut registry = registry(title, dirty);
     let model = composition::install(&mut registry, bounds().size.width);
-    let mut screen = registry.mount_with(&mut ui, parent, &document, &model)?;
+    let mut screen =
+        std::sync::Arc::new(registry).mount_with(&mut ui, parent, &document, &model)?;
     for changed in [false, true] {
         ui.world.set_signal(dirty, changed).unwrap();
         let frame = Frame::new(Duration::ZERO, true);

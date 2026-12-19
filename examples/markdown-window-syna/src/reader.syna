@@ -3,8 +3,8 @@ stack {
     let compact = viewport.width < 560
     let inset = compact ? 14 : 154
     let bottom = compact ? 64 : 10
-    grid columns=[wide ? 224 : 0, 1fr] rows=[1fr] {
-        column key="outline" gap=19 top=40 left=22 right=12 {
+    grid columns=[wide ? 224 : 0, 1fr] rows=[1fr, compact ? 110 : 64] {
+        column key="outline" grid.row_span=2 gap=19 top=40 left=22 right=12 {
             if wide {
                 for heading in outline.visible key=heading.id {
                     heading-button text=heading.title {
@@ -13,27 +13,32 @@ stack {
                 }
             }
         }
-        markdown-view key="document" grid.column=1 footer=(compact ? 110 : 64)
+        markdown-view key="document" grid.column=1 source=initial.source
     }
     absolute key="controls" {
-        button key="theme" text=tr("Theme") size=15 absolute.left=14 height=40 absolute.bottom=14 width=82 {
+        toolbar-button key="theme" text=tr("Theme") size=15 absolute.left=14 absolute.height=40 absolute.bottom=14 absolute.width=82 {
             on click => theme()
         }
-        button key="type" text="Aa" size=16 absolute.left=102 height=40 absolute.bottom=14 width=48 {
+        toolbar-button key="type" text="Aa" size=16 absolute.left=102 absolute.height=40 absolute.bottom=14 absolute.width=48 {
             on click => typography()
         }
-        button key="mode" text=(document.editing ? tr("View") : tr("Edit")) size=15 absolute.right=60 height=40 absolute.bottom=14 width=76 {
+        toolbar-button key="mode" text=(document.editing ? tr("View") : tr("Edit")) size=15 absolute.right=60 absolute.height=40 absolute.bottom=14 absolute.width=76 {
             on click => toggle()
         }
-        button key="top" text="↑" size=22 absolute.right=14 height=40 absolute.bottom=14 width=40 {
+        toolbar-button key="top" text="↑" size=22 absolute.right=14 absolute.height=40 absolute.bottom=14 absolute.width=40 {
             on click => top()
         }
-        row key="status" absolute.left=inset absolute.right=inset absolute.bottom=bottom height=46 gap=2 {
+        column key="status" center=true absolute.left=inset absolute.right=inset absolute.bottom=bottom absolute.height=46 gap=2 {
             if find.open {
-                text-field key="find" name=tr("Find in document") caption=(find.missed ? tr("No match") : tr("Find"))
             } else {
                 label key="count" text=tr("{count} words", count=document.words)
                 label key="editor" text=tr("Last edited by {author}", author=editor.name, gender=editor.gender)
+            }
+        }
+        if find.open {
+            absolute key="search" absolute.left=inset absolute.right=inset absolute.bottom=bottom absolute.height=46 {
+                label key="caption" text=(find.missed ? tr("No match") : tr("Find")) absolute.left=4 absolute.top=12 absolute.width=82
+                text-field key="find" name=tr("Find in document") height=30 absolute.left=90 absolute.right=4 absolute.top=8 absolute.height=30
             }
         }
     }

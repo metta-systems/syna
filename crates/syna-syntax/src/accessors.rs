@@ -67,7 +67,7 @@ pub fn generate_accessors(document: &Document) -> String {
         }
     }
     format!(
-        "pub trait ScreenExports{{{declarations}}} impl<C> ScreenExports for ::syna_declarative::Screen<'_,C>{{{implementations}}}"
+        "pub trait ScreenExports{{{declarations}}} impl<C> ScreenExports for ::syna_declarative::Screen<C>{{{implementations}}}"
     )
 }
 fn pascal(name: &str) -> String {

@@ -19,7 +19,7 @@ fn mount_registry(ui: &mut Ui) -> (Registry<()>, Signal<bool>) {
     registry.component::<MarkdownView>();
     (registry, show)
 }
-fn compose(screen: &Screen<'_, ()>, ui: &Ui, window: &mut Window) {
+fn compose(screen: &Screen<()>, ui: &Ui, window: &mut Window) {
     let providers = screen.providers_for(ui, Some(window));
     ui.accessibility(window, "Reader", providers);
 }
@@ -29,6 +29,7 @@ fn check(document: Document) {
     let (registry, show) = mount_registry(&mut ui);
     let initial = ui.world.binding_stats();
     let mut clipboard = MemoryClipboard::default();
+    let registry = std::sync::Arc::new(registry);
     for _ in 0..3 {
         let mut screen = registry.mount(&mut ui, parent, &document).unwrap();
         let field = screen.field(&["find"]).unwrap().root();
@@ -349,7 +350,9 @@ fn layout_pass_cost() {
                 let (mut ui, _, _, _) = setup();
                 let parent = ui.container(Stack::default());
                 let (registry, _) = mount_registry(&mut ui);
-                let mut screen = registry.mount(&mut ui, parent, &document).unwrap();
+                let mut screen = std::sync::Arc::new(registry)
+                    .mount(&mut ui, parent, &document)
+                    .unwrap();
                 screen
                     .instance_mut(screen.export::<MarkdownView>("document").unwrap())
                     .unwrap()
@@ -498,7 +501,7 @@ fn allocation_pass_never_advances_component_time_twice() {
     let parent = ui.container(Stack::default());
     let mut registry = Registry::<()>::default();
     registry.component::<Probe>();
-    let mut screen = registry
+    let mut screen = std::sync::Arc::new(registry)
         .mount(
             &mut ui,
             parent,

@@ -21,6 +21,8 @@ pub struct Options {
     pub size: Size,
     pub minimum: Size,
     #[cfg(feature = "live-inspector")]
+    pub open_inspector: bool,
+    #[cfg(feature = "live-inspector")]
     pub inspector_fonts: Option<fn() -> syna_text::Text>,
 }
 impl Default for Options {
@@ -36,13 +38,15 @@ impl Default for Options {
                 height: 200.,
             },
             #[cfg(feature = "live-inspector")]
+            open_inspector: false,
+            #[cfg(feature = "live-inspector")]
             inspector_fonts: None,
         }
     }
 }
 #[derive(Default)]
-struct Clipboard(Option<arboard::Clipboard>);
-impl Clipboard {
+pub struct SystemClipboard(Option<arboard::Clipboard>);
+impl SystemClipboard {
     fn get(&mut self) -> Option<&mut arboard::Clipboard> {
         if self.0.is_none() {
             self.0 = arboard::Clipboard::new().ok();
@@ -50,7 +54,7 @@ impl Clipboard {
         self.0.as_mut()
     }
 }
-impl syna_edit::Clipboard for Clipboard {
+impl syna_edit::Clipboard for SystemClipboard {
     fn read(&mut self) -> Option<String> {
         self.get()?.get_text().ok()
     }
@@ -64,7 +68,7 @@ enum Wake {
     Messages,
     Credit,
     Show,
-    Presented(u64),
+    Presented(u64, bool),
     Retry,
     Stopped,
     Access(syna_a11y_accesskit::Event),
@@ -96,7 +100,7 @@ struct Runner<A: Application> {
     proxy: EventLoopProxy<Wake>,
     surface: Option<Surface>,
     renderer: Option<Renderer>,
-    clipboard: Clipboard,
+    clipboard: SystemClipboard,
     error: Option<String>,
 }
 pub fn run<A: Application>(app: A, options: Options) -> Result<(), String> {
@@ -114,7 +118,7 @@ pub fn run<A: Application>(app: A, options: Options) -> Result<(), String> {
         proxy,
         surface: None,
         renderer: None,
-        clipboard: Clipboard::default(),
+        clipboard: SystemClipboard::default(),
         error: None,
     };
     events
@@ -142,7 +146,11 @@ impl<A: Application> Runner<A> {
             self.proxy.clone(),
             &mut self.window.app.ui_mut().system_accessibility,
         );
-        self.renderer = Some(Renderer::new(native.clone(), self.proxy.clone())?);
+        self.renderer = Some(Renderer::new(
+            native.clone(),
+            self.proxy.clone(),
+            self.window.app.presentation().cloned(),
+        )?);
         self.surface = Some(Surface {
             adapter,
             native,
@@ -154,8 +162,31 @@ impl<A: Application> Runner<A> {
             #[cfg(feature = "live-inspector")]
             inspector: None,
         });
+        #[cfg(feature = "live-inspector")]
+        if self.options.open_inspector
+            && let Some(fonts) = self.options.inspector_fonts
+        {
+            self.open_inspector(events, fonts)?;
+        }
         self.resize();
         self.draw(true)
+    }
+    #[cfg(feature = "live-inspector")]
+    fn open_inspector(
+        &mut self,
+        _events: &ActiveEventLoop,
+        fonts: fn() -> syna_text::Text,
+    ) -> Result<(), String> {
+        let surface = self.surface.as_mut().unwrap();
+        let inspector = syna_live_inspector::Inspector::open(_events, fonts())?;
+        inspector.refresh();
+        surface.inspector = Some((inspector, syna_inspect::History::new(120)));
+        self.renderer
+            .as_ref()
+            .unwrap()
+            .inspecting
+            .store(true, core::sync::atomic::Ordering::Relaxed);
+        Ok(())
     }
     fn emit(&mut self, event: Event) {
         let now = self.renderer.as_ref().unwrap().worker.elapsed();
@@ -199,10 +230,12 @@ impl<A: Application> Runner<A> {
             .frame(renderer.worker.elapsed(), &mut self.clipboard);
         #[cfg(feature = "live-inspector")]
         if let Some((inspector, history)) = &mut surface.inspector {
+            let (action, subject) = self.window.app.inspection();
+            history.action = action;
             let (ui, extractor) = self.window.app.resources();
             history.capture_frame(
                 &ui.world,
-                Default::default(),
+                subject,
                 &ui.layout,
                 &frame.stats,
                 extractor,
@@ -251,7 +284,20 @@ impl<A: Application> Runner<A> {
                 surface.native.set_visible(true);
                 surface.native.request_redraw();
             }
-            Wake::Presented(epoch) => {
+            Wake::Presented(epoch, geometry) => {
+                if geometry {
+                    if let Some(presentation) = self.window.app.presentation() {
+                        presentation.acknowledge();
+                    }
+                    surface.adapter.update_if_active(|| {
+                        self.window.app.semantics(&mut surface.bridge.window);
+                        surface.bridge.update(surface.native.scale_factor())
+                    });
+                    #[cfg(feature = "live-inspector")]
+                    if let Some((inspector, _)) = &surface.inspector {
+                        inspector.refresh();
+                    }
+                }
                 surface.retry = None;
                 self.emit(Event::Presented(epoch));
             }
@@ -372,14 +418,7 @@ impl<A: Application> Runner<A> {
                         if let Some((inspector, _)) = &surface.inspector {
                             let _ = self.proxy.send_event(Wake::CloseInspector(inspector.id()));
                         } else {
-                            let inspector = syna_live_inspector::Inspector::open(_events, fonts())?;
-                            inspector.refresh();
-                            surface.inspector = Some((inspector, syna_inspect::History::new(120)));
-                            self.renderer
-                                .as_ref()
-                                .unwrap()
-                                .inspecting
-                                .store(true, core::sync::atomic::Ordering::Relaxed);
+                            self.open_inspector(_events, fonts)?;
                             return self.draw(false);
                         }
                         return Ok(());
@@ -416,6 +455,11 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
         let surface = self.surface.as_ref().unwrap();
+        if let Some(size) = self.window.requests.size.take() {
+            let _ = surface
+                .native
+                .request_inner_size(LogicalSize::new(size.width, size.height));
+        }
         if let Some(title) = self.window.requests.title.take() {
             surface.native.set_title(&title);
         }

@@ -785,7 +785,7 @@ mod editing_tests {
         reader.set_language(1);
         assert_controls_fit(&mut reader);
         assert_eq!(
-            reader.ui.semantics(reader.caption).unwrap().name,
+            reader.ui.semantics(reader.mode_label()).unwrap().name,
             "Editar texto"
         );
     }
@@ -838,7 +838,7 @@ mod editing_tests {
         assert_eq!(
             reader
                 .ui
-                .semantics(reader.status_labels.unwrap().0.0)
+                .semantics(reader.count_label())
                 .unwrap()
                 .name,
             "\u{2068}3\u{2069} words"
@@ -878,7 +878,7 @@ mod editing_tests {
                 reader
                     .ui
                     .world
-                    .resolve(reader.caption, Label::TEXT)
+                    .resolve(reader.mode_label(), Label::TEXT)
                     .unwrap()
                     .value,
                 caption

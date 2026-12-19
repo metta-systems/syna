@@ -78,6 +78,12 @@ impl<A: Application> HeadlessApp for Hosted<A> {
     fn semantics(&self, window: &mut syna_a11y::Window) {
         self.window.app.semantics(window)
     }
+    fn publish(&self, scene: &syna_scene::Scene) {
+        if let Some(presentation) = self.window.app.presentation() {
+            presentation.publish(scene);
+            presentation.acknowledge();
+        }
+    }
     fn scale_changed(&mut self, scale: f32) {
         self.scale = scale.into();
     }

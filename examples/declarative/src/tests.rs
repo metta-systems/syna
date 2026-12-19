@@ -22,7 +22,9 @@ fn toolbar(document: Option<&Document>) -> Vec<Snapshot> {
     let mut fields = Vec::new();
     let mut screen = None;
     let (button, entities) = if let Some(source) = document {
-        let mounted = registry.mount(&mut ui, parent, source).unwrap();
+        let mounted = std::sync::Arc::new(registry)
+            .mount(&mut ui, parent, source)
+            .unwrap();
         let button = mounted.entity(&["toolbar", "save"]).unwrap();
         let entities = vec![
             mounted.entity(&[]).unwrap(),
@@ -172,11 +174,7 @@ fn parity_with_imperative_toolbar() {
     }
 }
 
-fn refresh(
-    ui: &mut Ui,
-    screen: &mut syna_declarative::Screen<'_, Command<()>>,
-    window: &mut Window,
-) {
+fn refresh(ui: &mut Ui, screen: &mut syna_declarative::Screen<Command<()>>, window: &mut Window) {
     let mut frame = Frame::new(Duration::ZERO, true);
     screen.update(ui, &mut frame).unwrap();
     ui.update_frame(bounds(), frame).unwrap();
@@ -186,7 +184,9 @@ fn refresh(
 fn check_avatar(document: &Document) {
     let (mut ui, parent, title, dirty) = setup();
     let registry = registry(title, dirty);
-    let mut screen = registry.mount(&mut ui, parent, document).unwrap();
+    let mut screen = std::sync::Arc::new(registry)
+        .mount(&mut ui, parent, document)
+        .unwrap();
     let mut window = Window::default();
     let avatar = screen.entity(&["user"]).unwrap();
     let label = ui.world.children(avatar).next().unwrap();
@@ -226,7 +226,7 @@ mod runtime {
     fn keyed_fields_keep_draft_focus_and_undo_across_insert_move_and_remove() {
         let (mut ui, parent, title, dirty) = setup();
         let registry = registry(title, dirty);
-        let mut screen = registry
+        let mut screen = std::sync::Arc::new(registry)
             .mount(&mut ui, parent, &parse(include_str!("../ui/toolbar.syna")))
             .unwrap();
         let mut window = Window::default();
@@ -302,7 +302,7 @@ mod runtime {
     fn rejected_changes_keep_the_committed_tree() {
         let (mut ui, parent, title, dirty) = setup();
         let registry = registry(title, dirty);
-        let mut screen = registry
+        let mut screen = std::sync::Arc::new(registry)
             .mount(&mut ui, parent, &parse(include_str!("../ui/toolbar.syna")))
             .unwrap();
         let mut window = Window::default();
@@ -344,7 +344,7 @@ mod runtime {
     fn sibling_keys_are_local_and_removed_bindings_stop_updating() {
         let (mut ui, parent, title, dirty) = setup();
         let registry = registry(title, dirty);
-        let mut screen = registry
+        let mut screen = std::sync::Arc::new(registry)
             .mount(
                 &mut ui,
                 parent,
@@ -388,7 +388,9 @@ mod runtime {
         let alpha = ui.world.signal(1f32);
         registry.input("alpha", Binding::Number(alpha));
         let source = parse(r#"label text="Title" opacity=alpha animate.opacity=250"#);
-        let mut screen = registry.mount(&mut ui, parent, &source).unwrap();
+        let mut screen = std::sync::Arc::new(registry)
+            .mount(&mut ui, parent, &source)
+            .unwrap();
         let mut extractor = Extractor::default();
         for (millis, value, reduced, active) in [
             (0, 1., false, false),
@@ -425,7 +427,7 @@ mod composition {
         let (mut ui, parent, title, dirty) = setup();
         let mut registry = registry(title, dirty);
         let mut model = install(&mut registry, 800.);
-        let mut screen = registry
+        let mut screen = std::sync::Arc::new(registry)
             .mount_with(&mut ui, parent, document, &model)
             .unwrap();
         let mut window = Window::default();
@@ -548,6 +550,7 @@ mod composition {
         registry.collection("items", &[("id", Type::Id)]);
         let mut model = Model::default();
         model.collections.insert("items".into(), Vec::new());
+        let registry = std::sync::Arc::new(registry);
         for source in [
             "panel",
             r#"column {if false {label key="x" text="one"; label key="x" text="two"}}"#,
@@ -555,6 +558,8 @@ mod composition {
             "column {if false {label text=missing}}",
             "column {if false {button text=\"x\" grid.column=0}}",
             "column {for item in items key=item.id {label text=item.missing}}",
+            r#"grid columns=2 rows=2 {label grid.row=1 grid.row_span=2 text="x"}"#,
+            r#"grid columns=2 rows=1 {label grid.column_span=0 text="x"}"#,
             "grid columns=[1fr] rows=1 {label grid.column=1 text=\"x\"}",
         ] {
             assert!(
@@ -579,9 +584,9 @@ fn rejects_bad_replacements_without_disturbing_editor_or_commands() {
         let diagnostics = ui.column();
         let registry = registry(title, dirty);
         let mut screen = if development {
-            registry.development(parent, diagnostics)
+            std::sync::Arc::new(registry).development(parent, diagnostics)
         } else {
-            registry.screen(parent)
+            std::sync::Arc::new(registry).screen(parent)
         };
         let model = Model::default();
         let mut window = Window::default();
@@ -672,7 +677,7 @@ fn exports_survive_moves_and_disambiguate_repeated_local_names() {
     use syna_declarative::LookupError;
     let (mut ui, parent, title, dirty) = setup();
     let registry = registry(title, dirty);
-    let mut screen = registry
+    let mut screen = std::sync::Arc::new(registry)
         .mount(&mut ui, parent, &parse(include_str!("../ui/toolbar.syna")))
         .unwrap();
     screen
@@ -724,7 +729,9 @@ fn responsive_placement_recovers_after_zero_width() {
         button key="theme" text="Theme" absolute.left=(compact ? 100 : 14)
     }"#,
     );
-    let mut screen = registry.mount(&mut ui, parent, &document).unwrap();
+    let mut screen = std::sync::Arc::new(registry)
+        .mount(&mut ui, parent, &document)
+        .unwrap();
     let theme = screen.entity(&["theme"]).unwrap();
     for (size, expected) in [
         (0., 100.),

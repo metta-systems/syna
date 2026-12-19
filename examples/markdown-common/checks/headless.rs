@@ -9,7 +9,7 @@ mod tests {
     use super::*;
     use syna::headless::{Runner, Step, Target};
 
-    fn run(runner: &mut Runner<Reader>, commands: &str) {
+    fn run(runner: &mut Runner<Hosted<Reader>>, commands: &str) {
         for step in syna::headless::parse(commands).unwrap() {
             runner.step(&step).unwrap();
         }
@@ -27,7 +27,7 @@ mod tests {
                 continue;
             };
             checkpoints += 1;
-            let reader = runner.app();
+            let reader = &runner.app().window.app;
             let view = &reader.view;
             let (anchor, focus) = view.selection();
             let expected =
@@ -61,15 +61,15 @@ mod tests {
 
     #[test]
     fn find_selects_source_and_returns_focus_without_editing() {
-        let mut runner = Runner::new(Reader::with_gender(
+        let mut runner = Runner::new(Hosted::new(Reader::with_gender(
             "# Title\n\nhello hello".into(),
             "female",
-        ));
+        )));
         run(
             &mut runner,
             r#"viewport 800 440; key "Ctrl+f"; expect-focus "Find in document"; text "hello"; key Enter"#,
         );
-        let credit_visible = |runner: &Runner<Reader>| {
+        let credit_visible = |runner: &Runner<Hosted<Reader>>| {
             runner.window().nodes.values().any(|node| {
                 node.value
                     .as_deref()
@@ -77,12 +77,12 @@ mod tests {
             })
         };
         assert!(!credit_visible(&runner));
-        assert_eq!(runner.app().view.selection().1.byte, 14);
+        assert_eq!(runner.app().window.app.view.selection().1.byte, 14);
         run(&mut runner, "key Enter");
-        assert_eq!(runner.app().view.selection().1.byte, 20);
+        assert_eq!(runner.app().window.app.view.selection().1.byte, 20);
         run(&mut runner, "key Enter; key Escape");
         assert!(credit_visible(&runner));
-        let reader = runner.app();
+        let reader = &runner.app().window.app;
         assert_eq!(reader.view.selection().1.byte, 14);
         assert_eq!(reader.ui.input().focus(), Some(reader.view.root()));
         assert!(reader.find.is_none());
@@ -94,12 +94,12 @@ mod tests {
         let source = (0..24)
             .map(|index| format!("# Heading {index}\n\nBody\n\n"))
             .collect();
-        let mut runner = Runner::new(Reader::with_gender(source, "female"));
+        let mut runner = Runner::new(Hosted::new(Reader::with_gender(source, "female")));
         run(&mut runner, "viewport 800 320; key Shift+Tab");
         let original = Target::Id(runner.window().focus());
-        assert_eq!(runner.app().outline_index(), Some(0));
+        assert_eq!(runner.app().window.app.outline_index(), Some(0));
         run(&mut runner, "key End; key ArrowUp");
-        let app = runner.app();
+        let app = &runner.app().window.app;
         assert_eq!(app.offset(), 0.);
         assert_eq!(app.outline_index(), Some(22));
         assert!(runner.resolve(&original).is_err());
@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(focused.label.as_deref(), Some("Heading 22"));
         assert!(focused.bounds.is_some());
         run(&mut runner, "viewport 810 400; key Enter");
-        assert!(runner.app().offset() > 0.);
+        assert!(runner.app().window.app.offset() > 0.);
         assert_eq!(
             runner.window().nodes[&runner.window().focus()]
                 .value
@@ -116,8 +116,8 @@ mod tests {
         );
         run(&mut runner, "key Shift+Tab; viewport 500 320");
         assert_eq!(
-            runner.app().ui.input().focus(),
-            Some(runner.app().view.root())
+            runner.app().window.app.ui.input().focus(),
+            Some(runner.app().window.app.view.root())
         );
         run(&mut runner, "key Shift+Tab; expect-focus \"Back to top\"");
     }
@@ -134,7 +134,7 @@ mod tests {
         let before = runner.capture().unwrap();
         run(&mut runner, "key Tab; expect-focus \"Use dark theme\"");
         let after = runner.capture().unwrap();
-        let app = runner.app();
+        let app = &runner.app().window.app;
         assert!(!app.dark);
         let bounds = app.ui.accessible_bounds(app.theme_button.0).unwrap();
         let pixel = 4 * (800 * (bounds.y as usize + 4) + bounds.x as usize + 4);
@@ -156,7 +156,7 @@ fn reading_mode_works_without_a_native_adapter() {
     syna::headless::verify(
         || {
             let mut reader = Reader::headless();
-            reader
+            reader.window.app
                 .ui
                 .set_screen_reader_override(Some(ScreenReader::Active));
             reader

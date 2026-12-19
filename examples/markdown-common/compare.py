@@ -21,16 +21,16 @@ def tree(path):
     return snapshot
 
 
-def compare(reference, candidate):
+def compare(reference, candidate, commands=True):
     trace = Path(__file__).with_name("comparison.kdl").read_text()
     files = re.findall(r'^(?:screenshot|dump-accessibility) "([^"]+)"', trace, re.M)
     if not files:
         raise ValueError("Empty comparison trace")
-    for name in files:
+    for name in files + (["commands.txt"] if commands else []):
         read = tree if name.endswith(".json") else Path.read_bytes
         if read(reference / name) != read(candidate / name):
             raise SystemExit(f"{candidate / name} differs from {reference / name}")
-    print(f"{candidate} matches {reference} at all {len(files)} captures")
+    print(f"{candidate} matches {reference} at all {len(files)} captures" + (" and command trace" if commands else ""))
 
 
 if __name__ == "__main__":

@@ -90,17 +90,6 @@ impl Element {
         };
         value
     }
-    pub fn absolute_placement(&self) -> AbsolutePlacement {
-        let number = |key: &str| self.properties.contains_key(key).then(|| self.number(key));
-        AbsolutePlacement {
-            left: number("absolute.left"),
-            right: number("absolute.right"),
-            top: number("absolute.top"),
-            bottom: number("absolute.bottom"),
-            width: number("width"),
-            height: number("height"),
-        }
-    }
     pub fn tracks(&self, key: &str) -> Vec<Track> {
         let Expr::Tracks(values) = &self.properties[key] else {
             panic!("expected tracks")
@@ -432,65 +421,6 @@ impl Resolver<'_> {
     }
 }
 
-/// Retained direct children of one container. Each compatible key keeps its
-/// entity and component state. Removed entities lose their event routes.
-#[derive(Default, Clone)]
-pub struct Children {
-    mounted: BTreeMap<String, (String, Entity)>,
-    clicks: std::collections::HashMap<Entity, Expr>,
-}
-impl Children {
-    pub fn click(&self, owner: Entity) -> Option<&Expr> {
-        self.clicks.get(&owner)
-    }
-    pub fn entity(&self, key: &str) -> Option<Entity> {
-        self.mounted.get(key).map(|(_, entity)| *entity)
-    }
-    /// The caller supplies constructors and property updates for its own
-    /// components. This container must be dedicated to the resolved children.
-    pub fn reconcile(
-        &mut self,
-        ui: &mut Ui,
-        parent: Container,
-        tree: &Element,
-        mut mount: impl FnMut(&mut Ui, Container, &Element) -> Entity,
-        mut update: impl FnMut(&mut Ui, Entity, &Element),
-    ) -> Vec<Entity> {
-        let mut previous = core::mem::take(&mut self.mounted);
-        let mut order = Vec::with_capacity(tree.children.len());
-        self.clicks.clear();
-        for child in &tree.children {
-            let entity = match previous.remove(&child.key) {
-                Some((name, entity)) if name == child.name && ui.world.contains(entity) => entity,
-                old => {
-                    if let Some((_, entity)) = old {
-                        ui.world.despawn(entity);
-                    }
-                    mount(ui, parent, child)
-                }
-            };
-            update(ui, entity, child);
-            if let Some(handler) = child.properties.get("on click") {
-                self.clicks.insert(entity, handler.clone());
-            }
-            self.mounted
-                .insert(child.key.clone(), (child.name.clone(), entity));
-            order.push(entity);
-        }
-        for (_, entity) in previous.into_values() {
-            ui.world.despawn(entity);
-        }
-        if !ui.world.children(parent.0).eq(order.iter().copied()) {
-            let mut before = None;
-            for &entity in order.iter().rev() {
-                ui.world.reparent(entity, Some(parent.0), before).unwrap();
-                before = Some(entity);
-            }
-        }
-        order
-    }
-}
-
 #[cfg(all(test, feature = "runtime"))]
 mod tests {
     use super::*;
@@ -512,41 +442,30 @@ mod tests {
         }"#,
         )
         .unwrap();
-        let mut schema = Schema::default();
-        schema.component("column", &[]);
-        schema.component(
-            "button",
-            &[("text", Kind::Text), ("on click", Kind::Handler)],
-        );
-        schema.command("follow", &[Kind::Id]);
-        schema.collection("data.rows", &[("id", Kind::Id), ("title", Kind::Text)]);
+        let mut registry = crate::Registry::default();
+        registry.typed_command("follow", &[Kind::Id], ());
+        registry.collection("data.rows", &[("id", Kind::Id), ("title", Kind::Text)]);
         let mut ui = Ui::default();
         let parent = ui.column();
-        let mut children = Children::default();
+        let mut screen = std::sync::Arc::new(registry).screen(parent);
         let mut sync = |rows: Vec<Fields>| {
             let model = Model {
                 collections: [("data.rows".into(), rows)].into(),
                 ..Default::default()
             };
-            let tree = schema.resolve(&doc, &model)?;
-            Ok::<_, Diagnostic>(children.reconcile(
-                &mut ui,
-                parent,
-                &tree,
-                |ui, parent, _| parent.button(ui, "").0,
-                |_, _, _| {},
-            ))
+            screen.reconcile_with(&mut ui, &doc, &model)?;
+            Ok::<Vec<_>, Diagnostic>(ui.world.children(screen.entity(&[]).unwrap()).collect())
         };
         let original = sync(vec![row(2), row(u64::MAX), row(3)]).unwrap();
         assert!(sync(vec![row(2), row(2)]).is_err());
         let next = sync(vec![row(3), row(u64::MAX)]).unwrap();
         assert_eq!(next, [original[2], original[1]]);
-        assert!(ui.world.children(parent.0).eq(next));
-        assert!(children.click(original[0]).is_none());
+        assert!(ui.world.children(screen.entity(&[]).unwrap()).eq(next));
+        assert!(screen.event(&ui, original[0], "click").is_none());
         assert!(!ui.world.contains(original[0]));
         assert_eq!(
-            children.click(original[1]),
-            Some(&Expr::Invoke("follow".into(), vec![Expr::Id(u64::MAX)]))
+            screen.event(&ui, original[1], "click").unwrap().1,
+            &[Expr::Id(u64::MAX)]
         );
     }
     #[test]

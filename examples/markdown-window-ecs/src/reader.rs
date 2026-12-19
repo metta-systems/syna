@@ -1,3 +1,7 @@
+mod application;
+#[cfg(feature = "headless")]
+#[path = "../../markdown-common/checks/commands.rs"]
+pub mod commands;
 mod find;
 #[cfg(feature = "headless")]
 mod headless;
@@ -6,16 +10,15 @@ mod navigation;
 use accesskit::{Action, ActionData, NodeId, Role, TextPosition, TextSelection, TreeUpdate};
 use alloc::sync::Arc;
 use core::time::Duration;
+use syna::a11y::Request;
+#[cfg(test)]
+use syna::accesskit::{Bridge, Update};
 #[cfg(any(test, feature = "inspect"))]
 use syna::edit::Edit;
 #[cfg(test)]
 use syna::edit::Movement;
 use syna::edit::{Caret, Clipboard, Operation};
-use syna::{
-    a11y::Request,
-    accesskit::{Bridge, Update},
-};
-use syna::{animation::Timing, extract::VisualRole, render::Presentation};
+use syna::{animation::Timing, extract::VisualRole, host::Presentation};
 use syna::{extract::Extractor, prelude::*, scene::Transaction, text::Text};
 #[cfg(test)]
 use syna_markdown::Kind;
@@ -83,24 +86,6 @@ fn short_title(title: &str) -> String {
     }
     short
 }
-struct SystemClipboard(Option<arboard::Clipboard>);
-impl SystemClipboard {
-    fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
-        if self.0.is_none() {
-            self.0 = arboard::Clipboard::new().ok();
-        }
-        self.0.as_mut()
-    }
-}
-impl Clipboard for SystemClipboard {
-    fn read(&mut self) -> Option<String> {
-        self.clipboard()?.get_text().ok()
-    }
-    fn write(&mut self, text: &str) -> bool {
-        self.clipboard()
-            .is_some_and(|clipboard| clipboard.set_text(text).is_ok())
-    }
-}
 fn columns(side: f32) -> Grid {
     let tracks = [Track::Fixed(side), Track::Fraction(1.)];
     Grid::new(tracks, [Track::Fraction(1.)])
@@ -121,6 +106,11 @@ fn animate(ui: &mut Ui, entity: Entity) {
 use markdown_common::LANGUAGES;
 
 pub struct Reader {
+    trace: Option<Vec<String>>,
+    #[cfg(feature = "inspect")]
+    last_action: &'static str,
+    #[cfg(feature = "inspect")]
+    action: &'static str,
     #[cfg(feature = "inspect")]
     pub history: Option<syna::inspect::History>,
     pub presentation: Presentation,
@@ -146,7 +136,13 @@ pub struct Reader {
     language: usize,
     catalogs: [Option<Arc<syna::l10n::Catalog>>; LANGUAGES.len()],
     caption_editing: bool,
-    clipboard: Box<dyn Clipboard>,
+    pub reduced: bool,
+    pub smoke: bool,
+    start_epoch: u64,
+    dragging: bool,
+    ime: bool,
+    title_state: Option<(usize, bool)>,
+    pub clipboard: Box<dyn Clipboard>,
     pub external: Option<String>,
     pub extractor: Extractor,
     size: Size,
@@ -154,9 +150,11 @@ pub struct Reader {
     outline_cursor: Option<u64>,
     outline: Vec<(usize, Entity)>,
     outline_range: core::ops::Range<usize>,
+    #[cfg(test)]
     pub bridge: Bridge,
 }
 impl Reader {
+    #[cfg(any(test, feature = "desktop"))]
     pub fn new(source: String) -> Self {
         static GENDER: std::sync::LazyLock<&str> =
             std::sync::LazyLock::new(|| if fastrand::bool() { "female" } else { "male" });
@@ -251,6 +249,11 @@ impl Reader {
         ui.bind_message(LabelHandle(caption), tr!("Edit"));
         animate(&mut ui, toggle.0);
         let mut reader = Self {
+            trace: None,
+            #[cfg(feature = "inspect")]
+            last_action: "update",
+            #[cfg(feature = "inspect")]
+            action: "update",
             #[cfg(feature = "inspect")]
             history: None,
             presentation: Presentation::default(),
@@ -276,7 +279,13 @@ impl Reader {
             catalogs: Default::default(),
             caption_editing: false,
             view,
-            clipboard: Box::new(SystemClipboard(None)),
+            reduced: true,
+            smoke: false,
+            start_epoch: 0,
+            dragging: false,
+            ime: false,
+            title_state: None,
+            clipboard: Box::<syna::host::MemoryClipboard>::default(),
             external: None,
             extractor: Extractor::default(),
             size: Size::default(),
@@ -284,15 +293,19 @@ impl Reader {
             outline_cursor: None,
             outline: vec![],
             outline_range: 0..0,
+            #[cfg(test)]
             bridge: Bridge::default(),
         };
         reader.set_language(0);
         reader
     }
     pub fn switch_colors(&mut self) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!("reader theme => dark={}", !self.dark));
+        }
         #[cfg(feature = "inspect")]
-        if let Some(history) = &mut self.history {
-            history.action = "palette";
+        {
+            self.action = "palette";
         }
         self.dark = !self.dark;
         let preset = if self.dark {
@@ -326,6 +339,9 @@ impl Reader {
         self.set_language((self.language + 1) % LANGUAGES.len())
     }
     fn set_language(&mut self, language: usize) -> &'static str {
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!("reader language => {}", LANGUAGES[language].0));
+        }
         self.language = language;
         let (locale, resource) = LANGUAGES[self.language];
         let catalog = self.catalogs[self.language].get_or_insert_with(|| {
@@ -355,8 +371,8 @@ impl Reader {
     }
     pub fn switch_type(&mut self) {
         #[cfg(feature = "inspect")]
-        if let Some(history) = &mut self.history {
-            history.action = "text scale";
+        {
+            self.action = "text scale";
         }
         self.large = !self.large;
         self.ui
@@ -400,8 +416,8 @@ impl Reader {
     }
     pub fn edit(&mut self, operation: Operation) -> bool {
         #[cfg(feature = "inspect")]
-        if let Some(history) = &mut self.history {
-            history.action = match &operation {
+        {
+            self.action = match &operation {
                 Command::Custom(Edit::Insert(_)) => "insert",
                 Command::Custom(Edit::Newline) => "newline",
                 Command::Custom(Edit::Backspace) => "backspace",
@@ -411,11 +427,25 @@ impl Reader {
                 _ => "command",
             };
         }
-        self.view.focus(&mut self.ui);
-        self.view
-            .command(&mut self.ui, operation, self.clipboard.as_mut())
+        let owner = self.view.root();
+        let name = self.trace.as_ref().map(|_| format!("{operation:?}"));
+        let mut services = syna::components::Services::default();
+        services.add(&mut self.view);
+        services.focus(&mut self.ui, owner);
+        let (status, outcome) =
+            services.dispatch(&mut self.ui, owner, operation, self.clipboard.as_mut());
+        if let (Some(trace), Some(name)) = (&mut self.trace, name) {
+            trace.push(format!("document {name} => {status:?} {outcome:?}"));
+        }
+        outcome == syna::edit::Outcome::Changed
     }
     pub fn toggle(&mut self) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!(
+                "document toggle => editing={}",
+                !self.view.editing()
+            ));
+        }
         if !self.view.editing()
             && self.view.selection() == (Caret::default(), Caret::default())
             && self.offset() > 0.
@@ -478,6 +508,9 @@ impl Reader {
         self.view.focus_link(&mut self.ui, reverse);
     }
     fn focus_heading(&mut self, index: usize) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!("outline navigate({index}) => document"));
+        }
         self.view.focus(&mut self.ui);
         self.view.focus_heading(index);
     }
@@ -486,6 +519,12 @@ impl Reader {
     }
     pub fn scroll(&mut self, delta: f32) {
         self.view.scroll(delta);
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!(
+                "document scroll({delta}) => {}",
+                self.view.offset()
+            ));
+        }
     }
     pub fn page(&mut self, delta: f32) {
         self.view.page(delta);
@@ -703,10 +742,12 @@ impl Reader {
         }
         false
     }
+    #[cfg(any(test, feature = "desktop"))]
     pub fn frame(&mut self) -> Option<Transaction> {
         self.frame_stats().0
     }
 
+    #[cfg(any(test, feature = "desktop"))]
     fn frame_stats(&mut self) -> (Option<Transaction>, syna::core::FrameStats) {
         self.frame_at(Duration::ZERO, true)
     }
@@ -782,6 +823,7 @@ impl Reader {
         #[cfg(feature = "inspect")]
         if let Some(history) = &mut self.history {
             let subject = Self::inspection_subject(&self.view, &self.ui.world);
+            history.action = self.action;
             history.capture_frame(
                 &self.ui.world,
                 subject,
@@ -790,6 +832,10 @@ impl Reader {
                 &self.extractor,
                 transaction.as_ref(),
             );
+        }
+        #[cfg(feature = "inspect")]
+        {
+            self.last_action = core::mem::replace(&mut self.action, "update");
         }
         (transaction, stats)
     }
@@ -883,6 +929,7 @@ impl Reader {
             ),
         )
     }
+    #[cfg(test)]
     pub fn accessibility(&mut self, scale: f64) -> Update {
         let (title, providers) = self.providers(&self.bridge.window);
         self.ui
@@ -890,6 +937,7 @@ impl Reader {
         self.bridge.update(scale)
     }
 
+    #[cfg(test)]
     pub fn control_update(&mut self) -> Update {
         let changes = core::iter::once(self.toggle.0)
             .chain(self.outline.iter().map(|&(_, entity)| entity))
@@ -953,3 +1001,12 @@ impl Reader {
 
 #[cfg(test)]
 include!("../../markdown-common/checks/reader.rs");
+#[cfg(test)]
+impl Reader {
+    fn mode_label(&self) -> Entity {
+        self.caption
+    }
+    fn count_label(&self) -> Entity {
+        self.status_labels.unwrap().0.0
+    }
+}

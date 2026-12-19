@@ -15,7 +15,11 @@ pub(super) struct Renderer {
     pub inspecting: Arc<AtomicBool>,
 }
 impl Renderer {
-    pub fn new(window: Arc<Native>, proxy: EventLoopProxy<Wake>) -> Result<Self, String> {
+    pub fn new(
+        window: Arc<Native>,
+        proxy: EventLoopProxy<Wake>,
+        presentation: Option<syna_host::Presentation>,
+    ) -> Result<Self, String> {
         let size = window.inner_size();
         let mut extent = (size.width.max(1), size.height.max(1));
         let surface = Arc::new(Mutex::new((extent, window.scale_factor() as f32)));
@@ -53,7 +57,12 @@ impl Renderer {
                     first = false;
                     let _ = proxy.send_event(Wake::Show);
                 } else if gpu.last_draw_presented() {
-                    let _ = proxy.send_event(Wake::Presented(scene.epoch));
+                    let _ = proxy.send_event(Wake::Presented(
+                        scene.epoch,
+                        presentation
+                            .as_ref()
+                            .is_some_and(|watch| watch.publish(scene)),
+                    ));
                 } else {
                     let _ = proxy.send_event(Wake::Retry);
                 }

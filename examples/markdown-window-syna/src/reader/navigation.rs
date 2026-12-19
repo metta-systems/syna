@@ -28,14 +28,10 @@ impl Reader {
         {
             return;
         }
-        let Some(Expr::Invoke(command, args)) = self
-            .toolbar
-            .click(owner)
-            .or_else(|| self.keyed.click(owner))
-        else {
+        let Some((&command, args)) = self.view.screen.event(&self.ui, owner, "click") else {
             return;
         };
-        match (command.as_str(), args.as_slice()) {
+        match (command, args) {
             ("top", []) => {
                 self.view.focus(&mut self.ui);
                 self.scroll(-f32::MAX);

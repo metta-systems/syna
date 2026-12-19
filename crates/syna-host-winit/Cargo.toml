@@ -19,4 +19,4 @@ syna-inspect = { workspace = true, optional = true }
 syna-text = { workspace = true, optional = true }
 
 [features]
-live-inspector = ["dep:syna-live-inspector", "dep:syna-inspect", "dep:syna-text"]
+live-inspector = ["dep:syna-live-inspector", "dep:syna-inspect", "syna-host/inspect", "dep:syna-text"]

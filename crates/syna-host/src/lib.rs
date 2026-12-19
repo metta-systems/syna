@@ -9,6 +9,7 @@ use syna_extract::Extractor;
 pub use syna_input::Modifiers;
 use syna_input::PointerChange;
 use syna_messaging::{Handler, Looper, Messenger};
+pub use syna_scene::Presentation;
 use syna_scene::Transaction;
 use syna_widgets::Ui;
 
@@ -87,6 +88,7 @@ pub enum Event {
 #[derive(Default)]
 pub struct Requests {
     pub title: Option<String>,
+    pub size: Option<Size>,
     /// None means unchanged. Some(None) disables input.
     pub ime: Option<Option<Rect>>,
     redraw: bool,
@@ -116,6 +118,9 @@ impl HostContext<'_> {
     pub fn set_ime_area(&mut self, area: Option<Rect>) {
         self.requests.ime = Some(area);
     }
+    pub fn request_size(&mut self, size: Size) {
+        self.requests.size = Some(size);
+    }
     pub fn close(&mut self) {
         self.requests.close = true;
     }
@@ -136,6 +141,15 @@ pub trait Application: for<'a> Handler<Self::Message, HostContext<'a>> {
     fn resources(&mut self) -> (&mut Ui, &mut Extractor);
     fn extractor(&mut self) -> &mut Extractor {
         self.resources().1
+    }
+    /// Optional watch set sampled only on successfully presented scenes.
+    fn presentation(&self) -> Option<&Presentation> {
+        None
+    }
+    /// Optional context for a captured frame. Called only while inspecting.
+    #[cfg(feature = "inspect")]
+    fn inspection(&self) -> (&'static str, syna_inspect::Subject) {
+        ("update", Default::default())
     }
     fn ui(&self) -> &Ui;
     fn ui_mut(&mut self) -> &mut Ui {
@@ -260,6 +274,19 @@ impl<A: Application> Window<A> {
             host.request_frame_at(deadline);
         }
         frame
+    }
+}
+
+/// Substitute for a host clipboard. Each app instance owns its contents.
+#[derive(Default)]
+pub struct MemoryClipboard(Option<String>);
+impl Clipboard for MemoryClipboard {
+    fn read(&mut self) -> Option<String> {
+        self.0.clone()
+    }
+    fn write(&mut self, text: &str) -> bool {
+        self.0 = Some(text.into());
+        true
     }
 }
 

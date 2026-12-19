@@ -42,10 +42,10 @@ and hyphens. String contents are UTF-8. Dimensions use logical pixels.
 
 | Control | Registry properties |
 |---|---|
-| `row`, `column` | Flex layout with optional `gap` |
+| `row`, `column` | Flex layout with optional `gap`, `center` and `left`, `top`, `right`, `bottom` padding |
 | `grid` | Required `rows` and `columns` as positive integer counts or lists such as `[224, 1fr]`, optional `gap` |
 | `stack`, `absolute` | Overlapping or positioned children. Absolute children accept `absolute.left`, `absolute.top`, `absolute.right`, `absolute.bottom`, `absolute.width` and `absolute.height` |
-| Grid child | Zero-based `grid.row` and `grid.column`, defaulting to zero |
+| Grid child | Zero-based `grid.row` and `grid.column`, defaulting to zero. Positive `grid.row_span` and `grid.column_span` must fit the remaining tracks |
 | `label`, `button` | Required `text` as a string, text signal or `tr` call |
 | `button` | Optional boolean or signal `enabled`, optional `on click => command()` |
 | `text-field` | Accessible `name`, optional literal `multiline`, `width` and `height`. Supply a text engine before mounting. |
@@ -74,6 +74,8 @@ one avatar. Register them independently.
 let mut registry = Registry::default();
 registry.component::<Avatar>();
 registry.layout::<Panel>();
+let registry = std::sync::Arc::new(registry);
+let screen = registry.mount(&mut ui, parent, &document)?;
 ```
 
 Try the [composition example](../examples/declarative/ui/composition.syna) in both modes.
@@ -85,7 +87,7 @@ cargo run -p declarative --no-default-features --features generated -- --composi
 
 ## Mount and update
 
-Register signals from the mount's UI and host commands with `Registry`.
+Register signals from the mount's UI and host commands before wrapping the registry in `Arc`. Each screen retains a shared immutable registry. Keep signal-bearing registries in their originating world.
 Mount beneath a live parent. Use `screen.command` for zero-argument buttons.
 For typed calls, register `typed_command` and read the command and its arguments
 through `screen.event`. The host executes effects.
@@ -207,8 +209,8 @@ returns the error without mounting a diagnostic.
 Run [the reader](../examples/markdown-window-syna/src/reader.syna) from the workspace root.
 
 ```sh
-cargo run -p markdown-window-syna --no-default-features --features runtime
-cargo run -p markdown-window-syna --no-default-features --features generated
+cargo run -p markdown-window-syna --no-default-features --features desktop,runtime
+cargo run -p markdown-window-syna --no-default-features --features desktop,generated
 SYNA_READER=examples/markdown-window-syna/src/reader.syna cargo run -p markdown-window-syna
 just markdown-compare
 ```
@@ -217,11 +219,18 @@ The default build supports both paths and selects generated markup unless
 `SYNA_READER` names a file. A runtime file replaces the whole reader description.
 Keep the named slots and component contracts used by the host. Restart to reread it.
 
-Until the phase 32.6 migration, the Markdown reader uses [template::Schema](../crates/syna-declarative/src/template.rs) for typed
-composition with application-owned rendering. Register required and optional
-properties, output ports, row fields and command argument types. Publish a
-`Model` and call `resolve` on changes. Resolve before modifying the UI.
-The returned `Element` tree contains values and inert commands. New applications can use `Registry::mount_with` for these expressions.
+The [reader registry](../examples/markdown-window-syna/src/reader/markup.rs)
+registers the application’s toolbar and heading buttons alongside MarkdownView.
+The standard registry supplies the text field. Bind the mode caption to
+`document.editing` and the word count to `document.words`. Use the generated
+`document_markdown_view()` accessor or resolve the same key with
+`screen.export::<MarkdownView>("document")`. Borrow the live instance through
+`screen.instance_mut(handle)` for editing commands.
+
+The grid reserves the footer row and spans the outline across both rows.
+The document and Find receive their actual allocations through `AfterLayout`.
+An invalid runtime override falls back to the bundled reader at startup.
+Debug builds show a diagnostic. Generated builds run the parser at build time.
 
 ```text
 column {
@@ -242,10 +251,9 @@ column {
 - Use one component per loop body. Supply stable text or 64-bit ID keys.
   Keys must be unique among resolved siblings. Static nodes default to their
   component name in a template. Name repeated siblings explicitly.
-- `Children::reconcile` retains matching keyed entities in a dedicated container,
-  orders them and drops removed routes. Dispatch `click` only after checking
-  that the target is enabled. Keep component-specific focus, IME and accessibility
-  handling in the component or host.
+- Use `screen.flush` after changing the visible collection. Compatible keyed
+  rows retain their entities. Resolve a click with `screen.event(&ui, owner, "click")`
+  to reject stale routes and read the current heading ID.
 - `tr("{count} words", count=document.words)` passes named arguments to Fluent.
   A literal context can follow the source. Selector-only arguments such as
   `gender=editor.gender` are included in the catalog contract. Run `just l10n`.

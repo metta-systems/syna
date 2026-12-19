@@ -1,5 +1,6 @@
 use super::*;
 use compile::{Key, Kind, Plan};
+use std::sync::Arc;
 use syna::{
     a11y::{Subtree, Window},
     animation::Timing,
@@ -25,8 +26,8 @@ impl ::core::fmt::Display for FrameError {
 }
 impl ::core::error::Error for FrameError {}
 
-pub struct Screen<'a, C> {
-    registry: &'a Registry<C>,
+pub struct Screen<C> {
+    registry: Arc<Registry<C>>,
     parent: Container,
     root: Option<Mounted>,
     diagnostics: Option<Container>,
@@ -110,7 +111,13 @@ impl Mounted {
             }
         }
         match &mut self.control {
-            Control::Field(field, size) => field.update(ui, *size),
+            Control::Field(field, size) => {
+                let slot = ui
+                    .layout
+                    .allocated_slot(field.root())
+                    .map_or(*size, |rect| rect.size);
+                field.update(ui, slot)
+            }
             Control::Custom(instance, properties) => instance.update(ui, properties, frame),
             Control::Plain => {}
         }
@@ -158,20 +165,20 @@ impl Mounted {
 }
 impl<C> Registry<C> {
     pub fn mount(
-        &self,
+        self: &Arc<Self>,
         ui: &mut Ui,
         parent: Container,
         document: &Document,
-    ) -> Result<Screen<'_, C>, Diagnostic> {
+    ) -> Result<Screen<C>, Diagnostic> {
         self.mount_with(ui, parent, document, &Model::default())
     }
     pub fn mount_with(
-        &self,
+        self: &Arc<Self>,
         ui: &mut Ui,
         parent: Container,
         document: &Document,
         model: &Model,
-    ) -> Result<Screen<'_, C>, Diagnostic> {
+    ) -> Result<Screen<C>, Diagnostic> {
         let mut screen = self.screen(parent);
         if let Err(error) = screen.reconcile_with(ui, document, model) {
             screen.unmount(ui);
@@ -180,9 +187,9 @@ impl<C> Registry<C> {
         Ok(screen)
     }
     /// Empty production screen. A rejected first load leaves it empty.
-    pub fn screen(&self, parent: Container) -> Screen<'_, C> {
+    pub fn screen(self: &Arc<Self>, parent: Container) -> Screen<C> {
         Screen {
-            registry: self,
+            registry: self.clone(),
             parent,
             root: None,
             diagnostics: None,
@@ -191,7 +198,7 @@ impl<C> Registry<C> {
         }
     }
     /// Supply a separate diagnostic area so errors cannot reflow a live editor.
-    pub fn development(&self, parent: Container, diagnostics: Container) -> Screen<'_, C> {
+    pub fn development(self: &Arc<Self>, parent: Container, diagnostics: Container) -> Screen<C> {
         Screen {
             diagnostics: Some(diagnostics),
             ..self.screen(parent)
@@ -394,7 +401,7 @@ impl<C> Registry<C> {
         }
     }
 }
-impl<C> Screen<'_, C> {
+impl<C> Screen<C> {
     /// Empty path selects the root. Keys are local to the containing node.
     pub fn entity(&self, path: &[&str]) -> Option<Entity> {
         let mut node = self.root.as_ref()?;
@@ -404,6 +411,18 @@ impl<C> Screen<'_, C> {
         Some(node.root)
     }
     /// Borrow the live instance behind a typed export for a component-specific command.
+    pub fn instance<T: Component>(&self, handle: Handle<T>) -> Option<&T> {
+        fn find(node: &Mounted, entity: Entity) -> Option<&dyn Instance> {
+            if node.root == entity
+                && let Control::Custom(instance, _) = &node.control
+            {
+                return Some(instance.as_ref());
+            }
+            node.children.iter().find_map(|child| find(child, entity))
+        }
+        let instance = find(self.root.as_ref()?, handle.entity)?;
+        (instance as &dyn core::any::Any).downcast_ref()
+    }
     pub fn instance_mut<T: Component>(&mut self, handle: Handle<T>) -> Option<&mut T> {
         fn find(node: &mut Mounted, entity: Entity) -> Option<&mut dyn Instance> {
             if node.root == entity
@@ -417,6 +436,18 @@ impl<C> Screen<'_, C> {
         }
         let instance = find(self.root.as_mut()?, handle.entity)?;
         (instance as &mut dyn core::any::Any).downcast_mut()
+    }
+    /// Resolve a field by generation, independent of its container path.
+    pub fn field_ref(&self, owner: Entity) -> Option<&MountedField> {
+        fn find(node: &Mounted, owner: Entity) -> Option<&MountedField> {
+            if let Control::Field(field, _) = &node.control
+                && node.root == owner
+            {
+                return Some(field);
+            }
+            node.children.iter().find_map(|child| find(child, owner))
+        }
+        find(self.root.as_ref()?, owner)
     }
     pub fn field(&mut self, path: &[&str]) -> Option<&mut MountedField> {
         let mut node = self.root.as_mut()?;
@@ -492,7 +523,7 @@ impl<C> Screen<'_, C> {
             self.root
                 .as_ref()
                 .unwrap()
-                .sources(self.registry, &mut ports)
+                .sources(&self.registry, &mut ports)
                 .map_err(|message| self.program.error(message))?;
             if self.program.reconnect(ui, ports)? {
                 return Ok(true);
@@ -581,7 +612,7 @@ impl<C> Screen<'_, C> {
                 "screen or parent has been removed",
             ));
         }
-        let mut program = reactive::Program::prepare(self.registry, ui, document, model)
+        let mut program = reactive::Program::prepare(&self.registry, ui, document, model)
             .inspect_err(|error| self.report(ui, error))?;
         let plan = match self.registry.compile(ui, document, &program, false) {
             Ok(plan) => plan,
@@ -602,9 +633,9 @@ impl<C> Screen<'_, C> {
         self.root
             .as_ref()
             .unwrap()
-            .sources(self.registry, &mut sources)
+            .sources(&self.registry, &mut sources)
             .map_err(|message| program.error(message))?;
-        program.connect(self.registry, ui, sources);
+        program.connect(&self.registry, ui, sources);
         self.program = program;
         self.flush(ui)
     }
@@ -632,7 +663,8 @@ impl<C> Screen<'_, C> {
             ui.world.despawn(label.0);
         }
     }
-    fn report(&mut self, ui: &mut Ui, error: &Diagnostic) {
+    /// Show an application validation error in the development diagnostics area.
+    pub fn report(&mut self, ui: &mut Ui, error: &Diagnostic) {
         let Some(area) = self.diagnostics else { return };
         let parent = if self.root.is_some() {
             area
@@ -660,7 +692,7 @@ impl<C> Screen<'_, C> {
     }
 }
 
-impl<C> Screen<'_, C> {
+impl<C> Screen<C> {
     pub fn export<T: ComponentContract + 'static>(
         &self,
         key: &str,

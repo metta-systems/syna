@@ -1,196 +1,118 @@
 use super::*;
-use syna::edit::{Edit, Lines};
+use syna::edit::Edit;
 use syna::host::{Key, Modifiers, NamedKey};
-use syna_text_field::{MountedField, TextField};
+use syna_text_field::TextField;
 
 pub(super) struct Find {
-    panel: Container,
-    caption: LabelHandle,
-    pub field: MountedField,
+    pub field: Entity,
     pending_focus: bool,
-    missed: bool,
 }
-
 impl Reader {
     pub fn find_focused(&self) -> bool {
-        self.find
-            .as_ref()
-            .is_some_and(|find| find.field.focused(&self.ui))
+        self.view
+            .field()
+            .is_some_and(|field| field.focused(&self.ui))
     }
     pub fn text_input_focused(&self) -> bool {
         self.find_focused() || self.editor_focused()
     }
     pub fn input_caret(&self) -> Option<Rect> {
         if self.find_focused() {
-            self.find.as_ref()?.field.caret(&self.ui)
+            self.view.field()?.caret(&self.ui)
         } else {
             self.view.caret()
         }
     }
     pub fn preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
-        if let Some(find) = &mut self.find
-            && find.field.focused(&self.ui)
-        {
-            find.field.preedit(&mut self.ui, &text, cursor);
-        } else if self.view.editing() {
-            self.view.preedit(&mut self.ui, text, cursor);
+        if let Some(owner) = self.ui.input().focus() {
+            self.view
+                .screen
+                .services()
+                .preedit(&mut self.ui, owner, &text, cursor);
         }
     }
     pub fn commit_ime(&mut self, text: &str) {
-        if let Some(find) = &mut self.find
-            && find.field.focused(&self.ui)
-        {
-            find.field.commit_ime(&mut self.ui, text);
-        } else {
-            self.view.commit_ime(&mut self.ui, text);
+        if let Some(owner) = self.ui.input().focus() {
+            self.view
+                .screen
+                .services()
+                .commit_ime(&mut self.ui, owner, text);
         }
     }
-    fn open_find(&mut self) {
-        if let Some(find) = &mut self.find {
-            find.field.focus(&mut self.ui);
-            find.field
-                .command(&mut self.ui, Command::SelectAll, self.clipboard.as_mut());
-            return;
-        }
-        self.show_find(true);
+    pub(super) fn field_point(&mut self, point: [f32; 2], extend: bool) -> bool {
+        let Some(find) = &self.find else { return false };
+        self.view
+            .screen
+            .services()
+            .get_mut::<dyn syna::components::Editable>(&self.ui, find.field)
+            .is_some_and(|field| field.point(&mut self.ui, point, extend, self.clipboard.as_mut()))
     }
-
     fn show_find(&mut self, open: bool) {
-        self.markup.set("find.open", Expr::Bool(open));
-        self.markup.set("find.missed", Expr::Bool(false));
-        let Some(node) = self.markup.status().child("find") else {
-            if let Some(find) = self.find.take() {
-                self.ui.world.despawn(find.panel.0);
-            }
-            self.status_labels = Some(self.markup.labels(&mut self.ui, self.status));
+        self.ui.world.set_signal(self.view.open, open).unwrap();
+        self.ui.world.set_signal(self.view.missed, false).unwrap();
+        self.view.screen.flush(&mut self.ui).unwrap();
+        self.find = self
+            .view
+            .screen
+            .export::<TextField>("find")
+            .ok()
+            .map(|handle| Find {
+                field: handle.entity,
+                pending_focus: true,
+            });
+        if self.find.is_none() {
             self.view.focus(&mut self.ui);
-            return;
-        };
-        // Covered labels would otherwise remain in the automatic accessibility tree.
-        if let Some((words, credit)) = self.status_labels.take() {
-            self.ui.world.despawn(words.0);
-            self.ui.world.despawn(credit.0);
         }
-        let panel = self.controls.child(&mut self.ui, Absolute::default());
-        let caption = panel.label(&mut self.ui, "");
-        self.ui.bind_message(caption, node.message("caption"));
-        self.ui
-            .world
-            .set(
-                caption.0,
-                Attached::<AbsolutePlacement>::VALUE,
-                AbsolutePlacement {
-                    left: Some(4.),
-                    top: Some(12.),
-                    width: Some(82.),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        let field = TextField::mount(
-            &mut self.ui,
-            panel,
-            node.message("name"),
-            "",
-            Lines::Single,
-            Size {
-                width: 120.,
-                height: 30.,
-            },
-        )
-        .unwrap();
-        self.find = Some(Find {
-            panel,
-            caption,
-            field,
-            pending_focus: true,
-            missed: false,
-        });
     }
     pub(super) fn layout_find(&mut self, colors: Colors) {
-        let Some(find) = &mut self.find else {
+        if self.find.is_none() {
+            return;
+        }
+        if let Ok(panel) = self.view.screen.export::<Absolute>("search") {
+            fill(&mut self.ui, panel.entity, colors.surface);
+        }
+        let Ok(caption) = self.view.screen.export::<LabelHandle>("caption") else {
             return;
         };
-        let placement = self.markup.placement();
-        let inset = placement.left.unwrap();
-        let width = (self.size.width - 2. * inset - 94.).max(1.);
-        fill(&mut self.ui, find.panel.0, colors.surface);
+        let missed = *self.ui.world.signal_value(self.view.missed).unwrap();
         self.ui
             .world
             .set_style(
-                find.caption.0,
+                caption.entity,
                 TextStyle::COLOR,
-                if find.missed {
-                    colors.emphasis
-                } else {
-                    colors.text
-                },
+                if missed { colors.emphasis } else { colors.text },
             )
             .unwrap();
-        self.ui
-            .world
-            .set(
-                find.panel.0,
-                Attached::<AbsolutePlacement>::VALUE,
-                placement,
-            )
-            .unwrap();
-        self.ui
-            .world
-            .set(
-                find.field.root(),
-                Attached::<AbsolutePlacement>::VALUE,
-                AbsolutePlacement {
-                    left: Some(90.),
-                    width: Some(width),
-                    top: Some(8.),
-                    height: Some(30.),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        find.field.update(&mut self.ui, Size { width, height: 30. });
     }
     pub(super) fn focus_new_find(&mut self) {
         if let Some(find) = &mut self.find
             && find.pending_focus
         {
-            find.pending_focus = !find.field.focus(&mut self.ui);
+            find.pending_focus = !self.view.screen.services().focus(&mut self.ui, find.field);
         }
     }
     fn next_match(&mut self) {
-        let find = self.find.as_mut().unwrap();
-        let query = find.field.editor().text();
+        let field = self.view.field().unwrap();
+        let query = field.editor().text();
         if query.is_empty() {
             return;
         }
-        let source = self.view.document().source();
         let start = self.view.selection().1.byte;
-        let next = markdown_common::next_match(source, query, start);
-        if find.missed != next.is_none() {
-            find.missed = next.is_none();
-            self.markup.set("find.missed", Expr::Bool(find.missed));
-            self.ui.bind_message(
-                find.caption,
-                self.markup
-                    .status()
-                    .child("find")
-                    .unwrap()
-                    .message("caption"),
-            );
-        }
+        let next = markdown_common::next_match(self.view.document().source(), query, start);
+        self.ui
+            .world
+            .set_signal(self.view.missed, next.is_none())
+            .unwrap();
         if let Some(offset) = next {
             let end = offset + query.len();
-            self.view.focus(&mut self.ui);
-            self.view.command(
-                &mut self.ui,
-                Command::Custom(Edit::Select {
-                    anchor: Caret::at(offset),
-                    focus: Caret::at(end),
-                }),
-                self.clipboard.as_mut(),
-            );
-            find.field.focus(&mut self.ui);
+            self.edit(Command::Custom(Edit::Select {
+                anchor: Caret::at(offset),
+                focus: Caret::at(end),
+            }));
+            self.view
+                .screen
+                .services()
+                .focus(&mut self.ui, self.find.as_ref().unwrap().field);
         }
     }
     pub(super) fn find_key(
@@ -201,9 +123,9 @@ impl Reader {
         repeat: bool,
     ) -> bool {
         if self
-            .find
-            .as_ref()
-            .is_some_and(|find| find.field.editor().composition().is_some())
+            .view
+            .field()
+            .is_some_and(|field| field.editor().composition().is_some())
         {
             return true;
         }
@@ -211,7 +133,18 @@ impl Reader {
             && matches!(key,Key::Character(letter) if letter.eq_ignore_ascii_case("f"))
         {
             if !repeat {
-                self.open_find();
+                if let Some(find) = &self.find {
+                    let mut services = self.view.screen.services();
+                    services.focus(&mut self.ui, find.field);
+                    services.dispatch(
+                        &mut self.ui,
+                        find.field,
+                        Command::<Edit>::SelectAll,
+                        self.clipboard.as_mut(),
+                    );
+                } else {
+                    self.show_find(true);
+                }
             }
             return true;
         }
@@ -228,13 +161,13 @@ impl Reader {
             }
         } else if let Some(operation) = crate::keys::editor_key(key, text, modifiers, Edit::Commit)
         {
-            let find = self.find.as_mut().unwrap();
-            find.field
-                .command(&mut self.ui, operation, self.clipboard.as_mut());
-            if find.missed {
-                find.missed = false;
-                self.ui.bind_message(find.caption, tr!("Find"));
-            }
+            self.view.screen.services().dispatch(
+                &mut self.ui,
+                self.find.as_ref().unwrap().field,
+                operation,
+                self.clipboard.as_mut(),
+            );
+            self.ui.world.set_signal(self.view.missed, false).unwrap();
         }
         true
     }

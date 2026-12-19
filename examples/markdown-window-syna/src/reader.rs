@@ -1,6 +1,10 @@
 mod markup;
 use markup::Markup;
 use syna_declarative::syntax::Expr;
+mod application;
+#[cfg(feature = "headless")]
+#[path = "../../markdown-common/checks/commands.rs"]
+pub mod commands;
 mod find;
 #[cfg(feature = "headless")]
 mod headless;
@@ -9,16 +13,15 @@ mod navigation;
 use accesskit::{Action, ActionData, NodeId, Role, TextPosition, TextSelection, TreeUpdate};
 use alloc::sync::Arc;
 use core::time::Duration;
+use syna::a11y::Request;
+#[cfg(test)]
+use syna::accesskit::{Bridge, Update};
 #[cfg(any(test, feature = "inspect"))]
 use syna::edit::Edit;
 #[cfg(test)]
 use syna::edit::Movement;
 use syna::edit::{Caret, Clipboard, Operation};
-use syna::{
-    a11y::Request,
-    accesskit::{Bridge, Update},
-};
-use syna::{animation::Timing, extract::VisualRole, render::Presentation};
+use syna::{animation::Timing, extract::VisualRole, host::Presentation};
 use syna::{extract::Extractor, prelude::*, scene::Transaction, text::Text};
 #[cfg(test)]
 use syna_markdown::Kind;
@@ -64,24 +67,6 @@ fn short_title(title: &str) -> String {
     }
     short
 }
-struct SystemClipboard(Option<arboard::Clipboard>);
-impl SystemClipboard {
-    fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
-        if self.0.is_none() {
-            self.0 = arboard::Clipboard::new().ok();
-        }
-        self.0.as_mut()
-    }
-}
-impl Clipboard for SystemClipboard {
-    fn read(&mut self) -> Option<String> {
-        self.clipboard()?.get_text().ok()
-    }
-    fn write(&mut self, text: &str) -> bool {
-        self.clipboard()
-            .is_some_and(|clipboard| clipboard.set_text(text).is_ok())
-    }
-}
 fn animate(ui: &mut Ui, entity: Entity) {
     let timing = Some(Timing::millis(240));
     ui.world
@@ -98,6 +83,11 @@ fn animate(ui: &mut Ui, entity: Entity) {
 use markdown_common::LANGUAGES;
 
 pub struct Reader {
+    trace: Option<Vec<String>>,
+    #[cfg(feature = "inspect")]
+    last_action: &'static str,
+    #[cfg(feature = "inspect")]
+    action: &'static str,
     #[cfg(feature = "inspect")]
     pub history: Option<syna::inspect::History>,
     pub presentation: Presentation,
@@ -108,33 +98,38 @@ pub struct Reader {
     type_button: Container,
     dark: bool,
     large: bool,
-    grid: Container,
+
     sidebar: Container,
     button: Container,
-    pub view: MarkdownView,
+    pub(super) view: Markup,
     toggle: Container,
-    caption: Entity,
+
+    #[cfg(test)]
     status: Container,
-    controls: Container,
+
     find: Option<find::Find>,
-    status_labels: Option<(LabelHandle, LabelHandle)>,
-    markup: Markup,
-    toolbar: syna_declarative::template::Children,
-    last_count: usize,
     language: usize,
     catalogs: [Option<Arc<syna::l10n::Catalog>>; LANGUAGES.len()],
-    caption_editing: bool,
-    clipboard: Box<dyn Clipboard>,
+
+    pub reduced: bool,
+    pub smoke: bool,
+    start_epoch: u64,
+    dragging: bool,
+    ime: bool,
+    title_state: Option<(usize, bool)>,
+    pub clipboard: Box<dyn Clipboard>,
     pub external: Option<String>,
     pub extractor: Extractor,
     size: Size,
     side: f32,
     outline_cursor: Option<u64>,
     outline: Vec<(usize, Entity)>,
-    keyed: syna_declarative::template::Children,
+
+    #[cfg(test)]
     pub bridge: Bridge,
 }
 impl Reader {
+    #[cfg(any(test, feature = "desktop"))]
     pub fn new(source: String) -> Self {
         static GENDER: std::sync::LazyLock<&str> =
             std::sync::LazyLock::new(|| if fastrand::bool() { "female" } else { "male" });
@@ -145,85 +140,26 @@ impl Reader {
         ui.layout.set_text(fonts(), 1.);
         let root = ui.container(Stack::default());
 
-        let mut markup = Markup::new(gender);
-
-        let grid = root.child(&mut ui, markup.layout());
-        let outline = markup.outline();
-        let sidebar = grid.child(
-            &mut ui,
-            Flex {
-                padding: Insets {
-                    top: outline.number("top"),
-                    left: outline.number("left"),
-                    right: outline.number("right"),
-                    bottom: 0.,
-                },
-                gap: outline.number("gap"),
-                ..Default::default()
-            },
+        let view = Markup::new(&mut ui, root, source, gender);
+        let sidebar = Container(
+            view.screen
+                .typed_export::<Flex>("outline", "column")
+                .unwrap()
+                .entity,
         );
-
-        let view = MarkdownView::mount(&mut ui, grid, source);
-        // Switching the reader chrome must preserve document coordinates.
+        let status = Container(
+            view.screen
+                .typed_export::<Flex>("status", "column")
+                .unwrap()
+                .entity,
+        );
+        let theme_button = view.control("theme");
+        let type_button = view.control("type");
+        let toggle = view.control("mode");
+        let button = view.control("top");
         ui.world
             .set(view.root(), LayoutStyle::DIRECTION, Direction::Ltr)
             .unwrap();
-        ui.world
-            .set(
-                view.root(),
-                Attached::<GridPlacement>::VALUE,
-                GridPlacement::cell(0, markup.view().number("grid.column") as usize),
-            )
-            .unwrap();
-        let controls = root.child(&mut ui, Absolute::default());
-        let mut toolbar = syna_declarative::template::Children::default();
-        toolbar.reconcile(
-            &mut ui,
-            controls,
-            markup.controls(),
-            |ui, parent, node| {
-                let part = parent.child(
-                    ui,
-                    Flex {
-                        justify: Justify::Center,
-                        align: Align::Center,
-                        gap: if node.name == "row" {
-                            node.number("gap")
-                        } else {
-                            0.
-                        },
-                        ..Default::default()
-                    },
-                );
-                if node.name == "button" {
-                    ui.world
-                        .insert(part.0, syna::input::Interactive::default())
-                        .unwrap();
-                    let caption = label(ui, part, "", node.number("size"), Colors::LIGHT.surface);
-                    ui.bind_message(LabelHandle(caption), node.message("text"));
-                }
-                part.0
-            },
-            |ui, entity, node| {
-                ui.world
-                    .set(
-                        entity,
-                        Attached::<AbsolutePlacement>::VALUE,
-                        node.absolute_placement(),
-                    )
-                    .unwrap();
-            },
-        );
-        let part = |key: &str| Container(toolbar.entity(key).expect("missing reader control"));
-        let theme_button = part("theme");
-        let type_button = part("type");
-        let toggle = part("mode");
-        let caption = ui.world.children(toggle.0).next().unwrap();
-        let button = part("top");
-        let status = part("status");
-        let last_count = view.word_count();
-        markup.set("document.words", Expr::Number(last_count as f32));
-        let (words, credit) = markup.labels(&mut ui, status);
         ui.world.set_style(status.0, TextStyle::SIZE, 13.).unwrap();
         ui.world
             .bind(status.0, TextStyle::COLOR, move |context| {
@@ -232,6 +168,11 @@ impl Reader {
             .unwrap();
         animate(&mut ui, toggle.0);
         let mut reader = Self {
+            trace: None,
+            #[cfg(feature = "inspect")]
+            last_action: "update",
+            #[cfg(feature = "inspect")]
+            action: "update",
             #[cfg(feature = "inspect")]
             history: None,
             presentation: Presentation::default(),
@@ -242,39 +183,46 @@ impl Reader {
             dark: false,
             large: false,
             ui,
-            grid,
+
             sidebar,
             button,
             toggle,
-            caption,
+
+            #[cfg(test)]
             status,
-            controls,
+
             find: None,
-            status_labels: Some((words, credit)),
-            markup,
-            toolbar,
-            last_count,
             language: 0,
             catalogs: Default::default(),
-            caption_editing: false,
+
             view,
-            clipboard: Box::new(SystemClipboard(None)),
+            reduced: true,
+            smoke: false,
+            start_epoch: 0,
+            dragging: false,
+            ime: false,
+            title_state: None,
+            clipboard: Box::<syna::host::MemoryClipboard>::default(),
             external: None,
             extractor: Extractor::default(),
             size: Size::default(),
             side: 0.,
             outline_cursor: None,
             outline: vec![],
-            keyed: Default::default(),
+
+            #[cfg(test)]
             bridge: Bridge::default(),
         };
         reader.set_language(0);
         reader
     }
     pub fn switch_colors(&mut self) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!("reader theme => dark={}", !self.dark));
+        }
         #[cfg(feature = "inspect")]
-        if let Some(history) = &mut self.history {
-            history.action = "palette";
+        {
+            self.action = "palette";
         }
         self.dark = !self.dark;
         let preset = if self.dark {
@@ -308,6 +256,9 @@ impl Reader {
         self.set_language((self.language + 1) % LANGUAGES.len())
     }
     fn set_language(&mut self, language: usize) -> &'static str {
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!("reader language => {}", LANGUAGES[language].0));
+        }
         self.language = language;
         let (locale, resource) = LANGUAGES[self.language];
         let catalog = self.catalogs[self.language].get_or_insert_with(|| {
@@ -337,8 +288,8 @@ impl Reader {
     }
     pub fn switch_type(&mut self) {
         #[cfg(feature = "inspect")]
-        if let Some(history) = &mut self.history {
-            history.action = "text scale";
+        {
+            self.action = "text scale";
         }
         self.large = !self.large;
         self.ui
@@ -373,7 +324,7 @@ impl Reader {
                 (background, foreground)
             };
             fill(&mut self.ui, part.0, background);
-            let label = self.ui.world.children(part.0).next().unwrap();
+            let label = self.view.caption(part.0);
             self.ui
                 .world
                 .set_style(label, TextStyle::COLOR, foreground)
@@ -382,8 +333,8 @@ impl Reader {
     }
     pub fn edit(&mut self, operation: Operation) -> bool {
         #[cfg(feature = "inspect")]
-        if let Some(history) = &mut self.history {
-            history.action = match &operation {
+        {
+            self.action = match &operation {
                 Command::Custom(Edit::Insert(_)) => "insert",
                 Command::Custom(Edit::Newline) => "newline",
                 Command::Custom(Edit::Backspace) => "backspace",
@@ -393,18 +344,32 @@ impl Reader {
                 _ => "command",
             };
         }
-        self.view.focus(&mut self.ui);
-        self.view
-            .command(&mut self.ui, operation, self.clipboard.as_mut())
+        let owner = self.view.root();
+        let name = self.trace.as_ref().map(|_| format!("{operation:?}"));
+        let mut services = self.view.screen.services();
+        services.focus(&mut self.ui, owner);
+        let (status, outcome) =
+            services.dispatch(&mut self.ui, owner, operation, self.clipboard.as_mut());
+        if let (Some(trace), Some(name)) = (&mut self.trace, name) {
+            trace.push(format!("document {name} => {status:?} {outcome:?}"));
+        }
+        outcome == syna::edit::Outcome::Changed
     }
     pub fn toggle(&mut self) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!(
+                "document toggle => editing={}",
+                !self.view.editing()
+            ));
+        }
         if !self.view.editing()
             && self.view.selection() == (Caret::default(), Caret::default())
             && self.offset() > 0.
         {
             self.view.point(&mut self.ui, [0., 0.], false);
         }
-        self.view.set_editing(&mut self.ui, !self.view.editing());
+        let editing = !self.view.editing();
+        self.view.set_editing(&mut self.ui, editing);
     }
     pub fn activate(&mut self) {
         if self.find_focused() || self.view.reading_focused() {
@@ -434,13 +399,12 @@ impl Reader {
         if self.rtl() { 0. } else { self.side }
     }
     pub fn drag(&mut self, point: [f32; 2], extend: bool) {
-        if extend
-            && let Some(find) = &mut self.find
-            && find.field.focused(&self.ui)
-        {
-            find.field
-                .point(&mut self.ui, point, true, self.clipboard.as_mut());
+        if extend && self.find_focused() {
+            self.field_point(point, true);
             return;
+        }
+        if extend && point[1] < 0. {
+            self.scroll(-20.);
         }
         if extend && point[1] < 0. {
             self.scroll(-20.);
@@ -460,6 +424,9 @@ impl Reader {
         self.view.focus_link(&mut self.ui, reverse);
     }
     fn focus_heading(&mut self, index: usize) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!("outline navigate({index}) => document"));
+        }
         self.view.focus(&mut self.ui);
         self.view.focus_heading(index);
     }
@@ -468,6 +435,12 @@ impl Reader {
     }
     pub fn scroll(&mut self, delta: f32) {
         self.view.scroll(delta);
+        if let Some(trace) = &mut self.trace {
+            trace.push(format!(
+                "document scroll({delta}) => {}",
+                self.view.offset()
+            ));
+        }
     }
     pub fn page(&mut self, delta: f32) {
         self.view.page(delta);
@@ -479,149 +452,116 @@ impl Reader {
         self.view.offset()
     }
     fn footer(&self) -> f32 {
-        self.markup.view().number("footer")
+        self.size.height
+            - self
+                .ui
+                .layout
+                .allocated_slot(self.view.root())
+                .map_or(0., |slot| slot.size.height)
     }
     pub fn resize(&mut self, size: Size) {
-        if self.size == size {
-            return;
-        }
-
-        let changed = self.size.width != size.width;
-        self.size = size;
-        if changed {
-            self.markup.set("viewport.width", Expr::Number(size.width));
+        if self.size != size {
+            self.size = size;
             self.ui
                 .world
-                .set(
-                    self.status.0,
-                    Attached::<AbsolutePlacement>::VALUE,
-                    self.markup.placement(),
-                )
-                .unwrap();
-            let grid = self.markup.layout();
-            let Track::Fixed(side) = grid.columns[0] else {
-                panic!("expected fixed outline width")
-            };
-            self.side = side;
-            self.ui
-                .world
-                .set(self.grid.0, LayoutStyle::CONTAINER, grid.into())
+                .set_signal(self.view.width, size.width)
                 .unwrap();
         }
-        let footer = self.footer();
-        self.view.resize(
-            &mut self.ui,
-            Size {
-                width: size.width - self.side,
-                height: (size.height - footer).max(1.),
-            },
-        );
     }
-    fn update_outline(&mut self, colors: Colors) {
-        let offset = self.offset();
-        let active = self
-            .view
+    fn update_outline(
+        ui: &mut Ui,
+        view: &mut Markup,
+        sidebar: Container,
+        outline: &mut Vec<(usize, Entity)>,
+        outline_cursor: &mut Option<u64>,
+        colors: Colors,
+    ) {
+        let offset = view.offset();
+        let active = view
             .headings()
             .partition_point(|&(_, top)| top <= offset + 0.5)
             .saturating_sub(1);
-        let count = if self.side > 0. {
-            ((self.size.height - 90.) / 40.) as usize
+        let size = ui
+            .layout
+            .allocated_slot(sidebar.0)
+            .map(|slot| slot.size)
+            .unwrap_or_default();
+        let count = if size.width > 0. {
+            ((size.height - 90.) / 40.) as usize
         } else {
             0
         };
-        let available = count > 0 && !self.view.headings().is_empty();
+        let available = count > 0 && !view.headings().is_empty();
         if available
-            != self
-                .ui
+            != ui
                 .world
-                .get::<syna::input::Interactive>(self.sidebar.0)
+                .get::<syna::input::Interactive>(sidebar.0)
                 .is_some()
         {
             if available {
-                self.ui
-                    .world
-                    .insert(self.sidebar.0, syna::input::Interactive::default())
+                ui.world
+                    .insert(sidebar.0, syna::input::Interactive::default())
                     .unwrap();
             } else {
-                if self.outline_focused() {
-                    self.view.focus(&mut self.ui);
+                if ui.input().focus() == Some(sidebar.0) {
+                    view.focus(ui);
                 }
-                self.ui
-                    .world
-                    .remove::<syna::input::Interactive>(self.sidebar.0);
+                ui.world.remove::<syna::input::Interactive>(sidebar.0);
             }
         }
-        let cursor = if self.outline_focused() && available {
-            let index = self.outline_index().unwrap_or(active);
-            self.outline_cursor = Some(self.view.key(self.view.headings()[index].0));
+        let cursor = if (ui.input().focus() == Some(sidebar.0)) && available {
+            let index = outline_cursor
+                .and_then(|key| {
+                    view.headings()
+                        .iter()
+                        .position(|&(block, _)| view.key(block) == key)
+                })
+                .unwrap_or(active);
+            *outline_cursor = Some(view.key(view.headings()[index].0));
             Some(index)
         } else {
-            self.outline_cursor = None;
+            *outline_cursor = None;
             None
         };
         let start = cursor
             .unwrap_or(active)
             .saturating_sub(count / 2)
-            .min(self.view.headings().len().saturating_sub(count));
-        let range = start..(start + count).min(self.view.headings().len());
-        if !self
-            .outline
+            .min(view.headings().len().saturating_sub(count));
+        let range = start..(start + count).min(view.headings().len());
+        if !outline
             .iter()
             .map(|&(index, _)| index)
             .eq(range.clone())
-            || self.outline.iter().any(|&(index, entity)| {
-                let block = self.view.headings()[index].0;
-                self.keyed.entity(&self.view.key(block).to_string()) != Some(entity)
-                    || self.ui.world.get::<Label>(entity).is_none_or(|label| {
-                        label.text() != short_title(&self.view.document().blocks[block].text)
+            || outline.iter().any(|&(index, entity)| {
+                let block = view.headings()[index].0;
+                !matches!(view.screen.event(ui,entity,"click"),Some((_,[Expr::Id(id)])) if *id==view.key(block))
+                    || ui.world.get::<Label>(entity).is_none_or(|label| {
+                        label.text() != short_title(&view.document().blocks[block].text)
                     })
             })
         {
             let headings = range
                 .clone()
                 .map(|index| {
-                    let block = self.view.headings()[index].0;
+                    let block = view.headings()[index].0;
                     [
-                        ("id".into(), Expr::Id(self.view.key(block))),
+                        ("id".into(), Expr::Id(view.key(block))),
                         (
                             "title".into(),
-                            Expr::Text(short_title(&self.view.document().blocks[block].text)),
+                            Expr::Text(short_title(&view.document().blocks[block].text)),
                         ),
                     ]
                     .into()
                 })
                 .collect();
-            self.markup.headings(headings);
-            let order = self.keyed.reconcile(
-                &mut self.ui,
-                self.sidebar,
-                self.markup.outline(),
-                |ui, parent, row| {
-                    let Expr::Text(title) = &row.properties["text"] else {
-                        unreachable!()
-                    };
-                    let entity = label(ui, parent, title, 14., colors.text);
-                    ui.world.set(entity, TextStyle::SINGLE_LINE, true).unwrap();
-                    ui.world
-                        .set_style(entity, PaintStyle::GROUP_OPACITY, 1.)
-                        .unwrap();
-                    animate(ui, entity);
-                    entity
-                },
-                |ui, entity, row| {
-                    let Expr::Text(title) = &row.properties["text"] else {
-                        unreachable!()
-                    };
-                    if ui.world.get::<Label>(entity).unwrap().text() != title {
-                        ui.world.set(entity, Label::TEXT, title.clone()).unwrap();
-                    }
-                },
-            );
-            self.outline = range.zip(order).collect();
+            view.visible.replace(ui,headings).unwrap();
+            view.screen.flush(ui).unwrap();
+            let order=ui.world.children(sidebar.0).filter(|entity|view.screen.event(ui,*entity,"click").is_some());
+            *outline=range.zip(order).collect();
         }
-        for &(index, entity) in &self.outline {
+        for &(index, entity) in outline.iter() {
             fill(
-                &mut self.ui,
+                ui,
                 entity,
                 if cursor == Some(index) {
                     colors.focus
@@ -629,16 +569,14 @@ impl Reader {
                     0
                 },
             );
-            self.ui
-                .world
+            ui.world
                 .set_style(
                     entity,
                     PaintStyle::OFFSET,
                     [if index == active { 9. } else { 0. }, 0.],
                 )
                 .unwrap();
-            self.ui
-                .world
+            ui.world
                 .set_style(
                     entity,
                     TextStyle::COLOR,
@@ -670,18 +608,23 @@ impl Reader {
         })
     }
     pub fn click(&mut self, point: [f32; 2]) -> bool {
-        if let Some(find) = &mut self.find
-            && find
-                .field
-                .point(&mut self.ui, point, false, self.clipboard.as_mut())
-        {
+        if self.field_point(point, false) {
             return true;
         }
-        let target = [self.theme_button, self.type_button, self.button]
-            .into_iter()
-            .find(|part| self.ui.input().contains_point(part.0, point))
-            .map(|part| part.0)
-            .or_else(|| self.hit(self.toggle.0, point).then_some(self.toggle.0))
+        let target = self
+            .ui
+            .world
+            .parent(self.theme_button.0)
+            .and_then(|toolbar| {
+                self.ui.world.children(toolbar).rev().find(|&owner| {
+                    self.view.screen.event(&self.ui, owner, "click").is_some()
+                        && if owner == self.toggle.0 {
+                            self.hit(owner, point)
+                        } else {
+                            self.ui.input().contains_point(owner, point)
+                        }
+                })
+            })
             .or_else(|| {
                 self.outline
                     .iter()
@@ -699,10 +642,12 @@ impl Reader {
         }
         false
     }
+    #[cfg(any(test, feature = "desktop"))]
     pub fn frame(&mut self) -> Option<Transaction> {
         self.frame_stats().0
     }
 
+    #[cfg(any(test, feature = "desktop"))]
     fn frame_stats(&mut self) -> (Option<Transaction>, syna::core::FrameStats) {
         self.frame_at(Duration::ZERO, true)
     }
@@ -734,40 +679,53 @@ impl Reader {
                 [0., if self.view.editing() { -9. } else { 0. }],
             )
             .unwrap();
-        self.view.update(&mut self.ui).unwrap();
+        let mut frame = syna::animation::Frame::new(now, reduced);
+        self.view.screen.update(&mut self.ui, &mut frame).unwrap();
         let colors = Colors::resolve(&self.ui.world, self.root.0);
         self.style_chrome(colors);
         self.layout_find(colors);
-        self.update_outline(colors);
-        let count = self.view.word_count();
-        if self.last_count != count {
-            self.last_count = count;
-            self.markup
-                .set("document.words", Expr::Number(count as f32));
-            if let Some((words, _)) = self.status_labels {
-                self.ui.bind_message(
-                    words,
-                    self.markup.status().child("count").unwrap().message("text"),
-                );
-            }
-        }
-        if self.caption_editing != self.view.editing() {
-            self.caption_editing = self.view.editing();
-            self.markup
-                .set("document.editing", Expr::Bool(self.caption_editing));
-            self.ui.bind_message(
-                LabelHandle(self.caption),
-                self.markup.control("mode").message("text"),
+        let document = self.view.root();
+        let previous = self.ui.layout.allocated_slot(document);
+        if previous.is_some() {
+            Self::update_outline(
+                &mut self.ui,
+                &mut self.view,
+                self.sidebar,
+                &mut self.outline,
+                &mut self.outline_cursor,
+                colors,
             );
         }
         let stats = self
             .ui
-            .update(
+            .update_frame_with_layout(
                 Rect {
                     size: self.size,
                     ..Default::default()
                 },
-                now,
+                frame,
+                |ui| {
+                    let changed = self.view.screen.after_layout(ui)?;
+                    let slot = ui.layout.allocated_slot(document);
+                    if previous != slot {
+                        self.side = ui
+                            .layout
+                            .allocated_slot(self.sidebar.0)
+                            .map_or(0., |area| area.size.width);
+                        Self::update_outline(
+                            ui,
+                            &mut self.view,
+                            self.sidebar,
+                            &mut self.outline,
+                            &mut self.outline_cursor,
+                            colors,
+                        );
+                        ui.world
+                            .commit()
+                            .map_err(syna::core::UpdateError::Binding)?;
+                    }
+                    Ok(changed || previous != slot)
+                },
             )
             .unwrap();
         if self.extractor.scene().epoch == 0 {
@@ -781,6 +739,7 @@ impl Reader {
         #[cfg(feature = "inspect")]
         if let Some(history) = &mut self.history {
             let subject = Self::inspection_subject(&self.view, &self.ui.world);
+            history.action = self.action;
             history.capture_frame(
                 &self.ui.world,
                 subject,
@@ -789,6 +748,10 @@ impl Reader {
                 &self.extractor,
                 transaction.as_ref(),
             );
+        }
+        #[cfg(feature = "inspect")]
+        {
+            self.last_action = core::mem::replace(&mut self.action, "update");
         }
         (transaction, stats)
     }
@@ -856,7 +819,6 @@ impl Reader {
                 },
                 self.displayed(self.toggle.0),
             ),
-            self.view.accessibility_update(&self.ui, window),
         ];
         let cursor = self.outline_index();
         let outline = self
@@ -875,13 +837,13 @@ impl Reader {
             .collect::<Vec<_>>();
         (
             localized(tr!("Reading room")),
-            controls.into_iter().chain(outline).chain(
-                self.find
-                    .as_ref()
-                    .and_then(|find| find.field.accessibility(&self.ui)),
-            ),
+            controls
+                .into_iter()
+                .chain(self.view.screen.providers_for(&self.ui, Some(window)))
+                .chain(outline),
         )
     }
+    #[cfg(test)]
     pub fn accessibility(&mut self, scale: f64) -> Update {
         let (title, providers) = self.providers(&self.bridge.window);
         self.ui
@@ -889,6 +851,7 @@ impl Reader {
         self.bridge.update(scale)
     }
 
+    #[cfg(test)]
     pub fn control_update(&mut self) -> Update {
         let changes = core::iter::once(self.toggle.0)
             .chain(self.outline.iter().map(|&(_, entity)| entity))
@@ -899,18 +862,12 @@ impl Reader {
 
     pub fn dispatch_access(&mut self, request: Request) {
         let owner = request.owner;
-        if let Some(find) = &mut self.find
-            && owner == find.field.root()
-        {
-            find.field
-                .accessible_request(&mut self.ui, request, self.clipboard.as_mut());
-            return;
-        }
-        if owner == self.view.root() {
-            if self
+        if owner == self.view.root() || self.find.as_ref().is_some_and(|find| find.field == owner) {
+            if let syna::components::AccessResult::Open(_) = self
                 .view
+                .screen
+                .services()
                 .accessible_request(&mut self.ui, request, self.clipboard.as_mut())
-                .is_some()
             {
                 self.activate();
             }
@@ -952,3 +909,16 @@ impl Reader {
 
 #[cfg(test)]
 include!("../../markdown-common/checks/reader.rs");
+#[cfg(test)]
+impl Reader {
+    fn mode_label(&self) -> Entity {
+        self.view.caption(self.toggle.0)
+    }
+    fn count_label(&self) -> Entity {
+        self.view
+            .screen
+            .export::<LabelHandle>("count")
+            .unwrap()
+            .entity
+    }
+}

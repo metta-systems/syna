@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 32.6–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 33–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 
@@ -72,7 +72,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [32.3. Reactive expressions and component outputs](32.3-reactive-composition.md) | [Verified](32.3-reactive-composition.md#verification) responsive placement, typed outputs and row identity. Measured incremental flush and full resolution. |
 | [32.4. Component capabilities and lifecycle](32.4-component-capabilities.md) | [Verified](32.4-component-capabilities.md#verification) service discovery, disposal and slot delivery. Large-document reflow remains in phase 35. |
 | [32.5. Portable hosting and winit integration](32.5-portable-host.md) | [Verified](32.5-portable-host.md#verification) portable replay, native presentation, recovery and inspector closure. |
-| [32.6. Markdown migration and comparison](32.6-markdown-migration.md) | Migrate both readers to shared hosting. Keep ECS composition independent and drive the declarative reader through the unified registry. |
+| [32.6. Markdown migration and comparison](32.6-markdown-migration.md) | [Verified](32.6-markdown-migration.md#verification) both hosts, all three reader builds, description changes and command parity. |
 
 ## Decisions
 

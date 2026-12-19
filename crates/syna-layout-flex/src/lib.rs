@@ -367,6 +367,15 @@ impl syna_contracts::ComponentContract for Flex {
     fn describe() -> syna_contracts::Descriptor {
         syna_contracts::Descriptor::new("column")
             .children()
+            .optional("center", false)
+            .optional("left", 0f32)
+            .range("left", 0.0..=100000.)
+            .optional("right", 0f32)
+            .range("right", 0.0..=100000.)
+            .optional("top", 0f32)
+            .range("top", 0.0..=100000.)
+            .optional("bottom", 0f32)
+            .range("bottom", 0.0..=100000.)
             .optional("gap", 0f32)
             .range("gap", 0.0..=100000.)
     }

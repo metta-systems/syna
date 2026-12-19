@@ -125,6 +125,7 @@ impl TextField {
             .focusable()
             .editable()
             .ime_target()
+            .after_layout()
             .command_target::<Edit>();
         mounted.update(ui, size);
         Some(mounted)

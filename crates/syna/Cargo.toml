@@ -8,7 +8,7 @@ description = "Application-facing API for Syna retained user interfaces"
 [features]
 headless = ["dep:syna-host-headless", "inspect", "render"]
 accesskit = ["dep:syna-a11y-accesskit"]
-inspect = ["dep:syna-inspect"]
+inspect = ["dep:syna-inspect", "syna-host/inspect"]
 render = ["dep:syna-render"]
 wgpu = ["render", "dep:syna-wgpu"]
 

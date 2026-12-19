@@ -1653,18 +1653,15 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
- "arboard",
  "dejavu",
  "epaint_default_fonts",
  "fastrand",
  "markdown-common",
  "syna",
  "syna-host-winit",
- "syna-live-inspector",
  "syna-markdown",
  "syna-markdown-view",
  "syna-text-field",
- "winit",
 ]
 
 [[package]]
@@ -1673,7 +1670,6 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
- "arboard",
  "dejavu",
  "epaint_default_fonts",
  "fastrand",
@@ -1681,12 +1677,10 @@ dependencies = [
  "syna",
  "syna-declarative",
  "syna-host-winit",
- "syna-live-inspector",
  "syna-markdown",
  "syna-markdown-view",
  "syna-syntax",
  "syna-text-field",
- "winit",
 ]
 
 [[package]]
@@ -3028,6 +3022,7 @@ dependencies = [
  "syna-edit",
  "syna-extract",
  "syna-input",
+ "syna-inspect",
  "syna-messaging",
  "syna-scene",
  "syna-widgets",

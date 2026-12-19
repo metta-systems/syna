@@ -5,31 +5,31 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna-host-winit.workspace = true
+syna-host-winit = { workspace = true, optional = true }
 syna-declarative.workspace = true
 markdown-common.workspace = true
 syna-text-field.workspace = true
-syna = { workspace = true, features = ["wgpu", "accesskit"] }
+syna.workspace = true
 epaint_default_fonts = "0.36.2"
 dejavu = "2.37.0"
-winit = "0.30.13"
 
 syna-markdown.workspace = true
-syna-markdown-view.workspace = true
-arboard = { version = "3.6.1", default-features = false }
+syna-markdown-view = {workspace=true,features=["declarative"]}
 
-syna-live-inspector = { workspace = true, optional = true }
-fastrand = "2.5.0"
+fastrand = {version="2.5.0",optional=true}
 
 [features]
-default = ["generated", "runtime"]
+desktop = ["dep:fastrand","dep:syna-host-winit","syna/wgpu","syna/accesskit"]
+default = ["desktop","generated", "runtime"]
 runtime = ["syna-declarative/runtime"]
 generated = ["dep:syna-syntax"]
 headless = ["syna/headless"]
 inspect = ["syna/inspect"]
-live-inspector = ["inspect", "dep:syna-live-inspector"]
+live-inspector = ["desktop","inspect", "syna-host-winit/live-inspector"]
 
 [dev-dependencies]
+fastrand = "2.5.0"
+syna = {workspace=true, features=["accesskit","render"]}
 accesskit_consumer = "0.31.0"
 accesskit = "0.21.1"
 

@@ -62,7 +62,7 @@ fn model(width: f32, rows: Vec<Fields>, words: f32, editing: bool) -> Model {
         collections: [("outline.visible".into(), rows)].into(),
     }
 }
-fn document_mut<'a>(screen: &'a mut Screen<'_, ()>) -> &'a mut MarkdownView {
+fn document_mut(screen: &mut Screen<()>) -> &mut MarkdownView {
     let handle = screen.export::<MarkdownView>("document").unwrap();
     screen.instance_mut(handle).unwrap()
 }
@@ -72,7 +72,9 @@ fn exercise(document: Document) {
     let mut rows = vec![heading(1), heading(2)];
     let (registry, width, visible) = install(&mut ui, 0., rows.clone());
     let baseline = ui.world.binding_stats().nodes;
-    let mut screen = registry.mount(&mut ui, parent, &document).unwrap();
+    let mut screen = std::sync::Arc::new(registry)
+        .mount(&mut ui, parent, &document)
+        .unwrap();
     let theme = screen.export::<Button>("theme").unwrap().entity;
     let count = screen.export::<LabelHandle>("count").unwrap().entity;
     let mode = screen.export::<Button>("mode").unwrap().entity;
@@ -269,7 +271,9 @@ fn visible_slice_cost() {
         let initial = headings[500..516].to_vec();
         let (mut ui, parent, _, _) = setup();
         let (registry, width, visible) = install(&mut ui, 800., initial.clone());
-        let mut screen = registry.mount(&mut ui, parent, &document).unwrap();
+        let mut screen = std::sync::Arc::new(registry)
+            .mount(&mut ui, parent, &document)
+            .unwrap();
         let outline = screen.export::<Flex>("outline").unwrap().entity;
         let schema = reference();
         let mut inputs = model(800., initial, 2., false);
@@ -360,7 +364,9 @@ fn conditional_document_reconnects_without_reading_removed_signals() {
         }
     }"#,
     );
-    let mut screen = registry.mount(&mut ui, parent, &document).unwrap();
+    let mut screen = std::sync::Arc::new(registry)
+        .mount(&mut ui, parent, &document)
+        .unwrap();
     let baseline = ui.world.binding_stats();
     for _ in 0..3 {
         ui.world.set_signal(open, true).unwrap();
@@ -417,7 +423,7 @@ fn ecs_outputs_publish_after_exactly_one_tick_and_release_inactive_reads() {
     let mut registry = Registry::<()>::default();
     registry.component::<Status>();
     registry.input("show", Binding::Bool(show));
-    let mut screen = registry
+    let mut screen = std::sync::Arc::new(registry)
         .mount(
             &mut ui,
             parent,

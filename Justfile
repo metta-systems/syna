@@ -69,12 +69,32 @@ headless: host-headless
     cargo run --release --locked -p counter-window --features headless -- --headless examples/counter-window/counter.kdl target/headless
     cargo run --release --locked -p list-window --features headless -- --headless examples/list-window/chat.kdl target/headless
     cargo run --release --locked -p list-window --features headless -- --headless examples/list-window/keyboard.kdl target/headless
-    cargo run --release --locked -p markdown-window-ecs --features headless -- --headless examples/markdown-common/keyboard.kdl target/headless
+    cargo run --release --locked -p markdown-window-ecs --no-default-features --features headless -- --headless examples/markdown-common/keyboard.kdl target/headless
     just markdown-compare
 
 # Exercise each delivery mode independently, including parser-free generation.
 markdown-compare:
-    cargo run --release --locked -p markdown-window-ecs --features headless -- --headless examples/markdown-common/comparison.kdl target/markdown-comparison/ecs
-    cargo run --release --locked -p markdown-window-syna --no-default-features --features runtime,headless -- --headless examples/markdown-common/comparison.kdl target/markdown-comparison/runtime
-    cargo run --release --locked -p markdown-window-syna --no-default-features --features generated,headless -- --headless examples/markdown-common/comparison.kdl target/markdown-comparison/generated
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for mode in ecs runtime generated; do
+        package=markdown-window-syna
+        features=headless,$mode
+        if [[ $mode == ecs ]]; then
+            package=markdown-window-ecs
+            features=headless
+        fi
+        flags=(--locked -p "$package" --no-default-features --features "$features")
+        dependencies=$(cargo tree "${flags[@]}" --edges normal,no-proc-macro --prefix none --format '{p} {f}')
+        if grep -E '^(syna-host-winit|winit|wgpu|accesskit|arboard) ' <<< "$dependencies"; then
+            echo "Desktop dependency in $mode replay" >&2
+            exit 1
+        fi
+        if [[ $mode == generated ]] && grep -E '^syna-syntax .* parser' <<< "$dependencies"; then
+            echo "Runtime parser in generated reader" >&2
+            exit 1
+        fi
+        output=target/markdown-comparison/$mode
+        cargo run --release "${flags[@]}" -- --compare "$output"
+        cargo run --release "${flags[@]}" -- --headless examples/markdown-common/keyboard.kdl "$output/keyboard"
+    done
     python3 examples/markdown-common/compare.py target/markdown-comparison/ecs target/markdown-comparison/runtime target/markdown-comparison/generated

@@ -65,6 +65,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0061 — Optional component capabilities and layout delivery](0061-component-services.md) — Accepted.
 - [0062 — Host services, presentation and headless isolation](0062-host-services.md) — Accepted.
 - [0063 — Window-local dispatch and typed messaging](0063-window-loopers.md) — Accepted.
+- [0064 — Reader ownership, presentation and layout](0064-reader-migration.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

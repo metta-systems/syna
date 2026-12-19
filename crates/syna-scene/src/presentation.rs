@@ -1,6 +1,6 @@
+use crate::{Rect, Scene, VisualId};
 use alloc::{collections::BTreeMap, sync::Arc};
 use std::sync::Mutex;
-use syna_scene::{Rect, Scene, VisualId};
 
 /// A bounded set of translated rectangular controls. The host publishes only
 /// after successful presentation. Failed or skipped frames leave input alone.

@@ -139,6 +139,7 @@ pub struct MarkdownView {
     list: KeyedList,
     style: DocumentStyle,
     viewport: Size,
+    pending_scroll: f64,
     heights: Vec<f32>,
     document: Document,
     indices: BTreeMap<u64, usize>,
@@ -170,6 +171,7 @@ impl MarkdownView {
             list,
             heights: vec![],
             viewport: Size::default(),
+            pending_scroll: 0.,
             document: Document::parse(""),
             indices: BTreeMap::new(),
             keys: vec![],
@@ -305,6 +307,11 @@ impl MarkdownView {
         } else {
             self.list.resize(size, |_| unreachable!());
         }
+        if first && self.pending_scroll != 0. && self.viewport.width > 0. {
+            self.list.apply(ListAction::Scroll(core::mem::take(
+                &mut self.pending_scroll,
+            )));
+        }
         if keep_caret {
             self.reveal_caret(ui);
         }
@@ -349,6 +356,11 @@ impl MarkdownView {
         }
     }
     pub fn scroll(&mut self, delta: f32) {
+        // Layout-driven hosts can receive input before the first allocated slot.
+        if self.viewport.width == 0. {
+            self.pending_scroll = (self.pending_scroll + f64::from(delta)).max(0.);
+            return;
+        }
         self.list.apply(ListAction::Scroll(delta.into()));
     }
     pub fn page(&mut self, direction: f32) {

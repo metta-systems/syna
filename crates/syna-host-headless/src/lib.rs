@@ -14,21 +14,10 @@ use syna_widgets::Ui;
 pub use capture::Capture;
 pub use script::{cli, parse, verify};
 
-/// Substitute for a host clipboard. Each app instance owns its contents.
-#[derive(Default)]
-pub struct MemoryClipboard(Option<String>);
-impl syna_edit::Clipboard for MemoryClipboard {
-    fn read(&mut self) -> Option<String> {
-        self.0.clone()
-    }
-    fn write(&mut self, text: &str) -> bool {
-        self.0 = Some(text.into());
-        true
-    }
-}
-
+pub use syna_host::MemoryClipboard;
 /// Keep key mapping and command policy in the application.
 pub trait HeadlessApp {
+    fn publish(&self, _scene: &Scene) {}
     fn scale_changed(&mut self, _scale: f32) {}
     fn presented(&mut self, _epoch: u64, _at: Duration) {}
     fn ui(&self) -> &Ui;
@@ -151,6 +140,7 @@ impl<A: HeadlessApp> Runner<A> {
         }
         self.deadline = frame.next_deadline;
         if presented {
+            self.app.publish(&self.scene);
             self.app.presented(self.scene.epoch, self.now);
         }
         self.app.semantics(&mut self.window);

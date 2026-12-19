@@ -491,19 +491,25 @@ fn recording(_reader: &mut Reader) {
 
 /// Measure the UI and accessibility work separately from CPU image generation.
 pub fn locales() {
+    use syna::host::Application;
+    let mut bridge = syna::accesskit::Bridge::default();
+    let mut publish = |reader: &Reader| {
+        reader.semantics(&mut bridge.window);
+        bridge.update(1.);
+    };
     let mut reader = Reader::new(SAMPLE.into());
     reader.resize(Size {
         width: 960.,
         height: 420.,
     });
     reader.frame();
-    reader.accessibility(1.);
+    publish(&reader);
     let mut timings = Vec::new();
     for step in 0..105 {
         let start = Instant::now();
         let language = reader.switch_language();
         reader.frame();
-        reader.accessibility(1.);
+        publish(&reader);
         let elapsed = start.elapsed();
         if step < 5 {
             println!("{language} first switch {elapsed:?}");

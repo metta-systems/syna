@@ -82,3 +82,13 @@ impl CommandTarget for MountedField {
         self.command(ui, command, clipboard)
     }
 }
+
+impl syna::components::AfterLayout for MountedField {
+    fn after_layout(&mut self, ui: &mut Ui, slot: Rect) -> Result<bool, syna::core::UpdateError> {
+        if self.size == slot.size || slot.size.width <= 0. || slot.size.height <= 0. {
+            return Ok(false);
+        }
+        self.update(ui, slot.size);
+        Ok(true)
+    }
+}
