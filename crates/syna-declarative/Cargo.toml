@@ -9,6 +9,7 @@ default = ["runtime"]
 runtime = ["syna-syntax/parser"]
 
 [dependencies]
+syna-contracts.workspace = true
 syna.workspace = true
 syna-text-field.workspace = true
 syna-syntax.workspace = true

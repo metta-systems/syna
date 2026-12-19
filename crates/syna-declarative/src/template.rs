@@ -5,16 +5,7 @@ use super::syntax::{self, Diagnostic, Document, Expr, Node, Span};
 use std::collections::{BTreeMap, BTreeSet};
 use syna::{l10n::Message, prelude::*};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Text,
-    Number,
-    Id,
-    Bool,
-    Tracks,
-    Message,
-    Handler,
-}
+pub use syna_contracts::Kind;
 pub type Fields = BTreeMap<String, Expr>;
 #[derive(Default)]
 pub struct Model {
@@ -54,23 +45,26 @@ impl Schema {
     pub fn collection(&mut self, name: &str, row: &[(&str, Kind)]) {
         self.collections.insert(name.into(), fields(row));
     }
+    pub(crate) fn scope(&self, resolver: &Resolver<'_>, span: &Span) -> Result<Fields> {
+        let mut scope = Fields::new();
+        for (name, expected) in &self.inputs {
+            let value = resolver
+                .model
+                .values
+                .get(name)
+                .filter(|value| kind(value) == Some(*expected))
+                .ok_or_else(|| resolver.error(span, format!("missing or invalid output {name}")))?;
+            scope.insert(name.clone(), value.clone());
+        }
+        Ok(scope)
+    }
     pub fn resolve(&self, doc: &Document, model: &Model) -> Result<Element> {
         let resolver = Resolver {
             schema: self,
             model,
             file: &doc.file,
         };
-        let mut scope = Fields::new();
-        for (name, expected) in &self.inputs {
-            let value = model
-                .values
-                .get(name)
-                .filter(|value| kind(value) == Some(*expected))
-                .ok_or_else(|| {
-                    resolver.error(&doc.root.span, format!("missing or invalid output {name}"))
-                })?;
-            scope.insert(name.clone(), value.clone());
-        }
+        let scope = self.scope(&resolver, &doc.root.span)?;
         let mut roots = resolver.children(core::slice::from_ref(&doc.root), scope)?;
         if roots.len() != 1 {
             return Err(resolver.error(&doc.root.span, "expected a single root"));
@@ -143,7 +137,7 @@ pub fn message(value: &Expr) -> Message<String> {
     }
 }
 type Result<T> = core::result::Result<T, Diagnostic>;
-fn kind(value: &Expr) -> Option<Kind> {
+pub(crate) fn kind(value: &Expr) -> Option<Kind> {
     Some(match value {
         Expr::Text(_) => Kind::Text,
         Expr::Number(value) if value.is_finite() => Kind::Number,
@@ -155,27 +149,26 @@ fn kind(value: &Expr) -> Option<Kind> {
         _ => return None,
     })
 }
-struct Resolver<'a> {
-    schema: &'a Schema,
-    model: &'a Model,
-    file: &'a str,
+pub(crate) struct Resolver<'a> {
+    pub schema: &'a Schema,
+    pub model: &'a Model,
+    pub file: &'a str,
 }
 impl Resolver<'_> {
-    fn error(&self, span: &Span, message: impl Into<String>) -> Diagnostic {
-        Diagnostic {
-            file: self.file.into(),
-            span: span.clone(),
-            message: message.into(),
-        }
+    pub(crate) fn error(&self, span: &Span, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::new(self.file, span.clone(), message)
     }
-    fn eval(&self, value: &Expr, scope: &Fields, span: &Span) -> Result<Expr> {
+    pub(crate) fn eval(&self, value: &Expr, scope: &Fields, span: &Span) -> Result<Expr> {
         let eval = |value: &Expr| self.eval(value, scope, span);
         let invalid = || self.error(span, "incompatible expression types");
         match value {
-            Expr::Reference(name) => scope
-                .get(name)
-                .cloned()
-                .ok_or_else(|| self.error(span, format!("unknown binding {name}"))),
+            Expr::Reference(name) => scope.get(name).cloned().ok_or_else(|| {
+                self.error(span, format!("unknown binding {name}"))
+                    .with_repair(
+                        "a declared input or output",
+                        "Check the name, scope and registered type.",
+                    )
+            }),
             Expr::Choose(test, yes, no) => {
                 let Expr::Bool(test) = eval(test)? else {
                     return Err(invalid());
@@ -250,7 +243,12 @@ impl Resolver<'_> {
                     .get(name)
                     .is_some_and(|types| types.iter().copied().map(Some).eq(args.iter().map(kind)))
                 {
-                    return Err(self.error(span, format!("invalid command {name}")));
+                    return Err(self
+                        .error(span, format!("invalid command {name}"))
+                        .with_repair(
+                            "a registered command signature",
+                            "Check the command name and argument types.",
+                        ));
                 }
                 Ok(Expr::Invoke(name.clone(), args))
             }
@@ -258,10 +256,27 @@ impl Resolver<'_> {
             _ => Err(invalid()),
         }
     }
-    fn children(&self, nodes: &[Node], mut scope: Fields) -> Result<Vec<Element>> {
+    fn children(&self, nodes: &[Node], scope: Fields) -> Result<Vec<Element>> {
+        let result = self.expand(nodes, scope, &|_| Ok(()), &mut |node, scope, key| {
+            self.element(node, scope, key)
+        })?;
+        let mut keys = BTreeSet::new();
+        for item in &result {
+            if !keys.insert(&item.key) {
+                return Err(self.error(&nodes[0].span, format!("duplicate key {}", item.key)));
+            }
+        }
+        Ok(result)
+    }
+    pub(crate) fn expand<T>(
+        &self,
+        nodes: &[Node],
+        mut scope: Fields,
+        validate: &impl Fn(&[T]) -> Result<()>,
+        lower: &mut impl FnMut(&Node, Fields, Option<String>) -> Result<T>,
+    ) -> Result<Vec<T>> {
         let mut result = vec![];
         let mut otherwise = None;
-        let mut keys = BTreeSet::new();
         for node in nodes {
             let previous = otherwise.take();
             let invalid = || self.error(&node.span, format!("invalid {} declaration", node.name));
@@ -294,7 +309,7 @@ impl Resolver<'_> {
                         }
                         previous.ok_or_else(invalid)?
                     };
-                    let branch = self.children(&node.children, scope.clone())?;
+                    let branch = self.expand(&node.children, scope.clone(), validate, lower)?;
                     if active {
                         result.extend(branch)
                     }
@@ -326,7 +341,7 @@ impl Resolver<'_> {
                                     .clone()
                             } else {
                                 match expected {
-                                    Kind::Text => Expr::Text(String::new()),
+                                    Kind::Text => Expr::Text("row".into()),
                                     Kind::Id => Expr::Id(0),
                                     Kind::Number => Expr::Number(0.),
                                     Kind::Bool => Expr::Bool(false),
@@ -340,20 +355,16 @@ impl Resolver<'_> {
                             Expr::Text(text) if !text.is_empty() => text,
                             _ => return Err(invalid()),
                         };
-                        let child = self.element(&node.children[0], local, Some(identity))?;
+                        let child = lower(&node.children[0], local, Some(identity))?;
                         if row.is_some() {
                             result.push(child)
                         }
                     }
                 }
-                _ => result.push(self.element(node, scope.clone(), None)?),
+                _ => result.push(lower(node, scope.clone(), None)?),
             }
         }
-        for item in &result {
-            if !keys.insert(&item.key) {
-                return Err(self.error(&nodes[0].span, format!("duplicate key {}", item.key)));
-            }
-        }
+        validate(&result)?;
         Ok(result)
     }
     fn element(&self, node: &Node, scope: Fields, mut key: Option<String>) -> Result<Element> {

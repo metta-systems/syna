@@ -58,6 +58,9 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0054 — Component capabilities through ECS services](0054-component-capabilities.md) — Accepted.
 - [0055 — Portable application host and winit adapter](0055-portable-host.md) — Accepted.
 - [0056 — Validation, recovery and development diagnostics](0056-development-diagnostics.md) — Accepted.
+- [0057 — Portable contract metadata](0057-contract-metadata.md) — Accepted.
+- [0058 — Trait registration on real components](0058-trait-registration.md) — Accepted.
+- [0059 — Automatic typed access by key and component name](0059-keyed-accessors.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

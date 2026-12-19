@@ -172,17 +172,56 @@ fn parity_with_imperative_toolbar() {
     }
 }
 
+fn refresh(
+    ui: &mut Ui,
+    screen: &mut syna_declarative::Screen<'_, Command<()>>,
+    window: &mut Window,
+) {
+    let mut frame = Frame::new(Duration::ZERO, true);
+    screen.update(ui, &mut frame);
+    ui.update_frame(bounds(), frame).unwrap();
+    ui.accessibility(window, "Toolbar", screen.providers(ui));
+}
+
+fn check_avatar(document: &Document) {
+    let (mut ui, parent, title, dirty) = setup();
+    let registry = registry(title, dirty);
+    let mut screen = registry.mount(&mut ui, parent, document).unwrap();
+    let mut window = Window::default();
+    let avatar = screen.entity(&["user"]).unwrap();
+    let label = ui.world.children(avatar).next().unwrap();
+    for (name, initial) in [("Mira", "M"), ("👩‍💻 Ada", "👩‍💻")] {
+        ui.world.set_signal(title, name.into()).unwrap();
+        refresh(&mut ui, &mut screen, &mut window);
+        assert_eq!(ui.semantics(label).unwrap().name, initial);
+        assert_eq!(ui.layout.geometry(avatar).unwrap().0.x, 160.);
+    }
+    screen.unmount(&mut ui);
+    assert!(!ui.world.contains(label));
+}
+
+#[cfg(feature = "runtime")]
+#[test]
+fn runtime_avatar_in_grid() {
+    check_avatar(&syntax::parse("ui/avatar.syna", include_str!("../ui/avatar.syna")).unwrap());
+}
+
+#[cfg(feature = "generated")]
+#[test]
+fn generated_avatar_in_grid() {
+    let document: Document = include!(concat!(env!("OUT_DIR"), "/avatar.rs"));
+    #[cfg(feature = "runtime")]
+    assert_eq!(
+        document,
+        syntax::parse("ui/avatar.syna", include_str!("../ui/avatar.syna")).unwrap()
+    );
+    check_avatar(&document);
+}
+
 #[cfg(feature = "runtime")]
 mod runtime {
     use super::*;
     use syna::{edit::Edit, headless::MemoryClipboard};
-    use syna_declarative::Screen;
-    fn refresh(ui: &mut Ui, screen: &mut Screen<'_, Command<()>>, window: &mut Window) {
-        let mut frame = Frame::new(Duration::ZERO, true);
-        screen.update(ui, &mut frame);
-        ui.update_frame(bounds(), frame).unwrap();
-        ui.accessibility(window, "Toolbar", screen.providers(ui));
-    }
     #[test]
     fn keyed_fields_keep_draft_focus_and_undo_across_insert_move_and_remove() {
         let (mut ui, parent, title, dirty) = setup();
@@ -302,26 +341,6 @@ mod runtime {
     }
 
     #[test]
-    fn custom_avatar_in_grid_uses_typed_input_and_owns_its_subtree() {
-        let (mut ui, parent, title, dirty) = setup();
-        let registry = registry(title, dirty);
-        let mut screen = registry
-            .mount(&mut ui, parent, &parse(include_str!("../ui/avatar.syna")))
-            .unwrap();
-        let mut window = Window::default();
-        let avatar = screen.entity(&["user"]).unwrap();
-        let label = ui.world.children(avatar).next().unwrap();
-        for (name, initial) in [("Mira", "M"), ("👩‍💻 Ada", "👩‍💻")] {
-            ui.world.set_signal(title, name.into()).unwrap();
-            refresh(&mut ui, &mut screen, &mut window);
-            assert_eq!(ui.semantics(label).unwrap().name, initial);
-            assert_eq!(ui.layout.geometry(avatar).unwrap().0.x, 160.);
-        }
-        screen.unmount(&mut ui);
-        assert!(!ui.world.contains(label));
-    }
-
-    #[test]
     fn sibling_keys_are_local_and_removed_bindings_stop_updating() {
         let (mut ui, parent, title, dirty) = setup();
         let registry = registry(title, dirty);
@@ -386,5 +405,308 @@ mod runtime {
                 .unwrap();
             assert_eq!(extractor.scene().motions().next().is_some(), active);
         }
+    }
+}
+
+mod composition {
+    use super::*;
+    #[cfg(feature = "generated")]
+    use crate::composition::Panel;
+    use crate::composition::{heading, install};
+    use syna_declarative::syntax::Expr;
+    #[cfg(feature = "runtime")]
+    use syna_declarative::{Type, template::Model};
+    #[cfg(feature = "generated")]
+    mod generated {
+        use super::{Avatar, Panel};
+        include!(concat!(env!("OUT_DIR"), "/composition_exports.rs"));
+    }
+    fn check(document: &Document) {
+        let (mut ui, parent, title, dirty) = setup();
+        let mut registry = registry(title, dirty);
+        let mut model = install(&mut registry, 800.);
+        let mut screen = registry
+            .mount_with(&mut ui, parent, document, &model)
+            .unwrap();
+        let mut window = Window::default();
+        refresh(&mut ui, &mut screen, &mut window);
+        let avatar = screen.export::<Avatar>("user").unwrap().entity;
+        let save = screen.export::<Button>("save").unwrap().entity;
+        #[cfg(feature = "generated")]
+        {
+            assert!(generated::ScreenExports::body_column(&screen).is_ok());
+            assert!(generated::ScreenExports::controls_absolute(&screen).is_ok());
+            assert!(generated::ScreenExports::count_label(&screen).is_ok());
+            assert_eq!(
+                generated::ScreenExports::user_avatar(&screen)
+                    .unwrap()
+                    .entity,
+                avatar
+            );
+            assert_eq!(
+                generated::ScreenExports::save_button(&screen)
+                    .unwrap()
+                    .entity,
+                save
+            );
+            assert_eq!(
+                generated::ScreenExports::profile_panel(&screen)
+                    .unwrap()
+                    .entity,
+                screen.export::<Panel>("profile").unwrap().entity
+            );
+        }
+        let count = screen.export::<LabelHandle>("count").unwrap().entity;
+        assert!(ui.semantics(count).unwrap().name.contains("words"));
+        let target = screen
+            .export::<Button>(&u64::MAX.to_string())
+            .unwrap()
+            .entity;
+        assert_eq!(
+            screen.event(&ui, target, "click").unwrap().1,
+            &[Expr::Id(u64::MAX)]
+        );
+        assert_eq!(
+            ui.world
+                .resolve(save, Attached::<AbsolutePlacement>::VALUE)
+                .unwrap()
+                .value
+                .left,
+            Some(14.)
+        );
+        let rows = model.collections.get_mut("outline.rows").unwrap();
+        rows.reverse();
+        screen.reconcile_with(&mut ui, document, &model).unwrap();
+        assert_eq!(
+            screen
+                .export::<Button>(&u64::MAX.to_string())
+                .unwrap()
+                .entity,
+            target
+        );
+        model
+            .collections
+            .get_mut("outline.rows")
+            .unwrap()
+            .push(heading(2));
+        assert!(screen.reconcile_with(&mut ui, document, &model).is_err());
+        assert_eq!(
+            screen.event(&ui, target, "click").unwrap().1,
+            &[Expr::Id(u64::MAX)]
+        );
+        model.collections.get_mut("outline.rows").unwrap().clear();
+        model
+            .values
+            .insert("viewport.width".into(), Expr::Number(520.));
+        screen.reconcile_with(&mut ui, document, &model).unwrap();
+        refresh(&mut ui, &mut screen, &mut window);
+        assert!(screen.event(&ui, target, "click").is_none());
+        assert_eq!(
+            ui.world
+                .resolve(save, Attached::<AbsolutePlacement>::VALUE)
+                .unwrap()
+                .value
+                .left,
+            Some(100.)
+        );
+        assert_eq!(screen.export::<Avatar>("user").unwrap().entity, avatar);
+        screen.unmount(&mut ui);
+        assert!(!ui.world.contains(avatar));
+    }
+    #[cfg(feature = "generated")]
+    #[test]
+    fn generated_registered_layout_and_template() {
+        let document: Document = include!(concat!(env!("OUT_DIR"), "/composition.rs"));
+        #[cfg(feature = "runtime")]
+        assert_eq!(
+            document,
+            syntax::parse(
+                "ui/composition.syna",
+                include_str!("../ui/composition.syna")
+            )
+            .unwrap()
+        );
+        check(&document);
+    }
+    #[cfg(feature = "runtime")]
+    #[test]
+    fn runtime_registered_layout_and_template() {
+        check(
+            &syntax::parse(
+                "ui/composition.syna",
+                include_str!("../ui/composition.syna"),
+            )
+            .unwrap(),
+        );
+    }
+    #[cfg(feature = "runtime")]
+    #[test]
+    fn rejects_missing_slots_inactive_properties_and_invalid_empty_loops() {
+        let (mut ui, parent, title, dirty) = setup();
+        let mut registry = registry(title, dirty);
+        registry.layout::<crate::composition::Panel>();
+        registry.collection("items", &[("id", Type::Id)]);
+        let mut model = Model::default();
+        model.collections.insert("items".into(), Vec::new());
+        for source in [
+            "panel",
+            r#"column {if false {label key="x" text="one"; label key="x" text="two"}}"#,
+            "panel {label slot=\"portrait\" text=\"wrong\"}",
+            "column {if false {label text=missing}}",
+            "column {if false {button text=\"x\" grid.column=0}}",
+            "column {for item in items key=item.id {label text=item.missing}}",
+            "grid columns=[1fr] rows=1 {label grid.column=1 text=\"x\"}",
+        ] {
+            assert!(
+                registry
+                    .mount_with(&mut ui, parent, &parse(source), &model)
+                    .is_err(),
+                "{source}"
+            );
+            assert_eq!(ui.world.children(parent.0).count(), 0);
+        }
+    }
+}
+
+#[cfg(feature = "runtime")]
+#[test]
+fn rejects_bad_replacements_without_disturbing_editor_or_commands() {
+    use syna::{edit::Edit, headless::MemoryClipboard};
+    use syna_declarative::template::Model;
+    for development in [false, true] {
+        let (mut ui, parent, title, dirty) = setup();
+        ui.world.set_signal(dirty, true).unwrap();
+        let diagnostics = ui.column();
+        let registry = registry(title, dirty);
+        let mut screen = if development {
+            registry.development(parent, diagnostics)
+        } else {
+            registry.screen(parent)
+        };
+        let model = Model::default();
+        let mut window = Window::default();
+        let error = screen
+            .load(&mut ui, "edit.syna", "column {", &model)
+            .unwrap_err();
+        assert_eq!(error.file, "edit.syna");
+        assert!(screen.entity(&[]).is_none());
+        assert_eq!(screen.diagnostic_entity().is_some(), development);
+        refresh(&mut ui, &mut screen, &mut window);
+        if development {
+            let notice = screen.diagnostic_entity().unwrap();
+            assert!(screen.event(&ui, notice, "click").is_none());
+            assert!(window.nodes.values().any(|node| {
+                node.value
+                    .as_deref()
+                    .is_some_and(|text| text.contains("edit.syna:1:"))
+                    && node.actions.is_empty()
+            }));
+        }
+        let source = include_str!("../ui/toolbar.syna");
+        screen.load(&mut ui, "edit.syna", source, &model).unwrap();
+        assert!(screen.diagnostic_entity().is_none());
+        refresh(&mut ui, &mut screen, &mut window);
+        let save = screen.export::<Button>("save").unwrap().entity;
+        let field = screen.field(&["notes"]).unwrap();
+        assert!(field.focus(&mut ui));
+        let draft = "draft 🌿\n".repeat(18);
+        let mut clipboard = MemoryClipboard::default();
+        field.command(
+            &mut ui,
+            Command::Custom(Edit::Insert(draft.clone())),
+            &mut clipboard,
+        );
+        field.command(&mut ui, Command::SelectAll, &mut clipboard);
+        refresh(&mut ui, &mut screen, &mut window);
+        screen.field(&["notes"]).unwrap().scroll(48.);
+        refresh(&mut ui, &mut screen, &mut window);
+        let field = screen.field(&["notes"]).unwrap();
+        let before = (
+            field.root(),
+            field.editor().selection(),
+            field.scroll_offset(),
+        );
+        assert!(before.2[1] > 0.);
+        for invalid in [
+            "column {label text=missing}",
+            "column {",
+            "button text=\"x\" {on click => unknown()}",
+        ] {
+            let error = screen
+                .load(&mut ui, "edit.syna", invalid, &model)
+                .unwrap_err();
+            assert!(!error.repair.suggestion.is_empty());
+            assert_eq!(screen.diagnostic_entity().is_some(), development);
+            assert_eq!(
+                ui.world.children(diagnostics.0).count(),
+                usize::from(development)
+            );
+            refresh(&mut ui, &mut screen, &mut window);
+            let field = screen.field(&["notes"]).unwrap();
+            assert_eq!(
+                (
+                    field.root(),
+                    field.editor().selection(),
+                    field.scroll_offset()
+                ),
+                before
+            );
+            assert_eq!(field.editor().text(), draft);
+            assert!(field.focused(&ui));
+            assert_eq!(
+                screen.command(&ui, Action::Activate(Button(save))),
+                Some(&Command::Save)
+            );
+        }
+        screen.load(&mut ui, "edit.syna", source, &model).unwrap();
+        assert!(screen.diagnostic_entity().is_none());
+        assert_eq!(ui.world.children(diagnostics.0).count(), 0);
+        screen.unmount(&mut ui);
+        assert_eq!(ui.world.children(parent.0).count(), 0);
+    }
+}
+
+#[cfg(feature = "runtime")]
+#[test]
+fn exports_survive_moves_and_disambiguate_repeated_local_names() {
+    use syna_declarative::LookupError;
+    let (mut ui, parent, title, dirty) = setup();
+    let registry = registry(title, dirty);
+    let mut screen = registry
+        .mount(&mut ui, parent, &parse(include_str!("../ui/toolbar.syna")))
+        .unwrap();
+    screen
+        .reconcile(
+            &mut ui,
+            &parse(
+                r#"column {
+        row key="a" {label key="name" text="Alice"}
+        row key="b" {label key="name" text="Bob"}
+        column {button key="save" text="Save"};label key="save" text="Label"
+    }"#,
+            ),
+        )
+        .unwrap();
+    let save = screen.export::<Button>("save").unwrap().entity;
+    #[cfg(feature = "generated")]
+    assert_eq!(screen.save_button().unwrap().entity, save);
+    assert_ne!(screen.export::<LabelHandle>("save").unwrap().entity, save);
+    assert!(matches!(
+        screen.typed_export::<Button>("save", "label"),
+        Err(LookupError::WrongType)
+    ));
+    assert!(matches!(
+        screen.export::<LabelHandle>("name"),
+        Err(LookupError::Ambiguous)
+    ));
+    for key in ["a", "b"] {
+        let row = screen.entity(&[key]).unwrap();
+        assert_eq!(
+            screen
+                .export_under::<LabelHandle>(row, "name")
+                .unwrap()
+                .entity,
+            screen.entity(&[key, "name"]).unwrap()
+        );
     }
 }

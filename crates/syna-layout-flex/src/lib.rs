@@ -362,3 +362,12 @@ impl LayoutAlgorithm for Flex {
         )
     }
 }
+
+impl syna_contracts::ComponentContract for Flex {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("column")
+            .children()
+            .optional("gap", 0f32)
+            .range("gap", 0.0..=100000.)
+    }
+}

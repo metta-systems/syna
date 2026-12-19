@@ -40,33 +40,80 @@ Use one root, braces for children, and newlines or semicolons between siblings.
 Use `//` for line comments. Identifiers accept ASCII letters, digits, underscores
 and hyphens. String contents are UTF-8. Dimensions use logical pixels.
 
-| Control | Phase 32 properties |
+| Control | Registry properties |
 |---|---|
 | `row`, `column` | Flex layout with optional `gap` |
-| `grid` | Required positive integer `rows` and `columns`, equal fraction tracks, optional `gap` |
+| `grid` | Required `rows` and `columns` as positive integer counts or lists such as `[224, 1fr]`, optional `gap` |
+| `stack`, `absolute` | Overlapping or positioned children. Absolute children accept `absolute.left`, `absolute.top`, `absolute.right`, `absolute.bottom`, `absolute.width` and `absolute.height` |
 | Grid child | Zero-based `grid.row` and `grid.column`, defaulting to zero |
 | `label`, `button` | Required `text` as a string, text signal or `tr` call |
 | `button` | Optional boolean or signal `enabled`, optional `on click => command()` |
 | `text-field` | Accessible `name`, optional literal `multiline`, `width` and `height`. Supply a text engine before mounting. |
 | All | `key`, numeric or signal `opacity` in 0–1, `animate.opacity` duration in milliseconds |
 
-The initial expression set covers literals, named signals, plain translated strings
-with optional context and zero-argument click commands. Put computed values and
-application behavior in Rust. Run `just l10n` to regenerate the toolbar catalog.
-Add new files to the extractor's source list. Markdown and chat retain their own domains.
+## Register components and layouts
+
+Implement [ComponentContract](../crates/syna-contracts/src/lib.rs) directly on
+the actual component. Describe the inputs it consumes, including computed or
+ECS-backed values. A property need not have a corresponding Rust field.
+
+```rust
+impl ComponentContract for Avatar {
+    fn describe() -> Descriptor {
+        Descriptor::new("avatar").input::<String>("name")
+    }
+}
+```
+
+[Avatar](../examples/declarative/src/main.rs) implements `Component` for mounting
+and `Instance` for updates and teardown. [Panel](../examples/declarative/src/composition.rs)
+implements `LayoutAlgorithm` and `LayoutComponent`. Its portrait slot requires
+one avatar. Register them independently.
+
+```rust
+let mut registry = Registry::default();
+registry.component::<Avatar>();
+registry.layout::<Panel>();
+```
+
+Try the [composition example](../examples/declarative/ui/composition.syna) in both modes.
+
+```sh
+cargo run -p declarative --no-default-features --features runtime -- examples/declarative/ui/composition.syna
+cargo run -p declarative --no-default-features --features generated -- --composition
+```
 
 ## Mount and update
 
-Register typed signals from the mount's UI and host command values with
-`Registry`. Mount beneath a live parent. Each frame, call `screen.update` before
-`ui.update_frame`, then pass `screen.providers(&ui)` to `ui.accessibility`.
-Pass activation actions to `screen.command` and execute returned commands in the
-host. Use `screen.field(&["notes"])` for editing operations, clipboard and IME.
+Register signals from the mount's UI and host commands with `Registry`.
+Mount beneath a live parent. Call `screen.update` before `ui.update_frame`,
+then pass `screen.providers(&ui)` to `ui.accessibility`. Use `screen.command`
+for zero-argument buttons. For typed calls, register `typed_command` and read
+the command and its arguments through `screen.event`. The host executes effects.
 
-Use `Registry::register` to supply a factory and required typed properties.
-[Avatar](../examples/declarative/ui/avatar.syna) uses the same [application component](../examples/common/avatar.rs)
-as chat. The factory mounts a subtree, the instance updates it on the host frame,
-and unmount releases it. Application components are leaves in the markup tree.
+Use `registry.mount_with` for a typed `template::Model`. Declare output ports
+and collections before mounting. Call `screen.reconcile_with` after changing
+the snapshot. Direct signal bindings remain live. Computed expressions and
+structural changes still require explicit reconciliation in phase 32.2.
+
+## Access a keyed component
+
+`button key="save"` exports `save_button()` automatically. The key supplies
+identity and the markup type supplies the suffix. Runtime lookup uses
+`screen.export::<Button>("save")`. Both return a typed handle whose `entity`
+identifies the current instance. Resolve again after replacing or moving a node.
+
+For generated methods, write `syna_syntax::generate_accessors(&document)` to
+a separate Rust file in [build.rs](../examples/declarative/build.rs). Include
+each document's trait in its own module. Bring `ScreenExports` into scope.
+Application types use PascalCase in the including module, so `markdown-view`
+expects `MarkdownView`. Use a Rust import alias if the actual type differs.
+
+If two live labels have the same key under different parents, the unscoped
+method returns `LookupError::Ambiguous`. Use
+`screen.export_under::<LabelHandle>(parent, "name")` to choose one. Different
+keys that normalize to the same spelling receive numeric suffixes. Use runtime
+lookup for data-dependent loop keys.
 
 ## Change a description
 
@@ -80,6 +127,19 @@ Call `screen.reconcile` with a parsed document to apply changes. Parse errors an
 validation failures include the file, one-based line and column and a UTF-8 byte
 range. They leave the previous screen intact. Call `screen.unmount` before
 discarding the host UI. Automatic file watching belongs to phase 34.
+
+## Recover from invalid markup
+
+Use `registry.screen(parent)` for a production screen or
+`registry.development(parent, diagnostic_area)` for a preview. Provide a
+separate visible diagnostic container. Call `screen.load` for source text or
+`screen.reconcile_with` for a document. On failure inspect the returned
+diagnostic's file, span, message, expected contract and suggested repair.
+
+A development preview displays an accessible label at the first failed load.
+A rejected replacement shows the label in the diagnostic area and preserves
+the working screen. The next valid update removes the label. Production
+returns the error without mounting a diagnostic.
 
 ## Compose a reader with typed component outputs
 
@@ -96,12 +156,11 @@ The default build supports both paths and selects generated markup unless
 `SYNA_READER` names a file. A runtime file replaces the whole reader description.
 Keep the named slots and component contracts used by the host. Restart to reread it.
 
-Use [template::Schema](../crates/syna-declarative/src/template.rs) for typed
+Until the phase 32.6 migration, the Markdown reader uses [template::Schema](../crates/syna-declarative/src/template.rs) for typed
 composition with application-owned rendering. Register required and optional
 properties, output ports, row fields and command argument types. Publish a
 `Model` and call `resolve` on changes. Resolve before modifying the UI.
-The returned `Element` tree contains values and inert commands.
-`Registry::mount` remains the phase 32 interface for the built-in controls.
+The returned `Element` tree contains values and inert commands. New applications can use `Registry::mount_with` for these expressions.
 
 ```text
 column {

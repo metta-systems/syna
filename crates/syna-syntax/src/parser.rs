@@ -52,11 +52,12 @@ impl Parser<'_> {
         }
     }
     fn error<T>(&self, message: &str) -> Result<T> {
-        Err(Diagnostic {
-            file: self.file.into(),
-            span: self.span(),
-            message: message.into(),
-        })
+        Err(
+            Diagnostic::new(self.file, self.span(), message).with_repair(
+                message.strip_prefix("expected ").unwrap_or(message),
+                "Check the syntax at this location and the preceding delimiter.",
+            ),
+        )
     }
     fn space(&mut self, lines: bool) {
         loop {

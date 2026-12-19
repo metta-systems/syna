@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-contracts.workspace = true
 syna.workspace = true
 
 [dev-dependencies]

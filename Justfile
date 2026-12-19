@@ -32,8 +32,8 @@ l10n:
     sources=("$reader/src/reader.rs" "$reader/src/reader/find.rs" examples/markdown-window-syna/src/reader.syna crates/syna-markdown-view/src/accessibility.rs)
     extract_messages ftl "${sources[@]}" > "$stage/source.ftl"
     extract_messages rust "${sources[@]}" > "$stage/keys.rs"
-    extract_messages ftl examples/declarative/ui/toolbar.syna > "$stage/toolbar.ftl"
-    extract_messages rust examples/declarative/ui/toolbar.syna > "$stage/toolbar.rs"
+    extract_messages ftl examples/declarative/ui/*.syna > "$stage/toolbar.ftl"
+    extract_messages rust examples/declarative/ui/*.syna > "$stage/toolbar.rs"
     chat_sources=("$chat/src/chat.rs" "$chat/src/chat/menu.rs" "$chat/src/accessibility.rs" crates/syna-widgets/src/accessibility.rs)
     extract_messages ftl "${chat_sources[@]}" > "$stage/chat.ftl"
     extract_messages rust "${chat_sources[@]}" > "$stage/chat.rs"

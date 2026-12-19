@@ -88,3 +88,16 @@ impl LayoutAlgorithm for Absolute {
         )
     }
 }
+
+impl syna_contracts::ComponentContract for Absolute {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("absolute")
+            .children()
+            .attached::<f32>("absolute.left")
+            .attached::<f32>("absolute.right")
+            .attached::<f32>("absolute.bottom")
+            .attached::<f32>("absolute.top")
+            .attached::<f32>("absolute.width")
+            .attached::<f32>("absolute.height")
+    }
+}

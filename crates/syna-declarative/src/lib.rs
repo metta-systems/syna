@@ -1,8 +1,11 @@
 //! Validate a Syna description before applying it to an existing ECS hierarchy.
 //! Use the runtime feature for file loading or include generated Rust expressions.
 mod compile;
+mod layouts;
 mod mount;
+pub use layouts::LayoutComponent;
 pub use mount::Screen;
+pub use syna_contracts::{ComponentContract, Descriptor, Kind as Type};
 pub use syna_syntax as syntax;
 
 use std::collections::BTreeMap;
@@ -16,19 +19,15 @@ pub enum Input {
     Number(Signal<f32>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Type {
-    Text,
-    Bool,
-    Number,
-}
-
 #[derive(Clone, Debug)]
 pub enum Value {
     Text(String),
     Bool(bool),
     Number(f32),
     Binding(Input),
+    Id(u64),
+    Message(syntax::Expr),
+    Tracks(Vec<Track>),
 }
 pub type Properties = BTreeMap<String, Value>;
 
@@ -41,52 +40,127 @@ pub trait Instance {
         ui.world.despawn(self.root());
     }
 }
-type Factory = fn(&mut Ui, Container, &Properties) -> Box<dyn Instance>;
-struct Registration {
-    properties: BTreeMap<String, Type>,
-    mount: Factory,
+pub trait Component: ComponentContract + Instance + Sized + 'static {
+    fn mount(ui: &mut Ui, parent: Container, properties: &Properties) -> Self;
 }
+type Factory = fn(&mut Ui, Container, &Properties) -> Box<dyn Instance>;
+enum Renderer {
+    Label,
+    Button,
+    Field,
+    Layout(fn(&str, &template::Fields) -> Result<layouts::Layout, String>),
+    Custom(Factory),
+}
+struct Registration {
+    descriptor: Descriptor,
+    renderer: Renderer,
+    ty: core::any::TypeId,
+}
+
 pub struct Registry<C> {
     inputs: BTreeMap<String, Input>,
     commands: BTreeMap<String, C>,
     components: BTreeMap<String, Registration>,
+    schema: template::Schema,
 }
 impl<C> Default for Registry<C> {
     fn default() -> Self {
+        let mut registry = Self::empty();
+        registry.layout::<Grid>();
+        registry.layout::<Stack>();
+        registry.layout::<Absolute>();
+        registry.layout::<Flex>();
+        let mut row = Flex::describe();
+        row.name = "row";
+        registry.add::<Flex>(row, Renderer::Layout(layouts::build::<Flex>));
+        registry.add::<Button>(Button::describe(), Renderer::Button);
+        registry.add::<LabelHandle>(LabelHandle::describe(), Renderer::Label);
+        registry.add::<syna_text_field::TextField>(
+            syna_text_field::TextField::describe(),
+            Renderer::Field,
+        );
+        registry
+    }
+}
+impl<C> Registry<C> {
+    pub fn empty() -> Self {
         Self {
             inputs: BTreeMap::new(),
             commands: BTreeMap::new(),
             components: BTreeMap::new(),
+            schema: template::Schema::default(),
         }
     }
-}
-impl<C> Registry<C> {
-    pub fn input(&mut self, name: &str, input: Input) {
-        self.inputs.insert(name.into(), input);
-    }
-    pub fn command(&mut self, name: &str, command: C) {
-        self.commands.insert(name.into(), command);
-    }
-    /// Register a keyed leaf with required, typed inputs.
-    pub fn register(&mut self, name: &str, properties: &[(&str, Type)], mount: Factory) {
+    fn add<T: 'static>(&mut self, descriptor: Descriptor, renderer: Renderer) {
+        let name = descriptor.name;
         assert!(
-            !matches!(
-                name,
-                "column" | "row" | "grid" | "text-field" | "button" | "label"
-            ),
-            "reserved control name"
+            !self.components.contains_key(name),
+            "duplicate registration {name}"
         );
-        let schema = properties
-            .iter()
-            .map(|(name, kind)| (name.to_string(), *kind))
-            .collect();
         self.components.insert(
             name.into(),
             Registration {
-                properties: schema,
-                mount,
+                descriptor,
+                renderer,
+                ty: core::any::TypeId::of::<T>(),
             },
         );
     }
+    pub fn component<T: Component>(&mut self) {
+        self.add::<T>(
+            T::describe().keyed(),
+            Renderer::Custom(|ui, parent, properties| Box::new(T::mount(ui, parent, properties))),
+        );
+    }
+    pub fn layout<T: LayoutComponent>(&mut self) {
+        self.add::<T>(T::describe(), Renderer::Layout(layouts::build::<T>));
+    }
+    pub fn input(&mut self, name: &str, input: Input) {
+        self.inputs.insert(name.into(), input);
+    }
+    pub fn outputs(&mut self, port: &str, fields: &[(&str, Type)]) {
+        self.schema.outputs(port, fields);
+    }
+    pub fn collection(&mut self, name: &str, fields: &[(&str, Type)]) {
+        self.schema.collection(name, fields);
+    }
+    pub fn command(&mut self, name: &str, command: C) {
+        self.typed_command(name, &[], command)
+    }
+    pub fn typed_command(&mut self, name: &str, arguments: &[Type], command: C) {
+        self.schema.command(name, arguments);
+        self.commands.insert(name.into(), command);
+    }
+    /// Compatibility shorthand for a leaf with required inputs.
+    pub fn register(
+        &mut self,
+        name: &'static str,
+        properties: &[(&'static str, Type)],
+        mount: Factory,
+    ) {
+        let mut descriptor = Descriptor::new(name).keyed();
+        for &(name, kind) in properties {
+            descriptor = descriptor.property(name, kind, true);
+        }
+        self.add::<()>(descriptor, Renderer::Custom(mount));
+    }
 }
 pub mod template;
+
+/// Component types referenced from generated extension traits.
+pub mod exports {
+    pub use syna::prelude::{Absolute, Button, Flex, Grid, LabelHandle, Stack};
+    pub use syna_text_field::TextField;
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum LookupError {
+    Missing,
+    Ambiguous,
+    WrongType,
+}
+/// A typed reference to a particular mounted entity. Look it up again after replacement.
+#[derive(Debug)]
+pub struct Handle<T> {
+    pub entity: Entity,
+    marker: core::marker::PhantomData<T>,
+}

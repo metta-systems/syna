@@ -338,3 +338,16 @@ impl MountedField {
         ui.world.despawn(self.root());
     }
 }
+
+impl syna_contracts::ComponentContract for TextField {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("text-field")
+            .keyed()
+            .property("name", syna_contracts::Kind::Message, true)
+            .optional("multiline", false)
+            .optional("width", 240f32)
+            .range("width", 1.0..=100000.)
+            .property("height", syna_contracts::Kind::Number, false)
+            .range("height", 1.0..=100000.)
+    }
+}

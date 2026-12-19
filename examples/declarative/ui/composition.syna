@@ -1,0 +1,23 @@
+stack {
+    let wide = viewport.width >= 740
+    grid columns=[wide ? 224 : 0, 1fr] rows=1 {
+        panel key="profile" grid.column=0 {
+            avatar key="user" slot="portrait" name=document.title
+        }
+        column key="body" grid.column=1 {
+            label key="count" text=tr("{count} words", count=document.words)
+            if wide {
+                for heading in outline.rows key=heading.id {
+                    button text=heading.title {
+                        on click => navigate(heading.id)
+                    }
+                }
+            }
+        }
+    }
+    absolute key="controls" {
+        button key="save" text=tr("Save", "document action") absolute.left=(wide ? 14 : 100) {
+            on click => save()
+        }
+    }
+}

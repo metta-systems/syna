@@ -80,3 +80,9 @@ impl LayoutAlgorithm for Stack {
         )
     }
 }
+
+impl syna_contracts::ComponentContract for Stack {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("stack").children()
+    }
+}

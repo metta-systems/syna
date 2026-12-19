@@ -584,3 +584,22 @@ impl Container {
             .unwrap();
     }
 }
+
+impl syna_contracts::ComponentContract for Button {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("button")
+            .property("text", syna_contracts::Kind::Message, true)
+            .optional("enabled", true)
+            .event::<()>("click")
+    }
+}
+
+impl syna_contracts::ComponentContract for LabelHandle {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("label").property(
+            "text",
+            syna_contracts::Kind::Message,
+            true,
+        )
+    }
+}

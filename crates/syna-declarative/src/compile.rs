@@ -1,7 +1,9 @@
 use super::*;
 use std::collections::BTreeSet;
 use syna::edit::Lines;
-use syntax::{Diagnostic, Document, Expr, Node, Property, Span};
+use syna_contracts::Literal;
+use syntax::{Diagnostic, Document, Expr, Node, Span};
+use template::{Fields, Model, Resolver};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Key {
@@ -9,8 +11,7 @@ pub(super) enum Key {
     Slot(usize),
 }
 pub(super) enum Kind {
-    Flex(Flex),
-    Grid(Grid),
+    Layout(layouts::Layout),
     Label(Expr),
     Button(Expr, Expr),
     Field {
@@ -24,336 +25,373 @@ pub(super) struct Plan {
     pub key: Key,
     pub name: String,
     pub kind: Kind,
-    pub click: Option<String>,
-    pub placement: Option<GridPlacement>,
+    pub events: BTreeMap<String, (String, Vec<Expr>)>,
+    pub placement: Option<layouts::ApplyPlacement>,
     pub opacity: Option<Expr>,
     pub animation: Option<u64>,
     pub children: Vec<Plan>,
+    slot: String,
+    span: Span,
 }
 struct Check<'a, C> {
     registry: &'a Registry<C>,
-    file: &'a str,
+    resolver: Resolver<'a>,
     ui: &'a Ui,
 }
 type Result<T> = core::result::Result<T, Diagnostic>;
 impl<C> Registry<C> {
-    pub(super) fn compile(&self, ui: &Ui, document: &Document) -> Result<Plan> {
+    pub(super) fn compile(&self, ui: &Ui, document: &Document, model: &Model) -> Result<Plan> {
+        let resolver = Resolver {
+            schema: &self.schema,
+            model,
+            file: &document.file,
+        };
+        let mut scope = self.schema.scope(&resolver, &document.root.span)?;
+        for (name, input) in &self.inputs {
+            let value = match input {
+                Input::Text(signal) => ui.world.signal_value(*signal).cloned().map(Expr::Text),
+                Input::Bool(signal) => ui.world.signal_value(*signal).copied().map(Expr::Bool),
+                Input::Number(signal) => ui.world.signal_value(*signal).copied().map(Expr::Number),
+            }
+            .ok_or_else(|| resolver.error(&document.root.span, format!("missing signal {name}")))?;
+            if scope.insert(name.clone(), value).is_some() {
+                return Err(
+                    resolver.error(&document.root.span, format!("duplicate binding {name}"))
+                );
+            }
+        }
         Check {
             registry: self,
-            file: &document.file,
+            resolver,
             ui,
         }
-        .node(&document.root, 0, false, None)
+        .node(&document.root, scope, None, None)
+    }
+}
+fn literal(value: &Literal) -> Expr {
+    match value {
+        Literal::Text(text) => Expr::Text(text.clone()),
+        Literal::Number(number) => Expr::Number(*number),
+        Literal::Bool(flag) => Expr::Bool(*flag),
+        Literal::Id(id) => Expr::Id(*id),
     }
 }
 impl<C> Check<'_, C> {
-    fn error(&self, span: &Span, message: impl Into<String>) -> Diagnostic {
-        Diagnostic {
-            file: self.file.into(),
-            span: span.clone(),
-            message: message.into(),
-        }
-    }
-    fn typed(&self, property: &Property, expected: Type) -> Result<Value> {
-        let (kind, value) = match &property.value {
-            Expr::Text(text) => (Type::Text, Value::Text(text.clone())),
-            Expr::Bool(value) => (Type::Bool, Value::Bool(*value)),
-            Expr::Number(value) if value.is_finite() => (Type::Number, Value::Number(*value)),
-            Expr::Reference(name) => {
-                let input = *self.registry.inputs.get(name).ok_or_else(|| {
-                    self.error(&property.value_span, format!("unknown input {name}"))
-                })?;
-                let world = &self.ui.world;
-                let kind = match input {
-                    Input::Bool(signal) if world.signal_value(signal).is_some() => Type::Bool,
-                    Input::Text(signal) if world.signal_value(signal).is_some() => Type::Text,
-                    Input::Number(signal) if world.signal_value(signal).is_some() => Type::Number,
-                    _ => {
-                        return Err(
-                            self.error(&property.value_span, format!("missing signal {name}"))
-                        );
-                    }
-                };
-                (kind, Value::Binding(input))
-            }
-            _ => return Err(self.error(&property.value_span, format!("expected {expected:?}"))),
-        };
-        if kind != expected {
-            return Err(self.error(
-                &property.value_span,
-                format!("expected {expected:?}, found {kind:?}"),
-            ));
-        }
-        Ok(value)
-    }
-
     fn node(
         &self,
         node: &Node,
-        index: usize,
-        repeated: bool,
-        grid: Option<(usize, usize)>,
+        scope: Fields,
+        identity: Option<String>,
+        parent: Option<(&Descriptor, &Kind)>,
     ) -> Result<Plan> {
+        let error = |span: &Span, message: String| self.resolver.error(span, message);
         let name = node.name.as_str();
-        let custom = self.registry.components.get(name);
-        let allowed: &[&str] = match name {
-            "column" | "row" => &["gap"],
-            "grid" => &["gap", "rows", "columns"],
-            "label" => &["text"],
-            "button" => &["text", "enabled", "on click"],
-            "text-field" => &["name", "multiline", "width", "height"],
-            _ if custom.is_some() => &[],
-            _ => return Err(self.error(&node.span, format!("unknown component {name}"))),
-        };
-        let mut properties = BTreeMap::new();
+        let registration = self.registry.components.get(name).ok_or_else(|| {
+            error(&node.span, format!("unknown component {name}")).with_repair(
+                "a registered component",
+                "Register the component or correct its name.",
+            )
+        })?;
+        let descriptor = &registration.descriptor;
+        let mut properties = Fields::new();
+        let mut attached = Fields::new();
+        let mut events = BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        let mut key = identity;
+        let mut span = node.span.clone();
+        let mut slot = "default".to_string();
+        let mut opacity = None;
+        let mut animation = None;
+        let mut bindings = BTreeMap::new();
         for property in &node.properties {
-            let key = property.name.as_str();
-            let known = matches!(key, "key" | "opacity" | "animate.opacity")
-                || grid.is_some() && matches!(key, "grid.row" | "grid.column")
-                || allowed.contains(&key)
-                || custom.is_some_and(|registration| registration.properties.contains_key(key));
-            if !known {
-                return Err(self.error(&property.span, format!("unknown property {key} on {name}")));
+            let field = property.name.as_str();
+            let invalid = |expected: &str| {
+                error(&property.value_span, format!("{field} requires {expected}"))
+                    .with_repair(expected, format!("Supply {expected} for {field}."))
+            };
+            if !seen.insert(field) {
+                return Err(error(&property.span, format!("duplicate property {field}")));
             }
-            if properties
-                .insert(property.name.as_str(), property)
-                .is_some()
+            if field == "key" {
+                let Expr::Text(text) = &property.value else {
+                    return Err(invalid("a literal text key"));
+                };
+                if text.is_empty() || key.replace(text.clone()).is_some() {
+                    return Err(invalid("one nonempty key"));
+                }
+                span = property.value_span.clone();
+                continue;
+            }
+            if field == "slot" {
+                let Expr::Text(text) = &property.value else {
+                    return Err(invalid("a literal slot name"));
+                };
+                if parent.is_none() {
+                    return Err(invalid("a parent"));
+                }
+                slot = text.clone();
+                continue;
+            }
+            let attached_kind = parent.and_then(|(contract, _)| contract.attached.get(field));
+            let event = field.strip_prefix("on ");
+            if !descriptor.inputs.contains_key(field)
+                && attached_kind.is_none()
+                && !matches!(field, "opacity" | "animate.opacity")
+                && !event.is_some_and(|event| descriptor.events.contains_key(event))
             {
-                return Err(self.error(
+                return Err(error(
                     &property.span,
-                    format!("duplicate property {}", property.name),
+                    format!("unknown property {field} on {name}"),
+                )
+                .with_repair(
+                    format!("a property declared by {name} or its parent"),
+                    format!(
+                        "Remove {field} or use a registered property. Inputs include {:?}.",
+                        descriptor.inputs.keys().collect::<Vec<_>>()
+                    ),
                 ));
             }
+            let value = self
+                .resolver
+                .eval(&property.value, &scope, &property.value_span)?;
+            let direct = if let Expr::Reference(input) = &property.value {
+                self.registry.inputs.contains_key(input)
+            } else {
+                false
+            };
+            if let Some(event) = event {
+                let Expr::Invoke(command, args) = value else {
+                    return Err(invalid("a command handler"));
+                };
+                events.insert(event.to_string(), (command, args));
+            } else if field == "opacity" {
+                if !matches!(value,Expr::Number(number) if (0.0..=1.).contains(&number)) {
+                    return Err(invalid("opacity in 0..=1"));
+                }
+                opacity = Some(if direct {
+                    property.value.clone()
+                } else {
+                    value
+                });
+            } else if field == "animate.opacity" {
+                let Expr::Number(duration) = value else {
+                    return Err(invalid("milliseconds"));
+                };
+                if duration.fract() != 0. || !(1.0..=60000.).contains(&duration) {
+                    return Err(invalid("integer milliseconds in 1..=60000"));
+                }
+                animation = Some(duration as u64);
+            } else if let Some(expected) = attached_kind {
+                if template::kind(&value) != Some(*expected) {
+                    return Err(invalid(&format!("{expected:?}")));
+                }
+                attached.insert(field.into(), value);
+            } else {
+                if direct {
+                    bindings.insert(field, property.value.clone());
+                }
+                properties.insert(field.into(), value);
+            }
         }
-        let invalid = |property: &Property, expected: &str| {
-            self.error(
-                &property.value_span,
-                format!("{} requires {expected}", property.name),
-            )
+        let at = |field: &str| {
+            node.properties
+                .iter()
+                .find(|item| item.name == field)
+                .map_or(&node.span, |item| &item.value_span)
         };
-        let number = |property: &Property, low: f32, high: f32| match property.value {
-            Expr::Number(value) if (low..=high).contains(&value) => Ok(value),
-            _ => Err(invalid(property, &format!("a number in {low}..={high}"))),
-        };
-        let integer = |property: &Property, low: usize, high: usize| {
-            let value = number(property, low as f32, high as f32)?;
-            if value.fract() != 0. {
-                return Err(invalid(property, "an integer"));
+        for (&field, contract) in &descriptor.inputs {
+            if let Some(default) = &contract.default {
+                properties
+                    .entry(field.into())
+                    .or_insert_with(|| literal(default));
             }
-            Ok(value as usize)
-        };
-        let key = match properties.remove("key") {
-            Some(property) => match &property.value {
-                Expr::Text(value) if !value.is_empty() => Key::Named(value.clone()),
-                _ => return Err(invalid(property, "a nonempty literal string")),
-            },
-            None if repeated || name == "text-field" || custom.is_some() => {
-                return Err(self.error(&node.span, format!("{name} needs an explicit sibling key")));
+            let Some(value) = properties.get(field) else {
+                if contract.required {
+                    return Err(
+                        error(&node.span, format!("{name} requires {field}")).with_repair(
+                            format!("{field} ({:?})", contract.kind),
+                            format!("Add the {field} property to {name}."),
+                        ),
+                    );
+                }
+                continue;
+            };
+            let valid = match contract.kind {
+                Type::Tracks => layouts::tracks(value).is_ok(),
+                Type::Message => matches!(
+                    value,
+                    Expr::Text(_) | Expr::Translate(..) | Expr::Localized(..)
+                ),
+                expected => template::kind(value) == Some(expected),
+            };
+            if !valid {
+                return Err(
+                    error(at(field), format!("{field} requires {:?}", contract.kind)).with_repair(
+                        format!("{:?}", contract.kind),
+                        format!("Supply a {:?} value for {field}.", contract.kind),
+                    ),
+                );
             }
-            None => Key::Slot(index),
-        };
-        let placement = if let Some((rows, columns)) = grid {
-            let row = properties
-                .remove("grid.row")
-                .map(|property| integer(property, 0, rows - 1))
-                .transpose()?
-                .unwrap_or(0);
-            let column = properties
-                .remove("grid.column")
-                .map(|property| integer(property, 0, columns - 1))
-                .transpose()?
-                .unwrap_or(0);
-            Some(GridPlacement::cell(row, column))
+            if let (Some(range), Expr::Number(number)) = (&contract.range, value)
+                && !range.contains(number)
+            {
+                return Err(
+                    error(at(field), format!("{field} requires a value in {range:?}")).with_repair(
+                        format!("{range:?}"),
+                        format!("Set {field} within {range:?}."),
+                    ),
+                );
+            }
+        }
+        if descriptor.keyed && key.is_none() {
+            return Err(error(
+                &node.span,
+                format!("{name} needs an explicit sibling key"),
+            ));
+        }
+        let placement = if let Some((parent_contract, parent_kind)) = parent {
+            let Some(rule) = parent_contract.slots.get(slot.as_str()) else {
+                return Err(error(
+                    at("slot"),
+                    format!("{} has no {slot} slot for {name}", parent_contract.name),
+                ));
+            };
+            if !rule.allowed.is_empty() && !rule.allowed.contains(&name) {
+                return Err(error(
+                    &node.span,
+                    format!("{name} is not allowed in {slot}"),
+                ));
+            }
+            if let Kind::Layout(layout) = parent_kind
+                && !parent_contract.attached.is_empty()
+            {
+                (layout.placement)(&layout.algorithm, &attached).map_err(|message| {
+                    let field = attached
+                        .keys()
+                        .find(|field| message.starts_with(field.as_str()))
+                        .or_else(|| attached.keys().next());
+                    error(field.map_or(&node.span, |name| at(name)), message)
+                })?
+            } else {
+                None
+            }
         } else {
             None
         };
-        let opacity = properties
-            .remove("opacity")
-            .map(|property| {
-                if matches!(property.value, Expr::Reference(_)) {
-                    if let Value::Binding(Input::Number(signal)) =
-                        self.typed(property, Type::Number)?
-                        && !self
-                            .ui
-                            .world
-                            .signal_value(signal)
-                            .is_some_and(|value| (0.0..=1.0).contains(value))
-                    {
-                        return Err(invalid(property, "opacity in 0..=1"));
-                    }
-                } else {
-                    number(property, 0., 1.)?;
-                }
-                Ok(property.value.clone())
-            })
-            .transpose()?;
-        let animation = properties
-            .remove("animate.opacity")
-            .map(|property| integer(property, 1, 60000).map(|value| value as u64))
-            .transpose()?;
-        let text = |property: &Property, allow_binding: bool| {
-            if matches!(property.value, Expr::Translate(..) | Expr::Text(_)) {
-                return Ok(property.value.clone());
-            }
-            if allow_binding {
-                self.typed(property, Type::Text)?;
-                Ok(property.value.clone())
-            } else {
-                Err(invalid(property, "a string or tr()"))
-            }
-        };
-        let mut child_grid = None;
-        let mut click = None;
-        let missing = |key: &str| self.error(&node.span, format!("{name} requires {key}"));
-        let kind = match name {
-            "column" | "row" | "grid" => {
-                let gap = properties
-                    .remove("gap")
-                    .map(|property| number(property, 0., 100000.))
-                    .transpose()?
-                    .unwrap_or(0.);
-                if name == "grid" {
-                    let rows = integer(
-                        properties.remove("rows").ok_or_else(|| missing("rows"))?,
-                        1,
-                        1024,
-                    )?;
-                    let columns = integer(
-                        properties
-                            .remove("columns")
-                            .ok_or_else(|| missing("columns"))?,
-                        1,
-                        1024,
-                    )?;
-                    child_grid = Some((rows, columns));
-                    let mut layout = Grid::new(
-                        vec![Track::Fraction(1.); columns],
-                        vec![Track::Fraction(1.); rows],
-                    );
-                    layout.gap = gap;
-                    Kind::Grid(layout)
-                } else {
-                    Kind::Flex(Flex {
-                        axis: if name == "row" {
-                            Axis::Row
-                        } else {
-                            Axis::Column
-                        },
-                        gap,
-                        ..Default::default()
-                    })
-                }
-            }
-            "label" | "button" => {
-                let caption = text(
-                    properties.remove("text").ok_or_else(|| missing("text"))?,
-                    true,
-                )?;
-                if name == "label" {
-                    Kind::Label(caption)
-                } else {
-                    let enabled = if let Some(property) = properties.remove("enabled") {
-                        self.typed(property, Type::Bool)?;
-                        property.value.clone()
-                    } else {
-                        Expr::Bool(true)
-                    };
-                    if let Some(property) = properties.remove("on click") {
-                        let Expr::Handler(command) = &property.value else {
-                            return Err(invalid(property, "a command"));
-                        };
-                        if !self.registry.commands.contains_key(command) {
-                            return Err(self.error(
-                                &property.value_span,
-                                format!("unknown command {command}"),
-                            ));
-                        }
-                        click = Some(command.clone());
-                    }
-                    Kind::Button(caption, enabled)
-                }
-            }
-            "text-field" => {
-                let name = text(
-                    properties.remove("name").ok_or_else(|| missing("name"))?,
-                    false,
-                )?;
-                let lines = match properties.remove("multiline") {
-                    Some(property) => match property.value {
-                        Expr::Bool(true) => Lines::Multiple,
-                        Expr::Bool(false) => Lines::Single,
-                        _ => return Err(invalid(property, "a boolean literal")),
-                    },
-                    None => Lines::Single,
-                };
-                let width = properties
-                    .remove("width")
-                    .map(|property| number(property, 1., 100000.))
-                    .transpose()?
-                    .unwrap_or(240.);
-                let height = properties
-                    .remove("height")
-                    .map(|property| number(property, 1., 100000.))
-                    .transpose()?
-                    .unwrap_or(if lines == Lines::Single { 32. } else { 96. });
+        let bound = |field: &str| bindings.get(field).unwrap_or(&properties[field]).clone();
+        let kind = match registration.renderer {
+            Renderer::Layout(build) => Kind::Layout(
+                build(name, &properties).map_err(|message| error(&node.span, message))?,
+            ),
+            Renderer::Label => Kind::Label(bound("text")),
+            Renderer::Button => Kind::Button(bound("text"), bound("enabled")),
+            Renderer::Field => {
                 if self.ui.layout.text_stats().is_none() {
-                    return Err(
-                        self.error(&node.span, "install a text engine before mounting fields")
-                    );
+                    return Err(error(
+                        &node.span,
+                        "install a text engine before mounting fields".into(),
+                    ));
                 }
+                let multiple = properties["multiline"] == Expr::Bool(true);
+                let Expr::Number(width) = properties["width"] else {
+                    unreachable!()
+                };
+                let height = match properties.get("height") {
+                    Some(Expr::Number(height)) => *height,
+                    _ if multiple => 96.,
+                    _ => 32.,
+                };
                 Kind::Field {
-                    name,
-                    lines,
+                    name: properties["name"].clone(),
+                    lines: if multiple {
+                        Lines::Multiple
+                    } else {
+                        Lines::Single
+                    },
                     size: Size { width, height },
                 }
             }
-            _ => {
-                let registration = custom
-                    .ok_or_else(|| self.error(&node.span, format!("unknown component {name}")))?;
+            Renderer::Custom(_) => {
                 let mut values = Properties::new();
-                for (key, expected) in &registration.properties {
-                    let property = properties
-                        .remove(key.as_str())
-                        .ok_or_else(|| missing(key))?;
-                    values.insert(key.clone(), self.typed(property, *expected)?);
+                for (field, expr) in properties {
+                    let value = match expr {
+                        Expr::Text(value) => Value::Text(value),
+                        Expr::Bool(value) => Value::Bool(value),
+                        Expr::Number(value) => Value::Number(value),
+                        Expr::Id(value) => Value::Id(value),
+                        Expr::Translate(..) | Expr::Localized(..) => Value::Message(expr),
+                        Expr::Tracks(_) => Value::Tracks(
+                            layouts::tracks(&expr).map_err(|message| error(at(&field), message))?,
+                        ),
+                        _ => {
+                            return Err(error(at(&field), "unsupported component property".into()));
+                        }
+                    };
+                    let value = if let Some(Expr::Reference(input)) = bindings.get(field.as_str()) {
+                        Value::Binding(self.registry.inputs[input])
+                    } else {
+                        value
+                    };
+                    values.insert(field, value);
                 }
                 Kind::Custom(values)
             }
         };
-        debug_assert!(properties.is_empty());
-        if !matches!(kind, Kind::Flex(_) | Kind::Grid(_)) && !node.children.is_empty() {
-            return Err(self.error(
-                &node.children[0].span,
-                format!("{name} cannot contain children"),
-            ));
-        }
-        let mut counts = BTreeMap::new();
-        for child in &node.children {
-            *counts.entry(&child.name).or_insert(0) += 1;
-        }
-        let mut keys = BTreeSet::new();
-        let mut children = Vec::new();
-        for (index, child) in node.children.iter().enumerate() {
-            let plan = self.node(child, index, counts[&child.name] > 1, child_grid)?;
-            if !keys.insert(plan.key.clone()) {
-                let key = child
-                    .properties
-                    .iter()
-                    .find(|property| property.name == "key")
-                    .unwrap();
-                return Err(self.error(&key.value_span, "duplicate sibling key"));
+        let validate = |children: &[Plan]| {
+            let mut keys = BTreeSet::new();
+            let mut names = BTreeMap::new();
+            for child in children {
+                *names.entry(&child.name).or_insert(0) += 1;
             }
-            children.push(plan);
+            for child in children {
+                if matches!(child.key, Key::Slot(_)) && names[&child.name] > 1 {
+                    return Err(error(
+                        &child.span,
+                        format!("{} needs an explicit sibling key", child.name),
+                    ));
+                }
+                if matches!(child.key, Key::Named(_)) && !keys.insert(&child.key) {
+                    return Err(
+                        error(&child.span, "duplicate sibling key".into()).with_repair(
+                            "a unique sibling key",
+                            "Give each sibling a distinct key or stable row ID.",
+                        ),
+                    );
+                }
+            }
+            Ok(())
+        };
+        let mut children = self.resolver.expand(
+            &node.children,
+            scope,
+            &validate,
+            &mut |child, local, key| self.node(child, local, key, Some((descriptor, &kind))),
+        )?;
+        for (index, child) in children.iter_mut().enumerate() {
+            if matches!(child.key, Key::Slot(_)) {
+                child.key = Key::Slot(index)
+            }
+        }
+        for (&slot, rule) in &descriptor.slots {
+            let count = children.iter().filter(|child| child.slot == slot).count();
+            if !rule.count.contains(&count) {
+                return Err(error(
+                    &node.span,
+                    format!("{slot} requires {:?} children", rule.count),
+                ));
+            }
         }
         Ok(Plan {
-            key,
-            name: node.name.clone(),
+            key: key.map_or(Key::Slot(0), Key::Named),
+            name: name.into(),
             kind,
-            click,
+            events,
             placement,
             opacity,
             animation,
             children,
+            slot,
+            span,
         })
     }
 }

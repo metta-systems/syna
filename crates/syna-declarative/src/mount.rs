@@ -1,13 +1,16 @@
 use super::*;
 use compile::{Key, Kind, Plan};
-use syna::{a11y::Subtree, animation::Timing, l10n::Message};
+use syna::{a11y::Subtree, animation::Timing};
 use syna_text_field::{MountedField, TextField};
 use syntax::{Diagnostic, Document, Expr};
+use template::{Model, message};
 
 pub struct Screen<'a, C> {
     registry: &'a Registry<C>,
     parent: Container,
     root: Option<Mounted>,
+    diagnostics: Option<Container>,
+    notice: Option<LabelHandle>,
 }
 enum Control {
     Plain,
@@ -18,7 +21,7 @@ struct Mounted {
     root: Entity,
     key: Key,
     name: String,
-    click: Option<String>,
+    events: BTreeMap<String, (String, Vec<Expr>)>,
     owns_opacity: bool,
     owns_motion: bool,
     control: Control,
@@ -68,11 +71,13 @@ impl Mounted {
             child.providers(ui, output);
         }
     }
-    fn route(&self, target: Entity) -> Option<&str> {
+    fn route(&self, target: Entity, event: &str) -> Option<&(String, Vec<Expr>)> {
         if self.root == target {
-            return self.click.as_deref();
+            return self.events.get(event);
         }
-        self.children.iter().find_map(|child| child.route(target))
+        self.children
+            .iter()
+            .find_map(|child| child.route(target, event))
     }
     fn named(&self, name: &str) -> bool {
         matches!(&self.key,Key::Named(key) if key==name)
@@ -85,20 +90,35 @@ impl<C> Registry<C> {
         parent: Container,
         document: &Document,
     ) -> Result<Screen<'_, C>, Diagnostic> {
-        if !ui.world.contains(parent.0) {
-            return Err(Diagnostic {
-                file: document.file.clone(),
-                span: document.root.span.clone(),
-                message: "parent has been removed".into(),
-            });
-        }
-        let plan = self.compile(ui, document)?;
-        let root = self.apply(ui, parent, plan, None);
-        Ok(Screen {
+        self.mount_with(ui, parent, document, &Model::default())
+    }
+    pub fn mount_with(
+        &self,
+        ui: &mut Ui,
+        parent: Container,
+        document: &Document,
+        model: &Model,
+    ) -> Result<Screen<'_, C>, Diagnostic> {
+        let mut screen = self.screen(parent);
+        screen.reconcile_with(ui, document, model)?;
+        Ok(screen)
+    }
+    /// Empty production screen. A rejected first load leaves it empty.
+    pub fn screen(&self, parent: Container) -> Screen<'_, C> {
+        Screen {
             registry: self,
             parent,
-            root: Some(root),
-        })
+            root: None,
+            diagnostics: None,
+            notice: None,
+        }
+    }
+    /// Supply a separate diagnostic area so errors cannot reflow a live editor.
+    pub fn development(&self, parent: Container, diagnostics: Container) -> Screen<'_, C> {
+        Screen {
+            diagnostics: Some(diagnostics),
+            ..self.screen(parent)
+        }
     }
     fn apply(
         &self,
@@ -113,8 +133,7 @@ impl<C> Registry<C> {
         let mut mounted = previous.unwrap_or_else(|| {
             let mut control = Control::Plain;
             let root = match &plan.kind {
-                Kind::Flex(layout) => parent.child(ui, *layout).0,
-                Kind::Grid(layout) => parent.child(ui, layout.clone()).0,
+                Kind::Layout(layout) => (layout.mount)(ui, parent, &layout.algorithm),
                 Kind::Label(_) => parent.label(ui, "").0,
                 Kind::Button(..) => parent.button(ui, "").0,
                 Kind::Field { name, lines, size } => {
@@ -125,7 +144,10 @@ impl<C> Registry<C> {
                     root
                 }
                 Kind::Custom(properties) => {
-                    let instance = (self.components[&plan.name].mount)(ui, parent, properties);
+                    let Renderer::Custom(factory) = self.components[&plan.name].renderer else {
+                        unreachable!()
+                    };
+                    let instance = factory(ui, parent, properties);
                     let root = instance.root();
                     control = Control::Custom(instance, Properties::new());
                     root
@@ -135,7 +157,7 @@ impl<C> Registry<C> {
                 root,
                 key: plan.key,
                 name: plan.name,
-                click: None,
+                events: BTreeMap::new(),
                 owns_opacity: false,
                 owns_motion: false,
                 control,
@@ -143,15 +165,11 @@ impl<C> Registry<C> {
             }
         });
         let root = mounted.root;
-        mounted.click = plan.click;
+        mounted.events = plan.events;
         match plan.kind {
-            Kind::Flex(layout) => ui
+            Kind::Layout(layout) => ui
                 .world
-                .set(root, LayoutStyle::CONTAINER, layout.into())
-                .unwrap(),
-            Kind::Grid(layout) => ui
-                .world
-                .set(root, LayoutStyle::CONTAINER, layout.into())
+                .set(root, LayoutStyle::CONTAINER, layout.algorithm)
                 .unwrap(),
             Kind::Label(text) => self.caption(ui, LabelHandle(root), &text),
             Kind::Button(text, enabled) => {
@@ -197,10 +215,8 @@ impl<C> Registry<C> {
                 *values = properties;
             }
         }
-        if let Some(cell) = plan.placement {
-            ui.world
-                .set(root, Attached::<GridPlacement>::VALUE, cell)
-                .unwrap();
+        if let Some(place) = plan.placement {
+            place(ui, root)
         }
         let has_opacity = plan.opacity.is_some();
         match plan.opacity {
@@ -276,7 +292,7 @@ impl<C> Registry<C> {
         ui.world.clear(label.0, Label::LOCALE).unwrap();
         match text {
             Expr::Text(value) => ui.world.set(label.0, Label::TEXT, value.clone()).unwrap(),
-            Expr::Translate(..) => ui.bind_message(label, message(text)),
+            Expr::Translate(..) | Expr::Localized(..) => ui.bind_message(label, message(text)),
             Expr::Reference(name) => {
                 let Input::Text(signal) = self.inputs[name] else {
                     unreachable!()
@@ -287,13 +303,6 @@ impl<C> Registry<C> {
             }
             _ => unreachable!(),
         }
-    }
-}
-fn message(expression: &Expr) -> Message<String> {
-    match expression {
-        Expr::Translate(source, tag) => Message::plain(source.clone(), tag.clone()),
-        Expr::Text(text) => Message::plain(text.clone(), None),
-        _ => unreachable!(),
     }
 }
 impl<C> Screen<'_, C> {
@@ -318,11 +327,15 @@ impl<C> Screen<'_, C> {
     }
     /// Run before Ui::update_frame, using the same frame clock.
     pub fn update(&mut self, ui: &mut Ui, frame: &mut Frame) {
-        self.root.as_mut().unwrap().update(ui, frame);
+        if let Some(root) = &mut self.root {
+            root.update(ui, frame)
+        }
     }
     pub fn providers(&self, ui: &Ui) -> Vec<Subtree> {
         let mut providers = Vec::new();
-        self.root.as_ref().unwrap().providers(ui, &mut providers);
+        if let Some(root) = &self.root {
+            root.providers(ui, &mut providers)
+        }
         providers
     }
     /// Only a live enabled button can produce a command. The host executes it.
@@ -330,23 +343,167 @@ impl<C> Screen<'_, C> {
         if !ui.world.contains(button.0) || !ui.semantics(button.0)?.enabled {
             return None;
         }
-        self.registry
-            .commands
-            .get(self.root.as_ref()?.route(button.0)?)
+        let (command, args) = self.event(ui, button.0, "click")?;
+        args.is_empty().then_some(command)
+    }
+    /// Return the registered command and its resolved, typed arguments.
+    pub fn event(&self, ui: &Ui, owner: Entity, event: &str) -> Option<(&C, &[Expr])> {
+        if !ui.world.contains(owner) || ui.semantics(owner).is_some_and(|control| !control.enabled)
+        {
+            return None;
+        }
+        let (name, args) = self.root.as_ref()?.route(owner, event)?;
+        Some((self.registry.commands.get(name)?, args))
     }
     pub fn reconcile(&mut self, ui: &mut Ui, document: &Document) -> Result<(), Diagnostic> {
-        if !self.entity(&[]).is_some_and(|root| ui.world.contains(root)) {
-            return Err(Diagnostic {
-                file: document.file.clone(),
-                span: document.root.span.clone(),
-                message: "screen has been removed".into(),
-            });
+        self.reconcile_with(ui, document, &Model::default())
+    }
+    pub fn reconcile_with(
+        &mut self,
+        ui: &mut Ui,
+        document: &Document,
+        model: &Model,
+    ) -> Result<(), Diagnostic> {
+        if !ui.world.contains(self.parent.0)
+            || self
+                .root
+                .as_ref()
+                .is_some_and(|root| !ui.world.contains(root.root))
+        {
+            return Err(Diagnostic::new(
+                &document.file,
+                document.root.span.clone(),
+                "screen or parent has been removed",
+            ));
         }
-        let plan = self.registry.compile(ui, document)?;
+        let plan = match self.registry.compile(ui, document, model) {
+            Ok(plan) => plan,
+            Err(error) => {
+                self.report(ui, &error);
+                return Err(error);
+            }
+        };
+        self.dismiss(ui);
         self.root = Some(self.registry.apply(ui, self.parent, plan, self.root.take()));
         Ok(())
     }
-    pub fn unmount(self, ui: &mut Ui) {
-        self.root.unwrap().dispose(ui);
+    #[cfg(feature = "runtime")]
+    pub fn load(
+        &mut self,
+        ui: &mut Ui,
+        file: &str,
+        source: &str,
+        model: &Model,
+    ) -> Result<(), Diagnostic> {
+        match syntax::parse(file, source) {
+            Ok(document) => self.reconcile_with(ui, &document, model),
+            Err(error) => {
+                self.report(ui, &error);
+                Err(error)
+            }
+        }
+    }
+    pub fn diagnostic_entity(&self) -> Option<Entity> {
+        self.notice.map(|label| label.0)
+    }
+    fn dismiss(&mut self, ui: &mut Ui) {
+        if let Some(label) = self.notice.take() {
+            ui.world.despawn(label.0);
+        }
+    }
+    fn report(&mut self, ui: &mut Ui, error: &Diagnostic) {
+        let Some(area) = self.diagnostics else { return };
+        let parent = if self.root.is_some() {
+            area
+        } else {
+            self.parent
+        };
+        if !ui.world.contains(parent.0) {
+            return;
+        }
+        let text = format!("{error}\n{}", error.repair.suggestion);
+        if let Some(label) = self.notice
+            && ui.world.contains(label.0)
+        {
+            ui.world.set(label.0, Label::TEXT, text).unwrap();
+        } else {
+            self.notice = Some(parent.label(ui, text));
+        }
+    }
+    pub fn unmount(mut self, ui: &mut Ui) {
+        self.dismiss(ui);
+        if let Some(root) = self.root {
+            root.dispose(ui)
+        }
+    }
+}
+
+impl<C> Screen<'_, C> {
+    pub fn export<T: ComponentContract + 'static>(
+        &self,
+        key: &str,
+    ) -> Result<Handle<T>, LookupError> {
+        self.typed_export(key, T::describe().name)
+    }
+    #[doc(hidden)]
+    pub fn typed_export<T: 'static>(
+        &self,
+        key: &str,
+        name: &str,
+    ) -> Result<Handle<T>, LookupError> {
+        self.lookup(self.root.as_ref(), key, name)
+    }
+    /// Disambiguate repeated local keys by searching a specific mounted subtree.
+    pub fn export_under<T: ComponentContract + 'static>(
+        &self,
+        parent: Entity,
+        key: &str,
+    ) -> Result<Handle<T>, LookupError> {
+        fn find(node: &Mounted, parent: Entity) -> Option<&Mounted> {
+            if node.root == parent {
+                return Some(node);
+            }
+            node.children.iter().find_map(|child| find(child, parent))
+        }
+        self.lookup(
+            self.root.as_ref().and_then(|root| find(root, parent)),
+            key,
+            T::describe().name,
+        )
+    }
+    fn lookup<T: 'static>(
+        &self,
+        root: Option<&Mounted>,
+        key: &str,
+        name: &str,
+    ) -> Result<Handle<T>, LookupError> {
+        fn search(
+            node: &Mounted,
+            key: &str,
+            name: &str,
+            found: &mut Option<Entity>,
+        ) -> Result<(), LookupError> {
+            if node.name == name && node.named(key) && found.replace(node.root).is_some() {
+                return Err(LookupError::Ambiguous);
+            }
+            for child in &node.children {
+                search(child, key, name, found)?
+            }
+            Ok(())
+        }
+        let registration = self
+            .registry
+            .components
+            .get(name)
+            .ok_or(LookupError::Missing)?;
+        if registration.ty != core::any::TypeId::of::<T>() {
+            return Err(LookupError::WrongType);
+        }
+        let mut found = None;
+        search(root.ok_or(LookupError::Missing)?, key, name, &mut found)?;
+        Ok(Handle {
+            entity: found.ok_or(LookupError::Missing)?,
+            marker: core::marker::PhantomData,
+        })
     }
 }

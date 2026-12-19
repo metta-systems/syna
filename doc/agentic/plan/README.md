@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 32.2–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 32.3–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 
@@ -68,7 +68,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [31.1. Shared editing](31.1-shared-editing.md) | Build application components by composition or from public editing primitives |
 | [32. Declarative composition](32-declarative-composition.md) | Compare a declarative toolbar and keyed fields with an imperative reference |
 | [32.1. Markdown comparison](32.1-markdown-comparison.md) | Compare a separate markup application with the ECS reference |
-| [32.2. Unified declarative compilation and mounting](32.2-unified-composition.md) | Extend `Registry` and `Screen` with typed templates and component-owned contracts. Validate before mutation and provide development diagnostics. |
+| [32.2. Unified declarative compilation and mounting](32.2-unified-composition.md) | [Verified](32.2-unified-composition.md#implementation-and-verification) shared mounting, typed keyed access and diagnostic recovery in both delivery modes. |
 | [32.3. Reactive expressions and component outputs](32.3-reactive-composition.md) | Bind properties, conditions and keyed collections to observable ports through the existing dependency graph. |
 | [32.4. Component capabilities and lifecycle](32.4-component-capabilities.md) | Expose optional service interfaces backed by ECS registration for accessibility, focus, editing and commands. |
 | [32.5. Portable hosting and winit integration](32.5-portable-host.md) | Introduce `syna-host` and `syna-host-winit`. Separate portable application services from platform events and rendering. |

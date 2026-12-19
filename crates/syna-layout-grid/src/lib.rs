@@ -207,3 +207,16 @@ impl LayoutAlgorithm for Grid {
         )
     }
 }
+
+impl syna_contracts::ComponentContract for Grid {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("grid")
+            .children()
+            .property("columns", syna_contracts::Kind::Tracks, true)
+            .property("rows", syna_contracts::Kind::Tracks, true)
+            .optional("gap", 0f32)
+            .range("gap", 0.0..=100000.)
+            .attached::<f32>("grid.column")
+            .attached::<f32>("grid.row")
+    }
+}

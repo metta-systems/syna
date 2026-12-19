@@ -2880,6 +2880,7 @@ dependencies = [
  "syna-a11y-accesskit",
  "syna-animation",
  "syna-commands",
+ "syna-contracts",
  "syna-core",
  "syna-edit",
  "syna-extract",
@@ -2944,6 +2945,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-contracts"
+version = "0.1.0"
+
+[[package]]
 name = "syna-core"
 version = "0.1.0"
 dependencies = [
@@ -2958,6 +2963,7 @@ name = "syna-declarative"
 version = "0.1.0"
 dependencies = [
  "syna",
+ "syna-contracts",
  "syna-syntax",
  "syna-text-field",
 ]
@@ -3052,6 +3058,7 @@ dependencies = [
 name = "syna-layout-absolute"
 version = "0.1.0"
 dependencies = [
+ "syna-contracts",
  "syna-layout",
 ]
 
@@ -3059,6 +3066,7 @@ dependencies = [
 name = "syna-layout-flex"
 version = "0.1.0"
 dependencies = [
+ "syna-contracts",
  "syna-core",
  "syna-layout",
 ]
@@ -3067,6 +3075,7 @@ dependencies = [
 name = "syna-layout-grid"
 version = "0.1.0"
 dependencies = [
+ "syna-contracts",
  "syna-layout",
 ]
 
@@ -3074,6 +3083,7 @@ dependencies = [
 name = "syna-layout-stack"
 version = "0.1.0"
 dependencies = [
+ "syna-contracts",
  "syna-layout",
 ]
 
@@ -3157,6 +3167,7 @@ version = "0.1.0"
 dependencies = [
  "dejavu",
  "syna",
+ "syna-contracts",
 ]
 
 [[package]]
@@ -3182,6 +3193,7 @@ version = "0.1.0"
 dependencies = [
  "syna-a11y",
  "syna-animation",
+ "syna-contracts",
  "syna-core",
  "syna-edit",
  "syna-input",

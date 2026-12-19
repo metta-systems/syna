@@ -1,12 +1,13 @@
 //! Exercise the same mounted UI with runtime parsing or generated Rust.
 #[path = "../../common/avatar.rs"]
 mod avatar;
+mod composition;
 use avatar::Avatar;
 use core::time::Duration;
 use std::sync::Arc;
 use syna::{animation::Frame, prelude::*, text::Text};
+use syna_declarative::{ComponentContract, Descriptor, Instance, Properties, Value};
 use syna_declarative::{Input as Binding, Registry, syntax::Document};
-use syna_declarative::{Instance, Properties, Type, Value};
 
 #[cfg(not(any(feature = "generated", feature = "runtime")))]
 compile_error!("choose runtime, generated or both");
@@ -17,6 +18,10 @@ fn generated() -> Document {
 }
 
 fn description() -> Result<Document, Box<dyn std::error::Error>> {
+    #[cfg(feature = "generated")]
+    if std::env::args().nth(1).as_deref() == Some("--composition") {
+        return Ok(include!(concat!(env!("OUT_DIR"), "/composition.rs")));
+    }
     #[cfg(feature = "runtime")]
     if let Some(path) = std::env::args().nth(1) {
         return Ok(syna_declarative::syntax::parse(
@@ -51,23 +56,29 @@ fn registry(title: Signal<String>, dirty: Signal<bool>) -> Registry<Command<()>>
     registry.input("document.title", Binding::Text(title));
     registry.input("document.dirty", Binding::Bool(dirty));
     registry.command("save", Command::Save);
-    registry.register(
-        "avatar",
-        &[("name", Type::Text)],
-        |ui, parent, properties| {
-            let name = avatar_name(ui, properties);
-            Box::new(Avatar::mount(
-                ui,
-                parent,
-                &name,
-                0xffb392ff,
-                Duration::ZERO,
-                Duration::from_millis(480),
-            ))
-        },
-    );
+    registry.component::<Avatar>();
     registry
 }
+impl ComponentContract for Avatar {
+    fn describe() -> Descriptor {
+        Descriptor::new("avatar").input::<String>("name")
+    }
+}
+impl syna_declarative::Component for Avatar {
+    fn mount(ui: &mut Ui, parent: Container, properties: &Properties) -> Self {
+        let name = avatar_name(ui, properties);
+        Avatar::mount(
+            ui,
+            parent,
+            &name,
+            0xffb392ff,
+            Duration::ZERO,
+            Duration::from_millis(480),
+        )
+    }
+}
+#[cfg(feature = "generated")]
+include!(concat!(env!("OUT_DIR"), "/toolbar_exports.rs"));
 fn bounds() -> Rect {
     Rect {
         size: Size {
@@ -80,8 +91,9 @@ fn bounds() -> Rect {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let document = description()?;
     let (mut ui, parent, title, dirty) = setup();
-    let registry = registry(title, dirty);
-    let mut screen = registry.mount(&mut ui, parent, &document)?;
+    let mut registry = registry(title, dirty);
+    let model = composition::install(&mut registry, bounds().size.width);
+    let mut screen = registry.mount_with(&mut ui, parent, &document, &model)?;
     for changed in [false, true] {
         ui.world.set_signal(dirty, changed).unwrap();
         let mut frame = Frame::new(Duration::ZERO, true);
@@ -89,7 +101,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.update_frame(bounds(), frame).unwrap();
         let mut window = syna::a11y::Window::default();
         ui.accessibility(&mut window, "Toolbar", screen.providers(&ui));
-        if let Some(button) = screen.entity(&["toolbar", "save"]) {
+        #[cfg(feature = "generated")]
+        let save = screen.save_button();
+        #[cfg(not(feature = "generated"))]
+        let save = screen.export::<Button>("save");
+        if let Ok(handle) = save {
+            let button = handle.entity;
             let state = ui.semantics(button).unwrap();
             println!("{} enabled = {}", state.name, state.enabled);
         }

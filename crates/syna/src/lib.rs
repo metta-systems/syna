@@ -46,6 +46,7 @@ pub use syna_a11y as a11y;
 pub use syna_a11y_accesskit as accesskit;
 pub use syna_animation as animation;
 pub use syna_commands as commands;
+pub use syna_contracts as contracts;
 pub use syna_core as core;
 pub use syna_edit as edit;
 pub use syna_extract as extract;

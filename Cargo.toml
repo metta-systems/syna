@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/syna-contracts",
     "crates/syna-syntax",
     "crates/syna-declarative",
     "examples/declarative",
@@ -50,6 +51,7 @@ publish = false
 
 [workspace.dependencies]
 markdown-common = { path = "examples/markdown-common" }
+syna-contracts = { path = "crates/syna-contracts" }
 syna-syntax = { path = "crates/syna-syntax", default-features = false }
 syna-declarative = { path = "crates/syna-declarative", default-features = false }
 syna-text-field = { path = "crates/syna-text-field" }

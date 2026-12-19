@@ -16,6 +16,38 @@ pub struct Diagnostic {
     pub file: String,
     pub span: Span,
     pub message: String,
+    pub repair: Box<Repair>,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct Repair {
+    pub expected: String,
+    pub suggestion: String,
+}
+impl Diagnostic {
+    pub fn new(file: &str, span: Span, message: impl Into<String>) -> Self {
+        let message = message.into();
+        Self {
+            file: file.into(),
+            span,
+            message,
+            repair: Box::new(Repair {
+                expected: "a valid declaration".into(),
+                suggestion: "Check the indicated declaration against its component contract."
+                    .into(),
+            }),
+        }
+    }
+    pub fn with_repair(
+        mut self,
+        expected: impl Into<String>,
+        suggestion: impl Into<String>,
+    ) -> Self {
+        self.repair = Box::new(Repair {
+            expected: expected.into(),
+            suggestion: suggestion.into(),
+        });
+        self
+    }
 }
 impl fmt::Display for Diagnostic {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -119,3 +151,8 @@ pub fn pattern(source: &str, args: &[(String, Expr)]) -> Result<String, String> 
     result.push_str(rest);
     Ok(result)
 }
+
+#[cfg(feature = "parser")]
+mod accessors;
+#[cfg(feature = "parser")]
+pub use accessors::generate_accessors;
