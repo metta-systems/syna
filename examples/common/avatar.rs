@@ -31,26 +31,32 @@ impl Avatar {
             },
         );
         let label = tile.label(ui, "");
-        ui.world
-            .set(
-                tile.0,
-                PaintStyle::BACKGROUND,
-                Background {
-                    bounds: None,
-                    color,
-                },
-            )
-            .unwrap();
         ui.world.set(label.0, TextStyle::SIZE, 18.).unwrap();
-        ui.world.set(label.0, TextStyle::COLOR, 0x142232ff).unwrap();
+
         let mut avatar = Self {
             root: tile.0,
             label,
             start,
             pause,
         };
+        avatar.set_colors(ui, color, 0x142232ff);
         avatar.set_name(ui, name, start);
         avatar
+    }
+    pub fn set_colors(&self, ui: &mut Ui, background: u32, foreground: u32) {
+        ui.world
+            .set_style(
+                self.root,
+                PaintStyle::BACKGROUND,
+                Background {
+                    bounds: None,
+                    color: background,
+                },
+            )
+            .unwrap();
+        ui.world
+            .set_style(self.label.0, TextStyle::COLOR, foreground)
+            .unwrap();
     }
     pub fn set_name(&mut self, ui: &mut Ui, name: &str, now: Duration) {
         let initial = name.graphemes(true).next().unwrap_or("");

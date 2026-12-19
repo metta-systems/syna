@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
+scss = ["syna/scss"]
 default = ["runtime", "generated"]
 runtime = ["syna-declarative/runtime"]
 generated = ["dep:syna-syntax"]

@@ -755,3 +755,79 @@ fn responsive_placement_recovers_after_zero_width() {
 
 mod responsive;
 mod services;
+
+#[cfg(feature = "runtime")]
+#[test]
+fn one_scope_styles_existing_and_late_buttons_and_preserves_a_bad_edit() {
+    use syna::style::{Easing, State, Style};
+    let (mut ui, parent, title, dirty) = setup();
+    let registry = Arc::new(registry(title, dirty));
+    let source = r##"column {
+        style target="button" background="#102030" font-size=18 {
+            animate background { duration = 180ms; easing = "linear" }
+        }
+        style class="quiet" transition="none" color="#ff0000"
+        button key="save" text="Save"
+        if document.dirty {button key="late" class="quiet" text="Discard"}
+    }"##;
+    let mut screen = registry.mount(&mut ui, parent, &parse(source)).unwrap();
+    let update = |ui: &mut Ui, screen: &mut syna_declarative::Screen<Command<()>>| {
+        screen
+            .update_frame(ui, bounds(), Frame::new(Duration::ZERO, true))
+            .unwrap()
+    };
+    update(&mut ui, &mut screen);
+    let save = screen.export::<Button>("save").unwrap().entity;
+    let style = Style::resolve(&ui.world, save, "button", State::default());
+    let timing = style.animate_background.unwrap();
+    assert_eq!(timing.duration, Duration::from_millis(180));
+    assert_eq!(timing.easing, Easing::Linear);
+    ui.world.set_signal(dirty, true).unwrap();
+    update(&mut ui, &mut screen);
+    let late = screen.export::<Button>("late").unwrap().entity;
+    let label = Button(late).label(&ui).unwrap().0;
+    assert_eq!(ui.world.resolve(label, TextStyle::SIZE).unwrap().value, 18.);
+    assert_eq!(
+        ui.world.resolve(label, TextStyle::COLOR).unwrap().value,
+        0xff0000ff
+    );
+    assert_eq!(
+        Style::resolve(&ui.world, late, "button", State::default())
+            .animate_background
+            .unwrap()
+            .duration,
+        Duration::ZERO
+    );
+    let face = ui.world.children(late).next().unwrap();
+    assert_eq!(
+        ui.world
+            .resolve(face, PaintStyle::BACKGROUND)
+            .unwrap()
+            .value
+            .color,
+        0x102030ff
+    );
+    assert!(
+        screen
+            .reconcile(&mut ui, &parse(&source.replace("180ms", "90000ms")))
+            .is_err()
+    );
+    assert_eq!(screen.export::<Button>("save").unwrap().entity, save);
+    assert_eq!(
+        Style::resolve(&ui.world, save, "button", State::default()),
+        style
+    );
+    screen
+        .reconcile(
+            &mut ui,
+            &parse(r#"column { button key="save" text="Save" }"#),
+        )
+        .unwrap();
+    update(&mut ui, &mut screen);
+    assert_eq!(
+        Style::resolve(&ui.world, save, "button", State::default()),
+        Default::default()
+    );
+    assert!(!ui.world.contains(late));
+}
+mod styling;

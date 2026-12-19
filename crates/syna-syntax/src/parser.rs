@@ -323,7 +323,46 @@ impl Parser<'_> {
                 if self.peek().is_none() {
                     return self.error("expected closing brace");
                 }
-                if self.source[self.offset..].starts_with("on ") {
+                if self.source[self.offset..].starts_with("animate ") {
+                    self.expect("animate")?;
+                    let (target, location) = self.name()?;
+                    self.expect("{")?;
+                    let mut duration = false;
+                    loop {
+                        self.space(true);
+                        if self.peek() == Some('}') {
+                            self.advance();
+                            break;
+                        }
+                        let (key, _) = self.name()?;
+                        self.expect("=")?;
+                        let mut value_span = self.span();
+                        let value = self.expression()?;
+                        let property = match key.as_str() {
+                            "duration" => {
+                                self.expect("ms")?;
+                                duration = true;
+                                format!("animate.{target}")
+                            }
+                            "easing" => format!("animate.{target}.easing"),
+                            _ => return self.error("expected duration or easing"),
+                        };
+                        value_span.bytes.end = self.offset;
+                        properties.push(Property {
+                            name: property,
+                            span: location.clone(),
+                            value,
+                            value_span,
+                        });
+                        self.space(false);
+                        if !matches!(self.peek(), Some('}' | '\n' | ';')) {
+                            return self.error("expected newline, semicolon or closing brace");
+                        }
+                    }
+                    if !duration {
+                        return self.error("expected animation duration");
+                    }
+                } else if self.source[self.offset..].starts_with("on ") {
                     self.expect("on")?;
                     let (event, span) = self.name()?;
                     self.expect("=>")?;

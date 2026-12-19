@@ -35,6 +35,8 @@ members = [
     "crates/syna-reactive",
     "crates/syna-render",
     "crates/syna-scene",
+    "crates/syna-style",
+    "crates/syna-style-css",
     "crates/syna-theme",
     "crates/syna-text",
     "crates/syna-wgpu",
@@ -92,6 +94,8 @@ syna-world = { path = "crates/syna-world" }
 syna-scene = { path = "crates/syna-scene" }
 syna-render = { path = "crates/syna-render" }
 syna-wgpu = { path = "crates/syna-wgpu" }
+syna-style = { path = "crates/syna-style" }
+syna-style-css = { path = "crates/syna-style-css" }
 syna-theme = { path = "crates/syna-theme" }
 syna-text = { path = "crates/syna-text" }
 

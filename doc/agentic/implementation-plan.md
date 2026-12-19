@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**[Phase 33](#33-styling-and-motion-authoring) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**Next up is [phase 33.1](plan/33.1-named-states.md).** See [phase 33 measurements](plan/33-styling-and-motion.md#verification). The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -63,11 +63,11 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 [Phase 32.6 verification](plan/32.6-markdown-migration.md#verification) · Both readers use the portable host. ECS, runtime and generated builds agree on the command trace, document state, pixels and semantic trees. Native speech and physical input remain in the manual checks above.
 
-### 33. Styling and motion authoring
+### 33.1. Named presentation states
 
-[Tokens, inheritance and overrides](adr/0031-styling-and-themes.md) exist. Evaluate a bounded CSS subset that maps to typed properties. Decide separately whether to accept precompiled Sass output or support SCSS directly. Compare declaring a transition with the existing Rust API before changing animation ergonomics. CSS should be an ADDITIONAL path, not replacing current theming capabilities.
+Build on [shared styling and motion](adr/0065-style-authoring.md). Define [named states](plan/33.1-named-states.md) and directional transitions once per component or group.
 
-**Check** show precedence, state changes, theme switching and reduced motion on one component. Color changes skip measurement, typography triggers reflow and unsupported selectors or units produce diagnostics.
+**Check** Enter, interrupt and reverse a state without losing bindings or focus. Verify reduced motion and parity between runtime and generated markup.
 
 ### 34. Live reload
 

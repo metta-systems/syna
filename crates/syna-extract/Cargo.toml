@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-style.workspace = true
 syna-core.workspace = true
 syna-scene.workspace = true
 

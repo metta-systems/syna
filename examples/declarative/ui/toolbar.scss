@@ -1,0 +1,16 @@
+// One theme rule also applies to controls mounted after startup.
+$feedback: 160ms;
+
+button {
+  background-color: var(--control);
+  transition: background-color $feedback linear, transform 100ms, opacity $feedback;
+
+  &:hover { background-color: var(--hover); }
+  &:active { background-color: var(--pressed); }
+  &:disabled {
+    background-color: var(--disabled);
+    opacity: 0.65;
+  }
+}
+
+.instant { transition: none; }

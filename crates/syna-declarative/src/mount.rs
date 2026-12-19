@@ -3,7 +3,6 @@ use compile::{Key, Kind, Plan};
 use std::sync::Arc;
 use syna::{
     a11y::{Subtree, Window},
-    animation::Timing,
     components::{self, Accessible},
     core::{FrameStats, UpdateError},
 };
@@ -45,6 +44,7 @@ struct Mounted {
     key: Key,
     name: String,
     events: BTreeMap<String, (String, Vec<Expr>)>,
+    styling: styles::Styling,
     owns_opacity: bool,
     owns_motion: bool,
     control: Control,
@@ -253,6 +253,7 @@ impl<C> Registry<C> {
                 key: plan.key,
                 name: plan.name,
                 events: BTreeMap::new(),
+                styling: Default::default(),
                 owns_opacity: false,
                 owns_motion: false,
                 control,
@@ -260,6 +261,8 @@ impl<C> Registry<C> {
             }
         });
         let root = mounted.root;
+        plan.styling.apply(ui, root, &mounted.styling);
+        mounted.styling = plan.styling;
         mounted.version = plan.version;
         mounted.events = plan.events;
         match plan.kind {
@@ -337,13 +340,13 @@ impl<C> Registry<C> {
             _ => unreachable!(),
         }
         mounted.owns_opacity = has_opacity;
-        if let Some(duration) = plan.animation {
+        if let Some(timing) = plan.animation {
             let mut tracks = ui
                 .world
                 .get::<Transitions>(root)
                 .copied()
                 .unwrap_or_default();
-            tracks.0.opacity = Some(Timing::millis(duration));
+            tracks.0.opacity = Some(timing);
             ui.world.insert(root, tracks).unwrap();
         } else if mounted.owns_motion
             && let Some(mut tracks) = ui.world.get::<Transitions>(root).copied()

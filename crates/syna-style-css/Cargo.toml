@@ -1,0 +1,13 @@
+[package]
+name = "syna-style-css"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+scss = ["dep:grass"]
+
+[dependencies]
+syna-style.workspace = true
+cssparser = "0.38"
+grass = { version = "0.13.4", default-features = false, optional = true }

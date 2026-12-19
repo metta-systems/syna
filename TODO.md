@@ -41,7 +41,7 @@ GUI requirements list from ogres:
 | 31 | Custom component authoring and extensibility | [Authoring guide](doc/component-authoring.md), app-defined avatar and shared editing primitives |
 | 32 | Declarative UI composition and stable identity | [Runtime and generated markup](doc/declarative-ui.md) |
 | 32.1 | [Markdown comparison apps](doc/agentic/plan/32.1-markdown-comparison.md) | ECS reference exists, Syna markup next, one app per later adapter |
-| 33 | Declarative styling, CSS and animation ergonomics | Typed foundations exist |
+| 33 | Declarative styling, CSS and animation ergonomics | Shared themes and scoped motion implemented. Named states follow in 33.1 |
 | 34 | Live reload with state preservation | Missing |
 | 35 | Performance, memory and application size optimization | Existing benchmarks and known bottlenecks |
 

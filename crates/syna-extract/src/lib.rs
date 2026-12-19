@@ -150,9 +150,24 @@ impl Extractor {
                         let motion = if reduced {
                             None
                         } else {
-                            world
+                            let mut rule = world
                                 .get::<Transitions>(entity)
-                                .and_then(|rule| self.scene.transition(id, &visual, rule.0, now))
+                                .copied()
+                                .unwrap_or_default()
+                                .0;
+                            if rule.opacity.is_none() && role == VisualRole::Group {
+                                rule.opacity = world
+                                    .get::<syna_style::OpacityTiming>(entity)
+                                    .map(|timing| timing.0);
+                            }
+                            if rule.opacity.is_some()
+                                || rule.color.is_some()
+                                || rule.offset.is_some()
+                            {
+                                self.scene.transition(id, &visual, rule, now)
+                            } else {
+                                None
+                            }
                         };
                         ops.push(Op::Set(id, visual));
                         if let Some(motion) = motion {

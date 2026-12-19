@@ -1,0 +1,10 @@
+[package]
+name = "syna-style"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-animation.workspace = true
+syna-world.workspace = true
+syna-theme.workspace = true

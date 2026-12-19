@@ -110,6 +110,13 @@ fn bounds() -> Rect {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let document = description(argh::from_env())?;
     let (mut ui, parent, title, dirty) = setup();
+    #[cfg(feature = "scss")]
+    {
+        let sheet = syna::css::scss("toolbar.scss", include_str!("../ui/toolbar.scss"))?;
+        ui.world
+            .set_theme(syna::style::Style::SHEET, Some(sheet))
+            .expect("validated SCSS");
+    }
     let mut registry = registry(title, dirty);
     let model = composition::install(&mut registry, bounds().size.width);
     let mut screen =
@@ -152,6 +159,17 @@ impl Instance for Avatar {
     fn update(&mut self, ui: &mut Ui, properties: &Properties, frame: &mut Frame) {
         let name = avatar_name(ui, properties);
         self.set_name(ui, &name, frame.now);
+        let style = syna::style::Style::resolve(&ui.world, self.root, "avatar", Default::default());
+        let tokens = Colors::resolve(&ui.world, self.root);
+        self.set_colors(
+            ui,
+            style
+                .background
+                .map_or(0xffb392ff, |color| color.resolve(&tokens)),
+            style
+                .color
+                .map_or(0x142232ff, |color| color.resolve(&tokens)),
+        );
         Avatar::update(*self, ui, frame);
     }
 }

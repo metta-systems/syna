@@ -4,9 +4,27 @@ mod track;
 use core::time::Duration;
 pub use track::Track;
 
+// CSS ease-out and ease-in-out share the y controls (0, 1).
+// Invert monotone x with a bounded search, including flat endpoints.
+fn css_ease(progress: f32, first: f32, second: f32) -> f32 {
+    if progress <= 0. || progress >= 1. {
+        return progress;
+    }
+    let (mut low, mut high) = (0., 1.);
+    for _ in 0..18 {
+        let t = (low + high) * 0.5;
+        let x = 3. * (1. - t) * t * ((1. - t) * first + t * second) + t * t * t;
+        if x < progress { low = t } else { high = t }
+    }
+    let t = (low + high) * 0.5;
+    t * t * (3. - 2. * t)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Easing {
     Linear,
+    EaseOut,
+    EaseInOut,
     #[default]
     CubicOut,
 }
@@ -103,6 +121,8 @@ impl<T: Interpolate> Transition<T> {
         let progress = elapsed.as_secs_f32() / self.timing.duration.as_secs_f32();
         let eased = match self.timing.easing {
             Easing::Linear => progress,
+            Easing::EaseOut => css_ease(progress, 0., 0.58),
+            Easing::EaseInOut => css_ease(progress, 0.42, 0.58),
             Easing::CubicOut => 1. - (1. - progress).powi(3),
         };
         self.from.interpolate(self.target, eased)
@@ -227,4 +247,10 @@ mod tests {
         assert_eq!(frame.sample(&mut offset), [0., 0.]);
         assert_eq!(frame.deadline(), None);
     }
+}
+
+#[test]
+fn css_curves_invert_the_time_axis() {
+    assert!((css_ease(0.5, 0., 0.58) - 0.68464).abs() < 0.00001);
+    assert!((css_ease(0.5, 0.42, 0.58) - 0.5).abs() < 0.00001);
 }

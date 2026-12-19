@@ -3,6 +3,7 @@
 mod compile;
 mod layouts;
 mod mount;
+mod styles;
 pub use layouts::LayoutComponent;
 pub use mount::{FrameError, Screen};
 pub use syna_contracts::{ComponentContract, Descriptor, Kind as Type};

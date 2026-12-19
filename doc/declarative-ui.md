@@ -49,7 +49,54 @@ and hyphens. String contents are UTF-8. Dimensions use logical pixels.
 | `label`, `button` | Required `text` as a string, text signal or `tr` call |
 | `button` | Optional boolean or signal `enabled`, optional `on click => command()` |
 | `text-field` | Accessible `name`, optional literal `multiline`, `width` and `height`. Supply a text engine before mounting. |
-| All | `key`, numeric or signal `opacity` in 0–1, `animate.opacity` duration in milliseconds |
+| All | `key`, `class`, `style.*`, numeric or signal `opacity` in 0–1, `animate.opacity` duration in milliseconds |
+
+## Style a group
+
+Put rules before the first child. A type selector covers every matching button in the subtree, including buttons added later by a conditional or repeater. Use a class for exceptions.
+
+```syna
+column {
+    style target="button" {
+        animate background { duration = 180ms; easing = "linear" }
+        animate offset { duration = 100ms; easing = "ease-out" }
+    }
+    style target="button" when="disabled" opacity=0.65
+    style class="quiet" transition="none"
+    button key="save" text="Save"
+    button key="publish" text="Publish"
+    button key="cancel" class="quiet" text="Cancel"
+}
+```
+
+For application-wide settings install a typed sheet once. This example disables button feedback animations throughout the theme.
+
+```rust
+use syna::style::{Declarations, Selector, Sheet, Style};
+
+let sheet = Sheet::new(vec![(Selector::component("button"), Declarations::no_motion())]);
+ui.world.set_theme(Style::SHEET, Some(sheet)).unwrap();
+```
+
+Set `Style::FEEDBACK` to a `ButtonFeedback` to adjust the inherited press, release and enable timings and travel. The defaults are 80, 120 and 150 ms and two logical units. Reduced motion always snaps to the target.
+
+Rules resolve per property. Theme rules override defaults, nested scopes override outer scopes and instance declarations such as `style.font-size=18` override rules. Explicit ECS literals, bindings and resets win. Within a sheet, classes and interaction states outrank type selectors, with later rules breaking ties. Use `when` for `hover`, `active`, `focus` or `disabled`.
+
+Buttons consume `background`, `color`, `font-size`, `opacity` and `translate-y`. Use theme tokens such as `"control"` or `"#RRGGBB"` with optional alpha. Animate `background`, `offset` or `opacity` with integer durations from 0 to 60000 ms and `linear`, `ease-out`, `ease-in-out` or the default `cubic-out`. Custom components map supported fields from `Style::resolve` to their own visual parts.
+
+### Optional CSS and SCSS
+
+Enable Syna's `css` or `scss` feature. Compile with `syna::css::css(file, source)` or `syna::css::scss(file, source)` before installing the resulting sheet. Keep the current sheet on error. Grass compiles in memory without filesystem imports. CSS validation errors after Sass compilation refer to generated CSS.
+
+```css
+button { transition: background-color 180ms linear, transform 100ms ease-out; }
+button:hover { background-color: var(--hover); }
+button.quiet { transition: none; }
+```
+
+Use a type, one class or both, with optional interaction pseudo-classes. Selector lists and combinators are unsupported. Use hex, named colors or theme tokens for `background-color` and `color`, logical pixels for `font-size` and `transform: translateY(2px)`, and 0–1 for `opacity`. CSS `transition` replaces the timing list, so unlisted properties change immediately.
+
+Run `cargo run -p declarative --features scss` to combine the [theme](../examples/declarative/ui/toolbar.scss) with the [toolbar override](../examples/declarative/ui/toolbar.syna). The toolbar changes the theme's 160 ms background transition to 180 ms.
 
 ## Register components and layouts
 

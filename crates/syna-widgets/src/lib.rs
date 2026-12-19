@@ -9,7 +9,7 @@ pub use localization::Localization;
 mod motion;
 use core::time::Duration;
 use motion::ButtonMotion;
-use syna_animation::{Frame, Timing};
+use syna_animation::Frame;
 use syna_core::Source;
 pub use syna_core::{Attached, LayoutAlgorithm, LayoutStyle};
 use syna_core::{
@@ -18,6 +18,7 @@ use syna_core::{
 };
 use syna_input::{Dispatcher, Event, Interactive};
 pub use syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify};
+use syna_style::{ButtonFeedback, Declarations, OpacityTiming, State, Style};
 use syna_theme::{Colors, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,11 +228,19 @@ impl Ui {
         for change in self.world.pending_property_changes() {
             // Equal-valued palette overrides still switch between the component
             // palette and inherited tokens. Clearing a part restores styling.
+            if Style::affects(change.property) {
+                if change.value_changed && self.world.get::<Content>(change.entity).is_some() {
+                    self.dirty.push(change.entity);
+                }
+                continue;
+            }
             if change.property == ButtonStyle::PALETTE.id() {
                 self.dirty.push(change.entity);
                 continue;
             }
             if (change.property == PaintStyle::BACKGROUND.id()
+                || change.property == PaintStyle::GROUP_OPACITY.id()
+                || change.property == PaintStyle::OFFSET.id()
                 || change.property == TextStyle::COLOR.id()
                 || change.property == TextStyle::SIZE.id())
                 && matches!(change.previous,Some(Source::Local(owner)|Source::Reset{entity:owner,..}) if owner==change.entity)
@@ -249,6 +258,8 @@ impl Ui {
             if change.property == ButtonStyle::ENABLED.id()
                 || (self.world.get::<Content>(change.entity).is_some()
                     && [
+                        Theme::TEXT.id(),
+                        Theme::SURFACE.id(),
                         Theme::CONTROL.id(),
                         Theme::HOVER.id(),
                         Theme::PRESSED.id(),
@@ -292,7 +303,13 @@ impl Ui {
                 }
             }
             let scale = self.world.resolve(entity, Theme::SCALE).unwrap().value;
-            if scale != 1. {
+            let enabled = self
+                .world
+                .resolve(entity, ButtonStyle::ENABLED)
+                .unwrap()
+                .value;
+            let style = self.button_style(entity, enabled);
+            if scale != 1. || style.font_size.is_some() {
                 let base = self
                     .world
                     .resolve(content.face, TextStyle::SIZE)
@@ -302,7 +319,8 @@ impl Ui {
                     .set_style(
                         content.label,
                         TextStyle::SIZE,
-                        (base * scale).clamp(f32::MIN_POSITIVE, f32::MAX),
+                        (style.font_size.unwrap_or(base) * scale)
+                            .clamp(f32::MIN_POSITIVE, f32::MAX),
                     )
                     .unwrap();
             } else if self
@@ -366,12 +384,18 @@ impl Ui {
                     )
                     .unwrap();
             }
-            ButtonMotion::translate(
-                &mut self.world,
-                entity,
-                enabled && self.input.held(entity),
-                &mut frame,
-            );
+            let held = enabled && self.input.held(entity);
+            let style = self.button_style(entity, enabled);
+            let feedback = self.feedback(entity);
+            let distance = style
+                .translate_y
+                .unwrap_or(if held { feedback.travel } else { 0. });
+            let timing = style.animate_offset.unwrap_or(if held {
+                feedback.press
+            } else {
+                feedback.release
+            });
+            ButtonMotion::translate(&mut self.world, entity, distance, timing, &mut frame);
         }
         // Publish sampled offsets before hit testing, including the final
         // sample. This leaves the revision reusable on the next idle frame.
@@ -436,6 +460,27 @@ impl Ui {
         Ok(stats)
     }
 
+    fn feedback(&self, entity: Entity) -> ButtonFeedback {
+        self.world
+            .resolve(entity, Style::FEEDBACK)
+            .map(|resolved| resolved.value)
+            .unwrap_or_default()
+    }
+
+    fn button_style(&self, entity: Entity, enabled: bool) -> Declarations {
+        Style::resolve(
+            &self.world,
+            entity,
+            "button",
+            State {
+                disabled: !enabled,
+                hovered: enabled && self.input.hovered() == Some(entity),
+                active: enabled && self.input.pressed(entity),
+                focused: enabled && self.input.focus() == Some(entity),
+            },
+        )
+    }
+
     fn style(&mut self, entity: Entity, content: Content, enabled: bool, frame: &mut Frame) {
         let mut node = Semantics::new(Role::Button);
         node.name = self
@@ -467,20 +512,49 @@ impl Ui {
         let enabling = self
             .semantics(entity)
             .is_some_and(|previous| previous.enabled != enabled);
-        let duration = if enabling {
-            150
+        let style = self.button_style(entity, enabled);
+        let feedback = self.feedback(entity);
+        let timing = style.animate_background.unwrap_or(if enabling {
+            feedback.enable
         } else if node.pressed {
-            80
+            feedback.press
         } else {
-            120
+            feedback.release
+        });
+        let fill = if palette.source == Source::Default {
+            style
+                .background
+                .map_or(fill, |color| color.resolve(&tokens))
+        } else {
+            fill
         };
-        let fill = ButtonMotion::color(
-            &mut self.world,
-            entity,
-            fill,
-            Timing::millis(duration),
-            frame,
-        );
+        let fill = ButtonMotion::color(&mut self.world, entity, fill, timing, frame);
+        if style.opacity.is_some() || style.animate_opacity.is_some() {
+            self.world
+                .set_style(
+                    entity,
+                    PaintStyle::GROUP_OPACITY,
+                    style.opacity.unwrap_or(1.),
+                )
+                .unwrap();
+        } else if self
+            .world
+            .resolve(entity, PaintStyle::GROUP_OPACITY)
+            .is_some_and(|resolved| resolved.source == Source::Styled(entity))
+        {
+            self.world.clear(entity, PaintStyle::GROUP_OPACITY).unwrap();
+        }
+        let timing = style
+            .animate_opacity
+            .filter(|timing| !timing.duration.is_zero())
+            .map(OpacityTiming);
+        if self.world.get::<OpacityTiming>(entity).copied() != timing {
+            if let Some(timing) = timing {
+                self.world.insert(entity, timing).unwrap();
+            } else {
+                self.world.remove::<OpacityTiming>(entity);
+            }
+        }
         let border = if node.focused { colors.focus } else { fill };
         for (part, color) in [(entity, border), (content.face, fill)] {
             self.world
@@ -498,11 +572,14 @@ impl Ui {
             .set_style(
                 content.label,
                 TextStyle::COLOR,
-                if enabled {
-                    tokens.on_control
-                } else {
-                    tokens.on_disabled
-                },
+                style.color.map_or(
+                    if enabled {
+                        tokens.on_control
+                    } else {
+                        tokens.on_disabled
+                    },
+                    |color| color.resolve(&tokens),
+                ),
             )
             .unwrap();
         if self.semantics(entity) != Some(&node) {

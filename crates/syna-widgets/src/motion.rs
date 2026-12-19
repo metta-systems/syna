@@ -13,19 +13,30 @@ impl ButtonMotion {
         self.fill.is_active() || self.offset.is_active()
     }
 
-    pub fn translate(world: &mut World, entity: Entity, held: bool, frame: &mut Frame) {
+    pub fn translate(
+        world: &mut World,
+        entity: Entity,
+        distance: f32,
+        timing: Timing,
+        frame: &mut Frame,
+    ) {
         let Some(mut motion) = world.get::<Self>(entity).copied() else {
+            if distance != 0. {
+                world
+                    .set_style(entity, PaintStyle::OFFSET, [0., distance])
+                    .unwrap();
+            }
             return;
         };
-        let destination = if held { [0., 2.] } else { [0., 0.] };
-        motion.offset.retarget(
-            frame.now,
-            destination,
-            Timing::millis(if held { 80 } else { 120 }),
-        );
+        let destination = [0., distance];
+        if timing.duration.is_zero() {
+            motion.offset = Transition::settled(destination);
+        } else {
+            motion.offset.retarget(frame.now, destination, timing);
+        }
         let offset = frame.sample(&mut motion.offset);
         if offset != [0., 0.] || world.resolve(entity, PaintStyle::OFFSET).is_some() {
-            world.set(entity, PaintStyle::OFFSET, offset).unwrap();
+            world.set_style(entity, PaintStyle::OFFSET, offset).unwrap();
         }
         world.insert(entity, motion).unwrap();
     }
@@ -38,9 +49,17 @@ impl ButtonMotion {
     ) -> u32 {
         let mut motion = world.get::<Self>(entity).copied().unwrap_or(Self {
             fill: Transition::settled(Rgba(target)),
-            offset: Transition::settled([0., 0.]),
+            offset: Transition::settled(
+                world
+                    .resolve(entity, PaintStyle::OFFSET)
+                    .map_or([0., 0.], |value| value.value),
+            ),
         });
-        motion.fill.retarget(frame.now, Rgba(target), timing);
+        if timing.duration.is_zero() {
+            motion.fill = Transition::settled(Rgba(target))
+        } else {
+            motion.fill.retarget(frame.now, Rgba(target), timing);
+        }
         let color = frame.sample(&mut motion.fill);
         world.insert(entity, motion).unwrap();
         color.0

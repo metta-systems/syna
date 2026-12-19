@@ -37,7 +37,8 @@ pub(super) struct Plan {
     pub events: BTreeMap<String, (String, Vec<Expr>)>,
     pub placement: Option<layouts::ApplyPlacement>,
     pub opacity: Option<Expr>,
-    pub animation: Option<u64>,
+    pub animation: Option<syna::animation::Timing>,
+    pub styling: styles::Styling,
     pub children: Rc<Vec<Plan>>,
     slot: String,
     span: Span,
@@ -94,7 +95,7 @@ impl<C> Registry<C> {
             ui,
             changed,
         }
-        .node(&document.root, scope, None, None, previous)
+        .node(&document.root, scope, None, None, previous, None)
     }
 }
 fn literal(value: &Literal) -> Expr {
@@ -113,6 +114,7 @@ impl<C> Check<'_, C> {
         identity: Option<String>,
         parent: Option<(&Descriptor, &Kind)>,
         previous: Option<&Plan>,
+        outer: Option<&syna::style::Sheet>,
     ) -> Result<Plan> {
         let parent_layout = match parent {
             Some((_, Kind::Layout(layout))) => Some(layout.algorithm.clone()),
@@ -168,7 +170,18 @@ impl<C> Check<'_, C> {
         let mut span = node.span.clone();
         let mut slot = "default".to_string();
         let mut opacity = None;
-        let mut animation = None;
+        let mut styling = styles::Styling::default();
+        let mut local = Vec::new();
+        let rules = node
+            .children
+            .iter()
+            .take_while(|child| child.name == "style")
+            .count();
+        styling.scope = styles::scope(self.resolver.file, &node.children[..rules])?;
+        if let (Some(outer), Some(inner)) = (outer, &styling.scope) {
+            styling.scope = Some(outer.scoped(inner));
+        }
+        let inherited = styling.scope.as_ref().or(outer);
         let mut bindings = BTreeMap::new();
         for property in &node.properties {
             let field = property.name.as_str();
@@ -199,11 +212,30 @@ impl<C> Check<'_, C> {
                 slot = text.clone();
                 continue;
             }
+            if field == "class" {
+                let Expr::Text(class) =
+                    self.resolver
+                        .eval(&property.value, &scope, &property.value_span)?
+                else {
+                    return Err(invalid("text"));
+                };
+                styling.class = Some(class.into());
+                continue;
+            }
+            if field.starts_with("animate.") || field.starts_with("style.") {
+                let mut declaration = property.clone();
+                declaration.name = field.strip_prefix("style.").unwrap_or(field).into();
+                declaration.value =
+                    self.resolver
+                        .eval(&property.value, &scope, &property.value_span)?;
+                local.push(declaration);
+                continue;
+            }
             let attached_kind = parent.and_then(|(contract, _)| contract.attached.get(field));
             let event = field.strip_prefix("on ");
             if !descriptor.inputs.contains_key(field)
                 && attached_kind.is_none()
-                && !matches!(field, "opacity" | "animate.opacity")
+                && field != "opacity"
                 && !event.is_some_and(|event| descriptor.events.contains_key(event))
             {
                 return Err(error(
@@ -240,14 +272,6 @@ impl<C> Check<'_, C> {
                 } else {
                     value
                 });
-            } else if field == "animate.opacity" {
-                let Expr::Number(duration) = value else {
-                    return Err(invalid("milliseconds"));
-                };
-                if duration.fract() != 0. || !(1.0..=60000.).contains(&duration) {
-                    return Err(invalid("integer milliseconds in 1..=60000"));
-                }
-                animation = Some(duration as u64);
             } else if let Some(expected) = attached_kind {
                 if template::kind(&value) != Some(*expected) {
                     return Err(invalid(&format!("{expected:?}")));
@@ -259,6 +283,11 @@ impl<C> Check<'_, C> {
                 }
                 properties.insert(field.into(), value);
             }
+        }
+        let mut declarations = styles::declarations(self.resolver.file, &local)?;
+        let animation = declarations.animate_opacity.take();
+        if declarations != Default::default() {
+            styling.local = Some(declarations);
         }
         let at = |field: &str| {
             node.properties
@@ -440,7 +469,7 @@ impl<C> Check<'_, C> {
             })
             .collect();
         let mut children = self.resolver.expand(
-            &node.children,
+            &node.children[rules..],
             scope,
             &validate,
             &mut |child, local, key| {
@@ -456,7 +485,7 @@ impl<C> Check<'_, C> {
                 let old = old_children
                     .get(&(child.span.bytes.start, identity))
                     .copied();
-                self.node(child, local, key, Some((descriptor, &kind)), old)
+                self.node(child, local, key, Some((descriptor, &kind)), old, inherited)
             },
         )?;
         for (index, child) in children.iter_mut().enumerate() {
@@ -481,6 +510,7 @@ impl<C> Check<'_, C> {
             placement,
             opacity,
             animation,
+            styling,
             mounted_rows: usize::from(is_row)
                 + children.iter().map(|plan| plan.mounted_rows).sum::<usize>(),
             children: Rc::new(children),

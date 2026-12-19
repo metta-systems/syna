@@ -70,6 +70,9 @@ pub use syna_reactive as reactive;
 #[cfg(feature = "render")]
 pub use syna_render as render;
 pub use syna_scene as scene;
+pub use syna_style as style;
+#[cfg(feature = "css")]
+pub use syna_style_css as css;
 pub use syna_text as text;
 pub use syna_theme as theme;
 #[cfg(feature = "wgpu")]

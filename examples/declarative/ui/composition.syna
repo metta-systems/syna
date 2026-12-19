@@ -1,4 +1,5 @@
 stack {
+    style target="avatar" background="control" color="on-control"
     let wide = viewport.width >= 740
     grid columns=[wide ? 224 : 0, 1fr] rows=1 {
         panel key="profile" grid.column=0 {
