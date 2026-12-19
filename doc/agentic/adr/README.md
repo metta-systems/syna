@@ -50,8 +50,15 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0046 — Application-defined components and shared editing](0046-editing-primitives.md) — Accepted.
 - [0047 — Declarative loading, extensions and identity](0047-declarative-composition.md) — Accepted.
 - [0048 — Markdown application boundaries](0048-markdown-applications.md) — Accepted.
+- [0049 — Markdown language extensions](0049-markdown-language.md) — Accepted.
+- [0050 — One declarative mounting path](0050-unified-mount.md) — Accepted.
+- [0051 — Reactive markup evaluation](0051-reactive-markup.md) — Accepted.
+- [0052 — Component-owned contracts and typed access](0052-component-contracts.md) — Accepted.
+- [0053 — Observable component outputs](0053-component-outputs.md) — Accepted.
+- [0054 — Component capabilities through ECS services](0054-component-capabilities.md) — Accepted.
+- [0055 — Portable application host and winit adapter](0055-portable-host.md) — Accepted.
+- [0056 — Validation, recovery and development diagnostics](0056-development-diagnostics.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
 Include the decision date and status, the user’s choice, the constraints and alternatives considered, and the consequences for implementation and acceptance checks. Cite relevant code or measurements where available. Keep proposals clearly marked until the user decides. If a later decision replaces an earlier one, link both records.
-- [0049 — Markdown language extensions](0049-markdown-language.md) — Accepted.

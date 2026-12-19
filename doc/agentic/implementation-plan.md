@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**Phase 33 is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**[Phase 32.2](plan/32.2-unified-composition.md) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -41,7 +41,37 @@ See [phase 32 verification](plan/32-declarative-composition.md#evidence) and the
 
 Run `just markdown-compare` for the [host comparison](plan/32.1-markdown-comparison.md#host-results). Both delivery modes match the ECS reference. Add one app per supported frontend under the [comparison contract](future-plan.md#markdown-adapter-comparison).
 
-**Follow-up before the larger application** — Review the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-next-application). Unify template and registry mounting, track component output dependencies and extract reusable native window hosting. Native speech and physical input remain in the verification list above.
+Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-next-application) in sequence. Review each phase’s results before starting the next. Keep native speech and physical input in the verification list above.
+
+### 32.2. Unified declarative compilation and mounting
+
+[Implementation steps](plan/32.2-unified-composition.md) · Extend `Registry` and `Screen` with typed templates and component-owned contracts. Validate before mutation and provide development diagnostics.
+
+**Check** Mount the toolbar and a custom component through one plan. Reject invalid changes, preserve the working UI and show accessible placeholders in development.
+
+### 32.3. Reactive expressions and component outputs
+
+[Implementation steps](plan/32.3-reactive-composition.md) · Bind properties, conditions and keyed collections to observable ports through the existing dependency graph.
+
+**Check** Reproduce and fix stale responsive placement. Measure changed bindings and visible rows against full resolution.
+
+### 32.4. Component capabilities and lifecycle
+
+[Implementation steps](plan/32.4-component-capabilities.md) · Expose optional service interfaces backed by ECS registration for accessibility, focus, editing and commands.
+
+**Check** Exercise imperative and declarative mounts. Unmount during editing and reject stale actions without leaked subscriptions.
+
+### 32.5. Portable hosting and winit integration
+
+[Implementation steps](plan/32.5-portable-host.md) · Introduce `syna-host` and `syna-host-winit`. Separate portable application services from platform events and rendering.
+
+**Check** Run a small host client. Verify first presentation, resize, recovery, inspector closure, continued input and clean shutdown.
+
+### 32.6. Markdown migration and comparison
+
+[Implementation steps](plan/32.6-markdown-migration.md) · Migrate both readers to shared hosting. Keep ECS composition independent and drive the declarative reader through the unified registry.
+
+**Check** Repeat `just markdown-compare`, compare command traces and test changes to the description itself. Publish costs and remaining native checks.
 
 ### 33. Styling and motion authoring
 
@@ -51,7 +81,7 @@ Run `just markdown-compare` for the [host comparison](plan/32.1-markdown-compari
 
 ### 34. Live reload
 
-The [inspector](plan/26-developer-tools.md) observes running state. Add a development loop for the chosen UI descriptions, styles and catalogs. Separate data reload from rebuilding Rust behavior. Decide which edits require a restart and how to communicate state loss.
+Reuse [development diagnostics and recovery](adr/0056-development-diagnostics.md) for watched files. The [inspector](plan/26-developer-tools.md) observes running state. Add a development loop for the chosen UI descriptions, styles and catalogs. Separate data reload from rebuilding Rust behavior. Decide which edits require a restart and how to communicate state loss.
 
 **Check** change a running screen during an edit. Preserve compatible keyed state, focus, selection and scroll position. Reject an invalid update without losing the last working UI. Repeated reloads must release removed bindings, commands and animation owners.
 
