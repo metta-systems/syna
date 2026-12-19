@@ -86,15 +86,18 @@ cargo run -p declarative --no-default-features --features generated -- --composi
 ## Mount and update
 
 Register signals from the mount's UI and host commands with `Registry`.
-Mount beneath a live parent. Call `screen.update` before `ui.update_frame`,
-then pass `screen.providers(&ui)` to `ui.accessibility`. Use `screen.command`
-for zero-argument buttons. For typed calls, register `typed_command` and read
-the command and its arguments through `screen.event`. The host executes effects.
+Mount beneath a live parent. Use `screen.command` for zero-argument buttons.
+For typed calls, register `typed_command` and read the command and its arguments
+through `screen.event`. The host executes effects.
 
-For a typical frame, call `screen.update(&mut ui, &mut frame)?`. It flushes
-pending changes, ticks components once and flushes their outputs. Use the
-same steps explicitly when a host needs to access newly mounted entities
-before the tick.
+For a typical frame, call `screen.update_frame(&mut ui, bounds, frame)?`. It
+flushes bindings, ticks components once, flushes their outputs and delivers
+the parent's allocated slots before hit testing. All components share at most
+one extra layout pass. Check `stats.component_passes` to see whether it ran.
+
+Use the explicit steps when the host needs to access newly mounted entities
+before the tick. The first three screen calls are also available as
+`screen.update(&mut ui, &mut frame)?`.
 
 ```rust
 ui.world.set_signal(width, viewport.width)?;
@@ -102,8 +105,15 @@ screen.flush(&mut ui)?;
 // Restore focus or inspect the newly active branch here.
 screen.update_components(&mut ui, &mut frame);
 screen.flush(&mut ui)?;
-ui.update_frame(bounds, frame)?;
+let stats = ui.update_frame_with_layout(bounds, frame, |ui| screen.after_layout(ui))?;
+let providers = screen.providers_for(&ui, Some(&window));
+ui.accessibility(&mut window, "Reader", providers);
 ```
+
+Use `screen.services()` to route input to a mounted component. See
+[optional capabilities](component-authoring.md#optional-capabilities) for the
+same interfaces in imperative Rust and the [reader fixture](../examples/declarative/ui/services.syna)
+for a document with a conditional Find field.
 
 A flush commits the shared world graph. Each screen applies its own structural
 changes. Flush dependent screens after their producers. Use `flush_stats()`

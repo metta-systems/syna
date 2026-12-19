@@ -1,0 +1,6 @@
+grid columns=[1fr] rows=[42, 1fr] {
+    if show {
+        text-field key="find" name="Find" width=240 height=36 grid.row=0
+    }
+    markdown-view key="document" source="Field notes" grid.row=1
+}

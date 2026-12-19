@@ -96,9 +96,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut screen = registry.mount_with(&mut ui, parent, &document, &model)?;
     for changed in [false, true] {
         ui.world.set_signal(dirty, changed).unwrap();
-        let mut frame = Frame::new(Duration::ZERO, true);
-        screen.update(&mut ui, &mut frame).unwrap();
-        ui.update_frame(bounds(), frame).unwrap();
+        let frame = Frame::new(Duration::ZERO, true);
+        screen.update_frame(&mut ui, bounds(), frame)?;
         let mut window = syna::a11y::Window::default();
         ui.accessibility(&mut window, "Toolbar", screen.providers(&ui));
         #[cfg(feature = "generated")]

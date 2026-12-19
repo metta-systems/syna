@@ -46,6 +46,7 @@ pub use syna_a11y as a11y;
 pub use syna_a11y_accesskit as accesskit;
 pub use syna_animation as animation;
 pub use syna_commands as commands;
+pub use syna_components as components;
 pub use syna_contracts as contracts;
 pub use syna_core as core;
 pub use syna_edit as edit;
@@ -80,6 +81,7 @@ pub mod prelude {
     pub use crate::a11y::{AccessibilityPreferences, ScreenReader};
     pub use crate::absolute::{Absolute, AbsolutePlacement};
     pub use crate::commands::{Command, Responder};
+    pub use crate::components::{Registration, Services};
     pub use crate::core::{Algorithm, Attached};
     pub use crate::core::{
         Background, Component, Direction, Entity, Label, Layout, LayoutStyle, PaintStyle, Signal,

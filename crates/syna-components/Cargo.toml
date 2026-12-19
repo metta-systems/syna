@@ -1,0 +1,13 @@
+[package]
+name = "syna-components"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-core.workspace = true
+syna-widgets.workspace = true
+syna-a11y.workspace = true
+syna-edit.workspace = true
+syna-commands.workspace = true
+syna-animation.workspace = true

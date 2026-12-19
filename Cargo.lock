@@ -2881,6 +2881,7 @@ dependencies = [
  "syna-a11y-accesskit",
  "syna-animation",
  "syna-commands",
+ "syna-components",
  "syna-contracts",
  "syna-core",
  "syna-edit",
@@ -2943,6 +2944,18 @@ name = "syna-commands"
 version = "0.1.0"
 dependencies = [
  "syna-world",
+]
+
+[[package]]
+name = "syna-components"
+version = "0.1.0"
+dependencies = [
+ "syna-a11y",
+ "syna-animation",
+ "syna-commands",
+ "syna-core",
+ "syna-edit",
+ "syna-widgets",
 ]
 
 [[package]]

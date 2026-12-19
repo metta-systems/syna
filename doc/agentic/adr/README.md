@@ -62,6 +62,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0058 — Trait registration on real components](0058-trait-registration.md) — Accepted.
 - [0059 — Automatic typed access by key and component name](0059-keyed-accessors.md) — Accepted.
 - [0060 — Explicit reactive flush and component scheduling](0060-reactive-scheduling.md) — Accepted.
+- [0061 — Optional component capabilities and layout delivery](0061-component-services.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

@@ -50,9 +50,6 @@ impl Instance for MarkdownView {
         }
     }
     fn update(&mut self, ui: &mut Ui, _: &Properties, _: &mut syna::animation::Frame) {
-        if let Some(rect) = ui.layout.allocated_slot(self.root()) {
-            self.resize(ui, rect.size);
-        }
         self.update(ui).expect("document bindings");
     }
     fn unmount(self: Box<Self>, ui: &mut Ui) {

@@ -251,11 +251,20 @@ impl MarkdownView {
         command: Operation,
         clipboard: &mut dyn Clipboard,
     ) -> bool {
+        self.command_outcome(ui, command, clipboard) == syna::edit::Outcome::Changed
+    }
+    pub(super) fn command_outcome(
+        &mut self,
+        ui: &mut Ui,
+        command: Operation,
+        clipboard: &mut dyn Clipboard,
+    ) -> syna::edit::Outcome {
+        use syna::edit::Outcome;
         if ui.input().focus() != Some(self.root())
             || !ui.world.contains(self.root())
             || self.composing()
         {
-            return false;
+            return Outcome::Unchanged;
         }
         self.reading_focus = None;
         self.semantic_revision += 1;
@@ -269,39 +278,47 @@ impl MarkdownView {
                 None
             }
             Command::Copy if !self.editing => {
-                return !self.state.selection.range().is_empty() && clipboard.write(&self.copied());
+                return if self.state.selection.range().is_empty() {
+                    Outcome::Unchanged
+                } else if clipboard.write(&self.copied()) {
+                    Outcome::Changed
+                } else {
+                    Outcome::ClipboardUnavailable
+                };
             }
             Command::SelectAll | Command::Custom(Edit::Select { .. }) => Some(command),
-            _ if !self.editing => return false,
+            _ if !self.editing => return Outcome::Unchanged,
             Command::Custom(Edit::Newline) if self.document.source().contains("\r\n") => {
                 Some(Command::Custom(Edit::Insert("\r\n".into())))
             }
             command => Some(command),
         };
         if let Some(command) = command {
-            let Ok(change) =
-                self.state
+            let change =
+                match self
+                    .state
                     .selection
                     .resolve(self.document.source(), command, clipboard)
-            else {
-                return false;
-            };
+                {
+                    Ok(change) => change,
+                    Err(outcome) => return outcome,
+                };
             match change {
-                Change::Copied => return true,
+                Change::Copied => return Outcome::Changed,
                 Change::Select(selection) => self.state.selection = selection,
                 Change::Undo => {
                     if !self.history.undo(&mut self.state) {
-                        return false;
+                        return Outcome::Unchanged;
                     }
                 }
                 Change::Redo => {
                     if !self.history.redo(&mut self.state) {
-                        return false;
+                        return Outcome::Unchanged;
                     }
                 }
                 Change::Replace { range, text } => {
                     self.splice(ui, range, &text);
-                    return true;
+                    return Outcome::Changed;
                 }
             }
         }
@@ -310,7 +327,7 @@ impl MarkdownView {
         } else {
             self.reveal_caret(ui);
         }
-        true
+        Outcome::Changed
     }
     pub fn position(&self, index: usize, byte: usize) -> Option<Caret> {
         let block = self.document.blocks.get(index)?;

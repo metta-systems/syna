@@ -208,10 +208,17 @@ impl Ui {
 
     /// Supply the same frame used to sample application-owned layout properties
     /// so their deadlines participate in the host's next wakeup.
-    pub fn update_frame(
+    pub fn update_frame(&mut self, bounds: Rect, frame: Frame) -> Result<FrameStats, UpdateError> {
+        self.update_frame_with_layout(bounds, frame, |_| Ok(false))
+    }
+
+    /// Deliver slots after arrangement and before sampling motion and publishing
+    /// hit targets. One bounded follow-up consumes all viewport changes together.
+    pub fn update_frame_with_layout(
         &mut self,
         bounds: Rect,
         mut frame: Frame,
+        after_layout: impl FnOnce(&mut Ui) -> Result<bool, UpdateError>,
     ) -> Result<FrameStats, UpdateError> {
         let now = frame.now;
         // Include binding outputs before layout consumes property changes.
@@ -307,6 +314,25 @@ impl Ui {
             }
         }
         let mut stats = self.layout.update(&mut self.world, bounds, now)?;
+        if after_layout(self)? {
+            let next = self.layout.update(&mut self.world, bounds, now)?;
+            stats.component_passes = 1;
+            for (total, visits) in stats.passes.iter_mut().zip(next.passes) {
+                *total += visits
+            }
+            stats.measured += next.measured;
+            stats.cache_hits += next.cache_hits;
+            stats.arranged += next.arranged;
+            stats.arrangement_batches += next.arrangement_batches;
+            stats.tree_changed |= next.tree_changed;
+            stats.geometry_changed.extend(next.geometry_changed);
+            stats.geometry_changed.sort_unstable();
+            stats.geometry_changed.dedup();
+            stats.metadata.extend(next.metadata);
+            stats.removed.extend(next.removed);
+            stats.changed.extend(next.changed);
+            stats.changed.retain(|&entity| self.world.contains(entity));
+        }
         self.widget_visits = 0;
         let mut controls = core::mem::take(&mut self.dirty);
 

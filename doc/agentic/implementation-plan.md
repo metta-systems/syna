@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**[Phase 32.4](plan/32.4-component-capabilities.md) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**[Phase 32.5](plan/32.5-portable-host.md) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -53,9 +53,7 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 ### 32.4. Component capabilities and lifecycle
 
-[Implementation steps](plan/32.4-component-capabilities.md) · Expose optional service interfaces backed by ECS registration for accessibility, focus, editing and commands.
-
-**Check** Exercise imperative and declarative mounts. Unmount during editing and reject stale actions without leaked subscriptions.
+[Phase 32.4 verification](plan/32.4-component-capabilities.md#verification) · Imperative and declarative mounts share optional ECS services. Slot delivery precedes hit testing and presentation. Large-document width changes exceed the 120 Hz budget.
 
 ### 32.5. Portable hosting and winit integration
 
@@ -88,6 +86,7 @@ Reuse [development diagnostics and recovery](adr/0056-development-diagnostics.md
 | Priority workload | Evidence to reproduce |
 | --- | --- |
 | Typing with accessibility off and on | [Phase 27](plan/27-accessibility.md#timings) measured 100k-block p99 of 88.66 ms off and 97.50 ms on. The 100k test process peaked at 2.52 GB resident. Separate document, history and accessibility costs. |
+| Markdown viewport resizing | [Phase 32.4 measurements](plan/32.4-component-capabilities.md#layout-cost) found full-document height recomputation exceeded 8.33 ms on all 100 width changes at 1,024 paragraphs, including with a known viewport. Profile offscreen shaping and incremental height calculation. Preserve scroll anchors, caret placement and accessibility during continuous resize. |
 | Structural edits and global changes | [Phase 23](plan/23-custom-components.md#profiling) measured 11.22 ms p99 for 10k-block delimiter edits. Repeat [100k reparenting and resize](plan/15-incremental-ui.md#results), [bulk extraction](plan/20-rich-painting.md#results) and [theme propagation](plan/24-styling-and-themes.md#verification). |
 | Recovery and resource lifetime | Measure peak process memory and recovery latency during the [oversized staged transfer](plan/13-render-recovery.md#verification). Queue byte limits alone do not measure process memory. Measure cold catalog load, packaged size and locale switching, typing and idle costs with the [status bar](plan/28-localization.md#reproduce-the-host-check) enabled. |
 | Frame pacing | [Phase 25](plan/25-declarative-animations.md#results) measured 10.56 ms p99 between offscreen completions during producer stalls. Repeat on a 120 Hz display and capture actual presentation intervals, missed deadlines and input-to-display latency. |

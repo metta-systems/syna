@@ -5,6 +5,7 @@ mod accessibility;
 mod declarative;
 mod editing;
 mod projection;
+mod services;
 mod table;
 use alloc::collections::BTreeMap;
 use core::ops::Range;
@@ -152,6 +153,7 @@ pub struct MarkdownView {
     composition: Option<Composition>,
     link: Option<Range<usize>>,
     caret: Option<Rect>,
+    caret_origin: [f32; 2],
 }
 impl MarkdownView {
     pub fn mount(ui: &mut Ui, parent: Container, source: String) -> Self {
@@ -181,7 +183,15 @@ impl MarkdownView {
             composition: None,
             link: None,
             caret: None,
+            caret_origin: [0.; 2],
         };
+        Registration::new(ui, &view)
+            .accessible()
+            .focusable()
+            .editable()
+            .ime_target()
+            .command_target::<syna::edit::Edit>()
+            .after_layout();
         view.reconcile(ui, Document::parse(source));
         view
     }
@@ -490,6 +500,7 @@ impl MarkdownView {
                     let padding = style.block(&block.kind, viewport.width).0.padding;
                     caret.x += origin.x + padding.left;
                     caret.y += origin.y + padding.top + self.list.row_top(key).unwrap() as f32;
+                    self.caret_origin = [origin.x, origin.y];
                     self.caret = Some(caret);
                 }
             }

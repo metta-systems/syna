@@ -134,7 +134,8 @@ fn exercise(document: Document) {
         screen.flush(&mut ui).unwrap();
         let mut viewport = bounds();
         viewport.size.width = size;
-        ui.update_frame(viewport, frame).unwrap();
+        ui.update_frame_with_layout(viewport, frame, |ui| screen.after_layout(ui))
+            .unwrap();
         let snapshot = reference()
             .resolve(&document, &model(size, rows.clone(), words, editing))
             .unwrap();

@@ -13,6 +13,7 @@ render = ["dep:syna-render"]
 wgpu = ["render", "dep:syna-wgpu"]
 
 [dependencies]
+syna-components.workspace = true
 syna-contracts.workspace = true
 syna-headless = { workspace = true, optional = true }
 syna-l10n.workspace = true

@@ -558,8 +558,20 @@ impl MarkdownView {
         request: Request,
         clipboard: &mut dyn Clipboard,
     ) -> Option<String> {
+        match self.route_access(ui, request, clipboard) {
+            syna::components::AccessResult::Open(url) => Some(url),
+            _ => None,
+        }
+    }
+    pub(super) fn route_access(
+        &mut self,
+        ui: &mut Ui,
+        request: Request,
+        clipboard: &mut dyn Clipboard,
+    ) -> syna::components::AccessResult {
+        use syna::components::AccessResult;
         if request.owner != self.root() || !ui.world.contains(self.root()) {
-            return None;
+            return AccessResult::Unhandled;
         }
         let id = request.target;
         let action = request.action;
@@ -570,8 +582,9 @@ impl MarkdownView {
             if let Some(edit) = request.into_edit(|position| self.accessible_caret(position)) {
                 self.focus(ui);
                 self.command(ui, Command::Custom(edit), clipboard);
+                return AccessResult::Handled;
             }
-            return None;
+            return AccessResult::Unhandled;
         }
 
         if !self.editing()
@@ -584,7 +597,7 @@ impl MarkdownView {
                 self.reading_focus = Some(cell_text(id));
             }
             self.reveal_cell(ui, key, index);
-            return None;
+            return AccessResult::Handled;
         }
         match (id, action) {
             (_, Action::Focus) if id == self.document_id() => {
@@ -603,6 +616,8 @@ impl MarkdownView {
                     if top < 0. || top >= f64::from(self.viewport.height) {
                         self.scroll(top as f32);
                     }
+                } else {
+                    return AccessResult::Unhandled;
                 }
             }
             (_, Action::ScrollDown | Action::ScrollUp) if id == self.document_id() => {
@@ -620,12 +635,15 @@ impl MarkdownView {
                     let index = (id.0 & CELL_MASK) as usize;
                     if id == link_id(self.key(block), index) && self.select_link(block, index) {
                         self.focus(ui);
-                        return self.destination().map(str::to_owned);
+                        return self.destination().map_or(AccessResult::Unhandled, |url| {
+                            AccessResult::Open(url.to_owned())
+                        });
                     }
                 }
+                return AccessResult::Unhandled;
             }
-            _ => {}
+            _ => return AccessResult::Unhandled,
         }
-        None
+        AccessResult::Handled
     }
 }

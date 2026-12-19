@@ -80,6 +80,66 @@ Run `cargo test -p syna-text-field` to exercise this example and the
 [two-instance tests](../crates/syna-text-field/tests/fields.rs). Remove each
 instance first in turn, inspect subscriptions and reject actions for old roots.
 
+## Optional capabilities
+
+Implement `syna::components::Owner` on a component that offers services.
+Return its live ECS root. Implement only the traits the component supports.
+Register them once at mount, as in the [field](../crates/syna-text-field/src/services.rs)
+and [Markdown view](../crates/syna-markdown-view/src/services.rs).
+
+```rust
+# use syna::{edit::Edit, prelude::*};
+# fn register(ui: &mut Ui, field: &syna_text_field::MountedField) {
+Registration::new(ui, field)
+    .accessible()
+    .focusable()
+    .editable()
+    .ime_target()
+    .command_target::<Edit>();
+# }
+```
+
+Each registration attaches a separate `Capability<dyn Trait>` ECS component
+to that root. It stores functions that borrow the correct concrete instance
+and check its owner. The editor keeps its draft, selection and history.
+A missing registration returns `None`. An unsupported registration fails
+to compile. An application can add its own trait with `Expose<dyn MyTrait>`
+and `provide::<dyn MyTrait>()` without changing the existing traits.
+
+For imperative components, borrow the instances for the duration of a request.
+Declarative screens supply the same router through `screen.services()`.
+
+```rust
+# use syna::{edit::{Edit, Clipboard}, components::Owner, prelude::*};
+# fn paste(mut ui: Ui, mut notes: syna_text_field::MountedField, mut document: impl Owner) {
+# let mut clipboard = syna::headless::MemoryClipboard::default();
+let owner = notes.root();
+let mut services = Services::default();
+services.add(&mut notes);
+services.add(&mut document);
+if services.focus(&mut ui, owner) {
+    services.dispatch(&mut ui, owner, Command::<Edit>::Paste, &mut clipboard);
+}
+# }
+```
+
+- Commands start at the target, then follow logical parents until handled or
+  disabled. The application maps keys and decides what commit and cancel mean.
+- Keep the original owner for delayed IME, focus and accessibility requests.
+  Cancel preedit on focus loss. Discard transient composition on removal.
+  The application chooses where to restore focus.
+- For accessibility, supply the previous window when requesting subtrees.
+  Handle `AccessResult::Open` according to the application's link policy.
+- Implement `AfterLayout` for a viewport that depends on its parent's slot.
+  Update the visible content and return `true` only if geometry changed.
+  Keep animation sampling in the normal update. An imperative host can call
+  `services.update_frame(&mut ui, bounds, frame)` after ticking its components.
+
+Drop router borrows before changing the hierarchy. Unmounting the owner
+removes its registrations with the rest of the subtree. Rebuild the router
+for the next operation. [Lifecycle tests](../examples/declarative/src/tests/services.rs)
+exercise removal, replacement and adding an application-specific capability.
+
 ## Build a specialized editor
 
 Use `syna::edit::Editor` for a plain draft. When an application already owns storage,

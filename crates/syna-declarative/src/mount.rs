@@ -1,9 +1,29 @@
 use super::*;
 use compile::{Key, Kind, Plan};
-use syna::{a11y::Subtree, animation::Timing};
+use syna::{
+    a11y::{Subtree, Window},
+    animation::Timing,
+    components::{self, Accessible},
+    core::{FrameStats, UpdateError},
+};
 use syna_text_field::{MountedField, TextField};
 use syntax::{Diagnostic, Document, Expr};
 use template::{Model, message};
+
+#[derive(Debug)]
+pub enum FrameError {
+    Binding(Diagnostic),
+    Layout(UpdateError),
+}
+impl ::core::fmt::Display for FrameError {
+    fn fmt(&self, formatter: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        match self {
+            Self::Binding(error) => write!(formatter, "{error}"),
+            Self::Layout(error) => write!(formatter, "layout update failed: {error:?}"),
+        }
+    }
+}
+impl ::core::error::Error for FrameError {}
 
 pub struct Screen<'a, C> {
     registry: &'a Registry<C>,
@@ -76,6 +96,19 @@ impl Mounted {
         }
     }
     fn update(&mut self, ui: &mut Ui, frame: &mut Frame) {
+        if ui.input().focus() != Some(self.root) {
+            let instance: Option<&mut dyn ::core::any::Any> = match &mut self.control {
+                Control::Field(field, _) => Some(field.as_mut()),
+                Control::Custom(instance, _) => Some(instance.as_mut()),
+                Control::Plain => None,
+            };
+            if let Some(instance) = instance
+                && let Some(target) =
+                    components::lookup_mut::<dyn components::ImeTarget>(ui, self.root, instance)
+            {
+                target.cancel_ime(ui);
+            }
+        }
         match &mut self.control {
             Control::Field(field, size) => field.update(ui, *size),
             Control::Custom(instance, properties) => instance.update(ui, properties, frame),
@@ -85,14 +118,30 @@ impl Mounted {
             child.update(ui, frame);
         }
     }
-    fn providers(&self, ui: &Ui, output: &mut Vec<Subtree>) {
-        if let Control::Field(field, _) = &self.control
-            && let Some(provider) = field.accessibility(ui)
+    fn services<'a>(&'a mut self, services: &mut Services<'a>) {
+        match &mut self.control {
+            Control::Field(field, _) => services.add(field.as_mut()),
+            Control::Custom(instance, _) => services.include(self.root, instance.as_mut()),
+            Control::Plain => {}
+        }
+        for child in &mut self.children {
+            child.services(services)
+        }
+    }
+    fn providers(&self, ui: &Ui, previous: Option<&Window>, output: &mut Vec<Subtree>) {
+        let instance: Option<&dyn ::core::any::Any> = match &self.control {
+            Control::Field(field, _) => Some(field.as_ref()),
+            Control::Custom(instance, _) => Some(instance.as_ref()),
+            Control::Plain => None,
+        };
+        if let Some(instance) = instance
+            && let Some(provider) = components::lookup::<dyn Accessible>(ui, self.root, instance)
+            && let Some(tree) = provider.subtree(ui, previous)
         {
-            output.push(provider);
+            output.push(tree);
         }
         for child in &self.children {
-            child.providers(ui, output);
+            child.providers(ui, previous, output);
         }
     }
     fn route(&self, target: Entity, event: &str) -> Option<&(String, Vec<Expr>)> {
@@ -461,10 +510,36 @@ impl<C> Screen<'_, C> {
             root.update(ui, frame)
         }
     }
+    /// Borrow live services for the duration of a request or layout pass.
+    pub fn services(&mut self) -> Services<'_> {
+        let mut services = Services::default();
+        if let Some(root) = &mut self.root {
+            root.services(&mut services)
+        }
+        services
+    }
+    /// For explicit scheduling, pass this to Ui::update_frame_with_layout.
+    pub fn after_layout(&mut self, ui: &mut Ui) -> Result<bool, UpdateError> {
+        self.services().after_layout(ui)
+    }
+    /// Run one component tick, then publish the final geometry for this frame.
+    pub fn update_frame(
+        &mut self,
+        ui: &mut Ui,
+        bounds: Rect,
+        mut frame: Frame,
+    ) -> Result<FrameStats, FrameError> {
+        self.update(ui, &mut frame).map_err(FrameError::Binding)?;
+        ui.update_frame_with_layout(bounds, frame, |ui| self.after_layout(ui))
+            .map_err(FrameError::Layout)
+    }
     pub fn providers(&self, ui: &Ui) -> Vec<Subtree> {
+        self.providers_for(ui, None)
+    }
+    pub fn providers_for(&self, ui: &Ui, previous: Option<&Window>) -> Vec<Subtree> {
         let mut providers = Vec::new();
         if let Some(root) = &self.root {
-            root.providers(ui, &mut providers)
+            root.providers(ui, previous, &mut providers)
         }
         providers
     }

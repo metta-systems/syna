@@ -32,6 +32,8 @@ pub struct FrameStats {
     pub cache_hits: usize,
     pub arranged: usize,
     pub arrangement_batches: usize,
+    /// Additional layout runs requested by component allocation changes.
+    pub component_passes: usize,
     pub next_deadline: Option<Duration>,
 }
 

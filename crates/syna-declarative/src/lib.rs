@@ -4,7 +4,7 @@ mod compile;
 mod layouts;
 mod mount;
 pub use layouts::LayoutComponent;
-pub use mount::Screen;
+pub use mount::{FrameError, Screen};
 pub use syna_contracts::{ComponentContract, Descriptor, Kind as Type};
 pub use syna_syntax as syntax;
 

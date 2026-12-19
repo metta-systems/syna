@@ -1,4 +1,5 @@
 #![doc = include_str!("../../../doc/component-authoring.md")]
+mod services;
 use syna::{
     a11y::{self, Request, Subtree},
     edit::{Clipboard, Edit, Editor, Lines, Operation, Outcome},
@@ -119,6 +120,12 @@ impl TextField {
             reveal: true,
             focused: false,
         };
+        Registration::new(ui, &mounted)
+            .accessible()
+            .focusable()
+            .editable()
+            .ime_target()
+            .command_target::<Edit>();
         mounted.update(ui, size);
         Some(mounted)
     }
