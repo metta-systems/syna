@@ -19,3 +19,6 @@ msg-last-edited-by-author-c4f5f2c7cd11cbb9 = Última edición de { $author }
 msg-editing-in-memory-esc-to-47c40033367ff30e = Edición en memoria  ·  Esc para ver
 msg-reading-room-d8300d0accc94073 = Sala de lectura
 msg-reading-room-f2-to-edit-dee96ccfec4ced37 = Sala de lectura  ·  F2 para editar
+msg-find-8f19c5e1a9e0c87f = Buscar
+msg-find-in-document-56542ced1936f4cb = Buscar en el documento
+msg-no-match-13527f61ed5240c8 = Sin resultados

@@ -3,7 +3,7 @@
 extern crate alloc;
 use alloc::{boxed::Box, collections::BTreeMap, string::String, vec::Vec};
 use syna_core::{Entity, Rect, World};
-use syna_edit::UnicodeSegmentation;
+use syna_edit::{Caret, Edit, UnicodeSegmentation};
 
 /// Screen reader status is independent of whether a client requested the tree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -85,6 +85,26 @@ pub struct Request {
     pub target: NodeId,
     pub action: Action,
     pub data: Option<ActionData>,
+}
+
+impl Request {
+    /// Decode a routed text action after checking the owner, target and allowed
+    /// actions. Each component maps its own run IDs to source carets.
+    pub fn into_edit(self, caret: impl Fn(TextPosition) -> Option<Caret>) -> Option<Edit> {
+        match (self.action, self.data) {
+            (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
+                Some(Edit::Select {
+                    anchor: caret(selection.anchor)?,
+                    focus: caret(selection.focus)?,
+                })
+            }
+            (Action::SetValue, Some(ActionData::Value(text))) => Some(Edit::SetValue(text.into())),
+            (Action::ReplaceSelectedText, Some(ActionData::Value(text))) => {
+                Some(Edit::Insert(text.into()))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

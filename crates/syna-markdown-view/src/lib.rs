@@ -4,14 +4,16 @@ mod accessibility;
 mod editing;
 mod projection;
 mod table;
-use alloc::collections::{BTreeMap, VecDeque};
+use alloc::collections::BTreeMap;
 use core::ops::Range;
 use table::{Shape, TableLayout};
 
 use editing::Snapshot;
 use syna::{
     core::Decorations,
-    edit::{Caret, Shaped},
+    edit::{
+        Caret, Change, Composition, History, Selection, Shaped, next_boundary, previous_boundary,
+    },
     prelude::*,
     text::{FaceStyle, StyledRange},
 };
@@ -141,10 +143,9 @@ pub struct MarkdownView {
     next: u64,
     headings: Vec<(usize, f64)>,
     state: Snapshot,
-    undo: VecDeque<Snapshot>,
-    redo: Vec<Snapshot>,
+    history: History<Snapshot>,
     editing: bool,
-    composition: Option<(String, usize)>,
+    composition: Option<Composition>,
     link: Option<Range<usize>>,
     caret: Option<Rect>,
 }
@@ -169,8 +170,7 @@ impl MarkdownView {
             next: 10,
             headings: vec![],
             state: Snapshot::new(&source),
-            undo: VecDeque::new(),
-            redo: vec![],
+            history: History::default(),
             editing: false,
             composition: None,
             link: None,
@@ -202,8 +202,7 @@ impl MarkdownView {
     pub fn replace(&mut self, ui: &mut Ui, source: String) {
         self.state = Snapshot::new(&source);
         self.reading_focus = None;
-        self.undo.clear();
-        self.redo.clear();
+        self.history = History::default();
         self.link = None;
         self.composition = None;
         self.refresh(ui, false);
@@ -466,11 +465,10 @@ impl MarkdownView {
                 }
                 if show_caret {
                     let mut caret = shaped.caret(focus);
-                    if let Some((text, _)) = &self.composition {
-                        let start = self.state.range().start;
+                    if let Some(composition) = &self.composition {
                         for mut rect in shaped.selection(
-                            Caret::at(projection::display(block, start)),
-                            Caret::at(projection::display(block, start + text.len())),
+                            Caret::at(projection::display(block, composition.range.start)),
+                            Caret::at(projection::display(block, composition.range.end)),
                         ) {
                             rect.y += rect.size.height - 2.;
                             rect.size.height = 2.;

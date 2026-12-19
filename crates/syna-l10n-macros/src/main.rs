@@ -227,6 +227,10 @@ fn checked_in_reader_catalog_matches_the_source() {
             include_str!("../../../examples/markdown-window/src/reader.rs"),
         ),
         (
+            "find.rs",
+            include_str!("../../../examples/markdown-window/src/reader/find.rs"),
+        ),
+        (
             "accessibility.rs",
             include_str!("../../syna-markdown-view/src/accessibility.rs"),
         ),

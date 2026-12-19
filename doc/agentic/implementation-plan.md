@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**Phase 31 is next.** See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–30. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**[Phase 32](#32-declarative-composition-and-identity) is next.** See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–31.1. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -31,11 +31,7 @@ This sequence tracks [TODO.md](../../TODO.md). Agree on public interfaces before
 
 ### 31. Component authoring
 
-Turn the [Markdown view](../../crates/syna-markdown-view/src/lib.rs) and [custom chat rows](../../examples/list-window/src/chat.rs) into a guide for mounting, updating and removing a component. Show placement, inherited styling, localization, commands, accessibility and cleanup. Keep Flutter compatibility in a [later independent adapter](adr/0039-flutter-adapter.md).
-
-**Check** build a small second reusable component using public APIs alone. Mount it twice, edit one instance and unmount it. Verify the survivor’s state and focus, and check for stale subscriptions and actions. A PDF viewer is a candidate follow-up. Editing PDFs requires a separate scope decision.
-
-**After phase 31** audit the examples under [ADR 0044](adr/0044-accessibility-preferences.md). Move shared accessibility behavior into UI components or `syna-a11y`. Leave only application-specific behavior in applications. Check that the same behavior works in two mounts without duplicating it in the host.
+See the [component guide](../component-authoring.md) and [phase 31 checks and ownership audit](plan/31-component-authoring.md). The [phase 31.1 checks](plan/31.1-shared-editing.md) cover an application-defined animated avatar and shared editing primitives for the plain field and Markdown document. Keep [Flutter compatibility](adr/0039-flutter-adapter.md) independent. PDF viewing remains a candidate follow-up. Editing PDFs requires a separate scope decision.
 
 ### 32. Declarative composition and identity
 

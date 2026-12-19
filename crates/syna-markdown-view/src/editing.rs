@@ -6,26 +6,15 @@ use syna::edit::{Clipboard, Edit, Movement, Operation, UnicodeSegmentation};
 pub(super) struct Snapshot {
     rope: Rope,
     words: usize,
-    anchor: Caret,
-    focus: Caret,
+    selection: Selection,
 }
 impl Snapshot {
     pub(super) fn new(source: &str) -> Self {
         Self {
             rope: Rope::from_str(source),
             words: source.unicode_words().count(),
-            anchor: Caret::default(),
-            focus: Caret::default(),
+            selection: Selection::default(),
         }
-    }
-    pub(super) fn range(&self) -> Range<usize> {
-        self.anchor.byte.min(self.focus.byte)..self.anchor.byte.max(self.focus.byte)
-    }
-    fn point(&mut self, caret: Caret, extend: bool) {
-        if !extend {
-            self.anchor = caret;
-        }
-        self.focus = caret;
     }
 }
 
@@ -45,11 +34,13 @@ impl MarkdownView {
         self.composition.is_some()
     }
     pub fn selection(&self) -> (Caret, Caret) {
-        (self.state.anchor, self.state.focus)
+        (self.state.selection.anchor, self.state.selection.focus)
     }
     pub fn display_selection(&self) -> (Caret, Caret) {
-        if let Some((_, cursor)) = &self.composition {
-            let caret = Caret::at(self.state.range().start + cursor);
+        if let Some(composition) = &self.composition {
+            let caret = composition
+                .cursor
+                .map_or_else(|| Caret::at(composition.range.end), |cursor| cursor.focus);
             (caret, caret)
         } else {
             self.selection()
@@ -72,8 +63,11 @@ impl MarkdownView {
     }
     pub(super) fn refresh(&mut self, ui: &mut Ui, reveal: bool) {
         let mut source = self.state.rope.to_string();
-        if let Some((preedit, _)) = &self.composition {
-            source.replace_range(self.state.range(), preedit);
+        if let Some(composition) = &self.composition {
+            source.replace_range(self.state.selection.range(), &composition.text);
+        } else if self.state.selection.range().is_empty() && !self.state.selection.valid(&source) {
+            self.state.selection =
+                Selection::after_splice(&source, self.state.selection.focus.byte);
         }
         let mut parsed = Document::parse(source);
         if self.editing {
@@ -102,15 +96,15 @@ impl MarkdownView {
             .reveal_region(self.keys[index], padding.top + caret.y, caret.size.height);
     }
     fn splice(&mut self, ui: &mut Ui, range: Range<usize>, text: &str) {
-        if range.is_empty() && text.is_empty() {
+        if self.document.source()[range.clone()] == *text {
+            if !range.is_empty() {
+                self.state.selection = Selection::collapsed(Caret::at(range.end));
+                self.refresh(ui, true);
+            }
             return;
         }
-        if self.undo.len() == 100 {
-            self.undo.pop_front();
-        }
-        self.undo.push_back(self.state.clone());
-        self.redo.clear();
-        let collapsed = self.state.range().is_empty();
+        self.history.record(self.state.clone());
+        let collapsed = self.state.selection.range().is_empty();
         let rope = &mut self.state.rope;
         // Words cannot cross line breaks. Recount only the affected lines,
         // including both sides of any join. Undo restores the cached total.
@@ -125,9 +119,11 @@ impl MarkdownView {
         rope.remove(start..rope.byte_to_char(range.end));
         rope.insert(start, text);
         self.state.words = self.state.words - removed + count(rope, end - range.len() + text.len());
-        self.state.point(Caret::at(range.start + text.len()), false);
+        self.state.selection = Selection::collapsed(Caret::at(range.start + text.len()));
         let index = projection::active(&self.document, range.start);
         if collapsed && self.document.edit_prose(index, range, text) {
+            self.state.selection =
+                Selection::after_splice(self.document.source(), self.state.selection.focus.byte);
             let block = &self.document.blocks[index];
             let key = self.keys[index];
             if let Some(row) = self.list.mounted(key) {
@@ -157,11 +153,7 @@ impl MarkdownView {
         if !self.editing || ui.input().focus() != Some(self.root()) {
             return;
         }
-        let end = cursor.map_or(text.len(), |(_, end)| end);
-        if !text.is_char_boundary(end) {
-            return;
-        }
-        self.composition = (!text.is_empty()).then_some((text, end));
+        self.composition = Composition::new(self.state.selection, &text, cursor, None);
         self.refresh(ui, true);
     }
     pub fn commit_ime(&mut self, ui: &mut Ui, text: &str) {
@@ -174,23 +166,11 @@ impl MarkdownView {
         if text.is_empty() {
             self.refresh(ui, true);
         } else {
-            self.splice(ui, self.state.range(), text);
+            self.splice(ui, self.state.selection.range(), text);
         }
     }
-    fn previous(&self, byte: usize) -> usize {
-        self.document.source()[..byte]
-            .grapheme_indices(true)
-            .next_back()
-            .map_or(0, |(index, _)| index)
-    }
-    fn next(&self, byte: usize) -> usize {
-        byte + self.document.source()[byte..]
-            .graphemes(true)
-            .next()
-            .map_or(0, str::len)
-    }
     fn moved(&self, ui: &mut Ui, direction: Movement, extend: bool) -> Caret {
-        let byte = self.state.focus.byte;
+        let byte = self.state.selection.focus.byte;
         let index = projection::active(&self.document, byte);
         let Some(block) = self.document.blocks.get(index) else {
             return Caret::default();
@@ -214,9 +194,9 @@ impl MarkdownView {
         }
         if self.editing && matches!(direction, Movement::Left | Movement::Right) {
             return Caret::at(if backward {
-                self.previous(byte)
+                previous_boundary(self.document.source(), byte)
             } else {
-                self.next(byte)
+                next_boundary(self.document.source(), byte)
             });
         }
         let adjacent = if backward {
@@ -240,13 +220,10 @@ impl MarkdownView {
             };
             return Caret::at(projection::source(other, position, backward));
         }
-        self.state.focus
+        self.state.selection.focus
     }
     fn copied(&self) -> String {
-        let range = self.state.range();
-        if self.editing {
-            return self.document.source()[range].to_owned();
-        }
+        let range = self.state.selection.range();
         self.document
             .blocks
             .iter()
@@ -279,81 +256,49 @@ impl MarkdownView {
         self.reading_focus = None;
         self.semantic_revision += 1;
         self.link = None;
-        let mut range = self.state.range();
-        match command {
-            Command::Copy | Command::Cut if !range.is_empty() => {
-                if command == Command::Cut && !self.editing || !clipboard.write(&self.copied()) {
-                    return false;
-                }
-                if command == Command::Cut {
-                    self.splice(ui, range, "");
-                }
-                return true;
-            }
-            Command::SelectAll => {
-                self.state.anchor = Caret::default();
-                self.state.focus = Caret::at(self.state.rope.len_bytes());
-            }
-            Command::Custom(Edit::Select { anchor, focus }) => {
-                if [anchor, focus]
-                    .iter()
-                    .any(|caret| !self.document.source().is_char_boundary(caret.byte))
-                {
-                    return false;
-                }
-                self.state.anchor = anchor;
-                self.state.focus = focus;
-            }
+        let command = match command {
             Command::Custom(Edit::Move { direction, extend }) => {
-                self.state.point(self.moved(ui, direction, extend), extend)
+                let caret = self.moved(ui, direction, extend);
+                self.state
+                    .selection
+                    .point(self.document.source(), caret, extend);
+                None
             }
-            Command::Undo if self.editing => {
-                let Some(previous) = self.undo.pop_back() else {
-                    return false;
-                };
-                self.redo
-                    .push(core::mem::replace(&mut self.state, previous));
+            Command::Copy if !self.editing => {
+                return !self.state.selection.range().is_empty() && clipboard.write(&self.copied());
             }
-            Command::Redo if self.editing => {
-                let Some(next) = self.redo.pop() else {
-                    return false;
-                };
-                self.undo
-                    .push_back(core::mem::replace(&mut self.state, next));
-            }
+            Command::SelectAll | Command::Custom(Edit::Select { .. }) => Some(command),
             _ if !self.editing => return false,
-            command => {
-                let text = match command {
-                    Command::Paste => {
-                        let Some(text) = clipboard.read() else {
-                            return false;
-                        };
-                        text
+            Command::Custom(Edit::Newline) if self.document.source().contains("\r\n") => {
+                Some(Command::Custom(Edit::Insert("\r\n".into())))
+            }
+            command => Some(command),
+        };
+        if let Some(command) = command {
+            let Ok(change) =
+                self.state
+                    .selection
+                    .resolve(self.document.source(), command, clipboard)
+            else {
+                return false;
+            };
+            match change {
+                Change::Copied => return true,
+                Change::Select(selection) => self.state.selection = selection,
+                Change::Undo => {
+                    if !self.history.undo(&mut self.state) {
+                        return false;
                     }
-                    Command::Custom(Edit::Insert(text)) => text,
-                    Command::Custom(Edit::Newline) => {
-                        if self.document.source().contains("\r\n") {
-                            "\r\n".into()
-                        } else {
-                            "\n".into()
-                        }
+                }
+                Change::Redo => {
+                    if !self.history.redo(&mut self.state) {
+                        return false;
                     }
-                    Command::Delete => {
-                        if range.is_empty() {
-                            range.end = self.next(range.end);
-                        }
-                        String::new()
-                    }
-                    Command::Custom(Edit::Backspace) => {
-                        if range.is_empty() {
-                            range.start = self.previous(range.start);
-                        }
-                        String::new()
-                    }
-                    _ => return false,
-                };
-                self.splice(ui, range, &text);
-                return true;
+                }
+                Change::Replace { range, text } => {
+                    self.splice(ui, range, &text);
+                    return true;
+                }
             }
         }
         if self.editing {
@@ -386,7 +331,8 @@ impl MarkdownView {
         let x = point[0] - padding.left;
         let y = point[1] - self.list.row_top(key).unwrap() as f32 - padding.top;
         let hit = shaped.hit(x, y);
-        self.state.point(
+        self.state.selection.point(
+            self.document.source(),
             Caret {
                 byte: projection::source(block, hit.byte, hit.upstream),
                 ..hit

@@ -1,3 +1,4 @@
+mod find;
 #[cfg(feature = "headless")]
 mod headless;
 mod navigation;
@@ -143,7 +144,10 @@ pub struct Reader {
     toggle: Container,
     caption: Entity,
     status: Container,
-    words: LabelHandle,
+    controls: Container,
+    find: Option<find::Find>,
+    status_labels: Option<(LabelHandle, LabelHandle)>,
+    gender: String,
     last_count: usize,
     language: usize,
     catalogs: [Option<Arc<syna::l10n::Catalog>>; LANGUAGES.len()],
@@ -242,7 +246,7 @@ impl Reader {
         );
         let last_count = view.word_count();
         let words = status.localized_label(&mut ui, word_count_message(last_count));
-        status.localized_label(&mut ui, editor_message(gender));
+        let credit = status.localized_label(&mut ui, editor_message(gender));
         ui.world.set_style(status.0, TextStyle::SIZE, 13.).unwrap();
         ui.world
             .bind(status.0, TextStyle::COLOR, move |context| {
@@ -269,7 +273,10 @@ impl Reader {
             toggle,
             caption,
             status,
-            words,
+            controls,
+            find: None,
+            status_labels: Some((words, credit)),
+            gender: gender.to_owned(),
             last_count,
             language: 0,
             catalogs: Default::default(),
@@ -424,7 +431,7 @@ impl Reader {
         self.view.set_editing(&mut self.ui, !self.view.editing());
     }
     pub fn activate(&mut self) {
-        if self.view.reading_focused() {
+        if self.find_focused() || self.view.reading_focused() {
             return;
         }
         let Some(url) = self.view.destination() else {
@@ -451,6 +458,14 @@ impl Reader {
         if self.rtl() { 0. } else { self.side }
     }
     pub fn drag(&mut self, point: [f32; 2], extend: bool) {
+        if extend
+            && let Some(find) = &mut self.find
+            && find.field.focused(&self.ui)
+        {
+            find.field
+                .point(&mut self.ui, point, true, self.clipboard.as_mut());
+            return;
+        }
         if extend && point[1] < 0. {
             self.scroll(-20.);
         }
@@ -665,6 +680,13 @@ impl Reader {
         })
     }
     pub fn click(&mut self, point: [f32; 2]) -> bool {
+        if let Some(find) = &mut self.find
+            && find
+                .field
+                .point(&mut self.ui, point, false, self.clipboard.as_mut())
+        {
+            return true;
+        }
         let target = [self.theme_button, self.type_button, self.button]
             .into_iter()
             .find(|part| self.ui.input().contains_point(part.0, point))
@@ -725,11 +747,14 @@ impl Reader {
         self.view.update(&mut self.ui).unwrap();
         let colors = Colors::resolve(&self.ui.world, self.root.0);
         self.style_chrome(colors);
+        self.layout_find(colors);
         self.update_outline(colors);
         let count = self.view.word_count();
         if self.last_count != count {
             self.last_count = count;
-            self.ui.bind_message(self.words, word_count_message(count));
+            if let Some((words, _)) = self.status_labels {
+                self.ui.bind_message(words, word_count_message(count));
+            }
         }
         if self.caption_editing != self.view.editing() {
             self.caption_editing = self.view.editing();
@@ -755,6 +780,7 @@ impl Reader {
         if self.extractor.scene().epoch == 0 {
             self.view.focus(&mut self.ui);
         }
+        self.focus_new_find();
         let transaction = self
             .extractor
             .extract_at(&self.ui.world, &self.ui.layout, &stats, now, reduced)
@@ -856,7 +882,11 @@ impl Reader {
             .collect::<Vec<_>>();
         (
             localized(tr!("Reading room")),
-            controls.into_iter().chain(outline),
+            controls.into_iter().chain(outline).chain(
+                self.find
+                    .as_ref()
+                    .and_then(|find| find.field.accessibility(&self.ui)),
+            ),
         )
     }
     pub fn accessibility(&mut self, scale: f64) -> Update {
@@ -876,6 +906,13 @@ impl Reader {
 
     pub fn dispatch_access(&mut self, request: Request) {
         let owner = request.owner;
+        if let Some(find) = &mut self.find
+            && owner == find.field.root()
+        {
+            find.field
+                .accessible_request(&mut self.ui, request, self.clipboard.as_mut());
+            return;
+        }
         if owner == self.view.root() {
             if self
                 .view
@@ -1758,7 +1795,11 @@ mod editing_tests {
         reader.frame();
         assert_eq!(reader.view.word_count(), 3);
         assert_eq!(
-            reader.ui.semantics(reader.words.0).unwrap().name,
+            reader
+                .ui
+                .semantics(reader.status_labels.unwrap().0.0)
+                .unwrap()
+                .name,
             "\u{2068}3\u{2069} words"
         );
     }

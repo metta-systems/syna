@@ -2,8 +2,10 @@
 //! The owner decides how to persist a commit or discard a cancelled draft.
 #![no_std]
 extern crate alloc;
-use alloc::{borrow::Cow, collections::VecDeque, string::String};
+mod session;
+use alloc::{borrow::Cow, string::String};
 use core::ops::Range;
+pub use session::*;
 pub use syna_commands::{Command, Status};
 pub use syna_text::{Caret, Movement, Shaped};
 pub use unicode_segmentation::UnicodeSegmentation;
@@ -46,25 +48,17 @@ pub trait Clipboard {
 #[derive(Clone)]
 struct Draft {
     text: String,
-    anchor: Caret,
-    focus: Caret,
-}
-impl Draft {
-    fn range(&self) -> Range<usize> {
-        self.anchor.byte.min(self.focus.byte)..self.anchor.byte.max(self.focus.byte)
-    }
+    selection: Selection,
 }
 struct Preedit {
     display: String,
-    range: Range<usize>,
-    cursor: Option<(Caret, Caret)>,
+    composition: Composition,
 }
 
 pub struct Editor {
     lines: Lines,
     draft: Draft,
-    undo: VecDeque<Draft>,
-    redo: VecDeque<Draft>,
+    history: History<Draft>,
     preedit: Option<Preedit>,
 }
 
@@ -88,11 +82,9 @@ impl Editor {
             lines,
             draft: Draft {
                 text,
-                anchor: focus,
-                focus,
+                selection: Selection::collapsed(focus),
             },
-            undo: VecDeque::new(),
-            redo: VecDeque::new(),
+            history: History::default(),
             preedit: None,
         }
     }
@@ -103,7 +95,7 @@ impl Editor {
         &self.draft.text
     }
     pub fn selection(&self) -> (Caret, Caret) {
-        (self.draft.anchor, self.draft.focus)
+        (self.draft.selection.anchor, self.draft.selection.focus)
     }
     pub fn display(&self) -> &str {
         self.preedit
@@ -112,66 +104,57 @@ impl Editor {
     }
     pub fn display_selection(&self) -> Option<(Caret, Caret)> {
         match &self.preedit {
-            Some(ime) => ime.cursor,
+            Some(ime) => ime
+                .composition
+                .cursor
+                .map(|cursor| (cursor.anchor, cursor.focus)),
             None => Some(self.selection()),
         }
     }
     pub fn composition(&self) -> Option<Range<usize>> {
-        self.preedit.as_ref().map(|ime| ime.range.clone())
+        self.preedit
+            .as_ref()
+            .map(|ime| ime.composition.range.clone())
     }
 
     /// Preedit offsets are UTF-8 bytes relative to the composing string.
     /// Empty preedit clears only the preview, including immediately before an IME commit.
     pub fn preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) {
-        if text.is_empty() {
-            self.preedit = None;
-            return;
-        }
-        let mut display = String::from(self.text());
-        let range = self.draft.range();
-        let preview = normalized(text, self.lines);
-        let cursor = cursor
-            .filter(|&(start, end)| text.is_char_boundary(start) && text.is_char_boundary(end))
-            .map(|(start, end)| {
-                let at =
-                    |offset| Caret::at(range.start + normalized(&text[..offset], self.lines).len());
-                (at(start), at(end))
+        let selection = self.draft.selection;
+        self.preedit =
+            Composition::new(selection, text, cursor, Some(self.lines)).map(|composition| {
+                let mut display = self.draft.text.clone();
+                display.replace_range(selection.range(), &composition.text);
+                Preedit {
+                    display,
+                    composition,
+                }
             });
-        display.replace_range(range.clone(), &preview);
-        self.preedit = Some(Preedit {
-            display,
-            range: range.start..range.start + preview.len(),
-            cursor,
-        });
     }
     pub fn commit_ime(&mut self, text: &str) -> Outcome {
         self.preedit = None;
         if text.is_empty() {
             return Outcome::Unchanged;
         }
-        self.replace(self.draft.range(), text)
+        self.replace(self.draft.selection.range(), text)
     }
 
     pub fn status(&self, command: &Operation) -> Status {
         use Command::*;
-        let selected = !self.draft.range().is_empty();
+        let selected = !self.draft.selection.range().is_empty();
         let enabled = match command {
             Save => return Status::Unhandled,
             Cut | Copy => selected,
-            Undo => !self.undo.is_empty(),
-            Redo => !self.redo.is_empty(),
-            Delete => selected || self.draft.focus.byte < self.text().len(),
-            Custom(Edit::Backspace) => selected || self.draft.focus.byte > 0,
+            Undo => self.history.can_undo(),
+            Redo => self.history.can_redo(),
+            Delete => selected || self.draft.selection.focus.byte < self.text().len(),
+            Custom(Edit::Backspace) => selected || self.draft.selection.focus.byte > 0,
             Custom(Edit::Newline) => self.lines == Lines::Multiple,
-            Custom(Edit::Select { anchor, focus }) => {
-                [anchor.byte, focus.byte].into_iter().all(|index| {
-                    index == self.text().len()
-                        || self
-                            .text()
-                            .grapheme_indices(true)
-                            .any(|(start, _)| start == index)
-                })
+            Custom(Edit::Select { anchor, focus }) => Selection {
+                anchor: *anchor,
+                focus: *focus,
             }
+            .valid(self.text()),
             _ => true,
         };
         if enabled && self.preedit.is_none() {
@@ -185,8 +168,8 @@ impl Editor {
         if self.selection() == (anchor, focus) {
             return Outcome::Unchanged;
         }
-        self.draft.anchor = anchor;
-        self.draft.focus = focus;
+        self.draft.selection.anchor = anchor;
+        self.draft.selection.focus = focus;
         Outcome::Changed
     }
 
@@ -196,21 +179,9 @@ impl Editor {
         if self.text()[range.clone()] == text {
             return self.select(Caret::at(end), Caret::at(end));
         }
-        // Retain a bounded history for short, inline edits.
-        if self.undo.len() == 100 {
-            self.undo.pop_front();
-        }
-        self.undo.push_back(self.draft.clone());
-        self.redo.clear();
+        self.history.record(self.draft.clone());
         self.draft.text.replace_range(range, &text);
-        // Joining two fragments can create a new grapheme across the splice.
-        let end = self
-            .text()
-            .grapheme_indices(true)
-            .map(|(start, _)| start)
-            .find(|&start| start >= end)
-            .unwrap_or(self.text().len());
-        self.select(Caret::at(end), Caret::at(end));
+        self.draft.selection = Selection::after_splice(self.text(), end);
         Outcome::Changed
     }
 
@@ -225,86 +196,39 @@ impl Editor {
         if self.status(&command) != Status::Enabled {
             return Outcome::Unchanged;
         }
-        let mut range = self.draft.range();
-        match command {
-            Save => Outcome::Unchanged,
-            Custom(Edit::Commit) => Outcome::Commit,
-            Custom(Edit::Cancel) => Outcome::Cancel,
-            Custom(Edit::SetValue(value)) => self.replace(0..self.text().len(), &value),
-            Custom(Edit::Insert(text)) => self.replace(range, &text),
-            Custom(Edit::Newline) => self.replace(range, "\n"),
-            Custom(Edit::Select { anchor, focus }) => self.select(anchor, focus),
-            Custom(Edit::Move { .. } | Edit::Point { .. }) => {
-                let Some(shape) = shape else {
-                    return Outcome::Unchanged;
-                };
-                let (anchor, focus) = self.selection();
-                let (next, extend) = match command {
-                    Custom(Edit::Move { direction, extend }) => {
-                        (shape.navigate(anchor, focus, direction, extend), extend)
-                    }
-                    Custom(Edit::Point { x, y, extend }) => (shape.hit(x, y), extend),
-                    _ => unreachable!(),
-                };
-                if !self.text().is_char_boundary(next.byte) {
-                    return Outcome::Unchanged;
+        if matches!(command, Custom(Edit::Move { .. } | Edit::Point { .. })) {
+            let Some(shape) = shape else {
+                return Outcome::Unchanged;
+            };
+            let (anchor, focus) = self.selection();
+            let (next, extend) = match command {
+                Custom(Edit::Move { direction, extend }) => {
+                    (shape.navigate(anchor, focus, direction, extend), extend)
                 }
-                let mut boundaries = self.text().grapheme_indices(true).map(|(index, _)| index);
-                let byte = if next.byte < focus.byte {
-                    boundaries.rfind(|&index| index <= next.byte).unwrap_or(0)
-                } else {
-                    boundaries
-                        .find(|&index| index >= next.byte)
-                        .unwrap_or(self.text().len())
-                };
-                let next = Caret { byte, ..next };
-                self.select(if extend { anchor } else { next }, next)
-            }
-            SelectAll => self.select(Caret::at(0), Caret::at(self.text().len())),
-            Custom(Edit::Backspace) | Delete => {
-                if range.is_empty() {
-                    if command == Delete {
-                        range.end += self.text()[range.start..]
-                            .graphemes(true)
-                            .next()
-                            .unwrap()
-                            .len();
-                    } else {
-                        range.start = self.text()[..range.end]
-                            .grapheme_indices(true)
-                            .next_back()
-                            .unwrap()
-                            .0;
-                    }
-                }
-                self.replace(range, "")
-            }
-            Undo | Redo => {
-                let (source, destination) = if command == Undo {
-                    (&mut self.undo, &mut self.redo)
-                } else {
-                    (&mut self.redo, &mut self.undo)
-                };
-                destination.push_back(core::mem::replace(
-                    &mut self.draft,
-                    source.pop_back().unwrap(),
-                ));
+                Custom(Edit::Point { x, y, extend }) => (shape.hit(x, y), extend),
+                _ => unreachable!(),
+            };
+            let mut selection = self.draft.selection;
+            selection.point(self.text(), next, extend);
+            return self.select(selection.anchor, selection.focus);
+        }
+        match self
+            .draft
+            .selection
+            .resolve(self.text(), command, clipboard)
+        {
+            Err(outcome) => outcome,
+            Ok(Change::Select(selection)) => self.select(selection.anchor, selection.focus),
+            Ok(Change::Replace { range, text }) => self.replace(range, &text),
+            Ok(Change::Undo) => {
+                self.history.undo(&mut self.draft);
                 Outcome::Changed
             }
-            Copy | Cut => {
-                if !clipboard.write(&self.text()[range.clone()]) {
-                    return Outcome::ClipboardUnavailable;
-                }
-                if command == Cut {
-                    self.replace(range, "")
-                } else {
-                    Outcome::Unchanged
-                }
+            Ok(Change::Redo) => {
+                self.history.redo(&mut self.draft);
+                Outcome::Changed
             }
-            Paste => match clipboard.read() {
-                Some(text) => self.replace(range, &text),
-                None => Outcome::ClipboardUnavailable,
-            },
+            Ok(Change::Copied) => Outcome::Unchanged,
         }
     }
 }

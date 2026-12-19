@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 31–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 32–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 
@@ -21,6 +21,8 @@ Reviewed 2026-12-18. `just build`, `just clippy` and all-feature Clippy passed. 
 | 28 | [Five-language tests](28-localization.md#host-results) cover source bytes, selection, IME, undo, focus, captions, accessible names, link hits and fresh RTL pixels. [Follow-up checks](28-localization.md#localization-follow-up) cover shaping, two views, RTL navigation, Tamil editing and chat. [External verification](../implementation-plan.md#28-localization) remains open. |
 | 29 | [Counter and chat](29-headless-runner.md#verification) match across fresh runs. Tree and pixel differences have focused regression tests. |
 | 30 and 30.1 | [Portable preferences](30.1-accessibility-preferences.md) drive document reading. [Keyboard replays](30-keyboard-navigation.md#verification) cover reader and chat. Native speech remains open. |
+| 31 | [Field tests](../../../crates/syna-text-field/tests/fields.rs) cover two mounts, focus, history, stale subscriptions and delayed actions. The [guide](../../component-authoring.md) runs as a doctest. |
+| 31.1 | [Shared editing](31.1-shared-editing.md) compares field and Markdown source edits. Chat mounts its own avatar under independent layout parents. |
 
 ## Host phase records
 
@@ -61,6 +63,8 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [29. Headless runner](29-headless-runner.md#verification) | Verify counter and chat scripts with `just headless` |
 | [30. Keyboard navigation](30-keyboard-navigation.md) | Traverse links, outline, controls, editor and chat menu |
 | [30.1. Accessibility preferences](30.1-accessibility-preferences.md) | Read and override screen reader state independently for each UI |
+| [31. Component authoring](31-component-authoring.md) | Reuse an editable field in a recycled row and a standalone control |
+| [31.1. Shared editing](31.1-shared-editing.md) | Build application components by composition or from public editing primitives |
 
 ## Decisions
 

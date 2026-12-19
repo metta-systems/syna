@@ -53,7 +53,7 @@ fn application_selects_enter_binding_independently_of_line_policy() {
     );
     chat.edit(document_enter);
     assert_eq!(
-        chat.session.as_ref().unwrap().editor.text(),
+        chat.session.as_ref().unwrap().field.editor().text(),
         "first\nsecond\n"
     );
     enter(&mut chat, ModifiersState::default());
@@ -73,7 +73,7 @@ fn ime_and_recycling_preserve_the_draft_and_cancel_restores_original() {
     assert!(chat.session.is_some());
     ime(&mut chat, Ime::Preedit("".into(), None));
     ime(&mut chat, Ime::Commit("仮".into()));
-    assert_eq!(chat.session.as_ref().unwrap().editor.text(), "仮");
+    assert_eq!(chat.session.as_ref().unwrap().field.editor().text(), "仮");
     chat.frame(Duration::ZERO);
     chat.action(ListAction::Scroll(2500.));
     chat.frame(Duration::ZERO);
@@ -83,7 +83,7 @@ fn ime_and_recycling_preserve_the_draft_and_cancel_restores_original() {
     chat.frame(Duration::ZERO);
     let session = chat.session.as_ref().unwrap();
     assert_ne!(session.label, Some(first));
-    assert_eq!(session.editor.selection().1.byte, 3);
+    assert_eq!(session.field.editor().selection().1.byte, 3);
     assert_eq!(
         chat.ui
             .layout
@@ -119,7 +119,7 @@ fn shaping_matches_painted_mixed_text_after_reflow_and_pointer_selection() {
         .paragraph
         .as_ref()
         .unwrap();
-    assert_eq!(painted, &session.view.shape.paragraph);
+    assert_eq!(painted, &session.field.view().shape.paragraph);
     assert!(painted.lines.len() > 1);
     let bounds = chat.editor_bounds().unwrap();
     let start = [bounds.x + 1., bounds.y + 4.];
@@ -128,12 +128,15 @@ fn shaping_matches_painted_mixed_text_after_reflow_and_pointer_selection() {
     chat.edit_pointer(start, Some(false), false);
     chat.frame(Duration::ZERO);
     let session = chat.session.as_ref().unwrap();
-    assert_ne!(session.editor.selection().0, session.editor.selection().1);
-    assert!(session.view.decorations.marks.len() > 1);
+    assert_ne!(
+        session.field.editor().selection().0,
+        session.field.editor().selection().1
+    );
+    assert!(session.field.view().decorations.marks.len() > 1);
     chat.edit(Command::SelectAll);
     chat.edit(Command::Delete);
     chat.frame(Duration::ZERO);
-    assert_eq!(chat.session.as_ref().unwrap().editor.text(), "");
+    assert_eq!(chat.session.as_ref().unwrap().field.editor().text(), "");
     assert!(chat.caret_bounds().unwrap().size.height > 0.);
 }
 
@@ -188,7 +191,7 @@ fn accessible_runs_round_trip_graphemes_and_reject_old_sessions() {
     );
     chat.frame(Duration::ZERO);
     assert_eq!(
-        chat.session.as_ref().unwrap().editor.text(),
+        chat.session.as_ref().unwrap().field.editor().text(),
         "OK שלום\nnext"
     );
     chat.edit(Custom(Edit::Cancel));
@@ -205,7 +208,10 @@ fn accessible_runs_round_trip_graphemes_and_reject_old_sessions() {
         Action::SetValue,
         Some(ActionData::Value("stale".into())),
     );
-    assert_ne!(chat.session.as_ref().unwrap().editor.text(), "stale");
+    assert_ne!(
+        chat.session.as_ref().unwrap().field.editor().text(),
+        "stale"
+    );
 }
 
 #[test]
@@ -255,7 +261,10 @@ fn deletion_and_remount_keep_edits_scoped_to_one_key() {
     chat.frame(Duration::ZERO);
     chat.run_command(Command::Custom(chat::menu::MessageCommand::Edit));
     chat.frame(Duration::ZERO);
-    assert_eq!(chat.session.as_ref().unwrap().editor.text(), "my revision");
+    assert_eq!(
+        chat.session.as_ref().unwrap().field.editor().text(),
+        "my revision"
+    );
     chat.context_for(0);
     chat.frame(Duration::ZERO);
     chat.run_command(Command::Delete);
@@ -274,13 +283,16 @@ fn visual_navigation_and_focus_loss_preserve_graphemes() {
         None,
         ModifiersState::SHIFT,
     );
-    let (anchor, focus) = chat.session.as_ref().unwrap().editor.selection();
+    let (anchor, focus) = chat.session.as_ref().unwrap().field.editor().selection();
     assert_eq!(anchor.byte, "A👩‍💻".len());
     assert_eq!(focus.byte, 1);
     ime(&mut chat, Ime::Preedit("か".into(), Some((3, 3))));
     chat.window_focus(false, Duration::ZERO);
     chat.frame(Duration::ZERO);
-    assert_eq!(chat.session.as_ref().unwrap().editor.display(), "A👩‍💻");
+    assert_eq!(
+        chat.session.as_ref().unwrap().field.editor().display(),
+        "A👩‍💻"
+    );
     chat.window_focus(true, Duration::ZERO);
     edit_key(
         &mut chat,
@@ -288,7 +300,7 @@ fn visual_navigation_and_focus_loss_preserve_graphemes() {
         None,
         ModifiersState::default(),
     );
-    assert_eq!(chat.session.as_ref().unwrap().editor.text(), "A");
+    assert_eq!(chat.session.as_ref().unwrap().field.editor().text(), "A");
 }
 
 #[test]
@@ -319,7 +331,7 @@ fn check_mark_emoji_has_ink_in_the_painted_message() {
     let paragraph = label.paragraph.as_ref().unwrap();
     assert_eq!(paragraph.missing, 0);
     assert!(paragraph.ink.is_some());
-    assert_eq!(paragraph, &session.view.shape.paragraph);
+    assert_eq!(paragraph, &session.field.view().shape.paragraph);
 }
 
 #[test]
@@ -363,9 +375,19 @@ fn transformed_editor_projects_runs_caret_and_selection_after_scrolling() {
     check(field.bounds().unwrap().x0 as f32, bounds.x * 1.5);
     check(line.bounds().unwrap().y0 as f32, bounds.y * 1.5);
     chat.edit_pointer([bounds.x + 1., bounds.y + 2.], Some(true), false);
-    assert_eq!(chat.session.as_ref().unwrap().editor.selection().1.byte, 0);
+    assert_eq!(
+        chat.session
+            .as_ref()
+            .unwrap()
+            .field
+            .editor()
+            .selection()
+            .1
+            .byte,
+        0
+    );
     chat.edit_pointer([bounds.x + 36., bounds.y + 2.], None, false);
-    let selection = chat.session.as_ref().unwrap().editor.selection();
+    let selection = chat.session.as_ref().unwrap().field.editor().selection();
     assert_ne!(selection.0, selection.1);
     chat.ui
         .world
@@ -375,6 +397,9 @@ fn transformed_editor_projects_runs_caret_and_selection_after_scrolling() {
     assert!(chat.caret_bounds().is_none());
     chat.ui.world.clear(root, PaintStyle::TRANSFORM).unwrap();
     chat.frame(Duration::ZERO);
-    assert_eq!(chat.session.as_ref().unwrap().editor.selection(), selection);
+    assert_eq!(
+        chat.session.as_ref().unwrap().field.editor().selection(),
+        selection
+    );
     assert!(chat.caret_bounds().is_some());
 }

@@ -573,7 +573,7 @@ fn main() {
         assert_eq!(app.chat.list.selected(), Some(99999));
         assert!(app.chat.deadline.is_some());
         assert_eq!(
-            app.chat.session.as_ref().unwrap().editor.text(),
+            app.chat.session.as_ref().unwrap().field.editor().text(),
             "Hello שלום مرحبا"
         );
         assert!(app.chat.caret_bounds().is_some());

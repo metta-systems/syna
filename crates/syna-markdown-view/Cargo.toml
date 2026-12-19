@@ -10,4 +10,5 @@ syna-markdown.workspace = true
 ropey = "1.6.1"
 
 [dev-dependencies]
+syna-text-field.workspace = true
 dejavu = "2.37.0"

@@ -60,7 +60,7 @@ impl Reader {
 
     pub fn key(&mut self, key: &Key, text: Option<&str>, modifiers: ModifiersState, repeat: bool) {
         use NamedKey::*;
-        if self.view.composing() {
+        if self.view.composing() || self.find_key(key, text, modifiers, repeat) {
             return;
         }
         let editing = self.view.editing();

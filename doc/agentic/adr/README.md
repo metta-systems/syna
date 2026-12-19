@@ -46,6 +46,8 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0042 — Shared headless runner](0042-headless-runner.md) — Accepted. Expose typed steps and a file CLI through an optional runner with application adapters.
 - [0043 — Keyboard navigation and reading mode](0043-keyboard-navigation.md) — Accepted. Let Tab leave links and the editor, and use one outline stop.
 - [0044 — Portable accessibility preferences](0044-accessibility-preferences.md) — Accepted. Components own adaptive navigation and applications retain only app-specific behavior.
+- [0045 — Reusable text field](0045-text-field.md) — Accepted. Use a separate public-API component for single-line and multiline editing.
+- [0046 — Application-defined components and shared editing](0046-editing-primitives.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

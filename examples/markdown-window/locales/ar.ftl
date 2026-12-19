@@ -23,3 +23,6 @@ msg-last-edited-by-author-c4f5f2c7cd11cbb9 = آخر تعديل بواسطة { $a
 msg-editing-in-memory-esc-to-47c40033367ff30e = التحرير في الذاكرة  ·  Esc للعرض
 msg-reading-room-d8300d0accc94073 = غرفة القراءة
 msg-reading-room-f2-to-edit-dee96ccfec4ced37 = غرفة القراءة  ·  F2 للتحرير
+msg-find-8f19c5e1a9e0c87f = بحث
+msg-find-in-document-56542ced1936f4cb = بحث في المستند
+msg-no-match-13527f61ed5240c8 = لا توجد نتائج

@@ -28,7 +28,7 @@ impl HeadlessApp for Reader {
                     self.key(&key, None, modifiers, false);
                 }
             }
-            Event::Text(text) if self.editor_focused() => self.key(
+            Event::Text(text) if self.text_input_focused() => self.key(
                 &Key::Character(text.into()),
                 Some(text),
                 ModifiersState::empty(),
@@ -71,6 +71,36 @@ mod tests {
         for step in syna::headless::parse(commands).unwrap() {
             runner.step(&step).unwrap();
         }
+    }
+
+    #[test]
+    fn find_selects_source_and_returns_focus_without_editing() {
+        let mut runner = Runner::new(Reader::with_gender(
+            "# Title\n\nhello hello".into(),
+            "female",
+        ));
+        run(
+            &mut runner,
+            r#"viewport 800 440; key "Ctrl+f"; expect-focus "Find in document"; text "hello"; key Enter"#,
+        );
+        let credit_visible = |runner: &Runner<Reader>| {
+            runner.window().nodes.values().any(|node| {
+                node.value
+                    .as_deref()
+                    .is_some_and(|text| text.contains("Last edited by"))
+            })
+        };
+        assert!(!credit_visible(&runner));
+        assert_eq!(runner.app().view.selection().1.byte, 14);
+        run(&mut runner, "key Enter");
+        assert_eq!(runner.app().view.selection().1.byte, 20);
+        run(&mut runner, "key Enter; key Escape");
+        assert!(credit_visible(&runner));
+        let reader = runner.app();
+        assert_eq!(reader.view.selection().1.byte, 14);
+        assert_eq!(reader.ui.input().focus(), Some(reader.view.root()));
+        assert!(reader.find.is_none());
+        assert_eq!(reader.view.document().source(), "# Title\n\nhello hello");
     }
 
     #[test]

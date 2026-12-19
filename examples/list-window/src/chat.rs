@@ -4,14 +4,11 @@ use alloc::{
 };
 use core::time::Duration;
 use syna::{
-    animation::{Easing, Frame, Timing, Transition},
-    core::Bitmap,
-    extract::Extractor,
-    prelude::*,
-    scene::Transaction,
-    text::Text,
+    animation::Frame, core::Bitmap, extract::Extractor, prelude::*, scene::Transaction, text::Text,
 };
 
+mod avatar;
+use avatar::Avatar;
 mod editing;
 #[cfg(feature = "headless")]
 mod headless;
@@ -100,38 +97,11 @@ fn label(ui: &mut Ui, parent: Container, text: &str, size: f32, color: u32) -> E
 struct MessageRow {
     key: u64,
     photo: Option<Entity>,
-    avatar: Entity,
+    avatar: Avatar,
     title: Entity,
     body: Entity,
-    start: Duration,
 }
 impl Component for MessageRow {}
-fn avatar_progress(frame: &mut Frame, start: Duration, key: u64) -> f32 {
-    const MOTION: Duration = Duration::from_millis(720);
-    let period = MOTION + Duration::from_millis(480 + 60 * (key % 5));
-    // Derive the cycle from elapsed time so missed frames never shift the beat.
-    let elapsed = frame.now.saturating_sub(start);
-    let phase = Duration::from_nanos((elapsed.as_nanos() % period.as_nanos()) as u64);
-    let cycle = if frame.now < start {
-        start
-    } else if phase >= MOTION {
-        frame.now + (period - phase)
-    } else {
-        frame.now - phase
-    };
-    let mut track = Transition::settled(0.);
-    track.retarget(
-        cycle,
-        1.,
-        Timing {
-            duration: MOTION,
-            easing: Easing::Linear,
-            ..Default::default()
-        },
-    );
-    frame.sample(&mut track)
-}
-
 fn photo_height(width: f32) -> f32 {
     ((width - 90.) * 96. / 360.).clamp(64., 220.)
 }
@@ -173,17 +143,15 @@ fn mount(
         .unwrap();
     let rail = row.child(ui, Flex::default());
     item(ui, rail.0, FlexItem::fixed(36.));
-    let avatar = rail.child(
+    let avatar = Avatar::mount(
         ui,
-        Flex {
-            align: Align::Center,
-            justify: Justify::Center,
-            ..Default::default()
-        },
+        rail,
+        sender,
+        accent,
+        now + Duration::from_millis(90 * (key % 4)),
+        Duration::from_millis(480 + 60 * (key % 5)),
     );
-    item(ui, avatar.0, FlexItem::fixed(36.));
-    fill(ui, avatar.0, accent);
-    label(ui, avatar, &sender[..1], 18., 0x142232ff);
+    item(ui, avatar.root, FlexItem::fixed(36.));
     let content = row.child(
         ui,
         Flex {
@@ -209,10 +177,9 @@ fn mount(
             MessageRow {
                 key,
                 photo,
-                avatar: avatar.0,
+                avatar,
                 title,
                 body,
-                start: now + Duration::from_millis(90 * (key % 4)),
             },
         )
         .unwrap();
@@ -356,6 +323,11 @@ impl Chat {
                 .replace((0..self.count as u64).map(|key| (key, row_height(key))));
         }
         self.size = size;
+        if let Some(session) = &mut self.session {
+            session
+                .field
+                .reflow(&mut self.ui, 16., self.size.width - 90.);
+        }
         self.refresh_edit(false);
     }
     pub fn window_focus(&mut self, focused: bool, at: Duration) {
@@ -455,9 +427,7 @@ impl Chat {
                 session.label = label;
                 session.dragging = false;
                 if let Some(label) = label {
-                    session
-                        .view
-                        .present(&mut self.ui, LabelHandle(label), &session.editor);
+                    session.field.present(&mut self.ui, LabelHandle(label));
                 }
             }
         }
@@ -490,22 +460,10 @@ impl Chat {
                     && previous != self.list.selected()
                     && self.list.selected() == Some(key))
             {
-                row.start = now;
+                row.avatar.restart(now);
                 self.ui.world.insert(entity, row).unwrap();
             }
-            let progress = avatar_progress(&mut frame, row.start, key);
-            // Two arcs with a smaller second hop. Keep the tile inside its rail.
-            let phase = (progress * 2.).fract();
-            let bounce = 4. * phase * (1. - phase);
-            let travel = if progress < 0.5 { 12. } else { 6. };
-            self.ui
-                .world
-                .set(row.avatar, PaintStyle::OFFSET, [0., travel * bounce])
-                .unwrap();
-            self.ui
-                .world
-                .set(row.avatar, PaintStyle::OPACITY, 1. - 0.35 * bounce)
-                .unwrap();
+            row.avatar.update(&mut self.ui, &mut frame);
         }
         self.activated = None;
         let stats = self
@@ -544,7 +502,7 @@ fn avatars_loop_independently_and_restart_on_selection() {
             .rows()
             .take(2)
             .map(|(_, entity)| {
-                let avatar = chat.ui.world.get::<MessageRow>(entity).unwrap().avatar;
+                let avatar = chat.ui.world.get::<MessageRow>(entity).unwrap().avatar.root;
                 let top = chat.ui.layout.geometry(avatar).unwrap().0.y.round() as usize;
                 (0..36)
                     .find(|offset| pixels[((top + offset) * 640 + 23) * 4 + 1] > 100)

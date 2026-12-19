@@ -23,3 +23,6 @@ msg-last-edited-by-author-c4f5f2c7cd11cbb9 = { $gender ->
 msg-editing-in-memory-esc-to-47c40033367ff30e = עריכה בזיכרון  ·  Esc לתצוגה
 msg-reading-room-d8300d0accc94073 = חדר קריאה
 msg-reading-room-f2-to-edit-dee96ccfec4ced37 = חדר קריאה  ·  F2 לעריכה
+msg-find-8f19c5e1a9e0c87f = חיפוש
+msg-find-in-document-56542ced1936f4cb = חיפוש במסמך
+msg-no-match-13527f61ed5240c8 = אין התאמה

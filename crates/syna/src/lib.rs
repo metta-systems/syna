@@ -3,7 +3,7 @@
 //! Import [`prelude`] for application code or select individual types such
 //! as [`Ui`] and [`Flex`] from the crate root. Each subsystem is also
 //! available under its short name, for example [`animation::Transition`]
-//! and [`extract::Extractor`].
+//! and [`extract::Extractor`]. See the [component authoring guide](../../../doc/component-authoring.md).
 //!
 //! ```
 //! use core::time::Duration;

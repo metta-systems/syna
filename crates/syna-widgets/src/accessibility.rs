@@ -5,8 +5,8 @@ use crate::{
 };
 use alloc::collections::BTreeMap;
 use syna_a11y::{
-    AccessibilityPreferences, Action, ActionData, Node, NodeId, ROOT, Request, Role, ScreenReader,
-    Subtree, TextPosition, TextSelection, Window, byte_offset, character_count,
+    AccessibilityPreferences, Action, Node, NodeId, ROOT, Request, Role, ScreenReader, Subtree,
+    TextPosition, TextSelection, Window, byte_offset, character_count,
 };
 use syna_core::{Entity, PaintGeometry, Rect};
 use syna_edit::{Caret, Edit, Editor, Lines};
@@ -225,14 +225,47 @@ impl ListEditor<'_> {
     fn id(&self) -> NodeId {
         NodeId((1 << 127) | (u128::from(self.serial) << 56))
     }
-    fn append(&self, nodes: &mut Vec<(NodeId, Node)>) -> NodeId {
-        let id = self.id();
+    fn semantics(&self) -> EditorSemantics<'_> {
+        EditorSemantics {
+            editor: self.editor,
+            view: self.view,
+            placement: self.placement,
+            local: self.local,
+            name: &self.name,
+            scroll_y: 0.,
+        }
+    }
+}
+
+/// Text runs and selection mapping shared by standalone and virtual editors.
+pub struct EditorSemantics<'a> {
+    pub editor: &'a Editor,
+    pub view: &'a EditorView,
+    pub placement: PaintGeometry,
+    pub local: Rect,
+    pub name: &'a str,
+    pub scroll_y: f32,
+}
+
+impl EditorSemantics<'_> {
+    pub fn subtree(&self, owner: Entity, focused: bool) -> Subtree {
+        let mut nodes = Vec::new();
+        self.append(ROOT, &mut nodes);
+        Subtree {
+            owner,
+            root: ROOT,
+            nodes,
+            revision: None,
+            focus: focused.then_some(ROOT),
+        }
+    }
+    fn append(&self, id: NodeId, nodes: &mut Vec<(NodeId, Node)>) -> NodeId {
         let mut field = Node::new(if self.editor.lines() == Lines::Single {
             Role::TextInput
         } else {
             Role::MultilineTextInput
         });
-        field.set_label(&self.name);
+        field.set_label(self.name);
         field.set_bounds(
             self.placement
                 .project(self.local)
@@ -247,7 +280,7 @@ impl ListEditor<'_> {
             Action::ReplaceSelectedText,
         ]);
         let lines = &self.view.shape.paragraph.lines;
-        let mut top = 0.;
+        let mut top = self.local.y - self.scroll_y;
         for (index, line) in lines.iter().enumerate() {
             let run_id = NodeId(id.0 + 1 + index as u128);
             let mut run = Node::text_run(&text[line.range.clone()]);
@@ -255,7 +288,12 @@ impl ListEditor<'_> {
             rect.y = top;
             rect.size.height = line.height;
             top += line.height;
-            run.set_bounds(self.placement.project(rect).clipped_to(self.placement.clip));
+            run.set_bounds(
+                self.placement
+                    .project(rect)
+                    .clipped_to(self.placement.clip)
+                    .clipped_to(self.placement.project(self.local)),
+            );
             field.push_child(run_id);
             nodes.push((run_id, run));
         }
@@ -279,31 +317,18 @@ impl ListEditor<'_> {
         nodes.push((id, field));
         id
     }
-    fn edit(&self, request: Request) -> Option<ListRequest> {
-        let caret = |position: TextPosition| {
-            let index = usize::try_from(position.node.0.checked_sub(self.id().0 + 1)?).ok()?;
+    /// The provider validates owner and target before decoding an edit.
+    pub fn edit(&self, request: Request) -> Option<Edit> {
+        let first_run = request.target.0.checked_add(1)?;
+        request.into_edit(|position| {
+            let index = usize::try_from(position.node.0.checked_sub(first_run)?).ok()?;
             let line = self.view.shape.paragraph.lines.get(index)?;
             let offset = byte_offset(
                 self.editor.display().get(line.range.clone())?,
                 position.character_index,
             )?;
             Some(Caret::at(line.range.start + offset))
-        };
-        let edit = match (request.action, request.data) {
-            (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
-                Edit::Select {
-                    anchor: caret(selection.anchor)?,
-                    focus: caret(selection.focus)?,
-                }
-            }
-            (Action::SetValue, Some(ActionData::Value(text))) => Edit::SetValue(text.into()),
-            (Action::ReplaceSelectedText, Some(ActionData::Value(text))) => {
-                Edit::Insert(text.into())
-            }
-            (Action::Focus, _) => return Some(ListRequest::List(ListAction::Focus(true))),
-            _ => return None,
-        };
-        Some(ListRequest::Edit(edit))
+        })
     }
 }
 pub enum ListRequest {
@@ -346,7 +371,7 @@ impl KeyedList {
             if let Some(field) = &editor
                 && field.key == item.key
             {
-                let id = field.append(&mut nodes);
+                let id = field.semantics().append(field.id(), &mut nodes);
                 if state.focused {
                     focus = Some(id);
                 }
@@ -400,7 +425,10 @@ impl KeyedList {
         if let Some(field) = editor
             && request.target == field.id()
         {
-            return field.edit(request);
+            if request.action == Action::Focus {
+                return Some(ListRequest::List(ListAction::Focus(true)));
+            }
+            return field.semantics().edit(request).map(ListRequest::Edit);
         }
         if request.target == ROOT {
             return Some(ListRequest::List(match request.action {

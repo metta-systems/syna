@@ -154,12 +154,16 @@ impl App {
         if delta.is_some() {
             self.reader.watch_controls();
         }
-        if self.ime != self.reader.editor_focused() {
-            self.ime = self.reader.editor_focused();
+        if self.ime != self.reader.text_input_focused() {
+            self.ime = self.reader.text_input_focused();
             window.set_ime_allowed(self.ime);
+            // A newly mounted field takes focus after the first layout.
+            if self.reader.find_focused() {
+                window.request_redraw();
+            }
             window.set_title(&self.reader.window_title());
         }
-        if let Some(rect) = self.reader.view.caret() {
+        if let Some(rect) = self.reader.input_caret() {
             window.set_ime_cursor_area(
                 LogicalPosition::new(rect.x, rect.y),
                 LogicalSize::new(rect.size.width, rect.size.height),
@@ -499,21 +503,14 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::Focused(false) => {
                 self.dragging = false;
                 self.modifiers = ModifiersState::default();
-                if self.reader.view.composing() {
-                    self.reader
-                        .view
-                        .preedit(&mut self.reader.ui, String::new(), None);
+                if self.reader.view.composing() || self.reader.find_focused() {
+                    self.reader.preedit(String::new(), None);
                 }
             }
-            WindowEvent::Ime(event) if self.reader.editor_focused() => match event {
-                Ime::Preedit(text, cursor) => {
-                    self.reader.view.preedit(&mut self.reader.ui, text, cursor)
-                }
-                Ime::Commit(text) => self.reader.view.commit_ime(&mut self.reader.ui, &text),
-                Ime::Disabled => self
-                    .reader
-                    .view
-                    .preedit(&mut self.reader.ui, String::new(), None),
+            WindowEvent::Ime(event) if self.reader.text_input_focused() => match event {
+                Ime::Preedit(text, cursor) => self.reader.preedit(text, cursor),
+                Ime::Commit(text) => self.reader.commit_ime(&text),
+                Ime::Disabled => self.reader.preedit(String::new(), None),
                 _ => return,
             },
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {

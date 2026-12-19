@@ -19,3 +19,6 @@ msg-last-edited-by-author-c4f5f2c7cd11cbb9 = கடைசியாகத் த�
 msg-editing-in-memory-esc-to-47c40033367ff30e = நினைவகத்தில் திருத்தம்  ·  பார்க்க Esc
 msg-reading-room-d8300d0accc94073 = வாசிப்பு அறை
 msg-reading-room-f2-to-edit-dee96ccfec4ced37 = வாசிப்பு அறை  ·  திருத்த F2
+msg-find-8f19c5e1a9e0c87f = தேடு
+msg-find-in-document-56542ced1936f4cb = ஆவணத்தில் தேடு
+msg-no-match-13527f61ed5240c8 = பொருத்தம் இல்லை

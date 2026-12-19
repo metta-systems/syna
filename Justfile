@@ -29,7 +29,7 @@ l10n:
     }
 
     # Stage all outputs before replacing any checked-in files.
-    sources=("$reader/src/reader.rs" crates/syna-markdown-view/src/accessibility.rs)
+    sources=("$reader/src/reader.rs" "$reader/src/reader/find.rs" crates/syna-markdown-view/src/accessibility.rs)
     extract_messages ftl "${sources[@]}" > "$stage/source.ftl"
     extract_messages rust "${sources[@]}" > "$stage/keys.rs"
     chat_sources=("$chat/src/chat.rs" "$chat/src/chat/menu.rs" "$chat/src/accessibility.rs" crates/syna-widgets/src/accessibility.rs)

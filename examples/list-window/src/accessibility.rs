@@ -16,8 +16,8 @@ impl Chat {
         Some(ListEditor {
             key: session.key,
             serial: session.serial,
-            editor: &session.editor,
-            view: &session.view,
+            editor: session.field.editor(),
+            view: session.field.view(),
             placement: self.editor_placement()?,
             local: self.editor_local_bounds()?,
             name: self.localized(tr!(

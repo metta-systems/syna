@@ -17,4 +17,7 @@
     ("msg-editing-in-memory-esc-to-47c40033367ff30e", "msg-editing-in-memory-esc-to-47c40033367ff30e = עריכה בזיכרון  ·  Esc לתצוגה\n"),
     ("msg-reading-room-d8300d0accc94073", "msg-reading-room-d8300d0accc94073 = חדר קריאה\n"),
     ("msg-reading-room-f2-to-edit-dee96ccfec4ced37", "msg-reading-room-f2-to-edit-dee96ccfec4ced37 = חדר קריאה  ·  F2 לעריכה\n"),
+    ("msg-find-8f19c5e1a9e0c87f", "msg-find-8f19c5e1a9e0c87f = חיפוש\n"),
+    ("msg-find-in-document-56542ced1936f4cb", "msg-find-in-document-56542ced1936f4cb = חיפוש במסמך\n"),
+    ("msg-no-match-13527f61ed5240c8", "msg-no-match-13527f61ed5240c8 = אין התאמה\n"),
 ]

@@ -1,14 +1,14 @@
 use super::*;
 use syna::{
     commands::{self, Status},
-    edit::{Clipboard, Edit, Editor, Lines, Operation, Outcome},
-    widgets::EditorView,
+    edit::{Clipboard, Edit, Lines, Operation, Outcome},
 };
+
+use syna_text_field::TextField;
 
 pub struct Session {
     pub key: u64,
-    pub editor: Editor,
-    pub view: EditorView,
+    pub field: TextField,
     pub dragging: bool,
     pub label: Option<Entity>,
     pub serial: u64,
@@ -35,19 +35,19 @@ impl Chat {
             return;
         }
         self.list.apply(ListAction::Select(key));
-        let editor = Editor::new(self.body(key), Lines::Multiple);
-        let view = EditorView::new(
-            &mut self.ui.layout,
-            &editor,
+        let text = self.body(key).to_owned();
+        let field = TextField::new(
+            &mut self.ui,
+            &text,
+            Lines::Multiple,
             16.,
-            (self.size.width - 90.).max(1.),
+            self.size.width - 90.,
         )
         .unwrap();
         self.edit_serial += 1;
         self.session = Some(Session {
             key,
-            editor,
-            view,
+            field,
             label: None,
             dragging: false,
             serial: self.edit_serial,
@@ -61,7 +61,8 @@ impl Chat {
         };
         let key = session.key;
         if commit {
-            self.overrides.insert(key, session.editor.text().into());
+            self.overrides
+                .insert(key, session.field.editor().text().into());
         }
         let text = self.body(key).to_owned();
         if let Some(label) = session.label.filter(|&label| self.ui.world.contains(label)) {
@@ -79,7 +80,7 @@ impl Chat {
 
     fn reveal_caret(&mut self) {
         if let Some(session) = &self.session {
-            let caret = session.view.caret;
+            let caret = session.field.view().caret;
             self.list
                 .reveal_region(session.key, 40. + caret.y, caret.size.height);
         }
@@ -89,25 +90,16 @@ impl Chat {
         let Some(session) = &mut self.session else {
             return;
         };
-        session.view = EditorView::new(
-            &mut self.ui.layout,
-            &session.editor,
-            16.,
-            (self.size.width - 90.).max(1.),
-        )
-        .unwrap();
         self.list.set_height(
             session.key,
             height(
                 session.key,
                 self.size.width,
-                session.view.shape.paragraph.size.height,
+                session.field.view().shape.paragraph.size.height,
             ),
         );
         if let Some(label) = session.label.filter(|&label| self.ui.world.contains(label)) {
-            session
-                .view
-                .present(&mut self.ui, LabelHandle(label), &session.editor);
+            session.field.present(&mut self.ui, LabelHandle(label));
         }
         if reveal {
             self.reveal_caret()
@@ -124,9 +116,9 @@ impl Chat {
             return;
         };
         if commit {
-            session.editor.commit_ime(text);
+            session.field.commit_ime(&mut self.ui, text);
         } else {
-            session.editor.preedit(text, cursor);
+            session.field.preedit(&mut self.ui, text, cursor);
         }
         self.refresh_edit(!text.is_empty());
     }
@@ -152,7 +144,7 @@ impl Chat {
 
     pub fn caret_bounds(&self) -> Option<Rect> {
         let placement = self.editor_placement()?;
-        Some(placement.project(self.session.as_ref()?.view.caret))
+        Some(placement.project(self.session.as_ref()?.field.view().caret))
     }
 
     pub fn edit_pointer(&mut self, point: [f32; 2], down: Option<bool>, shift: bool) {
@@ -173,12 +165,8 @@ impl Chat {
                 && self.ui.input().inside_clips(session.label.unwrap(), point);
         }
         if session.dragging {
-            let scroll = session.view.decorations.scroll;
-            self.edit(Command::Custom(Edit::Point {
-                x: x + scroll,
-                y,
-                extend: shift || down.is_none(),
-            }));
+            let operation = session.field.point(x, y, shift || down.is_none());
+            self.edit(operation);
         }
     }
 }
@@ -197,15 +185,15 @@ impl Responder<Edit> for Chat {
         if self.menu.is_some() || !self.list.contains(session.key) {
             return Status::Disabled;
         }
-        session.editor.status(command)
+        session.field.editor().status(command)
     }
     fn execute(&mut self, _: Entity, command: Operation) {
         let Some(session) = &mut self.session else {
             return;
         };
         match session
-            .editor
-            .apply(command, Some(&session.view.shape), self.clipboard.as_mut())
+            .field
+            .command(&mut self.ui, command, self.clipboard.as_mut())
         {
             Outcome::Commit => self.finish_edit(true),
             Outcome::Cancel => self.finish_edit(false),

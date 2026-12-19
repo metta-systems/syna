@@ -1,7 +1,7 @@
 use super::MarkdownView;
 use syna::{
     a11y::*,
-    edit::{Caret, Clipboard, Edit, Movement},
+    edit::{Caret, Clipboard, Movement},
     prelude::{Command, Rect, Size, Ui},
 };
 use syna_markdown::{InlineKind, Kind};
@@ -561,36 +561,17 @@ impl MarkdownView {
         if request.owner != self.root() || !ui.world.contains(self.root()) {
             return None;
         }
-        let Request {
-            target: id,
-            action,
-            data,
-            ..
-        } = request;
-
-        if id == self.document_id() {
-            match (action, data) {
-                (Action::SetTextSelection, Some(ActionData::SetTextSelection(selection))) => {
-                    if let (Some(anchor), Some(focus)) = (
-                        self.accessible_caret(selection.anchor),
-                        self.accessible_caret(selection.focus),
-                    ) {
-                        self.focus(ui);
-                        self.command(
-                            ui,
-                            Command::Custom(Edit::Select { anchor, focus }),
-                            clipboard,
-                        );
-                    }
-                    return None;
-                }
-                (Action::ReplaceSelectedText, Some(ActionData::Value(text))) if self.editing() => {
-                    self.focus(ui);
-                    self.command(ui, Command::Custom(Edit::Insert(text.into())), clipboard);
-                    return None;
-                }
-                _ => {}
+        let id = request.target;
+        let action = request.action;
+        if id == self.document_id()
+            && (action == Action::SetTextSelection
+                || (action == Action::ReplaceSelectedText && self.editing()))
+        {
+            if let Some(edit) = request.into_edit(|position| self.accessible_caret(position)) {
+                self.focus(ui);
+                self.command(ui, Command::Custom(edit), clipboard);
             }
+            return None;
         }
 
         if !self.editing()

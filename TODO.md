@@ -38,7 +38,7 @@ GUI requirements list from ogres:
 |---|---|---|
 | 29 | Shared headless runner | Individual demo replays exist |
 | 30 | First-class keyboard navigation and accessibility | Partially implemented |
-| 31 | Custom component authoring and extensibility | Mechanisms exist, developer experience needs work |
+| 31 | Custom component authoring and extensibility | [Authoring guide](doc/component-authoring.md), app-defined avatar and shared editing primitives |
 | 32 | Declarative UI composition and stable identity | Missing |
 | 33 | Declarative styling, CSS and animation ergonomics | Typed foundations exist |
 | 34 | Live reload with state preservation | Missing |

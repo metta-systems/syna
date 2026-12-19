@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/syna-text-field",
     "crates/syna-headless",
     "crates/syna-l10n",
     "crates/syna-l10n-macros",
@@ -43,6 +44,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+syna-text-field = { path = "crates/syna-text-field" }
 syna-headless = { path = "crates/syna-headless" }
 syna-l10n = { path = "crates/syna-l10n" }
 syna-a11y-accesskit = { path = "crates/syna-a11y-accesskit" }

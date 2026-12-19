@@ -1585,6 +1585,7 @@ dependencies = [
  "epaint_default_fonts",
  "kurbo",
  "syna",
+ "syna-text-field",
  "winit",
 ]
 
@@ -1629,6 +1630,7 @@ dependencies = [
  "syna-live-inspector",
  "syna-markdown",
  "syna-markdown-view",
+ "syna-text-field",
  "winit",
 ]
 
@@ -3054,6 +3056,7 @@ dependencies = [
  "ropey",
  "syna",
  "syna-markdown",
+ "syna-text-field",
 ]
 
 [[package]]
@@ -3095,6 +3098,14 @@ dependencies = [
  "parley",
  "syna-layout",
  "ttf-parser",
+]
+
+[[package]]
+name = "syna-text-field"
+version = "0.1.0"
+dependencies = [
+ "dejavu",
+ "syna",
 ]
 
 [[package]]

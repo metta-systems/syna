@@ -27,7 +27,7 @@ pub fn replay_key(name: &str) -> Result<(Key, ModifiersState), String> {
         "ContextMenu" => ContextMenu,
         "F2" => F2,
         "F5" => F5,
-        "a" | "c" | "v" | "x" | "z" | "s" if modifiers.control_key() => {
+        "a" | "f" | "c" | "v" | "x" | "z" | "s" if modifiers.control_key() => {
             return Ok((Key::Character(key.into()), modifiers));
         }
         _ => return Err(format!("unsupported key {name}")),
