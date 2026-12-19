@@ -52,13 +52,28 @@ impl Reader {
                 .command(&mut self.ui, Command::SelectAll, self.clipboard.as_mut());
             return;
         }
+        self.show_find(true);
+    }
+
+    fn show_find(&mut self, open: bool) {
+        self.markup.set("find.open", Expr::Bool(open));
+        self.markup.set("find.missed", Expr::Bool(false));
+        let Some(node) = self.markup.status().child("find") else {
+            if let Some(find) = self.find.take() {
+                self.ui.world.despawn(find.panel.0);
+            }
+            self.status_labels = Some(self.markup.labels(&mut self.ui, self.status));
+            self.view.focus(&mut self.ui);
+            return;
+        };
         // Covered labels would otherwise remain in the automatic accessibility tree.
         if let Some((words, credit)) = self.status_labels.take() {
             self.ui.world.despawn(words.0);
             self.ui.world.despawn(credit.0);
         }
         let panel = self.controls.child(&mut self.ui, Absolute::default());
-        let caption = panel.localized_label(&mut self.ui, tr!("Find"));
+        let caption = panel.label(&mut self.ui, "");
+        self.ui.bind_message(caption, node.message("caption"));
         self.ui
             .world
             .set(
@@ -75,7 +90,7 @@ impl Reader {
         let field = TextField::mount(
             &mut self.ui,
             panel,
-            tr!("Find in document"),
+            node.message("name"),
             "",
             Lines::Single,
             Size {
@@ -96,8 +111,8 @@ impl Reader {
         let Some(find) = &mut self.find else {
             return;
         };
-        let compact = self.size.width < COMPACT_WIDTH;
-        let inset = if compact { 14. } else { 154. };
+        let placement = self.markup.placement();
+        let inset = placement.left.unwrap();
         let width = (self.size.width - 2. * inset - 94.).max(1.);
         fill(&mut self.ui, find.panel.0, colors.surface);
         self.ui
@@ -117,13 +132,7 @@ impl Reader {
             .set(
                 find.panel.0,
                 Attached::<AbsolutePlacement>::VALUE,
-                AbsolutePlacement {
-                    left: Some(inset),
-                    right: Some(inset),
-                    bottom: Some(if compact { FOOTER } else { 10. }),
-                    height: Some(STATUS_HEIGHT),
-                    ..Default::default()
-                },
+                placement,
             )
             .unwrap();
         self.ui
@@ -157,19 +166,17 @@ impl Reader {
         }
         let source = self.view.document().source();
         let start = self.view.selection().1.byte;
-        let next = source[start..]
-            .find(query)
-            .map(|offset| start + offset)
-            .or_else(|| source.find(query));
+        let next = markdown_common::next_match(source, query, start);
         if find.missed != next.is_none() {
             find.missed = next.is_none();
+            self.markup.set("find.missed", Expr::Bool(find.missed));
             self.ui.bind_message(
                 find.caption,
-                if find.missed {
-                    tr!("No match")
-                } else {
-                    tr!("Find")
-                },
+                self.markup
+                    .status()
+                    .child("find")
+                    .unwrap()
+                    .message("caption"),
             );
         }
         if let Some(offset) = next {
@@ -209,16 +216,7 @@ impl Reader {
             return true;
         }
         if self.find.is_some() && *key == Key::Named(NamedKey::Escape) {
-            let find = self.find.take().unwrap();
-            self.ui.world.despawn(find.panel.0);
-            let words = self
-                .status
-                .localized_label(&mut self.ui, word_count_message(self.last_count));
-            let credit = self
-                .status
-                .localized_label(&mut self.ui, editor_message(&self.gender));
-            self.status_labels = Some((words, credit));
-            self.view.focus(&mut self.ui);
+            self.show_find(false);
             return true;
         }
         if !self.find_focused() || *key == Key::Named(NamedKey::Tab) {

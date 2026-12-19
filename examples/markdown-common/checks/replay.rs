@@ -3,6 +3,20 @@ use std::time::Instant;
 use syna::{Size, render::cpu_frame_scaled, scene::Scene, wgpu::Gpu};
 
 pub fn run(use_gpu: bool) {
+    // Measure through the first UI transaction before warming the font cache.
+    let start = Instant::now();
+    let mut first = Reader::new(SAMPLE.into());
+    first.resize(Size {
+        width: 800.,
+        height: 440.,
+    });
+    first.frame().unwrap();
+    println!(
+        "Reader creation through first UI transaction {:?}",
+        start.elapsed()
+    );
+    drop(first);
+
     for (width, height, scale) in [(1000., 760., 1.), (480., 600., 1.5)] {
         let mut reader = Reader::new(format!("{SAMPLE}\n\n").repeat(10));
         recording(&mut reader);

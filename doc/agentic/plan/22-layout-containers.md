@@ -4,7 +4,7 @@
 
 ## Accepted Markdown decisions
 
-[ADR 0028](../adr/0028-markdown-model.md) separates `syna-markdown` from `examples/markdown-window`. Use CommonMark with tables, task lists, strikethrough and footnotes.
+[ADR 0028](../adr/0028-markdown-model.md) separates `syna-markdown` from `examples/markdown-window-ecs`. Use CommonMark with tables, task lists, strikethrough and footnotes.
 
 ## Accepted layout API
 
@@ -32,9 +32,9 @@ Phase 23 adds reusable component APIs, styled spans, selection, interactive link
 
 ## Verification
 
-Completed 2026-12-17. [Layout tests](../../../crates/syna/tests/layouts.rs) cover an external algorithm, a reactive custom property, dormant placement, mixed parents, spans, overflow and local clipping. [Reader tests](../../../examples/markdown-window/src/reader.rs) compare pixels to a fresh reader after reflow and a prepend. They exercise long tokens, AccessKit actions and pointer navigation.
+Completed 2026-12-17. [Layout tests](../../../crates/syna/tests/layouts.rs) cover an external algorithm, a reactive custom property, dormant placement, mixed parents, spans, overflow and local clipping. [Reader tests](../../../examples/markdown-window-ecs/src/reader.rs) compare pixels to a fresh reader after reflow and a prepend. They exercise long tokens, AccessKit actions and pointer navigation.
 
-Run `cargo run --release -p markdown-window` for the [sample](../../../examples/markdown-window/sample.md). Append `-- path/to/document.md` for a local UTF-8 file. Use Left and Right for headings, Up and Down for lines, Space or Page Down to advance, Page Up to go back and Home or End for the extremes. The outline collapses below 740 logical pixels. The floating arrow returns to the start.
+Run `cargo run --release -p markdown-window-ecs` for the [sample](../../../examples/markdown-common/sample.md). Append `-- path/to/document.md` for a local UTF-8 file. Use Left and Right for headings, Up and Down for lines, Space or Page Down to advance, Page Up to go back and Home or End for the extremes. The outline collapses below 740 logical pixels. The floating arrow returns to the start.
 
 ### Measurements
 

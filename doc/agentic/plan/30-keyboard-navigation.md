@@ -4,7 +4,7 @@
 
 ## Initial audit
 
-- The [reader](../../../examples/markdown-window/src/main.rs) sends view-mode Tab directly to [link traversal](../../../crates/syna-markdown-view/src/editing.rs). It wraps at either end, so Tab never reaches Theme, Aa, Edit, Back to top or the outline. The [reader controls](../../../examples/markdown-window/src/reader.rs) handle pointer and accessible clicks separately.
+- The [reader](../../../examples/markdown-window-ecs/src/main.rs) sends view-mode Tab directly to [link traversal](../../../crates/syna-markdown-view/src/editing.rs). It wraps at either end, so Tab never reaches Theme, Aa, Edit, Back to top or the outline. The [reader controls](../../../examples/markdown-window-ecs/src/reader.rs) handle pointer and accessible clicks separately.
 - The outline mounts a moving range of headings. Holding a row entity across resize or scroll risks losing focus. Narrow windows hide the outline.
 - [Chat](../../../examples/list-window/src/main.rs) already scopes menu navigation. Its [script](../../../examples/list-window/chat.kdl) starts with a semantic focus request, dismisses the menu and checks the row. This leaves keyboard entry and menu command execution unproven.
 - The [dispatcher](../../../crates/syna-input/src/lib.rs) already supports logical traversal, eligibility and scope restoration. Reuse it and preserve application command policy.
@@ -25,9 +25,9 @@
 
 Run `just headless` for the four release scenarios. The new scenarios start with keyboard input only.
 
-- The [reader](../../../examples/markdown-window/keyboard.kdl) follows a link, changes theme, enters the editor, leaves and returns to a draft, then verifies forward and reverse traversal in Arabic. The [reader tests](../../../examples/markdown-window/src/reader/headless.rs) assert the link destination, compare focus pixels, move through a 24-heading outline without scrolling the document and check focus after the sidebar disappears.
+- The [reader](../../../examples/markdown-common/keyboard.kdl) follows a link, changes theme, enters the editor, leaves and returns to a draft, then verifies forward and reverse traversal in Arabic. The [reader tests](../../../examples/markdown-common/checks/headless.rs) assert the link destination, compare focus pixels, move through a 24-heading outline without scrolling the document and check focus after the sidebar disappears.
 - The [chat](../../../examples/list-window/keyboard.kdl) opens a menu, skips the disabled item in both directions, saves the message, reopens and dismisses the menu, then visits the last and first rows. The [adapter test](../../../examples/list-window/src/chat/headless.rs) rejects the old semantic ID after recycling.
-- [Key routing tests](../../../examples/markdown-window/src/reader/navigation.rs) inject all three screen reader states. Down moves to the first block in reading mode and scrolls 44 logical pixels otherwise. Both paths follow the same external link without launching a browser and preserve selection and caret across Tab and Shift+Tab.
+- [Key routing tests](../../../examples/markdown-window-ecs/src/reader/navigation.rs) inject all three screen reader states. Down moves to the first block in reading mode and scrolls 44 logical pixels otherwise. Both paths follow the same external link without launching a browser and preserve selection and caret across Tab and Shift+Tab.
 
 On 2026-12-19, `just build`, `just clippy`, all-feature workspace Clippy and formatting passed. `just test` passed 228 tests, including the paint regression, and ran the macOS selector harness with the VoiceOver query. The two example binaries passed 60 tests with all features enabled. Both suites skip the release profiling benchmark. `just headless` verified 95 steps across four scripts, each against two fresh instances.
 

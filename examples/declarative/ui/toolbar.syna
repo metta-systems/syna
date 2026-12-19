@@ -1,0 +1,10 @@
+column gap=6 {
+    row key="toolbar" gap=12 {
+        label key="title" text=document.title
+        button key="save" text=tr("Save", "document action") enabled=document.dirty {
+            on click => save()
+        }
+    }
+    text-field key="subject" name=tr("Subject") width=320 height=32
+    text-field key="notes" name=tr("Notes") multiline=true width=320 height=96
+}

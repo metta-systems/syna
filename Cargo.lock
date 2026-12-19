@@ -677,6 +677,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
+name = "declarative"
+version = "0.1.0"
+dependencies = [
+ "dejavu",
+ "syna",
+ "syna-declarative",
+ "syna-syntax",
+ "syna-text-field",
+]
+
+[[package]]
 name = "dejavu"
 version = "2.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1617,7 +1628,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "markdown-window"
+name = "markdown-common"
+version = "0.1.0"
+
+[[package]]
+name = "markdown-window-ecs"
 version = "0.1.0"
 dependencies = [
  "accesskit",
@@ -1626,10 +1641,32 @@ dependencies = [
  "dejavu",
  "epaint_default_fonts",
  "fastrand",
+ "markdown-common",
  "syna",
  "syna-live-inspector",
  "syna-markdown",
  "syna-markdown-view",
+ "syna-text-field",
+ "winit",
+]
+
+[[package]]
+name = "markdown-window-syna"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "arboard",
+ "dejavu",
+ "epaint_default_fonts",
+ "fastrand",
+ "markdown-common",
+ "syna",
+ "syna-declarative",
+ "syna-live-inspector",
+ "syna-markdown",
+ "syna-markdown-view",
+ "syna-syntax",
  "syna-text-field",
  "winit",
 ]
@@ -2917,6 +2954,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-declarative"
+version = "0.1.0"
+dependencies = [
+ "syna",
+ "syna-syntax",
+ "syna-text-field",
+]
+
+[[package]]
 name = "syna-edit"
 version = "0.1.0"
 dependencies = [
@@ -2992,6 +3038,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "syna-syntax",
 ]
 
 [[package]]
@@ -3088,6 +3135,10 @@ dependencies = [
  "syna-paint",
  "ttf-parser",
 ]
+
+[[package]]
+name = "syna-syntax"
+version = "0.1.0"
 
 [[package]]
 name = "syna-text"

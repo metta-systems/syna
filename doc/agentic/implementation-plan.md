@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**[Phase 32](#32-declarative-composition-and-identity) is next.** See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–31.1. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**Phase 33 is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -35,9 +35,13 @@ See the [component guide](../component-authoring.md) and [phase 31 checks and ow
 
 ### 32. Declarative composition and identity
 
-Design a [Syna language](adr/0038-declarative-language.md) with KDL-like nodes and Slint-like bindings. Use [native expressions](adr/0041-native-expressions.md) for property bindings, translation calls and event handlers. Start with the [toolbar example](declarative-representations.md#syntax-experiment) and test that changing the enabled state never invokes the command. Prototype stable keys, typed properties, bindings, commands and child placement over [independent layouts](adr/0029-independent-layouts.md). Keep [existing animation declarations](adr/0032-declarative-motion.md) usable from the chosen frontend.
+See [phase 32 verification](plan/32-declarative-composition.md#evidence) and the [authoring guide](../declarative-ui.md). Runtime and generated descriptions use the same registry and keyed ECS mounting.
 
-**Check** render the same screen imperatively and declaratively. Compare layout, pixels, semantics and command results. Insert, reorder and remove keyed children while preserving surviving drafts and focus. Report invalid properties at their source.
+### 32.1. Markdown comparison
+
+Run `just markdown-compare` for the [host comparison](plan/32.1-markdown-comparison.md#host-results). Both delivery modes match the ECS reference. Add one app per supported frontend under the [comparison contract](future-plan.md#markdown-adapter-comparison).
+
+**Follow-up before the larger application** — Review the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-next-application). Unify template and registry mounting, track component output dependencies and extract reusable native window hosting. Native speech and physical input remain in the verification list above.
 
 ### 33. Styling and motion authoring
 

@@ -48,7 +48,10 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0044 — Portable accessibility preferences](0044-accessibility-preferences.md) — Accepted. Components own adaptive navigation and applications retain only app-specific behavior.
 - [0045 — Reusable text field](0045-text-field.md) — Accepted. Use a separate public-API component for single-line and multiline editing.
 - [0046 — Application-defined components and shared editing](0046-editing-primitives.md) — Accepted.
+- [0047 — Declarative loading, extensions and identity](0047-declarative-composition.md) — Accepted.
+- [0048 — Markdown application boundaries](0048-markdown-applications.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
 Include the decision date and status, the user’s choice, the constraints and alternatives considered, and the consequences for implementation and acceptance checks. Cite relevant code or measurements where available. Keep proposals clearly marked until the user decides. If a later decision replaces an earlier one, link both records.
+- [0049 — Markdown language extensions](0049-markdown-language.md) — Accepted.

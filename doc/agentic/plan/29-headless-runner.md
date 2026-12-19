@@ -7,7 +7,7 @@
 ## Starting point
 
 - The [counter](../../../examples/counter-window/src/widgets.rs) accepts timestamped input and updates at an explicit time. The [chat](../../../examples/list-window/src/replay.rs) drives a virtual list, types and scrolls, and validates row lifetimes. Both already use CPU rendering.
-- The [reader](../../../examples/markdown-window/src/reader.rs) adds a custom semantic provider, a random startup choice and a native clipboard. Inject fixed choices for deterministic runs.
+- The [reader](../../../examples/markdown-window-ecs/src/reader.rs) adds a custom semantic provider, a random startup choice and a native clipboard. Inject fixed choices for deterministic runs.
 - [Inspection](../../../crates/syna-inspect/src/lib.rs) supplies read-only properties. The [portable window](../../../crates/syna-a11y/src/lib.rs) owns semantic identity and focus. Reuse these paths. Keep benchmark timing and native presentation separate.
 
 ## Implementation

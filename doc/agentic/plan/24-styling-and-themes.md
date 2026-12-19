@@ -6,7 +6,7 @@
 
 [Property resolution](../../../crates/syna-world/src/property/resolution.rs) already supports inheritance, world theme defaults and reset. Keep the priority of a local literal or binding, then the closest inheritable ancestor, world theme and descriptor default. Reset skips ancestors. Clearing restores inheritance.
 
-[Buttons](../../../crates/syna-widgets/src/lib.rs) inherit a palette but write computed colors directly to their parts. The [Markdown view](../../../crates/syna-markdown-view/src/lib.rs) and [host](../../../examples/markdown-window/src/reader.rs) duplicate colors. The view caches row heights by width and content. Changing typography must invalidate those heights even when width stays fixed.
+[Buttons](../../../crates/syna-widgets/src/lib.rs) inherit a palette but write computed colors directly to their parts. The [Markdown view](../../../crates/syna-markdown-view/src/lib.rs) and [host](../../../examples/markdown-window-ecs/src/reader.rs) duplicate colors. The view caches row heights by width and content. Changing typography must invalidate those heights even when width stays fixed.
 
 ## Accepted decisions
 
@@ -23,7 +23,7 @@
 
 ## Host walkthrough
 
-Run `cargo run --release -p markdown-window`. Use **Theme** or F3 to switch light and dark colors. Use **Aa** or F4 to switch document text between 100% and 125%. Both controls expose AccessKit click actions. Try scrolling to a heading, resizing and switching while editing a selection.
+Run `cargo run --release -p markdown-window-ecs`. Use **Theme** or F3 to switch light and dark colors. Use **Aa** or F4 to switch document text between 100% and 125%. Both controls expose AccessKit click actions. Try scrolling to a heading, resizing and switching while editing a selection.
 
 Use `Colors::DARK.apply(&mut ui.world)?` for the whole world or `ui.world.set(view.root(), Theme::TEXT, ink)?` for one view. Set `Theme::SCALE` independently. Button palettes override the corresponding tokens. Components use `World::set_style` for defaults so application literals, bindings and resets retain ownership. Call `view.update(&mut ui)?` before UI layout to commit bindings and reconcile mounted rows.
 

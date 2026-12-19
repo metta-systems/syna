@@ -2,7 +2,7 @@
 
 [Phase 32](implementation-plan.md#32-declarative-composition-and-identity) · [Language decision](adr/0038-declarative-language.md)
 
-**Recommendation for review.** Design the Syna language first. Use a typed component tree modeled on Slint’s object tree as a private compiler representation. Prove it with a second producer before promising a shared public format. Keep the mounted UI in the existing ECS.
+**Implemented direction.** [ADR 0047](adr/0047-declarative-composition.md) selects runtime loading and Rust generation for [Syna markup](../declarative-ui.md). Use a typed component tree modeled on Slint’s object tree as a private compiler representation. Prove it with a second producer before promising a shared public format. Keep the mounted UI in the existing ECS.
 
 ## What fits where?
 
@@ -36,7 +36,7 @@ toolbar {
 }
 ```
 
-Changing the title or dirty flag updates the corresponding property. Activating the button dispatches the save command. Check error locations, editor completion, formatting and Fluent extraction. The current [extractor](../../crates/syna-l10n-macros/src/main.rs) reads Rust tokens. The Syna parser should export source keys and context to the same catalog.
+Changing the title or dirty flag updates the corresponding property. Activating the button dispatches the save command. Check error locations, editor completion, formatting and Fluent extraction. The [extractor](../../crates/syna-l10n-macros/src/main.rs) reads both Rust tokens and Syna descriptions. They share source strings, context and catalog identifiers.
 
 ## Minimum shared representation
 

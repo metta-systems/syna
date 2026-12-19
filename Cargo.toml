@@ -1,5 +1,8 @@
 [workspace]
 members = [
+    "crates/syna-syntax",
+    "crates/syna-declarative",
+    "examples/declarative",
     "crates/syna-text-field",
     "crates/syna-headless",
     "crates/syna-l10n",
@@ -34,7 +37,9 @@ members = [
     "examples/counter",
     "examples/counter-window",
     "examples/list-window",
-    "examples/markdown-window",
+    "examples/markdown-window-ecs",
+    "examples/markdown-window-syna",
+    "examples/markdown-common",
 ]
 resolver = "3"
 
@@ -44,6 +49,9 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+markdown-common = { path = "examples/markdown-common" }
+syna-syntax = { path = "crates/syna-syntax", default-features = false }
+syna-declarative = { path = "crates/syna-declarative", default-features = false }
 syna-text-field = { path = "crates/syna-text-field" }
 syna-headless = { path = "crates/syna-headless" }
 syna-l10n = { path = "crates/syna-l10n" }

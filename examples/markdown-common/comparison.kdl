@@ -1,0 +1,45 @@
+// Fixed sample, female editor, reduced motion and in-memory clipboard.
+viewport 800 440
+expect-focus "Markdown document"
+screenshot "reader.png"
+dump-accessibility "reader.json"
+key "Ctrl+f"
+expect-focus "Find in document"
+text "Exposure notes"
+key Enter
+screenshot "find.png"
+dump-accessibility "find.json"
+key Escape
+expect-focus "Markdown document"
+scroll 100
+screenshot "table.png"
+dump-accessibility "table.json"
+key F2
+expect-focus "Markdown source"
+key "Ctrl+a"
+text "Draft 🌿"
+key "Ctrl+a"
+key "Ctrl+c"
+key ArrowRight
+key Enter
+key "Ctrl+v"
+expect-text "Draft 🌿\nDraft 🌿"
+screenshot "paste.png"
+dump-accessibility "paste.json"
+key "Ctrl+z"
+expect-text "Draft 🌿\n"
+screenshot "undo.png"
+dump-accessibility "undo.json"
+key Escape
+expect-focus "Markdown document"
+viewport 560 400 scale=1.5
+key F5
+key F5
+key F5
+expect-focus "مستند ماركداون"
+screenshot "boundary-rtl.png"
+dump-accessibility "boundary-rtl.json"
+viewport 520 400 scale=1.5
+expect-focus "مستند ماركداون"
+screenshot "compact-rtl.png"
+dump-accessibility "compact-rtl.json"

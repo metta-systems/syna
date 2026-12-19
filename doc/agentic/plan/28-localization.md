@@ -42,21 +42,21 @@ Generate Rust tables or package complete Fluent entries into a marked PO/MO cata
 
 ## Host results
 
-Run `cargo run -p markdown-window` and press **F5** to cycle English, Spanish, Tamil, Arabic and Hebrew. **F2** toggles editing. The sidebar follows UI direction. Document content retains its own positions. See the [API and catalog guide](../../../crates/syna-l10n/README.md).
+Run `cargo run -p markdown-window-ecs` and press **F5** to cycle English, Spanish, Tamil, Arabic and Hebrew. **F2** toggles editing. The sidebar follows UI direction. Document content retains its own positions. See the [API and catalog guide](../../../crates/syna-l10n/README.md).
 
 - Source shorthand and raw patterns use the Fluent evaluator. ICU4X formats decimal output after plural selection. Generated IDs survive call-site moves. Translator review is required after source or context changes.
 - Runtime tests compare FTL, GNU MO and Rust entries. They cover terms, attributes, exact numbers, selectors, malformed catalogs, explicit parent fallback and equal-to-source translations. Static lookup compiles without default features. Full evaluation still uses the standard library.
 - Inherited catalog changes update bound widgets. Flex, Grid and Stack mirror logical child slots and preserve physical padding. Absolute positioning stays physical. The reader explicitly isolates document layout from chrome direction.
-- The five-language editor test checks IME, focus, selection, undo, source bytes, visible captions and AccessKit names. A mixed Hebrew and Latin link test checks pointer hits and visual caret movement. The demo bundles [Noto Sans Tamil](https://github.com/google/fonts/tree/main/ofl/notosanstamil) with its [license](../../../examples/markdown-window/fonts/OFL.txt). Existing monochrome emoji tests establish glyph coverage only. Color font rendering remains separate.
+- The five-language editor test checks IME, focus, selection, undo, source bytes, visible captions and AccessKit names. A mixed Hebrew and Latin link test checks pointer hits and visual caret movement. The demo bundles [Noto Sans Tamil](https://github.com/google/fonts/tree/main/ofl/notosanstamil) with its [license](../../../examples/common/fonts/OFL.txt). Existing monochrome emoji tests establish glyph coverage only. Color font rendering remains separate.
 - The native window presented before input and passed resize. Live Weblate exchanges, spoken VoiceOver output, translation review by native speakers and target-platform evaluation remain unverified. Carry catalog startup, binary size and switching costs into the resource optimization phase.
 
 ### Localization follow-up
 
-Press **F5** in either `markdown-window` or `list-window`. The chat keeps an open menu, its commands and focus across a switch. The list widget formats position and selection descriptions for the macOS adapter. Other platforms retain the structured set metadata. Each example owns its catalog and includes the messages of its providers.
+Press **F5** in either `markdown-window-ecs` or `list-window`. The chat keeps an open menu, its commands and focus across a switch. The list widget formats position and selection descriptions for the macOS adapter. Other platforms retain the structured set metadata. Each example owns its catalog and includes the messages of its providers.
 
 - [Bound labels](../../../crates/syna-widgets/src/localization.rs) pass language and base direction to Parley for measurement and layout. Both participate in the [shaping cache](../../../crates/syna-text/src/lib.rs). Plain document text keeps automatic direction.
 - The [two-view test](../../../crates/syna-markdown-view/tests/accessibility.rs) exposed stale editor labels during composition. Incremental accessibility updates now include changed labels. Changing the catalog also refreshes offscreen blank cells.
-- [Reader checks](../../../examples/markdown-window/src/reader.rs) exercise reading order and table navigation in Arabic and Hebrew interfaces, mixed-direction caret movement, Tamil grapheme editing and expanded captions at 340 × 300. [Catalog tests](../../../crates/syna-l10n/tests/messages.rs) cover filename isolation and migration of stale Fluent references.
+- [Reader checks](../../../examples/markdown-window-ecs/src/reader.rs) exercise reading order and table navigation in Arabic and Hebrew interfaces, mixed-direction caret movement, Tamil grapheme editing and expanded captions at 340 × 300. [Catalog tests](../../../crates/syna-l10n/tests/messages.rs) cover filename isolation and migration of stale Fluent references.
 - The [extractor tests](../../../crates/syna-l10n-macros/src/main.rs) compare both domains with their source calls and report stale and missing generated keys in the four translated demo catalogs. These checks run locally. A Weblate exchange and human review remain open.
 
 **Color emoji evaluation.** The [paint test](../../../examples/list-window/src/editing_tests.rs) verifies ink for ✅. The bundled Noto Emoji face has outlines and no color tables. The macOS Apple Color Emoji file on this host has two faces with `sbix` bitmap strikes. [Text::new](../../../crates/syna-text/src/lib.rs) rejects collections and [font submission](../../../crates/syna-render/src/cpu.rs) uses face zero. Color output remains unsupported in this configuration. A future implementation needs a compatible single-face color font or face selection through shaping and rendering, plus CPU and GPU pixel checks.
@@ -69,7 +69,7 @@ The [catalog guide](../../../crates/syna-l10n/README.md#refresh-the-reader-fixtu
 
 ### Reproduce the host check
 
-Run `cargo run -p markdown-window --all-features -- --locales` from the workspace root. Inspect `target/reader-{en,es,ta,ar,he}.png`. The replay renders the same English Markdown with five sets of controls. It checks that an unchanged follow-up frame produces no transaction.
+Run `cargo run -p markdown-window-ecs --all-features -- --locales` from the workspace root. Inspect `target/reader-{en,es,ta,ar,he}.png`. The replay renders the same English Markdown with five sets of controls. It checks that an unchanged follow-up frame produces no transaction.
 
 Before adding the status bar, on Apple M3 in the debug profile, the first switch to each language took 1.90–4.09 ms. Across 100 cached switches the UI update and accessibility snapshot took 1.65 ms p50, 1.79 ms p95 and 1.86 ms p99. Image generation, GPU submission and presentation were outside the timer. The CPU replay was running concurrently. These measurements do not establish a release frame rate.
 

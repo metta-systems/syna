@@ -24,8 +24,8 @@ The [property registry](../../../crates/syna-world/src/property/registry.rs) era
 ## Host walkthrough
 
 ```sh
-cargo run --release -p markdown-window --features live-inspector -- --inspect
-cargo run --release -p markdown-window --features inspect -- --inspect-trace
+cargo run --release -p markdown-window-ecs --features live-inspector -- --inspect
+cargo run --release -p markdown-window-ecs --features inspect -- --inspect-trace
 ```
 
 With the GUI feature enabled, F12 opens or closes the second window. Switch the left pane with **World** (W) or **Accessibility** (A). Select a row and scroll either pane.

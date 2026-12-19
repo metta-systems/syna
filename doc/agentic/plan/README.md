@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 32–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 32.1–35. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 
@@ -13,7 +13,7 @@ Reviewed 2026-12-18. `just build`, `just clippy` and all-feature Clippy passed. 
 | 17–19 | Keyed rows, command routing, editing and accessible actions have automated coverage. [Native interaction checks](../implementation-plan.md#native-editing-and-accessibility) remain. |
 | 20 | [Independent damage checks](20-rich-painting.md#independent-damage-verification) passed for all eight layers and the shape clip at both scales. The CPU replay runs with workspace tests. |
 | 21 | Retire overlap, affine damage, pointer mapping and transformed bounds checks. The [scrolled editor test](../../../examples/list-window/src/editing_tests.rs) also checks collapse and recovery. Native IME and speech remain open. |
-| 22–23 | [Reader tests](../../../examples/markdown-window/src/reader.rs) cover narrow and wide layouts, long tokens, nested lists, anchor preservation, source identity, cross-block editing, distant links, history, IME and fresh parse and pixel comparisons. [Mount tests](../../../crates/syna-markdown-view/tests/accessibility.rs) cover teardown. Native editing checks remain. |
+| 22–23 | [Reader tests](../../../examples/markdown-common/checks/reader.rs) cover narrow and wide layouts, long tokens, nested lists, anchor preservation, source identity, cross-block editing, distant links, history, IME and fresh parse and pixel comparisons. [Mount tests](../../../crates/syna-markdown-view/tests/accessibility.rs) cover teardown. Native editing checks remain. |
 | 24 | Retire the theme checks. [Color changes skip layout](24-styling-and-themes.md#verification), font scaling remeasures and the editor preserves selection, preedit and undo. [Later smoke runs](25-declarative-animations.md#results) supersede the locked-session result. |
 | 25 | Retire reversal, removal, reduced motion and return-to-idle checks. Independent motion through stalls passed. Frame pacing remains in the resource optimization phase. |
 | 26 and 26.1 | [Diagnostics](26.1-inspection.md#verification) explain reflow and compare compiled-out, detached and recording costs. [Tests](../../../crates/syna-inspect/tests/inspection.rs) cover dead owners, unmount and retained edges. When both endpoints survive, callers must register the expected release. |
@@ -23,6 +23,7 @@ Reviewed 2026-12-18. `just build`, `just clippy` and all-feature Clippy passed. 
 | 30 and 30.1 | [Portable preferences](30.1-accessibility-preferences.md) drive document reading. [Keyboard replays](30-keyboard-navigation.md#verification) cover reader and chat. Native speech remains open. |
 | 31 | [Field tests](../../../crates/syna-text-field/tests/fields.rs) cover two mounts, focus, history, stale subscriptions and delayed actions. The [guide](../../component-authoring.md) runs as a doctest. |
 | 31.1 | [Shared editing](31.1-shared-editing.md) compares field and Markdown source edits. Chat mounts its own avatar under independent layout parents. |
+| 32 | [Declarative checks](32-declarative-composition.md#evidence) cover both loading modes, toolbar parity, keyed fields, custom components and source diagnostics. |
 
 ## Host phase records
 
@@ -65,6 +66,8 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [30.1. Accessibility preferences](30.1-accessibility-preferences.md) | Read and override screen reader state independently for each UI |
 | [31. Component authoring](31-component-authoring.md) | Reuse an editable field in a recycled row and a standalone control |
 | [31.1. Shared editing](31.1-shared-editing.md) | Build application components by composition or from public editing primitives |
+| [32. Declarative composition](32-declarative-composition.md) | Compare a declarative toolbar and keyed fields with an imperative reference |
+| [32.1. Markdown comparison](32.1-markdown-comparison.md) | Compare a separate markup application with the ECS reference |
 
 ## Decisions
 

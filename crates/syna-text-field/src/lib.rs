@@ -86,7 +86,7 @@ impl TextField {
     pub fn mount(
         ui: &mut Ui,
         parent: Container,
-        name: Message,
+        name: impl Into<Message<String>>,
         text: &str,
         lines: Lines,
         size: Size,
@@ -112,7 +112,7 @@ impl TextField {
             root,
             label,
             field,
-            name,
+            name: name.into(),
             size,
             scroll: 0.,
             scroll_changed: false,
@@ -129,7 +129,7 @@ pub struct MountedField {
     root: Container,
     label: LabelHandle,
     field: TextField,
-    name: Message,
+    name: Message<String>,
     size: Size,
     scroll: f32,
     scroll_changed: bool,
@@ -138,6 +138,11 @@ pub struct MountedField {
 }
 
 impl MountedField {
+    /// Update the accessible name without replacing the draft.
+    pub fn set_name(&mut self, name: impl Into<Message<String>>) {
+        self.name = name.into();
+    }
+
     pub fn root(&self) -> Entity {
         self.root.0
     }

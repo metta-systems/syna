@@ -7,7 +7,11 @@ use syna::{
     animation::Frame, core::Bitmap, extract::Extractor, prelude::*, scene::Transaction, text::Text,
 };
 
+#[path = "../../common/avatar.rs"]
 mod avatar;
+#[cfg(test)]
+#[path = "chat/avatar.rs"]
+mod avatar_tests;
 use avatar::Avatar;
 mod editing;
 #[cfg(feature = "headless")]
@@ -60,7 +64,7 @@ fn message(key: u64) -> (&'static str, &'static str, Option<usize>) {
 fn fonts() -> Text {
     let data: [Arc<[u8]>; 4] = [
         dejavu::sans::regular().into(),
-        include_bytes!("../../markdown-window/fonts/NotoSansTamil.ttf")
+        include_bytes!("../../common/fonts/NotoSansTamil.ttf")
             .as_slice()
             .into(),
         epaint_default_fonts::HACK_REGULAR.into(),

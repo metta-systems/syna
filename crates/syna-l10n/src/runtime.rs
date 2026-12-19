@@ -41,10 +41,10 @@ macro_rules! tr {
 
 /// A deferred message. Values are owned so callers can retain it across locale changes.
 #[derive(Debug)]
-pub struct Message {
-    pub source: &'static str,
-    pub context: Option<&'static str>,
-    pub pattern: &'static str,
+pub struct Message<S = &'static str> {
+    pub source: S,
+    pub context: Option<S>,
+    pub pattern: S,
     arguments: FluentArgs<'static>,
 }
 
@@ -64,16 +64,51 @@ impl Message {
         self.arguments.set(name, value.into().into_owned());
         self
     }
+}
 
+impl From<Message> for Message<String> {
+    fn from(message: Message) -> Self {
+        Self {
+            source: message.source.into(),
+            context: message.context.map(String::from),
+            pattern: message.pattern.into(),
+            arguments: message.arguments,
+        }
+    }
+}
+impl Message<String> {
+    /// Add a runtime-defined parameter without leaking the parameter name.
+    pub fn with_argument<'a>(mut self, name: String, value: impl Into<FluentValue<'a>>) -> Self {
+        self.arguments.set(name, value.into().into_owned());
+        self
+    }
+
+    /// A plain source key read from a UI description. No string interning is required.
+    pub fn plain(source: String, context: Option<String>) -> Self {
+        Self {
+            pattern: source.clone(),
+            source,
+            context,
+            arguments: FluentArgs::new(),
+        }
+    }
+}
+impl<S: AsRef<str>> Message<S> {
     /// Resolve the inline fallback without an installed English catalog.
     pub fn english(&self) -> Result<String, String> {
-        if self.source == self.pattern && !self.source.contains(['{', '}']) {
-            return Ok(self.source.into());
+        if self.source.as_ref() == self.pattern.as_ref()
+            && !self.source.as_ref().contains(['{', '}'])
+        {
+            return Ok(self.source.as_ref().into());
         }
         Catalog::new(
             "en",
-            &format!("source = {}", self.pattern),
-            &[(self.source, self.context, "source")],
+            &format!("source = {}", self.pattern.as_ref()),
+            &[(
+                self.source.as_ref(),
+                self.context.as_ref().map(AsRef::as_ref),
+                "source",
+            )],
         )?
         .lookup(self, None)?
         .ok_or_else(|| "missing source value".into())
@@ -148,13 +183,19 @@ impl Catalog {
     /// A miss is distinct from a translation equal to its source.
     pub fn lookup(
         &self,
-        message: &Message,
+        message: &Message<impl AsRef<str>>,
         attribute: Option<&str>,
     ) -> Result<Option<String>, String> {
         let entry = self
             .ids
-            .get(message.context.unwrap_or_default())
-            .and_then(|keys| keys.get(message.source))
+            .get(
+                message
+                    .context
+                    .as_ref()
+                    .map(AsRef::as_ref)
+                    .unwrap_or_default(),
+            )
+            .and_then(|keys| keys.get(message.source.as_ref()))
             .and_then(|id| self.bundle.get_message(id));
         let pattern = entry.and_then(|entry| match attribute {
             Some(name) => entry.get_attribute(name).map(|attribute| attribute.value()),
@@ -173,12 +214,12 @@ impl Catalog {
         if errors.is_empty() {
             Ok(Some(value.into_owned()))
         } else {
-            Err(format!("{}: {errors:?}", message.source))
+            Err(format!("{}: {errors:?}", message.source.as_ref()))
         }
     }
 
     /// Fall back on absence. Keep invalid translations observable.
-    pub fn format(&self, message: &Message) -> Result<String, String> {
+    pub fn format(&self, message: &Message<impl AsRef<str>>) -> Result<String, String> {
         match self.lookup(message, None)? {
             Some(value) => Ok(value),
             None => message.english(),

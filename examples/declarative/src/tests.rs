@@ -1,0 +1,390 @@
+use super::*;
+use syna::{a11y::Window, edit::Lines, extract::Extractor, l10n::Catalog};
+#[cfg(feature = "runtime")]
+use syna_declarative::syntax;
+use syna_text_field::TextField;
+
+#[cfg(feature = "runtime")]
+fn parse(source: &str) -> Document {
+    syntax::parse("ui/toolbar.syna", source).unwrap()
+}
+
+#[cfg(all(feature = "generated", feature = "runtime"))]
+#[test]
+fn rust_and_runtime_have_identical_descriptions() {
+    assert_eq!(generated(), parse(include_str!("../ui/toolbar.syna")));
+}
+
+type Snapshot = (Vec<Rect>, Window, Vec<u8>, Vec<Command<()>>);
+fn toolbar(document: Option<&Document>) -> Vec<Snapshot> {
+    let (mut ui, parent, title, dirty) = setup();
+    let registry = registry(title, dirty);
+    let mut fields = Vec::new();
+    let mut screen = None;
+    let (button, entities) = if let Some(source) = document {
+        let mounted = registry.mount(&mut ui, parent, source).unwrap();
+        let button = mounted.entity(&["toolbar", "save"]).unwrap();
+        let entities = vec![
+            mounted.entity(&[]).unwrap(),
+            mounted.entity(&["toolbar"]).unwrap(),
+            mounted.entity(&["toolbar", "title"]).unwrap(),
+            button,
+            mounted.entity(&["subject"]).unwrap(),
+            mounted.entity(&["notes"]).unwrap(),
+        ];
+        screen = Some(mounted);
+        (button, entities)
+    } else {
+        let column = parent.child(
+            &mut ui,
+            Flex {
+                gap: 6.,
+                ..Default::default()
+            },
+        );
+        let row = column.row(&mut ui, 12.);
+        let label = row.label(&mut ui, "");
+        ui.world
+            .bind(label.0, Label::TEXT, move |context| context.read(title))
+            .unwrap();
+        let button = row
+            .localized_button(&mut ui, tr!("Save"; context="document action"))
+            .0;
+        ui.world
+            .bind(button, ButtonStyle::ENABLED, move |context| {
+                context.read(dirty)
+            })
+            .unwrap();
+        let mut entities = vec![column.0, row.0, label.0, button];
+        for (name, lines, height) in [
+            (tr!("Subject"), Lines::Single, 32.),
+            (tr!("Notes"), Lines::Multiple, 96.),
+        ] {
+            let size = Size {
+                width: 320.,
+                height,
+            };
+            let field = TextField::mount(&mut ui, column, name, "", lines, size).unwrap();
+            ui.world
+                .set(
+                    field.root(),
+                    Attached::<FlexItem>::VALUE,
+                    FlexItem {
+                        min: size,
+                        max: size,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            entities.push(field.root());
+            fields.push((field, size));
+        }
+        (button, entities)
+    };
+    let catalog = Catalog::new(
+        "es",
+        include_str!("../locales/es.ftl"),
+        include!("../locales/keys.rs"),
+    )
+    .unwrap();
+    ui.world
+        .set(parent.0, Localization::CATALOG, Some(Arc::new(catalog)))
+        .unwrap();
+    let mut extractor = Extractor::default();
+    let mut frames = vec![];
+    let mut commands = vec![];
+    for (index, enabled) in [false, true, true, false].into_iter().enumerate() {
+        let now = Duration::from_millis(index as u64 * 25);
+        ui.world.set_signal(dirty, enabled).unwrap();
+        if index == 1 {
+            ui.world.set_signal(title, "Draft".into()).unwrap();
+        }
+        let mut frame = Frame::new(now, true);
+        if let Some(screen) = &mut screen {
+            screen.update(&mut ui, &mut frame);
+        }
+        for (field, size) in &mut fields {
+            field.update(&mut ui, *size);
+        }
+        let stats = ui.update_frame(bounds(), frame).unwrap();
+        extractor.extract(&ui.world, &ui.layout, &stats).unwrap();
+        let mut window = Window::default();
+        let providers = match &screen {
+            Some(screen) => screen.providers(&ui),
+            None => fields
+                .iter()
+                .filter_map(|(field, _)| field.accessibility(&ui))
+                .collect(),
+        };
+        ui.accessibility(&mut window, "Toolbar", providers);
+        assert_eq!(ui.semantics(button).unwrap().enabled, enabled);
+        assert_eq!(ui.semantics(button).unwrap().name, "Guardar");
+        if index == 1 {
+            assert!(commands.is_empty());
+        }
+        if index != 1 {
+            let id = window.id(button, syna::a11y::ROOT).unwrap();
+            let activated = window
+                .request(&ui.world, id, syna::a11y::Action::Click, None)
+                .and_then(|request| ui.accessible_action(&request));
+            if let Some(action) = activated {
+                if let Some(screen) = &screen {
+                    commands.push(*screen.command(&ui, action).unwrap());
+                } else if action == Action::Activate(Button(button)) {
+                    commands.push(Command::Save);
+                }
+            }
+        }
+        assert_eq!(commands.len(), usize::from(index >= 2));
+        let geometry = entities
+            .iter()
+            .map(|entity| ui.layout.geometry(*entity).unwrap().0)
+            .collect();
+        let image = syna::render::cpu_frame(extractor.scene(), 320, 240);
+        frames.push((
+            geometry,
+            window,
+            image.data_as_u8_slice().to_vec(),
+            commands.clone(),
+        ));
+    }
+    frames
+}
+
+#[test]
+fn parity_with_imperative_toolbar() {
+    let reference = toolbar(None);
+    #[cfg(feature = "generated")]
+    let document = generated();
+    #[cfg(not(feature = "generated"))]
+    let document = parse(include_str!("../ui/toolbar.syna"));
+    for (index, ((layout, tree, pixels, commands), (expected, nodes, image, actions))) in
+        toolbar(Some(&document))
+            .into_iter()
+            .zip(reference)
+            .enumerate()
+    {
+        assert_eq!(layout, expected);
+        assert_eq!(tree.nodes, nodes.nodes);
+        assert_eq!(tree.focus(), nodes.focus());
+        assert_eq!(commands, actions);
+        assert!(pixels == image, "pixel mismatch on frame {index}");
+    }
+}
+
+#[cfg(feature = "runtime")]
+mod runtime {
+    use super::*;
+    use syna::{edit::Edit, headless::MemoryClipboard};
+    use syna_declarative::Screen;
+    fn refresh(ui: &mut Ui, screen: &mut Screen<'_, Command<()>>, window: &mut Window) {
+        let mut frame = Frame::new(Duration::ZERO, true);
+        screen.update(ui, &mut frame);
+        ui.update_frame(bounds(), frame).unwrap();
+        ui.accessibility(window, "Toolbar", screen.providers(ui));
+    }
+    #[test]
+    fn keyed_fields_keep_draft_focus_and_undo_across_insert_move_and_remove() {
+        let (mut ui, parent, title, dirty) = setup();
+        let registry = registry(title, dirty);
+        let mut screen = registry
+            .mount(&mut ui, parent, &parse(include_str!("../ui/toolbar.syna")))
+            .unwrap();
+        let mut window = Window::default();
+        let mut clipboard = MemoryClipboard::default();
+        refresh(&mut ui, &mut screen, &mut window);
+        let button = screen.entity(&["toolbar", "save"]).unwrap();
+        let subject = screen.entity(&["subject"]).unwrap();
+        let notes = screen.field(&["notes"]).unwrap();
+        assert!(notes.focus(&mut ui));
+        notes.command(
+            &mut ui,
+            Command::Custom(Edit::Insert("draft 🌿".into())),
+            &mut clipboard,
+        );
+        notes.command(&mut ui, Command::SelectAll, &mut clipboard);
+        let selected = notes.editor().selection();
+        let root = notes.root();
+        refresh(&mut ui, &mut screen, &mut window);
+        let focus = window.focus();
+        let before = ui.layout.geometry(root).unwrap().0;
+        for source in [
+            r#"column {
+        text-field key="notes" name="Notes" multiline=true
+        text-field key="extra" name="Extra"
+        text-field key="subject" name="Subject"
+    }"#,
+            r#"column {
+        text-field key="subject" name="Subject"
+        text-field key="notes" name="Revised" multiline=true
+    }"#,
+        ] {
+            screen.reconcile(&mut ui, &parse(source)).unwrap();
+            refresh(&mut ui, &mut screen, &mut window);
+            assert_eq!(screen.entity(&["subject"]), Some(subject));
+            let field = screen.field(&["notes"]).unwrap();
+            assert_eq!(field.root(), root);
+            assert_eq!(field.editor().text(), "draft 🌿");
+            assert_eq!(field.editor().selection(), selected);
+            assert!(field.focused(&ui));
+            assert_eq!(window.focus(), focus);
+            assert_ne!(before.y, ui.layout.geometry(root).unwrap().0.y);
+            assert!(
+                screen
+                    .command(&ui, Action::Activate(Button(button)))
+                    .is_none()
+            );
+        }
+        assert_eq!(window.nodes[&focus].label.as_deref(), Some("Revised"));
+        let field = screen.field(&["notes"]).unwrap();
+        field.command(&mut ui, Command::Undo, &mut clipboard);
+        assert_eq!(field.editor().text(), "");
+        screen
+            .reconcile(
+                &mut ui,
+                &parse(r#"column {label key="notes" text="new type"}"#),
+            )
+            .unwrap();
+        refresh(&mut ui, &mut screen, &mut window);
+        assert!(!ui.world.contains(root));
+        assert_ne!(window.focus(), focus);
+        assert_eq!(
+            ui.world
+                .binding_nodes()
+                .filter(|(node, _, _)| matches!(node, syna::reactive::Node::External(_)))
+                .count(),
+            0
+        );
+        screen.unmount(&mut ui);
+        assert_eq!(ui.world.children(parent.0).count(), 0);
+    }
+
+    #[test]
+    fn rejected_changes_keep_the_committed_tree() {
+        let (mut ui, parent, title, dirty) = setup();
+        let registry = registry(title, dirty);
+        let mut screen = registry
+            .mount(&mut ui, parent, &parse(include_str!("../ui/toolbar.syna")))
+            .unwrap();
+        let mut window = Window::default();
+        refresh(&mut ui, &mut screen, &mut window);
+        let root = screen.entity(&[]).unwrap();
+        let nodes = window.nodes.clone();
+        let existing = ui.world.children(root).collect::<Vec<_>>();
+        for (source, token) in [
+            ("column {\n label text=\"é\" bogus=true\n}", "bogus"),
+            (
+                "button text=\"Save\" enabled=document.title",
+                "document.title",
+            ),
+            ("button text=\"Save\" {on click => delete()}", "delete"),
+            ("label text=unknown.title", "unknown.title"),
+            (
+                "column {label key=\"x\" text=\"a\"; label key=\"x\" text=\"b\"}",
+                "\"x\"",
+            ),
+            ("column {label text=\"one\"; label text=\"two\"}", "label"),
+            ("text-field name=\"Title\"", "text-field"),
+            ("avatar key=\"user\" name=true", "true"),
+            ("grid rows=1 columns=2 {label grid.row=1 text=\"a\"}", "1"),
+        ] {
+            let error = screen.reconcile(&mut ui, &parse(source)).unwrap_err();
+            assert_eq!(&source[error.span.bytes.clone()], token);
+            if token == "bogus" {
+                assert_eq!((error.span.line, error.span.column), (2, 17));
+            }
+            assert_eq!(screen.entity(&[]), Some(root));
+            assert_eq!(ui.world.children(root).collect::<Vec<_>>(), existing);
+            refresh(&mut ui, &mut screen, &mut window);
+            assert_eq!(window.nodes, nodes);
+        }
+        assert!(syntax::parse("test.syna", "button text=\"Save\" enabled=save()").is_err());
+    }
+
+    #[test]
+    fn custom_avatar_in_grid_uses_typed_input_and_owns_its_subtree() {
+        let (mut ui, parent, title, dirty) = setup();
+        let registry = registry(title, dirty);
+        let mut screen = registry
+            .mount(&mut ui, parent, &parse(include_str!("../ui/avatar.syna")))
+            .unwrap();
+        let mut window = Window::default();
+        let avatar = screen.entity(&["user"]).unwrap();
+        let label = ui.world.children(avatar).next().unwrap();
+        for (name, initial) in [("Mira", "M"), ("👩‍💻 Ada", "👩‍💻")] {
+            ui.world.set_signal(title, name.into()).unwrap();
+            refresh(&mut ui, &mut screen, &mut window);
+            assert_eq!(ui.semantics(label).unwrap().name, initial);
+            assert_eq!(ui.layout.geometry(avatar).unwrap().0.x, 160.);
+        }
+        screen.unmount(&mut ui);
+        assert!(!ui.world.contains(label));
+    }
+
+    #[test]
+    fn sibling_keys_are_local_and_removed_bindings_stop_updating() {
+        let (mut ui, parent, title, dirty) = setup();
+        let registry = registry(title, dirty);
+        let mut screen = registry
+            .mount(
+                &mut ui,
+                parent,
+                &parse(
+                    r#"column {
+            row key="a" { label key="name" text=document.title }
+            row key="b" { label key="name" text="fixed" }
+        }"#,
+                ),
+            )
+            .unwrap();
+        let mut window = Window::default();
+        refresh(&mut ui, &mut screen, &mut window);
+        let first = screen.entity(&["a", "name"]).unwrap();
+        let second = screen.entity(&["b", "name"]).unwrap();
+        assert_ne!(first, second);
+        let edited = parse(
+            r#"column {
+            row key="b" { label key="name" text=document.title }
+            row key="a" { label key="name" text="literal" }
+        }"#,
+        );
+        screen.reconcile(&mut ui, &edited).unwrap();
+        ui.world.set_signal(title, "changed".into()).unwrap();
+        refresh(&mut ui, &mut screen, &mut window);
+        assert_eq!(screen.entity(&["a", "name"]), Some(first));
+        assert_eq!(screen.entity(&["b", "name"]), Some(second));
+        assert_eq!(ui.semantics(first).unwrap().name, "literal");
+        assert_eq!(ui.semantics(second).unwrap().name, "changed");
+        assert!(ui.layout.geometry(second).unwrap().0.y < ui.layout.geometry(first).unwrap().0.y);
+        let error = screen
+            .reconcile(&mut ui, &parse("label txet=true"))
+            .unwrap_err();
+        assert_eq!(error.span.bytes, 6..10);
+    }
+
+    #[test]
+    fn motion_reuses_scene_tracks_and_honors_reduced_motion() {
+        let (mut ui, parent, title, dirty) = setup();
+        let mut registry = registry(title, dirty);
+        let alpha = ui.world.signal(1f32);
+        registry.input("alpha", Binding::Number(alpha));
+        let source = parse(r#"label text="Title" opacity=alpha animate.opacity=250"#);
+        let mut screen = registry.mount(&mut ui, parent, &source).unwrap();
+        let mut extractor = Extractor::default();
+        for (millis, value, reduced, active) in [
+            (0, 1., false, false),
+            (20, 0.25, false, true),
+            (35, 0.25, true, false),
+        ] {
+            let now = Duration::from_millis(millis);
+            ui.world.set_signal(alpha, value).unwrap();
+            let mut frame = Frame::new(now, reduced);
+            screen.update(&mut ui, &mut frame);
+            let stats = ui.update_frame(bounds(), frame).unwrap();
+            extractor
+                .extract_at(&ui.world, &ui.layout, &stats, now, reduced)
+                .unwrap();
+            assert_eq!(extractor.scene().motions().next().is_some(), active);
+        }
+    }
+}

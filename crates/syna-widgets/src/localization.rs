@@ -34,7 +34,11 @@ impl Localization {
 }
 
 impl Ui {
-    pub fn translate(&self, entity: Entity, message: &Message) -> Result<String, String> {
+    pub fn translate(
+        &self,
+        entity: Entity,
+        message: &Message<impl AsRef<str>>,
+    ) -> Result<String, String> {
         let catalog = self
             .world
             .resolve(entity, Localization::CATALOG)
@@ -45,7 +49,11 @@ impl Ui {
         }
     }
 
-    pub fn bind_message(&mut self, label: LabelHandle, message: Message) {
+    pub fn bind_message(
+        &mut self,
+        label: LabelHandle,
+        message: Message<impl AsRef<str> + 'static>,
+    ) {
         self.world
             .bind(label.0, Label::LOCALE, move |context| {
                 Ok(context
@@ -69,6 +77,11 @@ impl Ui {
     }
 }
 
+impl Button {
+    pub fn label(self, ui: &Ui) -> Option<LabelHandle> {
+        Some(LabelHandle(ui.world.get::<Content>(self.0)?.label))
+    }
+}
 impl Container {
     pub fn localized_label(self, ui: &mut Ui, message: Message) -> LabelHandle {
         let label = self.label(ui, "");
@@ -78,8 +91,7 @@ impl Container {
 
     pub fn localized_button(self, ui: &mut Ui, message: Message) -> Button {
         let button = self.button(ui, "");
-        let label = ui.world.get::<Content>(button.0).unwrap().label;
-        ui.bind_message(LabelHandle(label), message);
+        ui.bind_message(button.label(ui).unwrap(), message);
         button
     }
 }

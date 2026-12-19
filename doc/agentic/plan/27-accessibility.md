@@ -6,7 +6,7 @@
 
 ## Implementation steps
 
-1. **Capture existing behavior.** Preserve fixtures from the [chat adapter](../../../examples/list-window/src/accessibility.rs), [reader](../../../examples/markdown-window/src/reader.rs) and native table test before moving code. Record typing, scrolling, idle and animation costs with accessibility inactive and active.
+1. **Capture existing behavior.** Preserve fixtures from the [chat adapter](../../../examples/list-window/src/accessibility.rs), [reader](../../../examples/markdown-window-ecs/src/reader.rs) and native table test before moving code. Record typing, scrolling, idle and animation costs with accessibility inactive and active.
 2. **Build the portable model.** Add `syna-a11y` and expose it through `syna`. Reuse existing widget semantics. Define roles, names, values, states, logical reading order, bounds, text ranges, focus and actions. Scope identities by window, mounted owner and local key. Reject stale actions after removal or key reuse.
 3. **Compose ECS properties and custom subtrees.** Extract standard controls automatically. Let a provider replace the semantic descendants of a mount so its visual labels do not appear twice. Preserve virtual children, transformed bounds, clipping and overlay ownership. Route actions through the existing input and command mechanisms.
 4. **Add the optional backend.** Implement `syna-a11y-accesskit` with reusable window attachment, activation, updates and action translation. Centralize physical scaling, stable platform IDs, grapheme and UTF-16 conversions, and macOS list and table adaptations. Move native regression tests with the backend.
@@ -39,7 +39,7 @@ VoiceOver was off during verification. With it enabled, check reading order, ent
 
 ### Timings
 
-Run `SYNA_PROFILE_BLOCKS=10000 cargo test --release -p markdown-window --bin markdown-window phase27_profile -- --ignored --nocapture`. The fixture takes 100 samples after warmup on macOS arm64. Active measurements include composition and AccessKit translation. Idle means a requested frame with no mutations. Animation measures the geometry callback alone. Timings exclude native delivery, GPU work and presentation.
+Run `SYNA_PROFILE_BLOCKS=10000 cargo test --release -p markdown-window-ecs --bin markdown-window-ecs phase27_profile -- --ignored --nocapture`. The fixture takes 100 samples after warmup on macOS arm64. Active measurements include composition and AccessKit translation. Idle means a requested frame with no mutations. Animation measures the geometry callback alone. Timings exclude native delivery, GPU work and presentation.
 
 | Blocks | Accessibility | Idle p99 ms | Geometry p99 µs | Scroll p99 ms | Typing p99 ms |
 | ---: | --- | ---: | ---: | ---: | ---: |

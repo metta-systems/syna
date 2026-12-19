@@ -1,0 +1,4 @@
+grid columns=2 rows=1 {
+    avatar key="user" name=document.title grid.column=1
+    label key="name" text=document.title grid.column=0
+}

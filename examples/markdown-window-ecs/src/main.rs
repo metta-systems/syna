@@ -2,6 +2,7 @@ extern crate alloc;
 #[path = "../../common/keys.rs"]
 mod keys;
 mod reader;
+#[path = "../../markdown-common/checks/replay.rs"]
 mod replay;
 #[cfg(feature = "headless")]
 #[path = "../../common/replay_key.rs"]
@@ -582,7 +583,7 @@ impl ApplicationHandler<Wake> for App {
         events.set_control_flow(self.retry.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }
-const SAMPLE: &str = include_str!("../sample.md");
+use markdown_common::SAMPLE;
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--headless") {
         #[cfg(feature = "headless")]

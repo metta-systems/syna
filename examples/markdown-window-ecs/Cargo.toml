@@ -1,0 +1,29 @@
+[package]
+name = "markdown-window-ecs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+markdown-common.workspace = true
+syna-text-field.workspace = true
+syna = { workspace = true, features = ["wgpu", "accesskit"] }
+epaint_default_fonts = "0.36.2"
+dejavu = "2.37.0"
+winit = "0.30.13"
+
+syna-markdown.workspace = true
+syna-markdown-view.workspace = true
+arboard = { version = "3.6.1", default-features = false }
+
+syna-live-inspector = { workspace = true, optional = true }
+fastrand = "2.5.0"
+
+[features]
+headless = ["syna/headless"]
+inspect = ["syna/inspect"]
+live-inspector = ["inspect", "dep:syna-live-inspector"]
+
+[dev-dependencies]
+accesskit_consumer = "0.31.0"
+accesskit = "0.21.1"

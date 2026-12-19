@@ -7,15 +7,15 @@ subtree and property bindings. Extract a crate when another app needs the code.
 
 ## Compose an application component
 
-[Chat's animated avatar](../examples/list-window/src/chat/avatar.rs) combines a
+[Chat's animated avatar](../examples/common/avatar.rs) combines a
 container and a label. Its caller supplies the name, color and timing. The avatar
 selects the first grapheme, samples the host frame and updates paint properties.
 The chat row decides when selection restarts the animation. No message key, list
 or window is required inside the avatar.
 
-Its test places one instance in a Flex rail and another in an Absolute panel.
+Its [chat test](../examples/list-window/src/chat/avatar.rs) places one instance in a Flex rail and another in an Absolute panel.
 Each parent attaches its own placement to the returned root. Removing the rail
-also removes its avatar. Only the surviving instance receives the next frame.
+also removes its avatar. Only the surviving instance receives the next frame. The [declarative example](declarative-ui.md) registers the same component in its own application.
 
 ## Mount and update a field
 
@@ -70,7 +70,7 @@ in catalog extraction.
 
 ## Choose a lifetime
 
-[Markdown Find](../examples/markdown-window/src/reader/find.rs) owns a mounted
+[Markdown Find](../examples/markdown-window-ecs/src/reader/find.rs) owns a mounted
 single-line field. The document retains block layout and source mapping.
 [Chat](../examples/list-window/src/chat/editing.rs) keeps a draft with
 `TextField::new` and calls `present` when its row returns. Keep row identity and

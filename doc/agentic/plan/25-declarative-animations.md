@@ -4,7 +4,7 @@
 
 ## Starting point
 
-[Animation](../../../crates/syna-animation/src/lib.rs) already provides typed interpolation, delayed transitions, linear and cubic-out easing, retargeting and a shared frame deadline. [Widgets](../../../crates/syna-widgets/src/motion.rs) store motion with its owner. The [Markdown reader](../../../examples/markdown-window/src/reader.rs) passes zero time to each update. Its [host](../../../examples/markdown-window/src/main.rs) schedules presentation retries only.
+[Animation](../../../crates/syna-animation/src/lib.rs) already provides typed interpolation, delayed transitions, linear and cubic-out easing, retargeting and a shared frame deadline. [Widgets](../../../crates/syna-widgets/src/motion.rs) store motion with its owner. The [Markdown reader](../../../examples/markdown-window-ecs/src/reader.rs) passes zero time to each update. Its [host](../../../examples/markdown-window-ecs/src/main.rs) schedules presentation retries only.
 
 ## Accepted decisions
 
@@ -21,7 +21,7 @@
 
 ## Host walkthrough
 
-Run `cargo run --release -p markdown-window`. Use a window at least 740 logical pixels wide. Scroll between headings to move and recolor the active entry. Press F2 twice quickly to reverse the Edit/View control. Repeat with `-- --reduced-motion` to settle immediately. This flag is a host preference.
+Run `cargo run --release -p markdown-window-ecs`. Use a window at least 740 logical pixels wide. Scroll between headings to move and recolor the active entry. Press F2 twice quickly to reverse the Edit/View control. Repeat with `-- --reduced-motion` to settle immediately. This flag is a host preference.
 
 The UI supplies target properties. For example, attach a declaration once and then change the offset through a literal or binding.
 

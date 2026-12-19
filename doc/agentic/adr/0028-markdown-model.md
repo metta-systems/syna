@@ -4,7 +4,7 @@ Accepted on 2026-12-17 for [phase 22](../plan/22-layout-containers.md), extendin
 
 ## Decision
 
-Keep parsing and source mapping in a portable `syna-markdown` crate. Use `examples/markdown-window` for the native application. A separate model lets the reader, future editor and headless tests share source interpretation without window dependencies.
+Keep parsing and source mapping in a portable `syna-markdown` crate. Use `examples/markdown-window-ecs` for the native application. A separate model lets the reader, future editor and headless tests share source interpretation without window dependencies.
 
 Use CommonMark with tables, task lists, strikethrough and footnotes enabled in `pulldown-cmark`. Strict CommonMark would leave those constructs as ordinary text. Preserve original UTF-8 bytes and parser offsets so presentation changes do not rewrite the document.
 

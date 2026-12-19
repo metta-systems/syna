@@ -58,3 +58,11 @@ Bring the working counter, recorded inputs and reference frames from [phase 6](p
 - [ ] On Raspberry Pi where possible, record CPU/GPU time, idle wakeups and p50/p95/p99 input-to-present latency under bursts, resize and independent animations. Without presentation timestamps, report input-to-commit separately.
 
 **Open decisions for [ADRs](adr/README.md)** — Should Syna use the native API directly or through a future wgpu shim? Which capabilities and GPU service operations support these lifetimes? Who owns each animation and how does input recover the displayed transform?
+
+## Markdown adapter comparison
+
+[ADR 0047](adr/0047-declarative-composition.md) makes the [ECS app](../../examples/markdown-window-ecs/) the reference. Keep it independently runnable. Add separate packages as each frontend is exercised, starting with Syna markup, then one per supported adapter including QML, Slint and [Flutter-style traits](adr/0039-flutter-adapter.md). Exercise runtime and generated Syna descriptions against the same fixtures.
+
+- Extract only toolkit-independent material such as source fixtures, document operations, command meanings, catalogs and replay data. Each app must demonstrate its own construction, layout, bindings, state ownership and event routing.
+- Run the same workflows for reading, editing, search, undo, IME, clipboard, scrolling, links, tables, theme, scale, localization, keyboard navigation and accessibility. Compare document bytes, focus, selection, semantic trees, layout and pixels. Record intentional presentation differences.
+- Publish a feature matrix, source comparisons and comparable measurements for startup, binary size, memory, frame time and rebuild or reload behavior. Record missing features explicitly before claiming parity.

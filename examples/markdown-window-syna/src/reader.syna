@@ -1,0 +1,40 @@
+stack {
+    let wide = viewport.width >= 740
+    let compact = viewport.width < 560
+    let inset = compact ? 14 : 154
+    let bottom = compact ? 64 : 10
+    grid columns=[wide ? 224 : 0, 1fr] rows=[1fr] {
+        column key="outline" gap=19 top=40 left=22 right=12 {
+            if wide {
+                for heading in outline.visible key=heading.id {
+                    heading-button text=heading.title {
+                        on click => navigate(heading.id)
+                    }
+                }
+            }
+        }
+        markdown-view key="document" grid.column=1 footer=(compact ? 110 : 64)
+    }
+    absolute key="controls" {
+        button key="theme" text=tr("Theme") size=15 absolute.left=14 height=40 absolute.bottom=14 width=82 {
+            on click => theme()
+        }
+        button key="type" text="Aa" size=16 absolute.left=102 height=40 absolute.bottom=14 width=48 {
+            on click => typography()
+        }
+        button key="mode" text=(document.editing ? tr("View") : tr("Edit")) size=15 absolute.right=60 height=40 absolute.bottom=14 width=76 {
+            on click => toggle()
+        }
+        button key="top" text="↑" size=22 absolute.right=14 height=40 absolute.bottom=14 width=40 {
+            on click => top()
+        }
+        row key="status" absolute.left=inset absolute.right=inset absolute.bottom=bottom height=46 gap=2 {
+            if find.open {
+                text-field key="find" name=tr("Find in document") caption=(find.missed ? tr("No match") : tr("Find"))
+            } else {
+                label key="count" text=tr("{count} words", count=document.words)
+                label key="editor" text=tr("Last edited by {author}", author=editor.name, gender=editor.gender)
+            }
+        }
+    }
+}

@@ -10,7 +10,7 @@
 
 ## Implementation sequence
 
-1. **Separate ownership.** Split [Reader](../../../examples/markdown-window/src/reader.rs) into a document view mounted under a supplied parent and a host that owns the window, outline, services and extraction. Keep state outside recycled rows. Mount two views in one UI, route commands to the focused view and remove one without disturbing the other. Check bindings, owned signals, capture, focus and stale actions after teardown.
+1. **Separate ownership.** Split [Reader](../../../examples/markdown-window-ecs/src/reader.rs) into a document view mounted under a supplied parent and a host that owns the window, outline, services and extraction. Keep state outside recycled rows. Mount two views in one UI, route commands to the focused view and remove one without disturbing the other. Check bindings, owned signals, capture, focus and stale actions after teardown.
 2. **Map text positions.** Extend [the parser](../../../crates/syna-markdown/src/lib.rs) with inline style and link ranges. Map UTF-8 source boundaries to display positions in both directions. Define affinity for hidden delimiters, generated list markers, escaped characters, entities and soft breaks. Keep original line endings. The existing [inline editor](../../../crates/syna-edit/src/lib.rs) normalizes CRLF on construction and snapshots whole drafts for undo.
 3. **Finish reading mode.** Shape styled runs together so wrapping, drawing, hit testing and selection share geometry. Include styles in cache keys. Exercise emphasis, strong text, code, strikethrough and links. Support pointer and keyboard selection across recycled rows, copy displayed text, Tab through links and activate with Enter. Resolve local anchors and emit external destinations to the host. Expose link actions and text selection through AccessKit.
 4. **Edit in place.** Keep selection endpoints in source coordinates across mode switches. Include blank lines and empty documents. Reuse shared editing commands with Enter bound to newline. Handle grapheme deletion, paste, undo, redo and IME. Keep preedit transient and commit it once. Preserve unedited bytes and keep the caret visible during reflow.
@@ -19,7 +19,7 @@
 
 ## Host walkthrough
 
-Run `cargo run --release -p markdown-window` or append `-- path/to/file.md` for a UTF-8 document. Click **Edit** or press F2. Place the caret in **Summer Triangle** to reveal its asterisks. Try a link, a list item, Enter, undo and redo. Esc returns to reading. Changes stay in memory and closing the window discards them. Drag or use Shift with the arrow keys to select. Reading copies displayed text. Editing copies Markdown source.
+Run `cargo run --release -p markdown-window-ecs` or append `-- path/to/file.md` for a UTF-8 document. Click **Edit** or press F2. Place the caret in **Summer Triangle** to reveal its asterisks. Try a link, a list item, Enter, undo and redo. Esc returns to reading. Changes stay in memory and closing the window discards them. Drag or use Shift with the arrow keys to select. Reading copies displayed text. Editing copies Markdown source.
 
 In reading mode Tab and Shift+Tab traverse links. Enter follows a local heading. The example displays external destinations in the title bar and leaves opening URLs to host policy.
 
@@ -31,7 +31,7 @@ Install fonts on `Ui`, then call [MarkdownView::mount](../../../crates/syna-mark
 
 ## Verification
 
-The [reader tests](../../../examples/markdown-window/src/reader.rs) exercise two mounts, binding cleanup, stale links, cross-block selection, clipboard failure, IME history, nested lists, fences, font changes and pixel agreement after reflow and edits. The [viewport regression](../../../crates/syna-core/tests/layout.rs) covers fixed and variable rows clipped inside a larger parent slot. The [snapshot test](../../../crates/syna-markdown-view/src/editing.rs) counted 1,055,047 unique UTF-8 bytes across 100 undo snapshots and the current version of a 1,000,000-byte document. This excludes tree nodes, allocator overhead and parsed data.
+The [reader tests](../../../examples/markdown-common/checks/reader.rs) exercise two mounts, binding cleanup, stale links, cross-block selection, clipboard failure, IME history, nested lists, fences, font changes and pixel agreement after reflow and edits. The [viewport regression](../../../crates/syna-core/tests/layout.rs) covers fixed and variable rows clipped inside a larger parent slot. The [snapshot test](../../../crates/syna-markdown-view/src/editing.rs) counted 1,055,047 unique UTF-8 bytes across 100 undo snapshots and the current version of a 1,000,000-byte document. This excludes tree nodes, allocator overhead and parsed data.
 
 ### Profiling
 

@@ -18,7 +18,59 @@ struct Entry {
 #[derive(Default)]
 struct Extractor(BTreeMap<Key, Entry>);
 
+fn translator_comment(lines: &[&str], line: usize) -> String {
+    lines
+        .get(line.wrapping_sub(2))
+        .and_then(|text| text.trim().strip_prefix("// TRANSLATORS:"))
+        .unwrap_or("")
+        .trim()
+        .into()
+}
 impl Extractor {
+    fn insert(&mut self, key: Key, entry: Entry) -> Result<(), String> {
+        if let Some(previous) = self.0.get(&key) {
+            if previous.pattern != entry.pattern || previous.names != entry.names {
+                return Err(format!(
+                    "conflicting source contracts at {} and {}",
+                    previous.location, entry.location
+                ));
+            }
+        } else {
+            self.0.insert(key, entry);
+        }
+        Ok(())
+    }
+
+    fn source(&mut self, file: &str, source: &str) -> Result<(), String> {
+        let lines = source.lines().collect::<Vec<_>>();
+        if file.ends_with(".syna") {
+            let document = syna_syntax::parse(file, source).map_err(|error| error.to_string())?;
+            let mut result = Ok(());
+            document
+                .root
+                .visit_translations(&mut |text, context, args, span| {
+                    if result.is_ok() {
+                        let key = (text.to_owned(), context.map(str::to_owned));
+                        let entry = Entry {
+                            pattern: syna_syntax::pattern(text, args)
+                                .expect("parser validated placeholders"),
+                            names: args.iter().map(|(name, _)| name.clone()).collect(),
+                            location: format!("{file}:{}", span.line),
+                            comment: translator_comment(&lines, span.line),
+                        };
+                        result = self.insert(key, entry);
+                    }
+                });
+            result
+        } else {
+            self.scan(
+                source.parse().map_err(|error| format!("{file}: {error}"))?,
+                file,
+                &lines,
+            )
+        }
+    }
+
     fn scan(&mut self, tokens: TokenStream, file: &str, lines: &[&str]) -> Result<(), String> {
         let mut tokens = tokens.into_iter().peekable();
         while let Some(token) = tokens.next() {
@@ -48,23 +100,9 @@ impl Extractor {
                             .map(|(name, _)| name.to_string())
                             .collect(),
                         location,
-                        comment: lines
-                            .get(line.wrapping_sub(2))
-                            .and_then(|text| text.trim().strip_prefix("// TRANSLATORS:"))
-                            .unwrap_or("")
-                            .trim()
-                            .into(),
+                        comment: translator_comment(lines, line),
                     };
-                    if let Some(previous) = self.0.get(&key) {
-                        if previous.pattern != entry.pattern || previous.names != entry.names {
-                            return Err(format!(
-                                "conflicting source contracts at {} and {}",
-                                previous.location, entry.location
-                            ));
-                        }
-                    } else {
-                        self.0.insert(key, entry);
-                    }
+                    self.insert(key, entry)?;
                     self.scan(group.stream(), file, lines)?;
                 }
                 _ => {}
@@ -186,11 +224,7 @@ fn main() -> Result<(), String> {
     let mut extractor = Extractor::default();
     for file in args {
         let source = std::fs::read_to_string(&file).map_err(|error| format!("{file}: {error}"))?;
-        extractor.scan(
-            source.parse().map_err(|error| format!("{file}: {error}"))?,
-            &file,
-            &source.lines().collect::<Vec<_>>(),
-        )?;
+        extractor.source(&file, &source)?;
     }
     if extractor.0.is_empty() {
         return Err("no source messages found".into());
@@ -224,11 +258,11 @@ fn checked_in_reader_catalog_matches_the_source() {
     for (name, source) in [
         (
             "reader.rs",
-            include_str!("../../../examples/markdown-window/src/reader.rs"),
+            include_str!("../../../examples/markdown-window-ecs/src/reader.rs"),
         ),
         (
             "find.rs",
-            include_str!("../../../examples/markdown-window/src/reader/find.rs"),
+            include_str!("../../../examples/markdown-window-ecs/src/reader/find.rs"),
         ),
         (
             "accessibility.rs",
@@ -243,13 +277,19 @@ fn checked_in_reader_catalog_matches_the_source() {
             )
             .unwrap();
     }
+    extracted
+        .source(
+            "reader.syna",
+            include_str!("../../../examples/markdown-window-syna/src/reader.syna"),
+        )
+        .unwrap();
     assert_eq!(
         extracted.emit(false).unwrap(),
-        include_str!("../../../examples/markdown-window/locales/source.ftl")
+        include_str!("../../../examples/markdown-common/locales/source.ftl")
     );
     assert_eq!(
         extracted.emit(true).unwrap(),
-        include_str!("../../../examples/markdown-window/locales/keys.rs")
+        include_str!("../../../examples/markdown-common/locales/keys.rs")
     );
 }
 
@@ -308,7 +348,7 @@ fn translated_demo_catalogs_have_no_stale_or_missing_source_keys() {
             })
             .collect()
     }
-    for domain in ["list-window", "markdown-window"] {
+    for domain in ["list-window", "markdown-common"] {
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples")
             .join(domain)
@@ -326,5 +366,54 @@ fn translated_demo_catalogs_have_no_stale_or_missing_source_keys() {
                 "{domain}/{locale}.ftl — review stale IDs {stale:?}, their references and new keys {missing:?}"
             );
         }
+    }
+}
+
+#[test]
+fn markup_and_rust_share_catalog_keys_and_context() {
+    let mut catalog = Extractor::default();
+    catalog
+        .source(
+            "toolbar.syna",
+            include_str!("../../../examples/declarative/ui/toolbar.syna"),
+        )
+        .unwrap();
+    let mut rust = Extractor::default();
+    rust.source(
+        "toolbar.rs",
+        r#"tr!("Save"; context="document action"); tr!("Subject"); tr!("Notes")"#,
+    )
+    .unwrap();
+    for keys in [false, true] {
+        assert_eq!(catalog.emit(keys).unwrap(), rust.emit(keys).unwrap());
+    }
+    assert!(
+        catalog
+            .source("bad.syna", "label text=tr(123)")
+            .unwrap_err()
+            .starts_with("bad.syna:1:")
+    );
+}
+
+#[test]
+fn markup_preserves_placeholders_and_selector_only_arguments() {
+    let mut catalog = Extractor::default();
+    catalog
+        .source(
+            "test.syna",
+            r#"row {
+        label text=tr("{count} words",count=document.words)
+        label text=tr("Last edited by {author}",author=editor.name,gender=editor.gender)
+    }"#,
+        )
+        .unwrap();
+    let mut rust = Extractor::default();
+    rust.source(
+        "test.rs",
+        r#"tr!("{count} words"); tr!("Last edited by {author}",author,gender)"#,
+    )
+    .unwrap();
+    for keys in [false, true] {
+        assert_eq!(catalog.emit(keys).unwrap(), rust.emit(keys).unwrap());
     }
 }

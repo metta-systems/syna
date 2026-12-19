@@ -1,64 +1,6 @@
-use super::*;
-use syna::headless::{Event, Frame, HeadlessApp, MemoryClipboard};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
-
-impl Reader {
-    pub fn headless() -> Self {
-        let mut reader = Self::with_gender(crate::SAMPLE.to_owned(), "female");
-        reader.clipboard = Box::<MemoryClipboard>::default();
-        reader
-    }
-}
-
-impl HeadlessApp for Reader {
-    fn ui(&self) -> &Ui {
-        &self.ui
-    }
-    fn semantics(&self, window: &mut syna::a11y::Window) {
-        let (title, providers) = self.providers(window);
-        self.ui.accessibility(window, &title, providers);
-    }
-    fn input(&mut self, event: Event<'_>, _: Duration) -> Result<(), String> {
-        match event {
-            Event::Key(name) => {
-                let (key, modifiers) = crate::replay_key::replay_key(name)?;
-                if key == Key::Named(NamedKey::F5) {
-                    self.switch_language();
-                } else {
-                    self.key(&key, None, modifiers, false);
-                }
-            }
-            Event::Text(text) if self.text_input_focused() => self.key(
-                &Key::Character(text.into()),
-                Some(text),
-                ModifiersState::empty(),
-                false,
-            ),
-            Event::Text(_) => return Err("no focused Markdown editor".into()),
-            Event::Semantic(request) => self.dispatch_access(request),
-            Event::Scroll(amount) => self.scroll(amount as f32),
-            Event::Tap(point) => {
-                if self.click(point) {
-                    self.activate();
-                }
-            }
-        }
-        Ok(())
-    }
-    fn frame(&mut self, size: Size, at: Duration) -> Frame<'_> {
-        self.resize(size);
-        let (transaction, stats) = self.frame_at(at, true);
-        Frame {
-            transaction,
-            extractor: &mut self.extractor,
-            next_deadline: stats.next_deadline,
-        }
-    }
-}
-
 #[test]
 fn keyboard_replay() {
-    let steps = syna::headless::parse(include_str!("../../keyboard.kdl")).unwrap();
+    let steps = syna::headless::parse(markdown_common::KEYBOARD).unwrap();
     syna::headless::verify(Reader::headless, &steps, None).unwrap();
 }
 
@@ -71,6 +13,50 @@ mod tests {
         for step in syna::headless::parse(commands).unwrap() {
             runner.step(&step).unwrap();
         }
+    }
+
+    #[test]
+    fn comparison_trace_checks_source_selection_and_scroll_anchor() {
+        let steps = syna::headless::parse(markdown_common::COMPARISON).unwrap();
+        let mut runner = Runner::new(Reader::headless());
+        let mut match_offset = None;
+        let mut checkpoints = 0;
+        for step in steps {
+            runner.step(&step).unwrap();
+            let Step::Screenshot(file) = step else {
+                continue;
+            };
+            checkpoints += 1;
+            let reader = runner.app();
+            let view = &reader.view;
+            let (anchor, focus) = view.selection();
+            let expected =
+                markdown_common::checkpoint(&file).expect("missing reference checkpoint");
+            match file.as_str() {
+                "find.png" => match_offset = Some(view.offset()),
+                "table.png" => assert_eq!(view.offset(), match_offset.unwrap() + 100.),
+                _ => {}
+            }
+            assert_eq!(view.source(), expected.source, "{file}");
+            assert_eq!((anchor.byte, focus.byte), expected.selection, "{file}");
+            let key = view.list().key_at([1., 0.]).unwrap();
+            let top = view.list().row_top(key).unwrap();
+            let block = view
+                .document()
+                .blocks
+                .iter()
+                .enumerate()
+                .find(|(index, _)| view.key(*index) == key)
+                .unwrap()
+                .1;
+            let expected_anchor = expected.first_block;
+            assert_eq!(block.source.start, expected_anchor, "{file}");
+            assert!(top <= 0., "{file}");
+            if expected_anchor == 0 {
+                assert_eq!(top, 0., "{file}");
+            }
+        }
+        assert_eq!(checkpoints, 7);
     }
 
     #[test]

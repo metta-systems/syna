@@ -1,0 +1,9 @@
+[package]
+name = "syna-syntax"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["parser"]
+parser = []
