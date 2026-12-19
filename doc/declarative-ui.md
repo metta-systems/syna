@@ -91,10 +91,61 @@ then pass `screen.providers(&ui)` to `ui.accessibility`. Use `screen.command`
 for zero-argument buttons. For typed calls, register `typed_command` and read
 the command and its arguments through `screen.event`. The host executes effects.
 
-Use `registry.mount_with` for a typed `template::Model`. Declare output ports
-and collections before mounting. Call `screen.reconcile_with` after changing
-the snapshot. Direct signal bindings remain live. Computed expressions and
-structural changes still require explicit reconciliation in phase 32.2.
+For a typical frame, call `screen.update(&mut ui, &mut frame)?`. It flushes
+pending changes, ticks components once and flushes their outputs. Use the
+same steps explicitly when a host needs to access newly mounted entities
+before the tick.
+
+```rust
+ui.world.set_signal(width, viewport.width)?;
+screen.flush(&mut ui)?;
+// Restore focus or inspect the newly active branch here.
+screen.update_components(&mut ui, &mut frame);
+screen.flush(&mut ui)?;
+ui.update_frame(bounds, frame)?;
+```
+
+A flush commits the shared world graph. Each screen applies its own structural
+changes. Flush dependent screens after their producers. Use `flush_stats()`
+immediately after a flush to inspect graph evaluations, changed expressions,
+applied controls and mounted rows. `update` leaves the statistics of the last flush.
+
+## Bind component outputs and visible rows
+
+Declare a typed identifier once, add it to the component descriptor with
+`.port(Self::WORDS)`, and connect it in `Instance::outputs` using
+`outputs.signal(Self::WORDS, words)` or `outputs.property(port, owner, field)`.
+The [Markdown adapter](../crates/syna-markdown-view/src/declarative.rs)
+uses `Output<f32>` for words and `Output<bool>` for editing. Enable the
+`declarative` feature of `syna-markdown-view` and call
+`registry.component::<MarkdownView>()`. Its source initializes the edit
+session. Use `screen.instance_mut(handle)` to edit the mounted view.
+
+```text
+markdown-view key="document" source="Field notes"
+label key="count" text=tr("{count} words", count=document.words)
+button key="mode" text=(document.editing ? "View" : "Edit")
+```
+
+Use a unique key for a component referenced as an output owner. The host
+owns the visible slice and supplies stable row IDs. In the
+[responsive example](../examples/declarative/ui/responsive.syna) the
+collection is registered once.
+
+```rust
+let visible = Collection::new(&mut ui, rows);
+registry.observe_collection("outline.visible",
+    &[("id", Type::Id), ("title", Type::Text)], visible);
+```
+
+Use `edit` for one row, `move_row` for reordering, `insert` and `remove_at`
+for structural changes or `replace` for a new slice. A duplicate key rejects
+the update. Correct the source and flush again. Call `visible.remove(&mut ui)`
+after all consuming screens unmount.
+
+For plain host snapshots, use `registry.mount_with` with a `template::Model`.
+Call `screen.reconcile_with` when replacing the snapshot or description.
+Signals, live outputs and observed collections update through `flush`.
 
 ## Access a keyed component
 

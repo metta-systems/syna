@@ -1,0 +1,21 @@
+stack {
+    let wide = viewport.width >= 740
+    let compact = viewport.width < 560
+    grid columns=[wide ? 224 : 0, 1fr] rows=[1fr] {
+        column key="outline" grid.column=0 {
+            if wide {
+                for heading in outline.visible key=heading.id {
+                    button text=heading.title {
+                        on click => navigate(heading.id)
+                    }
+                }
+            }
+        }
+        markdown-view key="document" source="Field notes" grid.column=1
+    }
+    absolute key="controls" {
+        button key="theme" text="Theme" absolute.left=(compact ? 100 : 14) absolute.bottom=14
+        button key="mode" text=(document.editing ? "View" : "Edit") absolute.right=60
+        label key="count" text=tr("{count} words", count=document.words) absolute.left=20
+    }
+}

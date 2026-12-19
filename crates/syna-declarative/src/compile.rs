@@ -3,13 +3,14 @@ use std::collections::BTreeSet;
 use syna::edit::Lines;
 use syna_contracts::Literal;
 use syntax::{Diagnostic, Document, Expr, Node, Span};
-use template::{Fields, Model, Resolver};
+use template::{Fields, Resolver};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Key {
     Named(String),
     Slot(usize),
 }
+#[derive(Clone)]
 pub(super) enum Kind {
     Layout(layouts::Layout),
     Label(Expr),
@@ -21,7 +22,15 @@ pub(super) enum Kind {
     },
     Custom(Properties),
 }
+use std::rc::Rc;
+#[derive(Clone)]
 pub(super) struct Plan {
+    pub mounted_rows: usize,
+    pub version: Rc<()>,
+    pub source: usize,
+    dependencies: Fields,
+    collections: BTreeSet<String>,
+    parent_layout: Option<Algorithm>,
     pub key: Key,
     pub name: String,
     pub kind: Kind,
@@ -29,7 +38,7 @@ pub(super) struct Plan {
     pub placement: Option<layouts::ApplyPlacement>,
     pub opacity: Option<Expr>,
     pub animation: Option<u64>,
-    pub children: Vec<Plan>,
+    pub children: Rc<Vec<Plan>>,
     slot: String,
     span: Span,
 }
@@ -37,16 +46,35 @@ struct Check<'a, C> {
     registry: &'a Registry<C>,
     resolver: Resolver<'a>,
     ui: &'a Ui,
+    changed: &'a BTreeSet<String>,
 }
 type Result<T> = core::result::Result<T, Diagnostic>;
 impl<C> Registry<C> {
-    pub(super) fn compile(&self, ui: &Ui, document: &Document, model: &Model) -> Result<Plan> {
+    pub(super) fn compile(
+        &self,
+        ui: &Ui,
+        document: &Document,
+        program: &reactive::Program,
+        active_only: bool,
+    ) -> Result<Plan> {
+        let model = &program.model;
+        let extra = &program.values;
+        let previous = program.plan.as_ref();
+        let changed = &program.changed;
         let resolver = Resolver {
+            active_only,
             schema: &self.schema,
             model,
             file: &document.file,
         };
         let mut scope = self.schema.scope(&resolver, &document.root.span)?;
+        for (name, value) in extra {
+            if scope.insert(name.clone(), value.clone()).is_some() {
+                return Err(
+                    resolver.error(&document.root.span, format!("duplicate binding {name}"))
+                );
+            }
+        }
         for (name, input) in &self.inputs {
             let value = match input {
                 Input::Text(signal) => ui.world.signal_value(*signal).cloned().map(Expr::Text),
@@ -64,8 +92,9 @@ impl<C> Registry<C> {
             registry: self,
             resolver,
             ui,
+            changed,
         }
-        .node(&document.root, scope, None, None)
+        .node(&document.root, scope, None, None, previous)
     }
 }
 fn literal(value: &Literal) -> Expr {
@@ -83,7 +112,44 @@ impl<C> Check<'_, C> {
         scope: Fields,
         identity: Option<String>,
         parent: Option<(&Descriptor, &Kind)>,
+        previous: Option<&Plan>,
     ) -> Result<Plan> {
+        let parent_layout = match parent {
+            Some((_, Kind::Layout(layout))) => Some(layout.algorithm.clone()),
+            _ => None,
+        };
+        if let Some(old) = previous
+            && old.parent_layout == parent_layout
+            && old.collections.is_disjoint(self.changed)
+            && old
+                .dependencies
+                .iter()
+                .all(|(name, value)| scope.get(name) == Some(value))
+        {
+            return Ok(old.clone());
+        }
+        let mut dependencies = Fields::new();
+        let mut collections = BTreeSet::new();
+        fn collect(
+            node: &Node,
+            scope: &Fields,
+            dependencies: &mut Fields,
+            collections: &mut BTreeSet<String>,
+        ) {
+            for property in &node.properties {
+                reactive::references(&property.value, &mut |name| {
+                    if let Some(value) = scope.get(name) {
+                        dependencies.insert(name.into(), value.clone());
+                    } else if node.name == "for" {
+                        collections.insert(name.into());
+                    }
+                });
+            }
+            for child in &node.children {
+                collect(child, scope, dependencies, collections);
+            }
+        }
+        collect(node, &scope, &mut dependencies, &mut collections);
         let error = |span: &Span, message: String| self.resolver.error(span, message);
         let name = node.name.as_str();
         let registration = self.registry.components.get(name).ok_or_else(|| {
@@ -97,6 +163,7 @@ impl<C> Check<'_, C> {
         let mut attached = Fields::new();
         let mut events = BTreeMap::new();
         let mut seen = BTreeSet::new();
+        let is_row = identity.is_some();
         let mut key = identity;
         let mut span = node.span.clone();
         let mut slot = "default".to_string();
@@ -361,11 +428,36 @@ impl<C> Check<'_, C> {
             }
             Ok(())
         };
+        let old_children: BTreeMap<_, _> = previous
+            .into_iter()
+            .flat_map(|plan| plan.children.iter())
+            .map(|child| {
+                let identity = match &child.key {
+                    Key::Named(key) => Some(key.as_str()),
+                    _ => None,
+                };
+                ((child.source, identity), child)
+            })
+            .collect();
         let mut children = self.resolver.expand(
             &node.children,
             scope,
             &validate,
-            &mut |child, local, key| self.node(child, local, key, Some((descriptor, &kind))),
+            &mut |child, local, key| {
+                let identity = key.as_deref().or_else(|| {
+                    child
+                        .properties
+                        .iter()
+                        .find_map(|property| match &property.value {
+                            Expr::Text(name) if property.name == "key" => Some(name.as_str()),
+                            _ => None,
+                        })
+                });
+                let old = old_children
+                    .get(&(child.span.bytes.start, identity))
+                    .copied();
+                self.node(child, local, key, Some((descriptor, &kind)), old)
+            },
         )?;
         for (index, child) in children.iter_mut().enumerate() {
             if matches!(child.key, Key::Slot(_)) {
@@ -389,7 +481,14 @@ impl<C> Check<'_, C> {
             placement,
             opacity,
             animation,
-            children,
+            mounted_rows: usize::from(is_row)
+                + children.iter().map(|plan| plan.mounted_rows).sum::<usize>(),
+            children: Rc::new(children),
+            version: Rc::new(()),
+            source: node.span.bytes.start,
+            dependencies,
+            collections,
+            parent_layout,
             slot,
             span,
         })

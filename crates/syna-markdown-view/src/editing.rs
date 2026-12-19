@@ -62,6 +62,8 @@ impl MarkdownView {
         self.refresh(ui, false);
     }
     pub(super) fn refresh(&mut self, ui: &mut Ui, reveal: bool) {
+        #[cfg(feature = "declarative")]
+        self.publish(ui);
         let mut source = self.state.rope.to_string();
         if let Some(composition) = &self.composition {
             source.replace_range(self.state.selection.range(), &composition.text);
@@ -124,6 +126,8 @@ impl MarkdownView {
         if collapsed && self.document.edit_prose(index, range, text) {
             self.state.selection =
                 Selection::after_splice(self.document.source(), self.state.selection.focus.byte);
+            #[cfg(feature = "declarative")]
+            self.publish(ui);
             let block = &self.document.blocks[index];
             let key = self.keys[index];
             if let Some(row) = self.list.mounted(key) {

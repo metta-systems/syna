@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+declarative = ["dep:syna-declarative"]
+
 [dependencies]
+syna-declarative = { workspace = true, optional = true }
 syna.workspace = true
 syna-markdown.workspace = true
 ropey = "1.6.1"

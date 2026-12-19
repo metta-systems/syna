@@ -97,7 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for changed in [false, true] {
         ui.world.set_signal(dirty, changed).unwrap();
         let mut frame = Frame::new(Duration::ZERO, true);
-        screen.update(&mut ui, &mut frame);
+        screen.update(&mut ui, &mut frame).unwrap();
         ui.update_frame(bounds(), frame).unwrap();
         let mut window = syna::a11y::Window::default();
         ui.accessibility(&mut window, "Toolbar", screen.providers(&ui));

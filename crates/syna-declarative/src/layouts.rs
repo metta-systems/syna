@@ -9,7 +9,8 @@ pub trait LayoutComponent: ComponentContract + LayoutAlgorithm + Clone {
         Ok(Default::default())
     }
 }
-pub(crate) type ApplyPlacement = Box<dyn FnOnce(&mut Ui, Entity)>;
+pub(crate) type ApplyPlacement = std::rc::Rc<dyn Fn(&mut Ui, Entity)>;
+#[derive(Clone)]
 pub(crate) struct Layout {
     pub algorithm: Algorithm,
     pub mount: fn(&mut Ui, Container, &Algorithm) -> Entity,
@@ -28,9 +29,9 @@ pub(crate) fn build<T: LayoutComponent>(name: &str, properties: &Fields) -> Resu
             if !item.valid() {
                 return Err("invalid child placement".into());
             }
-            Ok(Some(Box::new(move |ui, entity| {
+            Ok(Some(std::rc::Rc::new(move |ui, entity| {
                 ui.world
-                    .set(entity, Attached::<T::Item>::VALUE, item)
+                    .set(entity, Attached::<T::Item>::VALUE, item.clone())
                     .unwrap()
             })))
         },

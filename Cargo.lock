@@ -683,6 +683,7 @@ dependencies = [
  "dejavu",
  "syna",
  "syna-declarative",
+ "syna-markdown-view",
  "syna-syntax",
  "syna-text-field",
 ]
@@ -3112,6 +3113,7 @@ dependencies = [
  "dejavu",
  "ropey",
  "syna",
+ "syna-declarative",
  "syna-markdown",
  "syna-text-field",
 ]

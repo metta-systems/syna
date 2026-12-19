@@ -1,6 +1,8 @@
 //! A document view mounted into a caller-owned UI. Supply fonts before resizing.
 extern crate alloc;
 mod accessibility;
+#[cfg(feature = "declarative")]
+mod declarative;
 mod editing;
 mod projection;
 mod table;
@@ -142,6 +144,8 @@ pub struct MarkdownView {
     keys: Vec<u64>,
     next: u64,
     headings: Vec<(usize, f64)>,
+    #[cfg(feature = "declarative")]
+    outputs: Option<(Signal<f32>, Signal<bool>)>,
     state: Snapshot,
     history: History<Snapshot>,
     editing: bool,
@@ -169,6 +173,8 @@ impl MarkdownView {
             keys: vec![],
             next: 10,
             headings: vec![],
+            #[cfg(feature = "declarative")]
+            outputs: None,
             state: Snapshot::new(&source),
             history: History::default(),
             editing: false,
@@ -197,6 +203,11 @@ impl MarkdownView {
         self.keys[index]
     }
     pub fn unmount(self, ui: &mut Ui) {
+        #[cfg(feature = "declarative")]
+        if let Some((words, editing)) = self.outputs {
+            ui.world.remove_signal(words);
+            ui.world.remove_signal(editing);
+        }
         ui.world.despawn(self.root());
     }
     pub fn replace(&mut self, ui: &mut Ui, source: String) {

@@ -158,3 +158,22 @@ impl<T: PropertyType> EventArgs for T {
 pub trait ComponentContract {
     fn describe() -> Descriptor;
 }
+
+/// Shared by the portable descriptor and the mounted component's source.
+pub struct Output<T> {
+    pub name: &'static str,
+    marker: core::marker::PhantomData<fn() -> T>,
+}
+impl<T> Output<T> {
+    pub const fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            marker: core::marker::PhantomData,
+        }
+    }
+}
+impl Descriptor {
+    pub fn port<T: PropertyType>(self, output: Output<T>) -> Self {
+        self.output::<T>(output.name)
+    }
+}

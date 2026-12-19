@@ -218,6 +218,11 @@ impl Layout {
     pub fn geometry(&self, entity: Entity) -> Option<(Rect, Rect)> {
         self.state.geometry(entity)
     }
+    /// Last slot allocated by the parent, before measuring or clipping the child.
+    /// A fixed viewport can start with zero content and still have space to fill.
+    pub fn allocated_slot(&self, entity: Entity) -> Option<Rect> {
+        self.state.nodes.get(&entity).map(|node| node.slot)
+    }
     pub fn label(&self, entity: Entity) -> Option<&LabelOutput> {
         self.state.labels.get(&entity)
     }

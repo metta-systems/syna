@@ -7,12 +7,12 @@ use syna::{l10n::Message, prelude::*};
 
 pub use syna_contracts::Kind;
 pub type Fields = BTreeMap<String, Expr>;
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Model {
     pub values: Fields,
     pub collections: BTreeMap<String, Vec<Fields>>,
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Schema {
     components: BTreeMap<String, BTreeMap<String, Kind>>,
     optional: BTreeMap<String, BTreeMap<String, Kind>>,
@@ -60,6 +60,7 @@ impl Schema {
     }
     pub fn resolve(&self, doc: &Document, model: &Model) -> Result<Element> {
         let resolver = Resolver {
+            active_only: false,
             schema: self,
             model,
             file: &doc.file,
@@ -150,6 +151,7 @@ pub(crate) fn kind(value: &Expr) -> Option<Kind> {
     })
 }
 pub(crate) struct Resolver<'a> {
+    pub active_only: bool,
     pub schema: &'a Schema,
     pub model: &'a Model,
     pub file: &'a str,
@@ -159,10 +161,18 @@ impl Resolver<'_> {
         Diagnostic::new(self.file, span.clone(), message)
     }
     pub(crate) fn eval(&self, value: &Expr, scope: &Fields, span: &Span) -> Result<Expr> {
-        let eval = |value: &Expr| self.eval(value, scope, span);
+        self.evaluate(value, span, &mut |name| Ok(scope.get(name).cloned()))
+    }
+    pub(crate) fn evaluate(
+        &self,
+        value: &Expr,
+        span: &Span,
+        read: &mut dyn FnMut(&str) -> Result<Option<Expr>>,
+    ) -> Result<Expr> {
+        let mut eval = |value: &Expr| self.evaluate(value, span, read);
         let invalid = || self.error(span, "incompatible expression types");
         match value {
-            Expr::Reference(name) => scope.get(name).cloned().ok_or_else(|| {
+            Expr::Reference(name) => read(name)?.ok_or_else(|| {
                 self.error(span, format!("unknown binding {name}"))
                     .with_repair(
                         "a declared input or output",
@@ -173,6 +183,9 @@ impl Resolver<'_> {
                 let Expr::Bool(test) = eval(test)? else {
                     return Err(invalid());
                 };
+                if self.active_only {
+                    return eval(if test { yes } else { no });
+                }
                 let (yes, no) = (eval(yes)?, eval(no)?);
                 if kind(&yes) != kind(&no) {
                     return Err(invalid());
@@ -309,6 +322,9 @@ impl Resolver<'_> {
                         }
                         previous.ok_or_else(invalid)?
                     };
+                    if self.active_only && !active {
+                        continue;
+                    }
                     let branch = self.expand(&node.children, scope.clone(), validate, lower)?;
                     if active {
                         result.extend(branch)
@@ -330,6 +346,9 @@ impl Resolver<'_> {
                         .get(collection)
                         .ok_or_else(invalid)?;
                     let rows = self.model.collections.get(collection).ok_or_else(invalid)?;
+                    if self.active_only && rows.is_empty() {
+                        continue;
+                    }
                     // Validate the row template even when the viewport is empty.
                     for row in rows.iter().map(Some).chain(rows.is_empty().then_some(None)) {
                         let mut local = scope.clone();
@@ -415,7 +434,7 @@ impl Resolver<'_> {
 
 /// Retained direct children of one container. Each compatible key keeps its
 /// entity and component state. Removed entities lose their event routes.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Children {
     mounted: BTreeMap<String, (String, Entity)>,
     clicks: std::collections::HashMap<Entity, Expr>,

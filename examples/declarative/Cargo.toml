@@ -18,5 +18,6 @@ dejavu = "2.37.0"
 syna-syntax = { workspace = true, features = ["parser"], optional = true }
 
 [dev-dependencies]
+syna-markdown-view = { workspace = true, features = ["declarative"] }
 syna = { workspace = true, features = ["headless"] }
 syna-text-field.workspace = true

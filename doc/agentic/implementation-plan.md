@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**[Phase 32.3](plan/32.3-reactive-composition.md) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**[Phase 32.4](plan/32.4-component-capabilities.md) is next.** The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -45,13 +45,11 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 ### 32.2. Unified declarative compilation and mounting
 
-[Phase 32.2 verification](plan/32.2-unified-composition.md#implementation-and-verification) · Runtime and generated templates share component contracts, mounting and typed keyed access. Invalid edits preserve the working UI and development builds can show accessible diagnostics. Computed changes still require explicit reconciliation.
+[Phase 32.2 verification](plan/32.2-unified-composition.md#implementation-and-verification) · Runtime and generated templates share component contracts, mounting and typed keyed access. Invalid edits preserve the working UI and development builds can show accessible diagnostics.
 
 ### 32.3. Reactive expressions and component outputs
 
-[Implementation steps](plan/32.3-reactive-composition.md) · Bind properties, conditions and keyed collections to observable ports through the existing dependency graph.
-
-**Check** Reproduce and fix stale responsive placement. Measure changed bindings and visible rows against full resolution.
+[Phase 32.3 verification](plan/32.3-reactive-composition.md#verification) · Explicit flush and automatic updates cover scoped expressions, typed component outputs and keyed visible rows. Runtime and generated fixtures match fresh evaluation. Keep the measured cost of changed scopes in the phase 35 performance review.
 
 ### 32.4. Component capabilities and lifecycle
 

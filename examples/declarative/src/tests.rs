@@ -101,7 +101,7 @@ fn toolbar(document: Option<&Document>) -> Vec<Snapshot> {
         }
         let mut frame = Frame::new(now, true);
         if let Some(screen) = &mut screen {
-            screen.update(&mut ui, &mut frame);
+            screen.update(&mut ui, &mut frame).unwrap();
         }
         for (field, size) in &mut fields {
             field.update(&mut ui, *size);
@@ -178,7 +178,7 @@ fn refresh(
     window: &mut Window,
 ) {
     let mut frame = Frame::new(Duration::ZERO, true);
-    screen.update(ui, &mut frame);
+    screen.update(ui, &mut frame).unwrap();
     ui.update_frame(bounds(), frame).unwrap();
     ui.accessibility(window, "Toolbar", screen.providers(ui));
 }
@@ -398,7 +398,7 @@ mod runtime {
             let now = Duration::from_millis(millis);
             ui.world.set_signal(alpha, value).unwrap();
             let mut frame = Frame::new(now, reduced);
-            screen.update(&mut ui, &mut frame);
+            screen.update(&mut ui, &mut frame).unwrap();
             let stats = ui.update_frame(bounds(), frame).unwrap();
             extractor
                 .extract_at(&ui.world, &ui.layout, &stats, now, reduced)
@@ -710,3 +710,40 @@ fn exports_survive_moves_and_disambiguate_repeated_local_names() {
         );
     }
 }
+
+#[cfg(feature = "runtime")]
+#[test]
+fn responsive_placement_recovers_after_zero_width() {
+    let (mut ui, parent, title, dirty) = setup();
+    let mut registry = registry(title, dirty);
+    let width = ui.world.signal(0.);
+    registry.input("viewport.width", Binding::Number(width));
+    let document = parse(
+        r#"absolute {
+        let compact = viewport.width < 560
+        button key="theme" text="Theme" absolute.left=(compact ? 100 : 14)
+    }"#,
+    );
+    let mut screen = registry.mount(&mut ui, parent, &document).unwrap();
+    let theme = screen.entity(&["theme"]).unwrap();
+    for (size, expected) in [
+        (0., 100.),
+        (800., 14.),
+        (560., 14.),
+        (520., 100.),
+        (560., 14.),
+    ] {
+        ui.world.set_signal(width, size).unwrap();
+        screen
+            .update(&mut ui, &mut Frame::new(Duration::ZERO, true))
+            .unwrap();
+        let placement = ui
+            .world
+            .resolve(theme, Attached::<AbsolutePlacement>::VALUE)
+            .unwrap()
+            .value;
+        assert_eq!(placement.left, Some(expected), "width {size}");
+    }
+}
+
+mod responsive;

@@ -11,6 +11,7 @@ pub struct Screen<'a, C> {
     root: Option<Mounted>,
     diagnostics: Option<Container>,
     notice: Option<LabelHandle>,
+    program: reactive::Program,
 }
 enum Control {
     Plain,
@@ -19,6 +20,7 @@ enum Control {
 }
 struct Mounted {
     root: Entity,
+    version: std::rc::Rc<()>,
     key: Key,
     name: String,
     events: BTreeMap<String, (String, Vec<Expr>)>,
@@ -28,6 +30,28 @@ struct Mounted {
     children: Vec<Mounted>,
 }
 impl Mounted {
+    fn sources<C>(
+        &self,
+        registry: &Registry<C>,
+        sources: &mut reactive::Ports,
+    ) -> Result<(), String> {
+        if let Control::Custom(instance, _) = &self.control
+            && let Key::Named(key) = &self.key
+        {
+            let mut outputs = Outputs::default();
+            instance.outputs(&mut outputs);
+            outputs.attach(
+                self.root,
+                key,
+                &registry.components[&self.name].descriptor,
+                sources,
+            )?;
+        }
+        for child in &self.children {
+            child.sources(registry, sources)?;
+        }
+        Ok(())
+    }
     fn compatible(&self, plan: &Plan) -> bool {
         if self.name != plan.name || self.key != plan.key {
             return false;
@@ -100,7 +124,10 @@ impl<C> Registry<C> {
         model: &Model,
     ) -> Result<Screen<'_, C>, Diagnostic> {
         let mut screen = self.screen(parent);
-        screen.reconcile_with(ui, document, model)?;
+        if let Err(error) = screen.reconcile_with(ui, document, model) {
+            screen.unmount(ui);
+            return Err(error);
+        }
         Ok(screen)
     }
     /// Empty production screen. A rejected first load leaves it empty.
@@ -111,6 +138,7 @@ impl<C> Registry<C> {
             root: None,
             diagnostics: None,
             notice: None,
+            program: Default::default(),
         }
     }
     /// Supply a separate diagnostic area so errors cannot reflow a live editor.
@@ -126,9 +154,19 @@ impl<C> Registry<C> {
         parent: Container,
         plan: Plan,
         mut previous: Option<Mounted>,
+        stats: &mut FlushStats,
     ) -> Mounted {
         if previous.as_ref().is_some_and(|old| !old.compatible(&plan)) {
             previous.take().unwrap().dispose(ui);
+        }
+        if previous
+            .as_ref()
+            .is_some_and(|mounted| std::rc::Rc::ptr_eq(&mounted.version, &plan.version))
+        {
+            return previous.unwrap();
+        }
+        if !matches!(plan.kind, Kind::Layout(_)) {
+            stats.applied_controls += 1;
         }
         let mut mounted = previous.unwrap_or_else(|| {
             let mut control = Control::Plain;
@@ -155,6 +193,7 @@ impl<C> Registry<C> {
             };
             Mounted {
                 root,
+                version: plan.version.clone(),
                 key: plan.key,
                 name: plan.name,
                 events: BTreeMap::new(),
@@ -165,6 +204,7 @@ impl<C> Registry<C> {
             }
         });
         let root = mounted.root;
+        mounted.version = plan.version;
         mounted.events = plan.events;
         match plan.kind {
             Kind::Layout(layout) => ui
@@ -265,11 +305,11 @@ impl<C> Registry<C> {
             .drain(..)
             .map(|child| (child.key.clone(), child))
             .collect();
-        for child in plan.children {
+        for child in plan.children.iter().cloned() {
             let previous = old.remove(&child.key);
             mounted
                 .children
-                .push(self.apply(ui, Container(root), child, previous));
+                .push(self.apply(ui, Container(root), child, previous, stats));
         }
         for child in old.into_values() {
             child.dispose(ui);
@@ -314,6 +354,21 @@ impl<C> Screen<'_, C> {
         }
         Some(node.root)
     }
+    /// Borrow the live instance behind a typed export for a component-specific command.
+    pub fn instance_mut<T: Component>(&mut self, handle: Handle<T>) -> Option<&mut T> {
+        fn find(node: &mut Mounted, entity: Entity) -> Option<&mut dyn Instance> {
+            if node.root == entity
+                && let Control::Custom(instance, _) = &mut node.control
+            {
+                return Some(instance.as_mut());
+            }
+            node.children
+                .iter_mut()
+                .find_map(|child| find(child, entity))
+        }
+        let instance = find(self.root.as_mut()?, handle.entity)?;
+        (instance as &mut dyn core::any::Any).downcast_mut()
+    }
     pub fn field(&mut self, path: &[&str]) -> Option<&mut MountedField> {
         let mut node = self.root.as_mut()?;
         for key in path {
@@ -326,7 +381,82 @@ impl<C> Screen<'_, C> {
         }
     }
     /// Run before Ui::update_frame, using the same frame clock.
-    pub fn update(&mut self, ui: &mut Ui, frame: &mut Frame) {
+    pub fn update(&mut self, ui: &mut Ui, frame: &mut Frame) -> Result<(), Diagnostic> {
+        self.flush(ui)?;
+        self.update_components(ui, frame);
+        self.flush(ui)
+    }
+    pub fn flush_stats(&self) -> FlushStats {
+        self.program.stats
+    }
+    /// Resolve pending bindings without advancing animations or dispatching handlers.
+    pub fn flush(&mut self, ui: &mut Ui) -> Result<(), Diagnostic> {
+        if self.root.is_none() {
+            return Ok(());
+        }
+        // A structural change can expose new output owners. Resolve their
+        // readers before layout, with a bound on self-replacing structures.
+        let mut total = FlushStats::default();
+        for _ in 0..=self.program.port_count() {
+            let again = self.resolve_pending(ui)?;
+            total.evaluations += self.program.stats.evaluations;
+            total.applied_controls += self.program.stats.applied_controls;
+            total.changed += self.program.stats.changed;
+            total.mounted_rows = self.program.stats.mounted_rows;
+            if !again {
+                self.program.stats = total;
+                return Ok(());
+            }
+        }
+        Err(self
+            .program
+            .error("unstable component output dependencies".into()))
+    }
+    fn resolve_pending(&mut self, ui: &mut Ui) -> Result<bool, Diagnostic> {
+        let changed = self.program.refresh(ui)?;
+        if !changed {
+            return Ok(false);
+        }
+        let document = self.program.document.as_ref().unwrap();
+        let plan = match self.registry.compile(ui, document, &self.program, true) {
+            Ok(plan) => plan,
+            Err(error) => {
+                self.report(ui, &error);
+                self.program.values.retain(|name, _| !name.starts_with('#'));
+                self.program.retry();
+                return Err(error);
+            }
+        };
+        self.dismiss(ui);
+        self.program.stats.mounted_rows = plan.mounted_rows;
+        self.program.plan = Some(plan.clone());
+        self.program.changed.clear();
+        self.root = Some(self.registry.apply(
+            ui,
+            self.parent,
+            plan,
+            self.root.take(),
+            &mut self.program.stats,
+        ));
+        if self.program.port_count() > 0 {
+            let mut ports = reactive::Ports::new();
+            self.root
+                .as_ref()
+                .unwrap()
+                .sources(self.registry, &mut ports)
+                .map_err(|message| self.program.error(message))?;
+            if self.program.reconnect(ui, ports)? {
+                return Ok(true);
+            }
+        }
+        ui.world.commit().map_err(|error| {
+            self.program
+                .error(format!("reactive binding failed: {error:?}"))
+        })?;
+        self.program.stats.evaluations += ui.world.binding_stats().evaluations;
+        Ok(false)
+    }
+    pub fn update_components(&mut self, ui: &mut Ui, frame: &mut Frame) {
         if let Some(root) = &mut self.root {
             root.update(ui, frame)
         }
@@ -376,7 +506,9 @@ impl<C> Screen<'_, C> {
                 "screen or parent has been removed",
             ));
         }
-        let plan = match self.registry.compile(ui, document, model) {
+        let mut program = reactive::Program::prepare(self.registry, ui, document, model)
+            .inspect_err(|error| self.report(ui, error))?;
+        let plan = match self.registry.compile(ui, document, &program, false) {
             Ok(plan) => plan,
             Err(error) => {
                 self.report(ui, &error);
@@ -384,8 +516,22 @@ impl<C> Screen<'_, C> {
             }
         };
         self.dismiss(ui);
-        self.root = Some(self.registry.apply(ui, self.parent, plan, self.root.take()));
-        Ok(())
+        self.program.dispose(ui);
+        program.stats.mounted_rows = plan.mounted_rows;
+        self.root =
+            Some(
+                self.registry
+                    .apply(ui, self.parent, plan, self.root.take(), &mut program.stats),
+            );
+        let mut sources = reactive::Ports::new();
+        self.root
+            .as_ref()
+            .unwrap()
+            .sources(self.registry, &mut sources)
+            .map_err(|message| program.error(message))?;
+        program.connect(self.registry, ui, sources);
+        self.program = program;
+        self.flush(ui)
     }
     #[cfg(feature = "runtime")]
     pub fn load(
@@ -431,6 +577,7 @@ impl<C> Screen<'_, C> {
         }
     }
     pub fn unmount(mut self, ui: &mut Ui) {
+        self.program.dispose(ui);
         self.dismiss(ui);
         if let Some(root) = self.root {
             root.dispose(ui)

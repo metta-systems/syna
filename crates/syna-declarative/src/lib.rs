@@ -33,8 +33,9 @@ pub type Properties = BTreeMap<String, Value>;
 
 /// Application-owned subtree. The caller places the root. The implementation
 /// owns its descendants and may schedule work on the host's animation frame.
-pub trait Instance {
+pub trait Instance: core::any::Any {
     fn root(&self) -> Entity;
+    fn outputs(&self, _outputs: &mut Outputs) {}
     fn update(&mut self, ui: &mut Ui, properties: &Properties, frame: &mut Frame);
     fn unmount(self: Box<Self>, ui: &mut Ui) {
         ui.world.despawn(self.root());
@@ -62,6 +63,7 @@ pub struct Registry<C> {
     commands: BTreeMap<String, C>,
     components: BTreeMap<String, Registration>,
     schema: template::Schema,
+    collections: BTreeMap<String, Collection>,
 }
 impl<C> Default for Registry<C> {
     fn default() -> Self {
@@ -89,6 +91,7 @@ impl<C> Registry<C> {
             commands: BTreeMap::new(),
             components: BTreeMap::new(),
             schema: template::Schema::default(),
+            collections: BTreeMap::new(),
         }
     }
     fn add<T: 'static>(&mut self, descriptor: Descriptor, renderer: Renderer) {
@@ -164,3 +167,7 @@ pub struct Handle<T> {
     pub entity: Entity,
     marker: core::marker::PhantomData<T>,
 }
+
+mod reactive;
+pub use reactive::{Collection, FlushStats, Outputs, Scalar};
+pub use syna_contracts::Output;
