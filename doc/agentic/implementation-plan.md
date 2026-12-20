@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**Next up is [phase 35, resource optimization](#35-resource-optimization).** See [phase 33 measurements](plan/33-styling-and-motion.md#verification). The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**[Phase 36, Slint](#follow-up-sequence), leads the follow-up work.** The current Metal resize behavior is accepted for v1. Keep the remaining [phase 35 checks](#35-resource-optimization), native verification and localization review open. See the [acceptance review](plan/README.md#acceptance-review) for earlier results and [phase 33 measurements](plan/33-styling-and-motion.md#verification) for styling.
 
 ## Working agreement
 
@@ -94,18 +94,23 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 **Check** replay typing, scrolling, mode switches and repeated open/close cycles. Compare the counter, chat and large Markdown documents. Report p50/p95/p99, startup, allocation churn, long pauses during allocation and teardown, peak memory, retained caches, memory after teardown, release binary size and remaining budget misses. Include per-entity costs and hardware counters where available. Keep CPU work, GPU completion and displayed frame rate distinct.
 
-## Follow-up options for review
+## Follow-up sequence
 
-These TODOs need separate scope decisions. They can reuse the host checks above. Completing every adapter or port would delay work on known frame and memory costs.
+[ADR 0075](adr/0075-follow-up-order.md) records the order. Agree on each phase’s scope before implementation. For each supported frontend, build a separate Markdown app and compare it with the ECS reference under the [comparison contract](future-plan.md#markdown-adapter-comparison).
 
-| Work | First proof |
-| --- | --- |
-| Slint, Glade and Qt | Pick one format and distinguish Qt Designer UI files from QML. Import a form with layout, labels and an action. Compare it with the phase 32 screen and list unsupported constructs. |
-| Rust macros | Test Dioxus-style `rsx!` and identify which `view!` dialect is intended. Decide between accepting existing source and offering Syna syntax. Verify keyed lists, conditional children and event bindings. |
-| Flutter and Riverpod | Build an [independent adapter](adr/0039-flutter-adapter.md) for Flutter-style constraints and widgets. Separately test scoped providers, overrides and disposal over [reactive state](../../crates/syna-reactive/src/lib.rs). |
-| A2UI | Map an [A2UI](https://a2ui.org/) component catalog to approved components and actions. Exercise incremental updates and reject unknown types and unauthorized actions without executing supplied code. |
-| Web and mobile | Compare [Rune’s platform claims](https://github.com/anomalyco/rune) with reproducible builds. Start with a WASM counter embedded in a web page. Check rendering, resize, keyboard input and browser accessibility. Track DOM integration, iOS and Android separately. Require a running example on each claimed target. |
-| Vesper and Metta | Keep [platform integration](future-plan.md#vesper-surfaces-input-and-composition) unscheduled under [ADR 0011](adr/0011-host-ui.md). Verify Baldr’s role in surfaces, resize, rendering and input against the current checkout when work resumes. |
+| Phase | Work | First proof |
+|---|---|---|
+| 36 | Slint importer | Import layout, labels and an action. Compare with the phase 32 screen, document unsupported constructs and exercise the Markdown reader. |
+| 37 | Flutter-style widgets and layout | Build an [independent adapter](adr/0039-flutter-adapter.md). Exercise constraints and compose ordinary Syna components. |
+| 38 | Riverpod-style providers | Test scoped providers, overrides and disposal over [reactive state](../../crates/syna-reactive/src/lib.rs). |
+| 39 | A2UI | Map an [A2UI](https://a2ui.org/) catalog to approved components and actions. Apply incremental updates and reject unknown types and unauthorized actions without executing supplied code. |
+| 40 | WebAssembly and webpage embedding | Embed a counter in a page. Check rendering, resize, keyboard input and browser accessibility. Evaluate DOM integration separately. |
+| 41 | Qt Designer, Glade and QML | Treat Qt Designer UI files and QML as distinct formats. Compare each importer against the same form used for Slint. |
+| 42 | Rust declarative macros | Test Dioxus-style `rsx!`, identify the intended `view!` dialect and decide how closely to match existing syntax. Verify keyed lists, conditions and event bindings. |
+| 43 | PDF viewer | Exercise a reusable document component with page rendering, navigation and zoom. Decide separately whether to support editing. |
+| 44 | Mobile feasibility | Compare [Rune’s platform claims](https://github.com/anomalyco/rune) with reproducible builds. Require a running example on each claimed target, testing iOS and Android separately. |
+
+[Vesper, Metta and Baldr integration](future-plan.md#vesper-surfaces-input-and-composition) remains unscheduled under [ADR 0011](adr/0011-host-ui.md).
 
 ## Existing capabilities to preserve
 
