@@ -103,7 +103,7 @@ pub mod prelude {
     pub use crate::input::{
         Button as PointerButton, Event as InputEvent, Input, Key, Modifiers, PointerChange,
     };
-    pub use crate::layout::{Align, Insets, LayoutAlgorithm, Placement, Rect, Size};
+    pub use crate::layout::{Align, Constraints, Insets, LayoutAlgorithm, Placement, Rect, Size};
     pub use crate::scene::Animate;
     pub use crate::stack::{Stack, StackPlacement};
     pub use crate::theme::{Colors, Theme};

@@ -70,9 +70,9 @@ impl Update {
                 let detail = self.entities.entry(entity).or_default();
                 match *event {
                     LayoutEvent::Pass(_, pass) => detail.passes |= pass,
-                    LayoutEvent::Measured(_, width) => {
-                        detail.reasons.push(format!("Measured at {width:.1} px"))
-                    }
+                    LayoutEvent::Measured(_, bounds) => detail
+                        .reasons
+                        .push(format!("Measured with {}", crate::constraint_range(bounds))),
                     LayoutEvent::Shaped {
                         previous,
                         current: (width, lines, height),

@@ -214,6 +214,7 @@ fn selected_paragraph_links_inherited_binding_and_width_to_actual_reflow() {
     assert!(
         report.contains("Root width 300.0 -> 100.0")
             && report.contains("Width 300.0 -> 100.0")
+            && report.contains("width 0.0..100.0, height 0.0..500.0 px")
             && !report.contains("feeds"),
         "{report}"
     );

@@ -1,5 +1,7 @@
 //! Overlapping children in logical sibling order.
-use syna_layout::{Align, Insets, LayoutAlgorithm, Measurement, Placement, Rect, Size};
+use syna_layout::{
+    Align, Constraints, Insets, LayoutAlgorithm, Measurement, Placement, Rect, Size,
+};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct Stack {
@@ -32,11 +34,12 @@ impl LayoutAlgorithm for Stack {
     }
     fn arrange(
         &self,
-        available: Size,
+        constraints: Constraints,
         items: &[StackPlacement],
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>) {
-        let mut inner = self.padding.inner(available);
+        let bounds = constraints.deflate(self.padding);
+        let mut inner = bounds.max();
         let metrics: Vec<_> = items
             .iter()
             .enumerate()
@@ -48,7 +51,13 @@ impl LayoutAlgorithm for Stack {
                 {
                     inner
                 } else {
-                    measure(index, inner.width).size
+                    let child = bounds.loosen().tighten(
+                        (item.horizontal == Align::Stretch && bounds.has_bounded_width())
+                            .then_some(inner.width),
+                        (item.vertical == Align::Stretch && bounds.has_bounded_height())
+                            .then_some(inner.height),
+                    );
+                    measure(index, child).size
                 }
             })
             .collect();
@@ -58,6 +67,7 @@ impl LayoutAlgorithm for Stack {
         if inner.height.is_infinite() {
             inner.height = metrics.iter().map(|size| size.height).fold(0., f32::max);
         }
+        inner = bounds.constrain(inner);
         let slots = items
             .iter()
             .zip(metrics)
@@ -73,7 +83,7 @@ impl LayoutAlgorithm for Stack {
             .collect();
         (
             Measurement {
-                size: self.padding.outer(inner),
+                size: constraints.constrain(self.padding.outer(inner)),
                 baseline: None,
             },
             slots,

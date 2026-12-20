@@ -164,13 +164,59 @@ pub struct Constraints {
 
 impl Constraints {
     pub fn new(min: Size, max: Size) -> Self {
-        assert!(
-            min.width >= 0.0
-                && min.height >= 0.0
-                && min.width <= max.width
-                && min.height <= max.height
-        );
-        Self { min, max }
+        let bounds = Self { min, max };
+        assert!(bounds.valid(), "invalid layout constraints: {bounds:?}");
+        bounds
+    }
+
+    pub fn tight(size: Size) -> Self {
+        Self::new(size, size)
+    }
+
+    pub fn loose(max: Size) -> Self {
+        Self::new(Size::default(), max)
+    }
+
+    pub fn min(self) -> Size {
+        self.min
+    }
+    pub fn max(self) -> Size {
+        self.max
+    }
+    pub fn has_bounded_width(self) -> bool {
+        self.max.width.is_finite()
+    }
+    pub fn has_bounded_height(self) -> bool {
+        self.max.height.is_finite()
+    }
+    pub fn is_tight(self) -> bool {
+        self.min == self.max
+    }
+
+    /// Fix the supplied axes within their original limits.
+    pub fn tighten(self, width: Option<f32>, height: Option<f32>) -> Self {
+        let mut result = self;
+        if let Some(width) = width {
+            let width = width.clamp(self.min.width, self.max.width);
+            result.min.width = width;
+            result.max.width = width;
+        }
+        if let Some(height) = height {
+            let height = height.clamp(self.min.height, self.max.height);
+            result.min.height = height;
+            result.max.height = height;
+        }
+        assert!(result.valid());
+        result
+    }
+
+    pub fn loosen(self) -> Self {
+        Self::loose(self.max)
+    }
+
+    pub fn deflate(self, padding: Insets) -> Self {
+        assert!(padding.valid());
+        Self::new(padding.inner(self.min), padding.inner(self.max))
     }
 
     pub fn constrain(self, size: Size) -> Size {
@@ -295,7 +341,8 @@ pub trait Placement: Clone + Default + PartialEq + 'static {
 }
 impl Placement for () {}
 
-/// Measure children at the requested width and return one local slot per child in order.
+/// Measure children with independent bounds on each axis. Return a constrained
+/// size and one local slot per child in order. A final allocation is tight.
 /// Unbounded axes request natural size. The driver owns recursion and caching.
 pub trait LayoutAlgorithm: PartialEq + 'static {
     type Item: Placement;
@@ -310,15 +357,12 @@ pub trait LayoutAlgorithm: PartialEq + 'static {
     }
     fn arrange(
         &self,
-        available: Size,
+        constraints: Constraints,
         items: &[Self::Item],
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>);
     fn intrinsic(&self, items: &[Self::Item], children: &[Intrinsic]) -> Intrinsic {
-        let natural = Size {
-            width: f32::INFINITY,
-            height: f32::INFINITY,
-        };
+        let natural = Constraints::default();
         let minimum = self
             .arrange(natural, items, &mut |index, _| children[index].minimum)
             .0;
@@ -395,4 +439,23 @@ fn viewport_revisions_are_local_and_independent() {
     revisions.update(taller, size);
     assert_eq!((revisions.width, revisions.height), (2, 3));
     assert_eq!(other, ViewportRevisions::default());
+}
+
+#[test]
+fn tightening_and_deflation_preserve_valid_bounds_on_each_axis() {
+    let size = |width, height| Size { width, height };
+    let bounds = Constraints::new(size(12., 5.), size(80., f32::INFINITY));
+    assert!(bounds.has_bounded_width());
+    assert!(!bounds.has_bounded_height());
+    assert_eq!(bounds.loosen(), Constraints::loose(bounds.max()));
+    let inner = bounds.deflate(Insets::all(4.));
+    assert_eq!(inner.min(), size(4., 0.));
+    assert_eq!(inner.max(), size(72., f32::INFINITY));
+    let narrow = inner.tighten(Some(1.), None);
+    assert!(!narrow.is_tight());
+    assert_eq!(
+        narrow.tighten(None, Some(30.)),
+        Constraints::tight(size(4., 30.))
+    );
+    assert_eq!(inner.tighten(Some(100.), None).min().width, 72.);
 }

@@ -429,7 +429,7 @@ fn keystroke_wrap_replacement_and_paint_are_distinct_and_read_only() {
             .any(|(name, mask)| *name == "text" && mask & passes::MEASURE != 0)
     );
     assert_ne!(edit.passes & passes::EXTRACT, 0);
-    assert!(edit.measured_width.is_some());
+    assert!(edit.measured_constraints.is_some());
     assert!(edit.bounds.unwrap().size.height > frames[1].bounds.unwrap().size.height);
     assert!(
         edit.damage

@@ -1,4 +1,4 @@
-use syna_layout::{Measurement, Size};
+use syna_layout::{Constraints, Measurement, Size};
 use syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify};
 
 fn size(width: f32, height: f32) -> Size {
@@ -26,7 +26,9 @@ fn weights_redistribute_at_limits_and_preserve_fixed_sizes() {
         gap: 2.,
         ..row()
     };
-    let (_, slots) = flex.solve(size(156., 30.), &items, |_, _| Measurement::default());
+    let (_, slots) = flex.solve(Constraints::tight(size(156., 30.)), &items, |_, _| {
+        Measurement::default()
+    });
     assert_eq!(
         slots.iter().map(|slot| slot.size.width).collect::<Vec<_>>(),
         [15., 75., 25., 25.]
@@ -43,9 +45,11 @@ fn weights_redistribute_at_limits_and_preserve_fixed_sizes() {
         basis: Some(50.),
         ..Default::default()
     };
-    let (_, slots) = row().solve(size(60., 10.), &[flexible, other], |_, _| {
-        Measurement::default()
-    });
+    let (_, slots) = row().solve(
+        Constraints::tight(size(60., 10.)),
+        &[flexible, other],
+        |_, _| Measurement::default(),
+    );
     assert_eq!(slots[0].size.width, 40.);
     assert_eq!(slots[1].size.width, 20.);
 }
@@ -57,7 +61,11 @@ fn empty_unbounded_and_overflow_have_finite_slots() {
         justify: Justify::Center,
         ..row()
     };
-    let (natural, slots) = flex.solve(Size::default(), &[], |_, _| unreachable!());
+    let (natural, slots) = flex.solve(
+        Constraints::tight(Size::default()),
+        &[],
+        |_, _| unreachable!(),
+    );
     assert_eq!(natural.size, Size::default());
     assert!(slots.is_empty());
     let items = [FlexItem::weighted(1.), FlexItem::fixed(100.)];
@@ -65,10 +73,10 @@ fn empty_unbounded_and_overflow_have_finite_slots() {
         size: size(20., 10.),
         baseline: None,
     };
-    let (natural, slots) = flex.solve(size(f32::INFINITY, f32::INFINITY), &items, measure);
+    let (natural, slots) = flex.solve(Constraints::default(), &items, measure);
     assert_eq!(natural.size, size(125., 10.));
     assert_eq!(slots[1].x, 25.);
-    let (_, slots) = flex.solve(Size::default(), &items, measure);
+    let (_, slots) = flex.solve(Constraints::tight(Size::default()), &items, measure);
     assert_eq!(slots[0].size, Size::default());
     assert_eq!(slots[1].size, size(100., 0.));
 }
@@ -80,10 +88,10 @@ fn allocated_width_updates_height_and_baseline() {
         ..row()
     };
     let (natural, slots) = flex.solve(
-        size(60., 100.),
+        Constraints::loose(size(60., 100.)),
         &[FlexItem::default(); 2],
-        |index, width| {
-            let height = if width < 60. { 40. } else { 20. };
+        |index, bounds| {
+            let height = if bounds.max().width < 60. { 40. } else { 20. };
             Measurement {
                 size: size(60., height),
                 baseline: Some([10., 16.][index]),
@@ -104,12 +112,14 @@ fn column_alignment_and_fractional_slots() {
             justify: Justify::End,
             ..Default::default()
         };
-        let (_, slots) = flex.solve(size(100., 53.5), &[FlexItem::fixed(20.)], |_, _| {
-            Measurement {
+        let (_, slots) = flex.solve(
+            Constraints::tight(size(100., 53.5)),
+            &[FlexItem::fixed(20.)],
+            |_, _| Measurement {
                 size: size(20., 10.),
                 baseline: None,
-            }
-        });
+            },
+        );
         assert_eq!((slots[0].x, slots[0].y), (x, 33.5));
     }
 }
@@ -118,10 +128,10 @@ fn column_alignment_and_fractional_slots() {
 fn explicit_row_basis_only_measures_at_final_width() {
     let mut widths = Vec::new();
     row().solve(
-        size(120., 30.),
+        Constraints::tight(size(120., 30.)),
         &[FlexItem::fixed(40.), FlexItem::weighted(1.)],
-        |_, width| {
-            widths.push(width);
+        |_, bounds| {
+            widths.push(bounds.max().width);
             Measurement::default()
         },
     );
@@ -170,9 +180,13 @@ fn fractional_padding_matches_the_precomputed_wrapping_width() {
         padding,
         ..Flex::default()
     };
-    let (_, slots) = flex.solve(available, &[FlexItem::default()], |_, width| {
-        assert_eq!(width, expected);
-        Measurement::default()
-    });
+    let (_, slots) = flex.solve(
+        Constraints::tight(available),
+        &[FlexItem::default()],
+        |_, bounds| {
+            assert_eq!(bounds.max().width, expected);
+            Measurement::default()
+        },
+    );
     assert_eq!(slots[0].size.width, expected);
 }

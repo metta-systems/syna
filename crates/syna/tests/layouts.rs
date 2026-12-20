@@ -24,16 +24,23 @@ impl LayoutAlgorithm for Steps {
     type Item = Indent;
     fn arrange(
         &self,
-        available: Size,
+        constraints: Constraints,
         items: &[Indent],
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>) {
         let mut size = Size::default();
         let slots = items
             .iter()
             .enumerate()
             .map(|(index, indent)| {
-                let child = measure(index, (available.width - indent.0).max(0.)).size;
+                let child = measure(
+                    index,
+                    Constraints::loose(Size {
+                        width: (constraints.max().width - indent.0).max(0.),
+                        height: f32::INFINITY,
+                    }),
+                )
+                .size;
                 let rect = Rect {
                     x: indent.0,
                     y: size.height,
@@ -46,7 +53,7 @@ impl LayoutAlgorithm for Steps {
             .collect();
         (
             Measurement {
-                size,
+                size: constraints.constrain(size),
                 baseline: None,
             },
             slots,
@@ -143,10 +150,10 @@ fn spanning_grid_resolves_width_before_height_and_handles_overflow() {
     ];
     for (width, expected) in [(150., 75.), (50., 0.), (f32::INFINITY, 80.)] {
         let (metric, slots) = grid.arrange(
-            Size {
+            Constraints::loose(Size {
                 width,
                 height: f32::INFINITY,
-            },
+            }),
             &cells,
             &mut |index, limit| {
                 assert!(index < 2);
@@ -154,7 +161,7 @@ fn spanning_grid_resolves_width_before_height_and_handles_overflow() {
                 Measurement {
                     size: Size {
                         width,
-                        height: if limit < width { 40. } else { 20. },
+                        height: if limit.max().width < width { 40. } else { 20. },
                     },
                     baseline: None,
                 }
@@ -200,4 +207,54 @@ fn absolute_uses_local_edges_and_stack_clip() {
         ui.layout.window_size(&ui.world, layer.0).unwrap().preferred,
         Size::default()
     );
+}
+
+#[test]
+fn layouts_pass_known_dimensions_before_measuring_the_other_axis() {
+    let frame = Constraints::tight(Size {
+        width: 200.,
+        height: 40.,
+    });
+    let mut measure = |_: usize, bounds: Constraints| {
+        assert_eq!(bounds.min().height, 30.);
+        assert_eq!(bounds.max().height, 30.);
+        Measurement {
+            size: bounds.constrain(Size {
+                width: 2. * bounds.max().height,
+                height: 30.,
+            }),
+            baseline: None,
+        }
+    };
+    for rows in [
+        vec![Track::Fixed(30.)],
+        vec![Track::Fraction(3.), Track::Fraction(1.)],
+    ] {
+        let grid = Grid::new([Track::Auto], rows);
+        let (_, slots) = grid.arrange(frame, &[GridPlacement::default()], &mut measure);
+        assert_eq!(slots[0].size.width, 60.);
+    }
+    let (_, slots) = Absolute::default().arrange(
+        frame,
+        &[AbsolutePlacement {
+            top: Some(4.),
+            bottom: Some(6.),
+            ..Default::default()
+        }],
+        &mut measure,
+    );
+    assert_eq!(slots[0].size.width, 60.);
+    let (_, slots) = Stack {
+        padding: Insets::all(5.),
+    }
+    .arrange(
+        frame,
+        &[StackPlacement {
+            horizontal: Align::Center,
+            ..Default::default()
+        }],
+        &mut measure,
+    );
+    assert_eq!(slots[0].x, 70.);
+    assert_eq!(slots[0].size.width, 60.);
 }

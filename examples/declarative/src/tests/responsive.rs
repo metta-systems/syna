@@ -447,3 +447,26 @@ fn ecs_outputs_publish_after_exactly_one_tick_and_release_inactive_reads() {
     assert_eq!(screen.flush_stats().evaluations, 0);
     assert_eq!(ui.world.resolve(caption, Label::TEXT).unwrap().value, "!!");
 }
+
+#[test]
+fn height_only_resize_reuses_the_wrapped_paragraph() {
+    let (mut ui, parent, ..) = setup();
+    let label = parent.label(&mut ui, "a long paragraph that wraps across multiple lines");
+    ui.world
+        .set(label.0, Attached::<FlexItem>::VALUE, FlexItem::weighted(1.))
+        .unwrap();
+    let mut frame = bounds();
+    frame.size.width = 100.;
+    frame.size.height = 120.;
+    ui.update(frame, Duration::ZERO).unwrap();
+    let initial = ui.layout.text_stats().unwrap();
+    for height in [25., 70., 25., 120.] {
+        frame.size.height = height;
+        let stats = ui.update(frame, Duration::ZERO).unwrap();
+        assert_eq!(ui.layout.allocated_slot(label.0).unwrap().size, frame.size);
+        let text = ui.layout.text_stats().unwrap();
+        assert_eq!(text.shapes, initial.shapes);
+        assert_eq!(text.layouts, initial.layouts);
+        assert!(stats.cache_hits > 0);
+    }
+}

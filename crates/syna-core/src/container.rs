@@ -1,4 +1,4 @@
-use crate::{Constraints, Entity, Measurement, Rect, Size, World};
+use crate::{Constraints, Entity, Measurement, Rect, World};
 use alloc::sync::Arc;
 use core::any::Any;
 pub use syna_layout::{Insets, Intrinsic, LayoutAlgorithm, Placement};
@@ -90,8 +90,8 @@ pub(crate) trait Erased: Any {
         &self,
         world: &World,
         children: &[Entity],
-        available: Size,
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        constraints: Constraints,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>);
 }
 impl<T: LayoutAlgorithm> Erased for T {
@@ -117,10 +117,10 @@ impl<T: LayoutAlgorithm> Erased for T {
         &self,
         world: &World,
         children: &[Entity],
-        available: Size,
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        constraints: Constraints,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>) {
-        LayoutAlgorithm::arrange(self, available, &placements(world, children), measure)
+        LayoutAlgorithm::arrange(self, constraints, &placements(world, children), measure)
     }
 }
 

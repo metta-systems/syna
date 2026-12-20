@@ -1,6 +1,6 @@
 //! Explicit zero-based grid cells. Size columns before measuring wrapped row heights.
 use core::ops::Range;
-use syna_layout::{Insets, LayoutAlgorithm, Measurement, Placement, Rect, Size};
+use syna_layout::{Constraints, Insets, LayoutAlgorithm, Measurement, Placement, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Track {
@@ -156,11 +156,11 @@ impl LayoutAlgorithm for Grid {
     }
     fn arrange(
         &self,
-        available: Size,
+        constraints: Constraints,
         items: &[Self::Item],
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>) {
-        let inner = self.padding.inner(available);
+        let inner = constraints.deflate(self.padding).max();
         let mut horizontal = Vec::with_capacity(items.len());
         let mut vertical = Vec::with_capacity(items.len());
         for item in items {
@@ -174,13 +174,47 @@ impl LayoutAlgorithm for Grid {
                 vertical.push(rows);
             }
         }
+        // Fractional rows are already determined when no auto row needs a
+        // wrapped child height. Resolve them once before querying auto columns.
+        let known_rows =
+            (inner.height.is_finite() && !self.rows.contains(&Track::Auto)).then(|| {
+                tracks(
+                    &self.rows,
+                    self.gap,
+                    inner.height,
+                    &vertical,
+                    |_| unreachable!(),
+                )
+            });
         let columns = tracks(&self.columns, self.gap, inner.width, &horizontal, |index| {
-            measure(index, f32::INFINITY).size.width
+            // A fixed row span can constrain aspect-dependent column demand.
+            let rows = &self.rows[vertical[index].clone()];
+            let height = known_rows
+                .as_ref()
+                .map(|tracks| tracks.interval(vertical[index].clone()).1)
+                .or_else(|| {
+                    rows.iter().try_fold(
+                        self.gap * rows.len().saturating_sub(1) as f32,
+                        |total, row| match row {
+                            Track::Fixed(length) => Some(total + length),
+                            _ => None,
+                        },
+                    )
+                });
+            measure(index, Constraints::default().tighten(None, height))
+                .size
+                .width
         });
-        let rows = tracks(&self.rows, self.gap, inner.height, &vertical, |index| {
-            measure(index, columns.interval(horizontal[index].clone()).1)
+        let rows = known_rows.unwrap_or_else(|| {
+            tracks(&self.rows, self.gap, inner.height, &vertical, |index| {
+                measure(
+                    index,
+                    Constraints::default()
+                        .tighten(Some(columns.interval(horizontal[index].clone()).1), None),
+                )
                 .size
                 .height
+            })
         });
         let slots = horizontal
             .into_iter()
@@ -197,10 +231,10 @@ impl LayoutAlgorithm for Grid {
             .collect();
         (
             Measurement {
-                size: self.padding.outer(Size {
+                size: constraints.constrain(self.padding.outer(Size {
                     width: columns.total(),
                     height: rows.total(),
-                }),
+                })),
                 baseline: None,
             },
             slots,

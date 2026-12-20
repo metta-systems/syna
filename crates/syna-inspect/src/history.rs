@@ -1,5 +1,5 @@
 use alloc::{collections::VecDeque, format, string::String, vec::Vec};
-use syna_core::{Entity, FrameStats, Layout, LayoutEvent, Rect, passes};
+use syna_core::{Constraints, Entity, FrameStats, Layout, LayoutEvent, Rect, passes};
 use syna_extract::Extractor;
 use syna_scene::{Transaction, VisualId};
 use syna_world::TreeEdit;
@@ -20,7 +20,7 @@ pub struct Record {
     pub after: Subject,
     pub causes: Vec<(&'static str, u32)>,
     pub passes: u32,
-    pub measured_width: Option<f32>,
+    pub measured_constraints: Option<Constraints>,
     pub previous_bounds: Option<Rect>,
     pub bounds: Option<Rect>,
     pub visuals: Vec<VisualId>,
@@ -87,6 +87,14 @@ pub fn rect(rect: Rect) -> String {
         rect.x, rect.y, rect.size.width, rect.size.height
     )
 }
+pub(crate) fn constraint_range(bounds: Constraints) -> String {
+    let min = bounds.min();
+    let max = bounds.max();
+    format!(
+        "width {:.1}..{:.1}, height {:.1}..{:.1} px",
+        min.width, max.width, min.height, max.height
+    )
+}
 impl Record {
     pub fn lines(&self) -> Vec<String> {
         let mut lines = vec![
@@ -109,8 +117,8 @@ impl Record {
             lines.push(format!("  {field}  ->  {}", pass_names(*flags)));
         }
         lines.push(format!("Label passes   {}", pass_names(self.passes)));
-        if let Some(width) = self.measured_width {
-            lines.push(format!("Remeasured at {width:.1} px"));
+        if let Some(bounds) = self.measured_constraints {
+            lines.push(format!("Remeasured with {}", constraint_range(bounds)));
         }
         lines.push(format!(
             "Frame   {} measured   {} arranged",
@@ -216,7 +224,7 @@ impl History {
             after,
             causes: Vec::new(),
             passes: 0,
-            measured_width: None,
+            measured_constraints: None,
             previous_bounds: self
                 .frames
                 .back()
@@ -259,8 +267,8 @@ impl History {
                     LayoutEvent::Pass(entity, pass) if Some(*entity) == after.label => {
                         record.passes |= *pass
                     }
-                    LayoutEvent::Measured(entity, width) if Some(*entity) == after.label => {
-                        record.measured_width = Some(*width)
+                    LayoutEvent::Measured(entity, bounds) if Some(*entity) == after.label => {
+                        record.measured_constraints = Some(*bounds)
                     }
                     _ => {}
                 }

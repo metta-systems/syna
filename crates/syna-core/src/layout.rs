@@ -54,7 +54,7 @@ struct Viewport {
 
 #[derive(Default)]
 struct Node {
-    preferred: Vec<(f32, Measurement)>,
+    preferred: Vec<(Constraints, Measurement)>,
     arranged: Size,
     shaped: Option<(u64, f32, Arc<Paragraph>)>,
     cache: MeasureCache,
@@ -111,7 +111,7 @@ pub enum LayoutEvent {
     Property(crate::PropertyChange),
     Tree(TreeEdit),
     Pass(Entity, u32),
-    Measured(Entity, f32),
+    Measured(Entity, Constraints),
     /// Previous and current available width, line count and intrinsic height.
     Shaped {
         entity: Entity,
@@ -619,7 +619,7 @@ impl State {
                         self.nodes.get(&owner).and_then(|node| node.overlay_root)
                     }
                 });
-                self.measure(world, entity, slot.size, stats);
+                self.measure(world, entity, Constraints::loose(slot.size), stats);
                 let node = self.nodes.get_mut(&entity).unwrap();
                 node.overlay_root = overlay_root;
                 node.arranged = node.measured.size;
@@ -677,8 +677,13 @@ impl State {
                     let mirror = container.value.0.logical_horizontal()
                         && world.resolve(entity, LayoutStyle::DIRECTION).unwrap().value
                             == crate::Direction::Rtl;
-                    let (_, placements) =
-                        self.solve(world, entity, container.value, measured.size, stats);
+                    let (_, placements) = self.solve(
+                        world,
+                        entity,
+                        container.value,
+                        Constraints::tight(measured.size),
+                        stats,
+                    );
 
                     let inner = Rect {
                         x: slot.x + padding.left,
@@ -732,7 +737,10 @@ impl State {
                     } else if children.peek().is_none() {
                         remaining
                     } else {
-                        let width = self.measure(world, child, remaining.size, stats).size.width;
+                        let width = self
+                            .measure(world, child, Constraints::loose(remaining.size), stats)
+                            .size
+                            .width;
                         take_column(&mut remaining, width)
                     };
                     let region = match viewport {
@@ -753,7 +761,7 @@ impl State {
         world: &World,
         entity: Entity,
         algorithm: Algorithm,
-        available: Size,
+        constraints: Constraints,
         stats: &mut FrameStats,
     ) -> (Measurement, Vec<Rect>) {
         let children: Vec<_> = world
@@ -762,8 +770,8 @@ impl State {
             .collect();
         let result = algorithm
             .0
-            .arrange(world, &children, available, &mut |index, width| {
-                self.preferred(world, children[index], width, stats)
+            .arrange(world, &children, constraints, &mut |index, bounds| {
+                self.preferred(world, children[index], bounds, stats)
             });
         assert_eq!(
             result.1.len(),
@@ -777,35 +785,35 @@ impl State {
         &mut self,
         world: &World,
         entity: Entity,
-        width: f32,
+        constraints: Constraints,
         stats: &mut FrameStats,
     ) -> Measurement {
         let node = self.nodes.entry(entity).or_default();
         if let Some(viewport) = node.viewport {
             return Measurement {
-                size: viewport.size,
+                size: constraints.constrain(viewport.size),
                 baseline: None,
             };
         }
-        if let Some((_, metric)) = node.preferred.iter().find(|(limit, _)| *limit == width) {
+        if let Some((_, metric)) = node
+            .preferred
+            .iter()
+            .find(|(limit, _)| *limit == constraints)
+        {
             stats.cache_hits += 1;
             return *metric;
         }
-        let available = Size {
-            width,
-            height: f32::INFINITY,
-        };
-        let metric = if let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER) {
+        let mut metric = if let Some(container) = world.resolve(entity, LayoutStyle::CONTAINER) {
             #[cfg(feature = "inspect")]
             record(
                 &mut self.inspection,
-                LayoutEvent::Measured(entity, available.width),
+                LayoutEvent::Measured(entity, constraints),
             );
             stats.measured += 1;
-            self.solve(world, entity, container.value, available, stats)
+            self.solve(world, entity, container.value, constraints, stats)
                 .0
         } else if world.get::<Label>(entity).is_some() {
-            self.measure(world, entity, available, stats)
+            self.measure(world, entity, constraints, stats)
         } else {
             Measurement::default()
         };
@@ -813,7 +821,8 @@ impl State {
         if cache.len() == 2 {
             cache.remove(0);
         }
-        cache.push((width, metric));
+        metric.size = constraints.constrain(metric.size);
+        cache.push((constraints, metric));
         metric
     }
 
@@ -821,11 +830,11 @@ impl State {
         &mut self,
         world: &World,
         entity: Entity,
-        available: Size,
+        constraints: Constraints,
         stats: &mut FrameStats,
     ) -> Measurement {
         let node = self.nodes.entry(entity).or_default();
-        let constraints = Constraints::new(Size::default(), available);
+        let available = constraints.max();
         if let Some((engine, scale)) = &mut self.text
             && node.viewport.is_none()
         {
@@ -879,7 +888,7 @@ impl State {
                 #[cfg(feature = "inspect")]
                 record(
                     &mut self.inspection,
-                    LayoutEvent::Measured(entity, available.width),
+                    LayoutEvent::Measured(entity, constraints),
                 );
                 stats.measured += 1;
             } else {
@@ -928,7 +937,7 @@ impl State {
             #[cfg(feature = "inspect")]
             record(
                 &mut self.inspection,
-                LayoutEvent::Measured(entity, available.width),
+                LayoutEvent::Measured(entity, constraints),
             );
             stats.measured += 1;
         }

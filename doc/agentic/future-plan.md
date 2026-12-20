@@ -3,7 +3,8 @@
 ## Toolkit and accessibility adapters
 
 - Let toolkit adapters offer layout helpers and extension traits over [typed placement properties](adr/0029-independent-layouts.md). Keep each algorithm usable directly through the ECS.
-- Keep Flutter compatibility in an [independent adapter](adr/0039-flutter-adapter.md) after phase 35. Explore separate `Widget` traits in toolkit-adapter libraries. One tentative idea is `syna-flutters`, which could emulate Flutter-style widgets and behavior over Syna’s retained ECS. The name, APIs and crate boundaries remain open. See [ADR 0022](adr/0022-accessible-list.md).
+- Follow [ADR 0078](adr/0078-flutter-crates.md) for the Flutter adapter, Yaru controls and independent providers. Keep adapter-specific widget traits outside the ECS core.
+- During Linux host integration, replace the [App Center mock providers](plan/37-flutter-catalog.md) with Linux package services. Keep mock overrides available for tests.
 - Near term, evaluate Linux accessibility toolkit integration independently of the Vesper schedule. Test the AccessKit Unix bridge with AT-SPI and Orca on the chat demo. Investigate reliable screen reader status for Linux and Windows under [ADR 0044](adr/0044-accessibility-preferences.md). Check focus, virtual item counts, offscreen navigation, activation and announcements before choosing any additional toolkit.
 
 ## Vesper surfaces, input and composition

@@ -1,5 +1,5 @@
 pub use syna_layout::{Align, Insets};
-use syna_layout::{Intrinsic, LayoutAlgorithm, Measurement, Placement, Rect, Size};
+use syna_layout::{Constraints, Intrinsic, LayoutAlgorithm, Measurement, Placement, Rect, Size};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
@@ -115,57 +115,65 @@ impl Flex {
         .all(|value| value.is_finite() && value >= 0.)
     }
 
-    /// The callback measures natural height at a width limit. Rows ask again
-    /// after distribution so wrapping affects height and baseline alignment.
+    /// Probe natural main-axis extent, then measure at the allocated length.
+    /// Loose probes shrink-wrap. Stretch fixes the cross axis when the
+    /// parent has allocated it, so a natural-size button can still wrap.
     pub fn solve(
         &self,
-        available: Size,
+        constraints: Constraints,
         items: &[FlexItem],
-        mut measure: impl FnMut(usize, f32) -> Measurement,
+        mut measure: impl FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>) {
         let axis = self.axis;
         let padding = self.padding;
-        let inset = Size {
-            width: padding.left + padding.right,
-            height: padding.top + padding.bottom,
-        };
+        let inner = constraints.deflate(padding);
         let gaps = self.gap * items.len().saturating_sub(1) as f32;
-        let space = (axis.main(available) - axis.main(inset) - gaps).max(0.);
-        // Match the exact wrapping width used by components measuring their content.
-        let cross_limit = axis.cross(padding.inner(available));
+        let limit = (axis.main(inner.max()) - gaps).max(0.);
+        let minimum = (axis.main(inner.min()) - gaps).max(0.);
+        let cross_limit = axis.cross(inner.max());
+        let stretch = self.align == Align::Stretch && axis.cross(inner.min()) == cross_limit;
+        let child_bounds = |item: &FlexItem, length: Option<f32>| {
+            let cross_max = cross_limit.clamp(axis.cross(item.min), axis.cross(item.max));
+            let cross_min = if stretch {
+                cross_max
+            } else {
+                axis.cross(item.min)
+            };
+            Constraints::new(
+                axis.size(length.unwrap_or(axis.main(item.min)), cross_min),
+                axis.size(length.unwrap_or(axis.main(item.max)), cross_max),
+            )
+        };
         let mut metrics = Vec::with_capacity(items.len());
         let mut lengths = Vec::with_capacity(items.len());
         for (index, item) in items.iter().enumerate() {
-            let width = if axis == Axis::Row {
-                f32::INFINITY
-            } else {
-                cross_limit
-            }
-            .clamp(item.min.width, item.max.width);
-            // A weighted zero basis needs a natural size on an unbounded axis.
+            // A weighted zero basis needs a natural size until the main axis is allocated.
             let explicit = item
                 .basis
-                .filter(|&value| space.is_finite() || item.grow == 0. || value != 0.);
-            // With a known row basis only the final allocated width matters.
-            let natural = if axis == Axis::Row && explicit.is_some() {
-                Measurement::default()
+                .filter(|&value| minimum == limit || item.grow == 0. || value != 0.);
+            let natural = if explicit.is_none() {
+                measure(index, child_bounds(item, None))
             } else {
-                measure(index, width)
+                Measurement::default()
             };
             let basis = explicit.unwrap_or(axis.main(natural.size));
             lengths.push(basis.clamp(axis.main(item.min), axis.main(item.max)));
             metrics.push(natural);
         }
-        let natural_main = lengths.iter().sum::<f32>() + gaps + axis.main(inset);
-        if space.is_finite() {
+        let natural_main = lengths.iter().sum::<f32>();
+        let space = natural_main.clamp(minimum, limit);
+        if space != natural_main {
             distribute(axis, space, items, &mut lengths);
         }
         let mut cross = 0f32;
         let mut ascent = 0f32;
         let mut descent = 0f32;
         for (index, item) in items.iter().enumerate() {
-            if axis == Axis::Row {
-                metrics[index] = measure(index, lengths[index]);
+            if axis == Axis::Row
+                || item.basis.is_some()
+                || metrics[index].size.height != lengths[index]
+            {
+                metrics[index] = measure(index, child_bounds(item, Some(lengths[index])));
             }
             let metric = metrics[index];
             let extent = axis
@@ -179,17 +187,9 @@ impl Flex {
             }
         }
         cross = cross.max(ascent + descent);
-        let natural = axis.size(natural_main, cross + axis.cross(inset));
-        let span = if cross_limit.is_finite() {
-            cross_limit
-        } else {
-            cross
-        };
-        let extra = if space.is_finite() {
-            (space - lengths.iter().sum::<f32>()).max(0.)
-        } else {
-            0.
-        };
+        let span = cross.clamp(axis.cross(inner.min()), cross_limit);
+        let natural = constraints.constrain(padding.outer(axis.size(space + gaps, span)));
+        let extra = (space - lengths.iter().sum::<f32>()).max(0.);
         let mut cursor = match self.justify {
             Justify::Start => 0.,
             Justify::Center => extra / 2.,
@@ -301,10 +301,7 @@ impl Flex {
             item.basis = Some(basis);
             items.push(item);
         }
-        let unbounded = Size {
-            width: f32::INFINITY,
-            height: f32::INFINITY,
-        };
+        let unbounded = Constraints::default();
         let mut preferred = self
             .solve(unbounded, &items, |index, _| children[index].1.preferred)
             .0;
@@ -347,11 +344,11 @@ impl LayoutAlgorithm for Flex {
     }
     fn arrange(
         &self,
-        available: Size,
+        constraints: Constraints,
         items: &[FlexItem],
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>) {
-        self.solve(available, items, measure)
+        self.solve(constraints, items, measure)
     }
     fn intrinsic(&self, items: &[FlexItem], children: &[Intrinsic]) -> Intrinsic {
         self.intrinsic(

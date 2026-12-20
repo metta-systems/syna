@@ -1,5 +1,5 @@
 //! Absolute children use local content coordinates and never enlarge their parent.
-use syna_layout::{Insets, LayoutAlgorithm, Measurement, Placement, Rect, Size};
+use syna_layout::{Constraints, Insets, LayoutAlgorithm, Measurement, Placement, Rect, Size};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct Absolute {
@@ -41,16 +41,17 @@ impl LayoutAlgorithm for Absolute {
     }
     fn arrange(
         &self,
-        available: Size,
+        constraints: Constraints,
         items: &[Self::Item],
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>) {
-        let mut inner = self.padding.inner(available);
+        let bounds = constraints.deflate(self.padding);
+        let mut inner = bounds.max();
         if inner.width.is_infinite() {
-            inner.width = 0.;
+            inner.width = bounds.min().width;
         }
         if inner.height.is_infinite() {
-            inner.height = 0.;
+            inner.height = bounds.min().height;
         }
         let slots = items
             .iter()
@@ -59,7 +60,17 @@ impl LayoutAlgorithm for Absolute {
                 let width = length(inner.width, item.left, item.right, item.width);
                 let height = length(inner.height, item.top, item.bottom, item.height);
                 let natural = if width.is_none() || height.is_none() {
-                    measure(index, width.unwrap_or(inner.width)).size
+                    let child = Constraints::new(
+                        Size {
+                            width: width.unwrap_or(0.),
+                            height: height.unwrap_or(0.),
+                        },
+                        Size {
+                            width: width.unwrap_or(bounds.max().width),
+                            height: height.unwrap_or(bounds.max().height),
+                        },
+                    );
+                    measure(index, child).size
                 } else {
                     Size::default()
                 };
@@ -81,7 +92,7 @@ impl LayoutAlgorithm for Absolute {
             .collect();
         (
             Measurement {
-                size: self.padding.outer(inner),
+                size: constraints.constrain(self.padding.outer(inner)),
                 baseline: None,
             },
             slots,

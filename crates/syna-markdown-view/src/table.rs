@@ -103,10 +103,10 @@ impl TableLayout {
             });
         }
         let (measurement, slots) = grid.arrange(
-            Size {
+            Constraints::loose(Size {
                 width,
                 height: f32::INFINITY,
-            },
+            }),
             &placements,
             &mut |index, _| {
                 let cell = &measured[index];
@@ -117,12 +117,14 @@ impl TableLayout {
             },
         );
         for (cell, slot) in measured.iter_mut().zip(slots) {
-            let (_, labels) =
-                cell.layout
-                    .arrange(slot.size, &[FlexItem::default()], &mut |_, _| Measurement {
-                        size: cell.text.paragraph.size,
-                        baseline: None,
-                    });
+            let (_, labels) = cell.layout.arrange(
+                Constraints::tight(slot.size),
+                &[FlexItem::default()],
+                &mut |_, _| Measurement {
+                    size: cell.text.paragraph.size,
+                    baseline: None,
+                },
+            );
             cell.origin = [slot.x + labels[0].x, slot.y + labels[0].y];
             cell.slot = slot;
         }

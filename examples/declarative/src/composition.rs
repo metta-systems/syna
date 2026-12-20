@@ -18,11 +18,11 @@ impl LayoutAlgorithm for Panel {
     type Item = syna::stack::StackPlacement;
     fn arrange(
         &self,
-        available: Size,
+        constraints: Constraints,
         items: &[Self::Item],
-        measure: &mut dyn FnMut(usize, f32) -> Measurement,
+        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>) {
-        Stack::default().arrange(available, items, measure)
+        Stack::default().arrange(constraints, items, measure)
     }
 }
 impl LayoutComponent for Panel {
