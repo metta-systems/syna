@@ -68,6 +68,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0064 — Reader ownership, presentation and layout](0064-reader-migration.md) — Accepted.
 - [0065 — Typed styling, CSS and SCSS authoring](0065-style-authoring.md) — Accepted. Shared button feedback and scoped overrides. Named states follow in phase 33.1.
 - [0066 — Named presentation states](0066-named-states.md) — Accepted. Concurrent predicates and directional timings in syna-style.
+- [0067 — Development-only reload infrastructure](0067-development-reload.md) — Accepted. Development-only sessions, selective protection and observable patch history.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

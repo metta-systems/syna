@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**Next up is [phase 34, live reload](#34-live-reload).** See [phase 33 measurements](plan/33-styling-and-motion.md#verification). The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
+**Next up is [phase 35, resource optimization](#35-resource-optimization).** See [phase 33 measurements](plan/33-styling-and-motion.md#verification). The [phase 32.1 host comparison](plan/32.1-markdown-comparison.md#host-results) passed. See the [keyboard navigation results](plan/30-keyboard-navigation.md#verification) and [portable accessibility preferences](plan/30.1-accessibility-preferences.md). Resource optimization follows live reload in phase 35. The sections below retain outstanding work from phases 1–32. The [acceptance review](plan/README.md#acceptance-review) records which checks passed and where to find the evidence. A missing check means the behavior still needs verification.
 
 ## Working agreement
 
@@ -69,9 +69,13 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 ### 34. Live reload
 
-Reuse [development diagnostics and recovery](adr/0056-development-diagnostics.md) for watched files. The [inspector](plan/26-developer-tools.md) observes running state. Add a development loop for the chosen UI descriptions, styles and catalogs. Separate data reload from rebuilding Rust behavior. Decide which edits require a restart and how to communicate state loss.
+[34.0 verification](plan/34-live-reload.md#results) · Development builds watch markup, styles and translation catalogs. [ADR 0067](adr/0067-development-reload.md) defines selective protection, keyed reparenting and patch events.
 
-**Check** change a running screen during an edit. Preserve compatible keyed state, focus, selection and scroll position. Reject an invalid update without losing the last working UI. Repeated reloads must release removed bindings, commands and animation owners.
+[34.0.1 verification](plan/34.0.1-shared-development.md#verification) · `just dev <package> [args]` runs either Markdown reader or chat with shared host reload and inspector support.
+
+[34.1 verification](plan/34.1-live-assets.md#verification) · Chat and both readers exercise revisioned assets, invalid input recovery, reflow and GPU retirement.
+
+[34.2 verification](plan/34.2-rust-patches.md#verification) · Scalar Rust patches and automatic checkpoint restarts verified on macOS. Windows and Linux remain unverified.
 
 ### 35. Resource optimization
 

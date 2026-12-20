@@ -14,6 +14,22 @@ pub fn image_brush(
     color: u32,
     bounds: vello_cpu::kurbo::Rect,
 ) -> (vello_cpu::peniko::ImageBrush, vello_cpu::kurbo::Affine) {
+    image_brush_from_blob(
+        width,
+        height,
+        Blob::new(Arc::new(pixels.clone())),
+        color,
+        bounds,
+    )
+}
+/// Preserve a backend's blob identity when drawing multiple instances of one image.
+pub fn image_brush_from_blob(
+    width: u16,
+    height: u16,
+    data: Blob<u8>,
+    color: u32,
+    bounds: vello_cpu::kurbo::Rect,
+) -> (vello_cpu::peniko::ImageBrush, vello_cpu::kurbo::Affine) {
     use vello_cpu::{
         kurbo::Affine,
         peniko::{ImageAlphaType, ImageBrush, ImageData, ImageFormat},
@@ -21,7 +37,7 @@ pub fn image_brush(
     let image = ImageBrush::new(ImageData {
         width: width.into(),
         height: height.into(),
-        data: Blob::new(Arc::new(pixels.clone())),
+        data,
         format: ImageFormat::Rgba8,
         alpha_type: ImageAlphaType::Alpha,
     })

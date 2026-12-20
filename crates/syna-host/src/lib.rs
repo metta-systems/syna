@@ -1,14 +1,22 @@
 //! One serialized application owner per surface. Adapters supply time and presentation.
 #![no_std]
 extern crate alloc;
+#[cfg(feature = "reload")]
+extern crate std;
+#[cfg(feature = "reload")]
+mod development;
 use alloc::string::String;
 use core::time::Duration;
+#[cfg(feature = "reload")]
+pub use development::Development;
 use syna_core::{Rect, Size};
 use syna_edit::Clipboard;
 use syna_extract::Extractor;
 pub use syna_input::Modifiers;
 use syna_input::PointerChange;
 use syna_messaging::{Handler, Looper, Messenger};
+#[cfg(feature = "reload")]
+pub use syna_reload as reload;
 pub use syna_scene::Presentation;
 use syna_scene::Transaction;
 use syna_widgets::Ui;
@@ -135,6 +143,13 @@ pub struct Frame {
 /// Owned by a single looper. Native input and queued messages are never reentrant.
 pub trait Application: for<'a> Handler<Self::Message, HostContext<'a>> {
     type Message: Send + 'static;
+    #[cfg(feature = "reload")]
+    fn development(&self) -> Option<Development<Self>>
+    where
+        Self: Sized,
+    {
+        None
+    }
     fn started(&mut self, _address: Messenger<Self::Message>, _host: &mut HostContext<'_>) {}
     fn event(&mut self, event: Event, host: &mut HostContext<'_>);
     fn frame(&mut self, host: &mut HostContext<'_>) -> Frame;
@@ -163,6 +178,8 @@ pub trait Application: for<'a> Handler<Self::Message, HostContext<'a>> {
 pub struct Window<A: Application> {
     pub app: A,
     looper: Looper<A::Message>,
+    #[cfg(feature = "reload")]
+    development: Option<Development<A>>,
     pub requests: Requests,
     viewport: Viewport,
     hidden: bool,
@@ -171,8 +188,23 @@ pub struct Window<A: Application> {
 }
 impl<A: Application> Window<A> {
     pub fn new(app: A, wake: impl Fn() + Send + Sync + 'static) -> Self {
+        #[cfg(feature = "reload")]
+        let (app, development, wake) = {
+            let mut app = app;
+            let shared = alloc::sync::Arc::new(wake);
+            let mut development = Development::<A>::enabled()
+                .then(|| app.development())
+                .flatten();
+            if let Some(dev) = &mut development {
+                let notify = shared.clone();
+                dev.start(&mut app, notify);
+            }
+            (app, development, move || shared())
+        };
         Self {
             app,
+            #[cfg(feature = "reload")]
+            development,
             looper: Looper::new(256, wake),
             requests: Requests::default(),
             viewport: Viewport::default(),
@@ -194,6 +226,10 @@ impl<A: Application> Window<A> {
         self.requests.deadline
     }
     pub fn pending(&self) -> bool {
+        #[cfg(feature = "reload")]
+        if self.development.as_ref().is_some_and(Development::pending) {
+            return true;
+        }
         self.looper.pending()
     }
     pub fn due(&self, now: Duration) -> bool {
@@ -202,6 +238,32 @@ impl<A: Application> Window<A> {
             && (self.requests.redraw || self.deadline().is_some_and(|deadline| deadline <= now))
     }
     pub fn event(&mut self, event: Event, now: Duration, clipboard: &mut dyn Clipboard) {
+        #[cfg(feature = "reload")]
+        if let Some(dev) = &mut self.development
+            && dev.protected()
+            && matches!(
+                event,
+                Event::Key {
+                    key: Key::Named(NamedKey::F6),
+                    pressed: true,
+                    repeat: false,
+                    ..
+                }
+            )
+        {
+            self.requests.redraw |= dev.accept(&mut self.app);
+            return;
+        }
+        #[cfg(feature = "patch")]
+        let _scope = self.development.as_ref().and_then(Development::scope);
+        #[cfg(feature = "patch")]
+        let first_viewport = !self.started && matches!(event, Event::Viewport(_));
+        #[cfg(feature = "patch")]
+        if matches!(event, Event::Presented(_))
+            && let Some(dev) = &mut self.development
+        {
+            dev.presented();
+        }
         match event {
             Event::Viewport(viewport) => {
                 if self.started && viewport == self.viewport {
@@ -215,6 +277,8 @@ impl<A: Application> Window<A> {
                 self.requests.redraw |= !hidden;
             }
             Event::Closing => {
+                #[cfg(feature = "reload")]
+                self.development.take();
                 self.looper.close();
                 self.requests.close = true;
             }
@@ -231,8 +295,28 @@ impl<A: Application> Window<A> {
             self.app.started(self.looper.messenger(), &mut host);
         }
         self.app.event(event, &mut host);
+        #[cfg(feature = "patch")]
+        if first_viewport && let Some(dev) = &mut self.development {
+            dev.restored_viewport(&mut self.app);
+        }
     }
     pub fn dispatch(&mut self, now: Duration, clipboard: &mut dyn Clipboard) {
+        #[cfg(feature = "reload")]
+        if let Some(dev) = &mut self.development {
+            self.requests.redraw |= dev.dispatch(&mut self.app);
+        }
+        #[cfg(feature = "patch")]
+        if let Some(dev) = &mut self.development
+            && let Some(restart) = dev.patch(&mut self.app)
+        {
+            self.requests.redraw = true;
+            if restart {
+                self.requests.close = true;
+                return;
+            }
+        }
+        #[cfg(feature = "patch")]
+        let _scope = self.development.as_ref().and_then(Development::scope);
         self.looper.dispatch(
             32,
             &mut self.app,
@@ -269,6 +353,8 @@ impl<A: Application> Window<A> {
             clipboard,
             requests: &mut self.requests,
         };
+        #[cfg(feature = "patch")]
+        let _scope = self.development.as_ref().and_then(Development::scope);
         let frame = self.app.frame(&mut host);
         if let Some(deadline) = frame.stats.next_deadline {
             host.request_frame_at(deadline);

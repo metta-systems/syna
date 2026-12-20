@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-assets.workspace = true
 syna-style.workspace = true
 syna-contracts.workspace = true
 syna-l10n.workspace = true

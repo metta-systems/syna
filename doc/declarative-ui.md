@@ -1,5 +1,7 @@
 # Authoring Syna markup
 
+[Enable hot reload and automatic restart in your application](hot-reload.md)
+
 [Toolbar](../examples/declarative/ui/toolbar.syna) · [Host](../examples/declarative/src/main.rs) · [Build script](../examples/declarative/build.rs) · [Tests](../examples/declarative/src/tests.rs)
 
 Keep markup beside its Rust module, as in `src/reader.syna` and `src/reader.rs`.
@@ -20,6 +22,76 @@ The example defaults to both features. Without a file argument it uses the gener
 - **Runtime** — Enable `syna-declarative/runtime`. Read the file and call `syna_declarative::syntax::parse(path, &source)`.
 - **Generated** — Enable `syna-syntax/parser` as a build dependency. Call `parse` and `generate_rust` in `build.rs`. Write the expression to `OUT_DIR` and load it with `include!`. Disable default features on the normal `syna-declarative` dependency to omit the runtime parser.
 - **Both** — Both return a `Document`. Generated Rust constructs that description directly. Component names, properties, signals and commands are checked against the application registry at mount or explicit reconciliation time in either mode.
+
+## Live reload during development
+
+Run `just dev <package> [args]` from the repository root. Add `--inspect` to see patch events.
+
+| Command | Live inputs |
+|---|---|
+| `just dev markdown-window-syna --inspect` | Reader markup, toolbar styles, translations and regular font |
+| `just dev markdown-window-ecs --inspect` | [ECS toolbar styles](../examples/markdown-window-ecs/src/reader.scss) plus the same translations and regular font |
+| `just dev list-window --inspect` | [Chat header styles](../examples/list-window/src/chat.scss) plus [chat translations](../examples/list-window/locales) and the sunset postcard |
+
+Try these edits in the declarative reader while a document is open.
+
+| File | Try changing |
+|---|---|
+| [reader.syna](../examples/markdown-window-syna/src/reader.syna) | Change the wide outline width from 224 to 180 |
+| [reader.scss](../examples/markdown-window-syna/src/reader.scss) | Change the toolbar background to `#245e80` |
+| [Fluent catalogs](../examples/markdown-common/locales) | Change a translation and use F5 to cycle languages |
+
+Set `SYNA_READER` or `SYNA_STYLE` to try another markup file or a CSS/SCSS file. The watcher follows these explicit files and the five reader catalogs. SCSS is compiled in memory. Imports from disk are unsupported. New translation keys require regeneration and a rebuild.
+
+Compatible keyed components retain their state. A unique key can follow a component to another container. Duplicate keys in separate branches only match locally. The reader needs its required exports, including the document, to stay available. Changing output providers requires a restart.
+
+Invalid changes leave the last working batch active. Fix the file and save again. If a valid change would reset the open Find field, press F6 to apply that revision or edit the file to preserve it. In **WORLD → Properties**, the inspector shows the three most recent reload outcomes, file names and diagnostics.
+
+### Add another application
+
+Give the package a `dev` feature that enables `syna/reload` and the desired host features. The recipe disables default features. For inspector patch history, enable `syna-host-winit/live-inspector` and `syna-host-winit/reload` too. Register files in [Application::development](../crates/syna-host/src/lib.rs) under the corresponding feature gate.
+
+```rust
+#[cfg(feature = "dev")]
+fn development(&self) -> Option<syna::host::Development<Self>> {
+    let mut dev = syna::host::Development::new(self.root, |app: &mut Self| &mut app.ui);
+    dev.styles(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.scss"));
+    Some(dev)
+}
+```
+
+Use [styles_with or catalogs](../examples/list-window/src/chat/application.rs) to refresh custom paint properties or install translations. An adapter can register a [layout parser and reconciliation callback](../examples/markdown-window-syna/src/reader/reload.rs). The host prepares a complete batch on a worker and dispatches it on the owning window. The application keeps its existing message type. Observe `syna::host::reload::Patches::LATEST` on the root or read up to 32 entries through `Patches::events`.
+
+Run `just check-shipping` to check all three production builds for development dependencies.
+
+### Change Rust during development
+
+Use `just dev` only with trusted local code. Both readers share [behavior.rs](../examples/markdown-common/src/behavior.rs). Chat uses [policy.rs](../examples/list-window/src/chat/policy.rs). Change `current + 1` to `current + 2` and cycle the language, or change the panel expression to `color ^ 0x30300000`. These edits keep the same window and draft. Save the original source to revert.
+
+Other watched Rust edits trigger an automatic build while you work. If it succeeds, the app checkpoints its latest draft and restarts with the same arguments. Build errors appear in the terminal and inspector. Fix the source and save again. If restoration fails, the terminal prints a recovery path when the process exits. Retry with `SYNA_RESTORE=/path/to/state.json just dev <package>`. Checkpoints contain plaintext drafts.
+
+To opt in, enable `syna/patch` in your package's `dev` feature. Put one inline module annotated with `#[cfg_attr(feature = "dev", syna::patchable)]` in its own file. Register the path, generated `behavior::PATCH` and versioned save and restore callbacks with [Development::rust](../crates/syna-host/src/development.rs). See [phase 34.2](agentic/plan/34.2-rust-patches.md) for the supported subset and restart boundaries.
+
+### Replace a live asset
+
+| Run | Replace while the window is open |
+|---|---|
+| `just dev list-window --inspect` | [postcard.png](../examples/list-window/assets/postcard.png) with another static PNG. The sunset rows share the image. Their layout keeps the original display aspect ratio. |
+| `just dev markdown-window-ecs --inspect` or `just dev markdown-window-syna --inspect` | [DejaVuSans.ttf](../examples/common/fonts/DejaVuSans.ttf) with a single-face font. Both readers watch this path. |
+
+Save a copy of the original before experimenting. Restore it to revert the override. Deleting the file leaves the last successful revision active. Truncated files and invalid data reject the entire batch. Check **WORLD → Properties** for the affected file, patch outcome and revision. The development PNG decoder accepts up to 16 megapixels. Keep images small enough for the host's staged transfer budget, which also includes other visuals and fonts.
+
+The examples ship with built-in defaults. Overwriting an override file changes the running development build only. To change the shipping default, update the registered source in [chat](../examples/list-window/src/chat.rs) or the [reader font stack](../examples/markdown-common/src/fonts.rs).
+
+Use `ui.assets` in any build. Register a default once, then bind the handle on each mount.
+
+```rust
+let image = ui.assets.image(&mut ui.world, "postcard", bitmap);
+image.bind(&mut ui.world, photo.0)?;
+image.replace(&mut ui.world, replacement)?;
+```
+
+In `Application::development`, register the same handle with `dev.image(path, image)`. Register watched faces together with `dev.fonts` as in the [readers](../examples/markdown-common/checks/development.rs). A custom loader can also prepare an ordered stack from byte arrays via `ui.assets.fonts.prepare` and install it on the owning thread. Register the stack before starting the watcher. Low-level `Snapshot::files` entries now contain bytes. Text resource callbacks still receive UTF-8 strings.
 
 ## Describe a screen
 

@@ -45,6 +45,7 @@ pub use syna_a11y as a11y;
 #[cfg(feature = "accesskit")]
 pub use syna_a11y_accesskit as accesskit;
 pub use syna_animation as animation;
+pub use syna_assets as assets;
 pub use syna_commands as commands;
 pub use syna_components as components;
 pub use syna_contracts as contracts;
@@ -66,6 +67,8 @@ pub use syna_layout_grid as grid;
 pub use syna_layout_stack as stack;
 pub use syna_messaging as messaging;
 pub use syna_paint as paint;
+#[cfg(feature = "patch")]
+pub use syna_patch::{self as patch, patchable};
 pub use syna_reactive as reactive;
 #[cfg(feature = "render")]
 pub use syna_render as render;

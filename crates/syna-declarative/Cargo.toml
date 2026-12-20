@@ -5,10 +5,12 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
+reload = ["runtime","dep:syna-reload"]
 default = ["runtime"]
 runtime = ["syna-syntax/parser"]
 
 [dependencies]
+syna-reload = { workspace = true, optional = true }
 syna-contracts.workspace = true
 syna.workspace = true
 syna-text-field.workspace = true

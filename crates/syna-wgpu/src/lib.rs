@@ -1,10 +1,11 @@
 //! Vello rendering into a persistent RGBA8 image with optional window output.
-use syna_render::{Retirement, color, font_data};
+use std::{collections::BTreeMap, sync::Arc};
+use syna_render::{Retirement, color};
 use syna_scene::{Layer, Paint, Rect, Scene};
 use vello::{
     AaConfig, RenderParams, Renderer,
     kurbo::{Affine, Rect as PixelRect},
-    peniko::Fill,
+    peniko::{Blob, Fill, FontData},
     util::{RenderContext, RenderSurface},
     wgpu::*,
 };
@@ -23,10 +24,56 @@ fn copy_bounds(rect: Rect, scale: f32) -> PixelRect {
     .inflate(1., 1.)
 }
 
-fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>, target: PixelRect) -> vello::Scene {
+// Vello keys atlas uploads by blob ID. The blob holds the allocation alive,
+// so its address cannot be recycled while the key is still in this map.
+#[derive(Default)]
+struct Resources {
+    blobs: BTreeMap<(usize, u16, u16), (Blob<u8>, bool)>,
+    #[cfg(test)]
+    uploads: usize,
+}
+impl Resources {
+    fn blob(&mut self, bytes: &Arc<[u8]>, width: u16, height: u16) -> Blob<u8> {
+        let key = (bytes.as_ptr() as usize, width, height);
+        let (blob, used) = self.blobs.entry(key).or_insert_with(|| {
+            #[cfg(test)]
+            {
+                self.uploads += 1;
+            }
+            (Blob::new(Arc::new(bytes.clone())), true)
+        });
+        *used = true;
+        blob.clone()
+    }
+    fn finish(&mut self) {
+        self.blobs.retain(|_, (_, used)| core::mem::take(used));
+    }
+}
+fn encode(
+    resources: &mut Resources,
+    scene: &Scene,
+    scale: f32,
+    damage: Option<PixelRect>,
+    target: PixelRect,
+) -> vello::Scene {
     let mut output = vello::Scene::new();
     let mut groups = syna_render::GroupStack::default();
     for item in scene.items() {
+        // Keep the ID of an undamaged resource while its visual remains mounted.
+        let resource = match &item.visual.paint {
+            Paint::Image {
+                pixels,
+                width,
+                height,
+            } => Some((pixels.as_ptr() as usize, *width, *height)),
+            Paint::Glyphs { font, .. } => Some((scene.font(*font).as_ptr() as usize, 0, 0)),
+            _ => None,
+        };
+        if let Some(key) = resource
+            && let Some((_, used)) = resources.blobs.get_mut(&key)
+        {
+            *used = true;
+        }
         let Some(clip) = syna_render::raster_clip(&item, scale) else {
             continue;
         };
@@ -110,10 +157,10 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>, target: PixelRec
                 height,
                 pixels,
             } => {
-                let (image, transform) = syna_render::image_brush(
+                let (image, transform) = syna_render::image_brush_from_blob(
                     *width,
                     *height,
-                    pixels,
+                    resources.blob(pixels, *width, *height),
                     item.visual.color,
                     syna_render::image_bounds(&item, scale),
                 );
@@ -128,7 +175,7 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>, target: PixelRec
             }
             Paint::Glyphs { font, size, glyphs } => {
                 output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
-                let font = font_data(scene.font(*font));
+                let font = FontData::new(resources.blob(scene.font(*font), 0, 0), 0);
                 output
                     .draw_glyphs(&font)
                     .transform(syna_render::layer_transform(&item, scale))
@@ -152,10 +199,12 @@ fn encode(scene: &Scene, scale: f32, damage: Option<PixelRect>, target: PixelRec
     for _ in 0..groups.depth() {
         output.pop_layer();
     }
+    resources.finish();
     output
 }
 
 pub struct Gpu {
+    resources: Resources,
     context: RenderContext,
     surface: Option<RenderSurface<'static>>,
     renderer: Renderer,
@@ -225,6 +274,7 @@ impl Gpu {
             context,
             surface,
             frames: Retirement::default(),
+            resources: Resources::default(),
             trace_render: std::env::var_os("SYNA_TRACE_RENDER").is_some(),
             trace_present: std::env::var_os("SYNA_TRACE_PRESENT").is_some(),
             first: true,
@@ -280,6 +330,7 @@ impl Gpu {
                 .map(|&area| copy_bounds(area, scale));
             let region = copies.clone().reduce(|bounds, next| bounds.union(next));
             let commands = encode(
+                &mut self.resources,
                 scene,
                 scale,
                 region.map(|area| area.inflate(1., 1.)),
@@ -456,5 +507,91 @@ impl Gpu {
             .chunks_exact(stride as usize)
             .flat_map(|line| line[..row as usize].iter().copied())
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syna_scene::{Ids, Op, Size, Transaction, Visual};
+
+    fn pair(scene: &mut Scene, step: u64) -> Vec<Rect> {
+        let mut ids = Ids::default();
+        let pixels: Arc<[u8]> = [step as u8, 30, 50, 255].into();
+        let ops = (0..2)
+            .map(|index| {
+                let bounds = Rect {
+                    x: index as f32 * 8.,
+                    y: 0.,
+                    size: Size {
+                        width: 8.,
+                        height: 8.,
+                    },
+                };
+                let visual = Visual {
+                    parent: None,
+                    order: index,
+                    bounds,
+                    clip: bounds,
+                    translation: [0.; 2],
+                    color: 0xffffffff,
+                    paint: Paint::Image {
+                        width: 1,
+                        height: 1,
+                        pixels: pixels.clone(),
+                    },
+                };
+                let id = ids.allocate();
+                if step == 1 {
+                    Op::Create(id, visual)
+                } else {
+                    Op::Set(id, visual)
+                }
+            })
+            .collect();
+        scene
+            .apply(&Transaction {
+                base: Some(step - 1),
+                epoch: step,
+                ops,
+            })
+            .unwrap()
+    }
+    #[test]
+    fn one_upload_identity_per_shared_revision() {
+        let mut resources = Resources::default();
+        let mut scene = Scene::default();
+        let target = PixelRect::new(0., 0., 16., 8.);
+        for step in 1..=64 {
+            pair(&mut scene, step);
+            encode(&mut resources, &scene, 1., None, target);
+            encode(
+                &mut resources,
+                &scene,
+                1.,
+                Some(PixelRect::new(0., 0., 2., 2.)),
+                target,
+            );
+            assert_eq!(resources.uploads, step as usize);
+            assert_eq!(resources.blobs.len(), 1);
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a GPU"]
+    fn repeated_image_replacement_matches_full_gpu_draws() {
+        let mut gpu = Gpu::offscreen(16, 8).unwrap();
+        let mut scene = Scene::default();
+        for step in 1..=32 {
+            let damage = pair(&mut scene, step);
+            let retired = gpu.draw(&scene, Some(&damage)).unwrap();
+            assert_eq!(retired, Some(step - 1));
+            let pixels = gpu.readback().unwrap();
+            assert_eq!(pixels[0], step as u8);
+            assert_eq!(pixels[4 * 12], step as u8);
+            gpu.draw(&scene, None).unwrap();
+            assert_eq!(pixels, gpu.readback().unwrap());
+            assert_eq!(gpu.resources.uploads, step as usize);
+        }
     }
 }

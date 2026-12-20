@@ -5,6 +5,13 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-patch = {workspace=true,optional=true}
+png = { version = "0.18.1", optional = true }
+syna-assets.workspace = true
+syna-reload = { workspace = true, optional = true }
+syna-style = { workspace = true, optional = true }
+syna-style-css = { workspace = true, features = ["scss"], optional = true }
+syna-l10n = { workspace = true, optional = true }
 syna-messaging.workspace = true
 syna-core.workspace = true
 syna-input.workspace = true
@@ -17,4 +24,6 @@ syna-a11y.workspace = true
 syna-inspect = { workspace = true, optional = true }
 
 [features]
+patch = ["reload","dep:syna-patch"]
+reload = ["dep:png","dep:syna-reload","dep:syna-style","dep:syna-style-css","dep:syna-l10n"]
 inspect = ["dep:syna-inspect"]

@@ -1,7 +1,7 @@
 use super::*;
 use syna::{
     commands::{self, Status},
-    edit::{Clipboard, Edit, Lines, Operation, Outcome},
+    edit::{Edit, Lines, Operation, Outcome},
 };
 
 use syna_text_field::TextField;
@@ -201,26 +201,5 @@ impl Responder<Edit> for Chat {
             Outcome::ClipboardUnavailable => eprintln!("Clipboard unavailable. Draft unchanged."),
             Outcome::Unchanged => {}
         }
-    }
-}
-
-// Create the native clipboard only on the first explicit clipboard command.
-#[derive(Default)]
-pub(super) struct SystemClipboard(Option<arboard::Clipboard>);
-impl SystemClipboard {
-    fn get(&mut self) -> Option<&mut arboard::Clipboard> {
-        if self.0.is_none() {
-            self.0 = arboard::Clipboard::new().ok()
-        }
-        self.0.as_mut()
-    }
-}
-impl Clipboard for SystemClipboard {
-    fn read(&mut self) -> Option<String> {
-        self.get()?.get_text().ok()
-    }
-    fn write(&mut self, text: &str) -> bool {
-        self.get()
-            .is_some_and(|clipboard| clipboard.set_text(text).is_ok())
     }
 }

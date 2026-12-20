@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-reload = { workspace = true, optional = true }
 accesskit = "0.21.1"
 accesskit_consumer = "0.31.0"
 syna = { workspace = true, features = ["inspect", "wgpu"] }

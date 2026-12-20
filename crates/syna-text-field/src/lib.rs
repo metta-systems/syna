@@ -11,6 +11,7 @@ use syna::{
 
 /// A draft and the geometry used to edit and paint it. Independent of row lifetime.
 pub struct TextField {
+    font_revision: u64,
     editor: Editor,
     view: EditorView,
     font: f32,
@@ -24,6 +25,7 @@ impl TextField {
         let width = width.max(1.);
         let view = EditorView::new(&mut ui.layout, &editor, font, width)?;
         Some(Self {
+            font_revision: ui.layout.font_revision(),
             editor,
             view,
             font,
@@ -39,6 +41,7 @@ impl TextField {
 
     pub fn reflow(&mut self, ui: &mut Ui, font: f32, width: f32) {
         self.width = width.max(1.);
+        self.font_revision = ui.layout.font_revision();
         self.font = font;
         self.view = EditorView::new(&mut ui.layout, &self.editor, font, self.width)
             .expect("field requires the UI's text engine");
@@ -194,7 +197,10 @@ impl MountedField {
         if self.focused && !focused && self.editor().composition().is_some() {
             self.field.preedit(ui, "", None);
         }
-        if self.field.font != font || self.size.width != size.width {
+        if self.field.font_revision != ui.layout.font_revision()
+            || self.field.font != font
+            || self.size.width != size.width
+        {
             self.field.reflow(ui, font, size.width);
             self.reveal = true;
         }

@@ -313,6 +313,39 @@ impl Browser {
             ),
             if stale.is_empty() { MUTED } else { 0xffab79ff },
         );
+        #[cfg(feature = "syna-reload")]
+        if self.tab == 0 {
+            for patches in world
+                .roots()
+                .filter_map(|root| world.get::<syna_reload::Patches>(root))
+            {
+                for event in patches.events().rev().take(3) {
+                    let color = if event.outcome == syna_reload::Outcome::Applied {
+                        MINT
+                    } else {
+                        0xffab79ff
+                    };
+                    lines.push((
+                        format!(
+                            "Reload #{}  {:?}  {}",
+                            event.revision,
+                            event.outcome,
+                            event
+                                .files
+                                .iter()
+                                .filter_map(|path| path.file_name()?.to_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ),
+                        color,
+                        None,
+                    ));
+                    for line in event.details.lines() {
+                        lines.push((line.to_owned(), INK, None));
+                    }
+                }
+            }
+        }
         if let Some(entity) = selected {
             match self.tab {
                 0 => {

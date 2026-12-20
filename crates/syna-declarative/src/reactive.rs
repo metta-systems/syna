@@ -147,7 +147,7 @@ impl Outputs {
 type Sources = BTreeMap<String, Reader>;
 #[derive(Clone)]
 pub(super) struct Port {
-    owner: Entity,
+    pub(super) owner: Entity,
     read: Reader,
 }
 impl PartialEq for Port {

@@ -121,6 +121,12 @@ fn bundled() -> Document {
     }
 }
 
+#[cfg(feature = "reload")]
+fn recovery() -> Document {
+    syna_declarative::syntax::parse("src/recovery.syna", include_str!("../recovery.syna"))
+        .expect("recovery screen")
+}
+
 fn load() -> Result<Document, Diagnostic> {
     #[cfg(feature = "runtime")]
     if !cfg!(feature = "generated") || std::env::var_os("SYNA_READER").is_some() {
@@ -153,6 +159,10 @@ fn install(
     ui: &mut Ui,
     document: &Document,
 ) -> Result<(), Diagnostic> {
+    validate(document).inspect_err(|error| screen.report(ui, error))?;
+    screen.reconcile(ui, document)
+}
+pub(super) fn validate(document: &Document) -> Result<(), Diagnostic> {
     fn collect<'a>(node: &'a Node, conditional: bool, keys: &mut Vec<(&'a str, &'a str, bool)>) {
         let conditional = conditional || matches!(node.name.as_str(), "if" | "else" | "for");
         for property in &node.properties {
@@ -186,11 +196,10 @@ fn install(
                 document.root.span.clone(),
                 format!("Reader requires one unconditional {name} with key {key}"),
             );
-            screen.report(ui, &error);
             return Err(error);
         }
     }
-    screen.reconcile(ui, document)
+    Ok(())
 }
 
 pub(crate) struct Markup {
@@ -230,14 +239,18 @@ impl Markup {
             registry.command(name, name);
         }
         let registry = Arc::new(registry);
-        let mut screen = if cfg!(debug_assertions) {
+        let mut screen = if cfg!(any(debug_assertions, feature = "reload")) {
             registry.development(root, root)
         } else {
             registry.screen(root)
         };
         if let Err(error) = load().and_then(|document| install(&mut screen, ui, &document)) {
             eprintln!("{error}");
-            install(&mut screen, ui, &bundled()).expect("valid bundled reader");
+            #[cfg(feature = "reload")]
+            let fallback = recovery();
+            #[cfg(not(feature = "reload"))]
+            let fallback = bundled();
+            install(&mut screen, ui, &fallback).expect("valid bundled reader");
             screen.report(ui, &error);
         }
         Self {
@@ -295,6 +308,22 @@ impl core::ops::DerefMut for Markup {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "reload")]
+    #[test]
+    fn recovery_screen_can_return_to_the_reader() {
+        let mut reader = Reader::with_gender(crate::SAMPLE.into(), "female");
+        let entity = reader.view.root();
+        for document in [recovery(), bundled()] {
+            validate(&document).unwrap();
+            reader
+                .view
+                .screen
+                .reload(&mut reader.ui, &document, &Default::default(), false)
+                .unwrap();
+            reader.frame();
+            assert_eq!(reader.view.root(), entity);
+        }
+    }
     #[test]
     fn layout_boundaries_preserve_the_editor_and_composition() {
         let mut reader = Reader::with_gender(crate::SAMPLE.into(), "female");

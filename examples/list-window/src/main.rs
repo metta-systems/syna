@@ -6,45 +6,13 @@ mod keys;
 mod landscape;
 mod replay;
 
-use alloc::sync::Arc;
 use chat::Chat;
-use core::{
-    sync::atomic::{AtomicU64, Ordering},
-    time::Duration,
-};
-use std::time::Instant;
-use syna::accesskit::{Adapter, Event as AccessEvent, Response};
+#[cfg(test)]
+use core::time::Duration;
 use syna::host::{Key, Modifiers, NamedKey};
-use syna::{
-    Command, ListAction, PointerButton, PointerChange, Size,
-    edit::Edit,
-    render::{Event, OfferError, Worker},
-    wgpu::Gpu,
-};
-use winit::{
-    application::ApplicationHandler,
-    dpi::{LogicalPosition, LogicalSize},
-    event::{Ime, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    window::{Window, WindowId},
-};
-
-#[derive(Debug)]
-enum Wake {
-    Credit,
-    Show,
-    Presented,
-    Retry,
-    Access(AccessEvent),
-    Timeout,
-    Finish,
-    Stopped,
-}
-impl From<syna::accesskit::Event> for Wake {
-    fn from(event: syna::accesskit::Event) -> Self {
-        Self::Access(event)
-    }
-}
+use syna::{Command, ListAction, Size, edit::Edit};
+#[cfg(test)]
+use syna::{PointerButton, PointerChange};
 
 fn keyboard(key: &Key, repeat: bool) -> Option<ListAction> {
     use NamedKey::*;
@@ -133,392 +101,13 @@ fn edit_key(chat: &mut Chat, key: &Key, text: Option<&str>, modifiers: Modifiers
     }
 }
 
-fn ime(chat: &mut Chat, event: Ime) {
-    match event {
-        Ime::Enabled => {}
-        Ime::Preedit(text, cursor) => chat.compose(&text, cursor, false),
-        Ime::Commit(text) => chat.compose(&text, None, true),
-        Ime::Disabled => chat.compose("", None, false),
-    }
-}
-
-struct App {
-    chat: Chat,
-    window: Option<Arc<Window>>,
-    worker: Option<Worker>,
-    adapter: Option<Adapter>,
-    proxy: EventLoopProxy<Wake>,
-    physical: Arc<AtomicU64>,
-    recover: bool,
-    cursor: [f32; 2],
-    modifiers: Modifiers,
-    start: Instant,
-    smoke: bool,
-    presented: bool,
-    hidden: bool,
-    retry: Option<Instant>,
-    ime_allowed: bool,
-    ime_area: Option<syna::Rect>,
-}
-
-impl App {
-    fn draw(&mut self, redraw: bool) {
-        let Some(worker) = self.worker.as_mut() else {
-            return;
-        };
-        if self.hidden {
-            return;
-        }
-        let window = self.window.as_ref().unwrap();
-        let size = window.inner_size();
-        if size.width == 0 || size.height == 0 {
-            return;
-        }
-        self.physical.store(
-            (u64::from(size.width) << 32) | u64::from(size.height),
-            Ordering::Relaxed,
-        );
-        let scale = window.scale_factor();
-        let logical = size.to_logical::<f32>(scale);
-        self.chat.resize(Size {
-            width: logical.width,
-            height: logical.height,
-        });
-        let delta = self.chat.frame(self.start.elapsed());
-        let allowed = self.chat.session.is_some() && self.chat.menu.is_none();
-        if allowed != self.ime_allowed {
-            window.set_ime_allowed(allowed);
-            self.ime_allowed = allowed;
-        }
-        let area = self.chat.caret_bounds().filter(|_| allowed);
-        if area != self.ime_area {
-            self.ime_area = area;
-            if let Some(rect) = area {
-                window.set_ime_cursor_area(
-                    LogicalPosition::new(rect.x, rect.y),
-                    LogicalSize::new(rect.size.width, rect.size.height),
-                );
-            }
-        }
-        self.adapter
-            .as_mut()
-            .unwrap()
-            .update_if_active(|| self.chat.accessibility(scale));
-        if self.recover && worker.queued() != 0 {
-            return;
-        }
-        let journal = if self.recover {
-            Some(self.chat.extractor.scene().snapshot())
-        } else {
-            delta
-        };
-        if let Some(journal) = journal {
-            match worker.offer(journal) {
-                Ok(()) => self.recover = false,
-                Err(OfferError::Busy(_)) => self.recover = true,
-                Err(error) => panic!("render submission failed {error}"),
-            }
-        } else if redraw {
-            worker.request_redraw()
-        }
-    }
-    fn shutdown(&mut self) {
-        if let Some(worker) = self.worker.take() {
-            let proxy = self.proxy.clone();
-            std::thread::spawn(move || {
-                drop(worker);
-                let _ = proxy.send_event(Wake::Stopped);
-            });
-        }
-    }
-}
-
-impl ApplicationHandler<Wake> for App {
-    fn resumed(&mut self, events: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
-        let window = Arc::new(
-            events
-                .create_window(
-                    Window::default_attributes()
-                        .with_title(self.chat.window_title())
-                        .with_visible(false)
-                        .with_inner_size(LogicalSize::new(640, 760))
-                        .with_min_inner_size(LogicalSize::new(340, 300)),
-                )
-                .unwrap(),
-        );
-        self.adapter = Some(Adapter::attach(
-            events,
-            &window,
-            self.proxy.clone(),
-            &mut self.chat.ui.system_accessibility,
-        ));
-        let mut extent: (u32, u32) = window.inner_size().into();
-        let mut gpu = Gpu::window(window.clone(), extent.0, extent.1).unwrap();
-        let physical = self.physical.clone();
-        let credit = self.proxy.clone();
-        let display = self.proxy.clone();
-        let mut first = true;
-        let mut awaiting_presentation = true;
-        self.worker = Some(Worker::spawn_with_retirement(
-            2,
-            2 * 1024 * 1024,
-            move || {
-                let _ = credit.send_event(Wake::Credit);
-            },
-            move |scene, damage, _| {
-                let size = physical.load(Ordering::Relaxed);
-                let next = ((size >> 32) as u32, size as u32);
-                if next != extent {
-                    gpu.resize(next.0, next.1);
-                    gpu.size_surface(next.0, next.1);
-                    extent = next;
-                }
-                let scale = extent.0 as f32 / scene.items()[0].bounds.size.width;
-                let retired = gpu.draw_scaled(scene, Some(damage), scale)?;
-                if first {
-                    first = false;
-                    let _ = display.send_event(Wake::Show);
-                } else if !gpu.last_draw_presented() {
-                    let _ = display.send_event(Wake::Retry);
-                } else if awaiting_presentation {
-                    awaiting_presentation = false;
-                    let _ = display.send_event(Wake::Presented);
-                }
-                Ok(retired)
-            },
-        ));
-        self.window = Some(window);
-        self.draw(true);
-        if self.smoke {
-            let proxy = self.proxy.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_secs(10));
-                let _ = proxy.send_event(Wake::Timeout);
-            });
-        }
-    }
-
-    fn user_event(&mut self, events: &ActiveEventLoop, wake: Wake) {
-        if matches!(wake, Wake::Stopped) {
-            events.exit();
-            return;
-        }
-        let Some(worker) = self.worker.as_mut() else {
-            return;
-        };
-        let window = self.window.as_ref().unwrap();
-        match wake {
-            Wake::Credit => {
-                while let Some(event) = worker.poll() {
-                    match event {
-                        Event::Retired { through } => self.chat.extractor.retire_through(through),
-                        Event::Applied { result: Err(_), .. } => self.recover = true,
-                        Event::Failed(error) => panic!("renderer failed {error}"),
-                        _ => {}
-                    }
-                }
-                if self.recover && worker.queued() == 0 {
-                    self.draw(false)
-                }
-            }
-            Wake::Presented => {
-                self.presented = true;
-                self.retry = None;
-                if self.smoke {
-                    println!("Presented before input at {:?}", self.start.elapsed());
-                    self.chat.action(ListAction::Last);
-                    self.chat.context_for(99_999);
-                    self.draw(false);
-                    self.chat
-                        .run_command(Command::Custom(chat::menu::MessageCommand::Edit));
-                    self.chat.edit(Command::SelectAll);
-                    self.chat
-                        .edit(Command::Custom(Edit::Insert("Hello שלום مرحبا".into())));
-                    self.draw(false);
-                    let proxy = self.proxy.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_secs(1));
-                        let _ = proxy.send_event(Wake::Finish);
-                    });
-                }
-            }
-            Wake::Show => {
-                window.set_visible(true);
-                self.hidden = false;
-                if self.smoke {
-                    println!(
-                        "Window visible {:?}, minimized {:?}",
-                        window.is_visible(),
-                        window.is_minimized()
-                    );
-                }
-                window.request_redraw();
-                self.draw(true);
-            }
-            // Metal may report occlusion before winit sends the matching event.
-            // Avoid an unbounded request_redraw / worker wake loop.
-            Wake::Retry if !self.hidden => {
-                self.retry
-                    .get_or_insert_with(|| Instant::now() + Duration::from_millis(100));
-            }
-            Wake::Access(event) => {
-                match self.adapter.as_mut().unwrap().event(
-                    event,
-                    &mut self.chat.bridge,
-                    &self.chat.ui.world,
-                ) {
-                    Response::Ignore => return,
-                    Response::Refresh => {}
-                    Response::Request(request) => self.chat.dispatch_access(request),
-                }
-                self.draw(false);
-            }
-            Wake::Timeout | Wake::Finish => self.shutdown(),
-            _ => {}
-        }
-    }
-
-    fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        if self.worker.is_none() {
-            return;
-        }
-        let window = self.window.as_ref().unwrap();
-        self.adapter.as_mut().unwrap().process_event(
-            window,
-            &event,
-            &mut self.chat.ui.system_accessibility,
-        );
-        let scale = window.scale_factor();
-        match event {
-            WindowEvent::CloseRequested => return self.shutdown(),
-            WindowEvent::Occluded(hidden) => {
-                self.hidden = hidden;
-                return self.draw(true);
-            }
-            WindowEvent::RedrawRequested
-            | WindowEvent::Resized(_)
-            | WindowEvent::ScaleFactorChanged { .. } => return self.draw(true),
-            WindowEvent::Focused(focused) => self.chat.window_focus(focused, self.start.elapsed()),
-            WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
-                let key = syna_host_winit::keyboard::logical_key(&event.logical_key);
-                let switch_language = key == Key::Named(NamedKey::F5);
-                if self.chat.session.is_some() && self.chat.menu.is_none() && !switch_language {
-                    edit_key(&mut self.chat, &key, event.text.as_deref(), self.modifiers);
-                } else {
-                    key_pressed(&mut self.chat, &key, event.repeat, self.modifiers);
-                    if switch_language && !event.repeat {
-                        window.set_title(&self.chat.window_title());
-                    }
-                }
-            }
-            WindowEvent::Ime(event) if self.ime_allowed => {
-                ime(&mut self.chat, event);
-            }
-            WindowEvent::ModifiersChanged(modifiers) => {
-                self.modifiers = syna_host_winit::keyboard::modifiers(modifiers.state());
-                return;
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                self.cursor = position.to_logical::<f32>(scale).into();
-                if self.chat.menu.is_some() {
-                    self.chat
-                        .menu_pointer(self.cursor, PointerChange::Move, self.start.elapsed());
-                } else if self
-                    .chat
-                    .session
-                    .as_ref()
-                    .is_some_and(|session| session.dragging)
-                {
-                    self.chat.edit_pointer(self.cursor, None, false);
-                } else {
-                    return;
-                }
-            }
-            WindowEvent::MouseInput {
-                button: MouseButton::Right,
-                state,
-                ..
-            } if state.is_pressed() => self.chat.context_at(self.cursor),
-            WindowEvent::MouseInput {
-                button: MouseButton::Left,
-                state,
-                ..
-            } if self.chat.menu.is_some() => {
-                let change = if state.is_pressed() {
-                    PointerChange::Down(PointerButton::Primary)
-                } else {
-                    PointerChange::Up(PointerButton::Primary)
-                };
-                self.chat
-                    .menu_pointer(self.cursor, change, self.start.elapsed());
-            }
-            WindowEvent::MouseInput {
-                button: MouseButton::Left,
-                state,
-                ..
-            } => {
-                if self.chat.session.is_some() {
-                    self.chat.edit_pointer(
-                        self.cursor,
-                        Some(state.is_pressed()),
-                        self.modifiers.shift,
-                    );
-                } else {
-                    self.chat
-                        .pointer(self.cursor[0], self.cursor[1], state.is_pressed())
-                }
-            }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let amount = match delta {
-                    MouseScrollDelta::LineDelta(_, lines) => f64::from(lines) * 44.,
-                    MouseScrollDelta::PixelDelta(position) => position.y / scale,
-                };
-                self.chat.action(ListAction::Scroll(-amount));
-            }
-            _ => return,
-        }
-        self.draw(false);
-    }
-
-    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
-        if self.worker.is_none()
-            || self.hidden
-            || self.window.as_ref().is_none_or(|window| {
-                let size = window.inner_size();
-                size.width == 0 || size.height == 0
-            })
-        {
-            events.set_control_flow(ControlFlow::Wait);
-            return;
-        }
-        let retry = self.retry.is_some_and(|time| time <= Instant::now());
-        if retry {
-            self.retry = None;
-        }
-        if retry
-            || self
-                .chat
-                .deadline
-                .is_some_and(|deadline| deadline <= self.start.elapsed())
-        {
-            self.draw(retry)
-        }
-        let wake = self
-            .chat
-            .deadline
-            .map(|deadline| self.start + deadline)
-            .into_iter()
-            .chain(self.retry)
-            .min();
-        events.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
-    }
-}
 /// Run the list window.
 #[derive(argh::FromArgs)]
 struct Options {
+    /// open the live inspector
+    #[cfg(feature = "live-inspector")]
+    #[argh(switch)]
+    inspect: bool,
     /// run the native smoke test
     #[argh(switch)]
     smoke: bool,
@@ -571,37 +160,28 @@ fn main() -> Result<(), String> {
         replay::run();
         return Ok(());
     }
-    let events = EventLoop::<Wake>::with_user_event().build().unwrap();
-    let mut app = App {
-        chat: Chat::new(100_000),
-        window: None,
-        adapter: None,
-        worker: None,
-        proxy: events.create_proxy(),
-        physical: Arc::default(),
-        recover: false,
-        cursor: [0.; 2],
-        modifiers: Modifiers::default(),
-        start: Instant::now(),
-        presented: false,
-        smoke: options.smoke,
-        hidden: false,
-        retry: None,
-        ime_allowed: false,
-        ime_area: None,
-    };
-    events.run_app(&mut app).unwrap();
-    if app.smoke {
-        assert!(app.presented, "missing startup frame");
-        assert_eq!(app.chat.list.selected(), Some(99999));
-        assert!(app.chat.deadline.is_some());
-        assert_eq!(
-            app.chat.session.as_ref().unwrap().field.editor().text(),
-            "Hello שלום مرحبا"
-        );
-        assert!(app.chat.caret_bounds().is_some());
+    let mut chat = Chat::new(100_000);
+    if options.smoke {
+        chat.smoke = Some(chat::Smoke::Startup);
     }
-    Ok(())
+    #[allow(clippy::needless_update)]
+    let window = syna_host_winit::Options {
+        title: chat.window_title(),
+        size: Size {
+            width: 640.,
+            height: 760.,
+        },
+        minimum: Size {
+            width: 340.,
+            height: 300.,
+        },
+        #[cfg(feature = "live-inspector")]
+        inspector_fonts: Some(chat::fonts),
+        #[cfg(feature = "live-inspector")]
+        open_inspector: options.inspect,
+        ..Default::default()
+    };
+    syna_host_winit::run(chat, window)
 }
 
 #[cfg(test)]
@@ -913,7 +493,7 @@ mod menu_tests {
     #[test]
     fn anchored_menu_clamps_tracks_scroll_and_dies_with_owner() {
         let mut chat = start();
-        let persistent_edges = chat.ui.world.binding_stats().edges - chat.list.rows().count();
+        let persistent_edges = chat.ui.world.binding_stats().edges - chat.row_binding_count();
         chat.context_at([639., 759.]);
         chat.frame(Duration::ZERO);
         let menu = chat.menu.unwrap();
@@ -964,7 +544,7 @@ mod menu_tests {
         assert_eq!(chat.ui.input().scope(), None);
         assert_eq!(
             chat.ui.world.binding_stats().edges,
-            persistent_edges + chat.list.rows().count()
+            persistent_edges + chat.row_binding_count()
         );
         chat.context_for(1);
         chat.frame(Duration::ZERO);

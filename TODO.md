@@ -42,7 +42,7 @@ GUI requirements list from ogres:
 | 32 | Declarative UI composition and stable identity | [Runtime and generated markup](doc/declarative-ui.md) |
 | 32.1 | [Markdown comparison apps](doc/agentic/plan/32.1-markdown-comparison.md) | ECS reference exists, Syna markup next, one app per later adapter |
 | 33 | Declarative styling, CSS and animation ergonomics | Shared themes, scoped motion and named states implemented |
-| 34 | Live reload with state preservation | Missing |
+| 34 | Live reload with state preservation | Markup, styles and catalogs implemented. Assets and Rust patches planned in 34.1–34.2 |
 | 35 | Performance, memory and application size optimization | Existing benchmarks and known bottlenecks |
 
 The ordering is deliberate. A shared headless runner gives us reusable verification for everything that follows. Declarative composition establishes the identity and update mechanisms needed for reliable hot reload.

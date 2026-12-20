@@ -1,5 +1,9 @@
+#[cfg(feature = "reload")]
+mod reload;
 use super::*;
 use compile::{Key, Kind, Plan};
+#[cfg(feature = "reload")]
+pub use reload::ReloadReport;
 use std::sync::Arc;
 use syna::{
     a11y::{Subtree, Window},
@@ -31,6 +35,8 @@ pub struct Screen<C> {
     root: Option<Mounted>,
     diagnostics: Option<Container>,
     notice: Option<LabelHandle>,
+    #[cfg(feature = "reload")]
+    rejected_reload: bool,
     program: reactive::Program,
 }
 enum Control {
@@ -194,6 +200,8 @@ impl<C> Registry<C> {
             root: None,
             diagnostics: None,
             notice: None,
+            #[cfg(feature = "reload")]
+            rejected_reload: false,
             program: Default::default(),
         }
     }
@@ -211,7 +219,16 @@ impl<C> Registry<C> {
         plan: Plan,
         mut previous: Option<Mounted>,
         stats: &mut FlushStats,
+        #[cfg(feature = "reload")] moves: &mut BTreeMap<Key, Mounted>,
     ) -> Mounted {
+        #[cfg(feature = "reload")]
+        if previous.is_none()
+            && let Some(moved) = moves.remove(&plan.key)
+        {
+            ui.world.attach(parent.0, moved.root).unwrap();
+            previous = Some(moved);
+        }
+
         if previous.as_ref().is_some_and(|old| !old.compatible(&plan)) {
             previous.take().unwrap().dispose(ui);
         }
@@ -366,9 +383,15 @@ impl<C> Registry<C> {
             .collect();
         for child in plan.children.iter().cloned() {
             let previous = old.remove(&child.key);
-            mounted
-                .children
-                .push(self.apply(ui, Container(root), child, previous, stats));
+            mounted.children.push(self.apply(
+                ui,
+                Container(root),
+                child,
+                previous,
+                stats,
+                #[cfg(feature = "reload")]
+                moves,
+            ));
         }
         for child in old.into_values() {
             child.dispose(ui);
@@ -510,7 +533,13 @@ impl<C> Screen<C> {
                 return Err(error);
             }
         };
-        self.dismiss(ui);
+        #[cfg(feature = "reload")]
+        let dismiss = !self.rejected_reload;
+        #[cfg(not(feature = "reload"))]
+        let dismiss = true;
+        if dismiss {
+            self.dismiss(ui);
+        }
         self.program.stats.mounted_rows = plan.mounted_rows;
         self.program.plan = Some(plan.clone());
         self.program.changed.clear();
@@ -520,6 +549,8 @@ impl<C> Screen<C> {
             plan,
             self.root.take(),
             &mut self.program.stats,
+            #[cfg(feature = "reload")]
+            &mut BTreeMap::new(),
         ));
         if self.program.port_count() > 0 {
             let mut ports = reactive::Ports::new();
@@ -627,11 +658,15 @@ impl<C> Screen<C> {
         self.dismiss(ui);
         self.program.dispose(ui);
         program.stats.mounted_rows = plan.mounted_rows;
-        self.root =
-            Some(
-                self.registry
-                    .apply(ui, self.parent, plan, self.root.take(), &mut program.stats),
-            );
+        self.root = Some(self.registry.apply(
+            ui,
+            self.parent,
+            plan,
+            self.root.take(),
+            &mut program.stats,
+            #[cfg(feature = "reload")]
+            &mut BTreeMap::new(),
+        ));
         let mut sources = reactive::Ports::new();
         self.root
             .as_ref()
@@ -661,7 +696,16 @@ impl<C> Screen<C> {
     pub fn diagnostic_entity(&self) -> Option<Entity> {
         self.notice.map(|label| label.0)
     }
+    #[cfg(feature = "reload")]
+    pub fn report_reload(&mut self, ui: &mut Ui, error: &Diagnostic) {
+        self.report(ui, error);
+        self.rejected_reload = true;
+    }
     fn dismiss(&mut self, ui: &mut Ui) {
+        #[cfg(feature = "reload")]
+        {
+            self.rejected_reload = false;
+        }
         if let Some(label) = self.notice.take() {
             ui.world.despawn(label.0);
         }

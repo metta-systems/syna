@@ -19,4 +19,5 @@ syna-inspect = { workspace = true, optional = true }
 syna-text = { workspace = true, optional = true }
 
 [features]
+reload = ["syna-live-inspector?/syna-reload"]
 live-inspector = ["dep:syna-live-inspector", "dep:syna-inspect", "syna-host/inspect", "dep:syna-text"]

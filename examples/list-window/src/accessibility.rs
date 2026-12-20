@@ -2,7 +2,6 @@ use super::chat::{Chat, menu::ITEMS};
 use syna::{
     Command,
     a11y::Request,
-    accesskit::Update,
     commands::{self, Status},
     l10n::tr,
     widgets::accessibility::{ListEditor, ListRequest},
@@ -57,7 +56,8 @@ impl Chat {
         (title, core::iter::once(list).chain(menu))
     }
 
-    pub fn accessibility(&mut self, scale: f64) -> Update {
+    #[cfg(test)]
+    pub fn accessibility(&mut self, scale: f64) -> syna::accesskit::Update {
         let (title, providers) = self.providers();
         self.ui
             .accessibility(&mut self.bridge.window, &title, providers);
@@ -88,7 +88,7 @@ impl Chat {
 }
 
 #[cfg(test)]
-pub fn tree(chat: &mut Chat, scale: f64) -> Update {
+pub fn tree(chat: &mut Chat, scale: f64) -> syna::accesskit::Update {
     chat.accessibility(scale);
     chat.bridge.snapshot()
 }

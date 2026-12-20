@@ -5,6 +5,8 @@ mod layouts;
 mod mount;
 mod styles;
 pub use layouts::LayoutComponent;
+#[cfg(feature = "reload")]
+pub use mount::ReloadReport;
 pub use mount::{FrameError, Screen};
 pub use syna_contracts::{ComponentContract, Descriptor, Kind as Type};
 pub use syna_syntax as syntax;

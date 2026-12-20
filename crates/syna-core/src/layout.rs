@@ -86,6 +86,7 @@ pub enum UpdateError {
 /// One layout driver per world. The caller supplies bounds and monotonic time.
 #[derive(Default)]
 pub struct Layout {
+    font_revision: u64,
     state: State,
     scheduler: Scheduler,
     bounds: Option<Rect>,
@@ -181,6 +182,7 @@ impl Layout {
     pub fn set_text(&mut self, engine: Text, scale: f32) {
         assert!(scale.is_finite() && scale > 0.);
         self.sizing = None;
+        self.font_revision += 1;
         self.state.text = Some((engine, scale));
         for (&entity, node) in &mut self.state.nodes {
             if node.intrinsic.is_some() {
@@ -207,6 +209,10 @@ impl Layout {
         Some(engine.styled(text, size, *scale, width, styles))
     }
 
+    /// Changes when the shaping engine is replaced, even at unchanged scale.
+    pub fn font_revision(&self) -> u64 {
+        self.font_revision
+    }
     pub fn text_stats(&self) -> Option<syna_text::Stats> {
         self.state.text.as_ref().map(|(engine, _)| engine.stats())
     }

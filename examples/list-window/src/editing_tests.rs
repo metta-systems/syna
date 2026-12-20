@@ -74,11 +74,11 @@ fn ime_and_recycling_preserve_the_draft_and_cancel_restores_original() {
     let original = chat.semantics().items[0].name.clone();
     let first = chat.session.as_ref().unwrap().label.unwrap();
     chat.edit(Command::SelectAll);
-    ime(&mut chat, Ime::Preedit("か".into(), Some((3, 3))));
+    chat.compose("か", Some((3, 3)), false);
     enter(&mut chat, Modifiers::default());
     assert!(chat.session.is_some());
-    ime(&mut chat, Ime::Preedit("".into(), None));
-    ime(&mut chat, Ime::Commit("仮".into()));
+    chat.compose("", None, false);
+    chat.compose("仮", None, true);
     assert_eq!(chat.session.as_ref().unwrap().field.editor().text(), "仮");
     chat.frame(Duration::ZERO);
     chat.action(ListAction::Scroll(2500.));
@@ -295,7 +295,7 @@ fn visual_navigation_and_focus_loss_preserve_graphemes() {
     let (anchor, focus) = chat.session.as_ref().unwrap().field.editor().selection();
     assert_eq!(anchor.byte, "A👩‍💻".len());
     assert_eq!(focus.byte, 1);
-    ime(&mut chat, Ime::Preedit("か".into(), Some((3, 3))));
+    chat.compose("か", Some((3, 3)), false);
     chat.window_focus(false, Duration::ZERO);
     chat.frame(Duration::ZERO);
     assert_eq!(

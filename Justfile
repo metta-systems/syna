@@ -98,3 +98,26 @@ markdown-compare:
         cargo run --release "${flags[@]}" -- --headless examples/markdown-common/keyboard.kdl "$output/keyboard"
     done
     cargo run --release --locked -p markdown-common --example compare -- target/markdown-comparison/ecs target/markdown-comparison/runtime target/markdown-comparison/generated
+
+# Watch resources and trusted Rust, rebuilding and restoring drafts automatically.
+[positional-arguments]
+dev package *args:
+    shift && cargo run --locked -p syna-patch -- {{quote(package)}} -- "$@"
+
+# Verify production builds exclude development dependencies.
+check-shipping:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for package in markdown-window-syna markdown-window-ecs list-window; do
+        flags=(--locked -p "$package" --no-default-features)
+        case "$package" in
+            markdown-window-syna) flags+=(--features desktop,generated) ;;
+            markdown-window-ecs) flags+=(--features desktop) ;;
+        esac
+        graph=$(cargo tree "${flags[@]}" --edges normal,build --prefix none)
+        if grep -E '^(syna-reload|syna-patch|syna-patch-macros|syna-live-inspector|notify|grass|subsecond|syna-style-css) v' <<< "$graph"; then
+            echo "Development dependency in $package" >&2
+            exit 1
+        fi
+        cargo build --release "${flags[@]}"
+    done

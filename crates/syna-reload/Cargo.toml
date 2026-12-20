@@ -1,0 +1,10 @@
+[package]
+name = "syna-reload"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notify = "8.2"
+syna-world.workspace = true
+syna-messaging.workspace = true

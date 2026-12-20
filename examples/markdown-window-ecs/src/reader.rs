@@ -1,3 +1,6 @@
+#[path = "../../markdown-common/src/behavior.rs"]
+mod policy;
+use policy::behavior;
 mod application;
 #[cfg(feature = "headless")]
 #[path = "../../markdown-common/checks/commands.rs"]
@@ -6,6 +9,9 @@ mod find;
 #[cfg(feature = "headless")]
 mod headless;
 mod navigation;
+#[cfg(feature = "reload")]
+#[path = "../../markdown-common/checks/development.rs"]
+mod resources;
 #[cfg(test)]
 use accesskit::{Action, ActionData, NodeId, Role, TextPosition, TextSelection, TreeUpdate};
 use alloc::sync::Arc;
@@ -19,7 +25,7 @@ use syna::edit::Edit;
 use syna::edit::Movement;
 use syna::edit::{Caret, Clipboard, Operation};
 use syna::{animation::Timing, extract::VisualRole, host::Presentation};
-use syna::{extract::Extractor, prelude::*, scene::Transaction, text::Text};
+use syna::{extract::Extractor, prelude::*, scene::Transaction};
 #[cfg(test)]
 use syna_markdown::Kind;
 use syna_markdown_view::MarkdownView;
@@ -46,20 +52,10 @@ fn editor_message(gender: &str) -> syna::l10n::Message {
     tr!("Last edited by {author}", author = "Alex", gender)
 }
 
-pub(crate) fn fonts() -> Text {
-    let data: [Arc<[u8]>; 7] = [
-        dejavu::sans::regular().into(),
-        dejavu::sans::bold().into(),
-        dejavu::sans::oblique().into(),
-        dejavu::sans::bold_oblique().into(),
-        epaint_default_fonts::HACK_REGULAR.into(),
-        epaint_default_fonts::NOTO_EMOJI_REGULAR.into(),
-        include_bytes!("../../common/fonts/NotoSansTamil.ttf")
-            .as_slice()
-            .into(),
-    ];
-    Text::new(data, 2 * 1024 * 1024).unwrap()
-}
+#[path = "../../markdown-common/src/fonts.rs"]
+mod reader_fonts;
+#[cfg(any(test, feature = "live-inspector"))]
+pub(crate) use reader_fonts::fonts;
 
 fn fill(ui: &mut Ui, entity: Entity, color: u32) {
     ui.world
@@ -162,7 +158,7 @@ impl Reader {
     }
     fn with_gender(source: String, gender: &str) -> Self {
         let mut ui = Ui::default();
-        ui.layout.set_text(fonts(), 1.);
+        reader_fonts::install(&mut ui);
         let root = ui.container(Stack::default());
 
         let grid = root.child(&mut ui, columns(0.));
@@ -336,7 +332,7 @@ impl Reader {
     }
 
     pub fn switch_language(&mut self) -> &'static str {
-        self.set_language((self.language + 1) % LANGUAGES.len())
+        self.set_language(behavior::next_language(self.language, LANGUAGES.len()) % LANGUAGES.len())
     }
     fn set_language(&mut self, language: usize) -> &'static str {
         if let Some(trace) = &mut self.trace {
@@ -345,10 +341,13 @@ impl Reader {
         self.language = language;
         let (locale, resource) = LANGUAGES[self.language];
         let catalog = self.catalogs[self.language].get_or_insert_with(|| {
-            Arc::new(
-                syna::l10n::Catalog::new(locale, resource, markdown_common::KEYS)
-                    .expect("validated reader catalog"),
-            )
+            Arc::new({
+                let parsed = syna::l10n::Catalog::new(locale, resource, markdown_common::KEYS);
+                #[cfg(feature = "reload")]
+                let parsed =
+                    parsed.or_else(|_| syna::l10n::Catalog::new(locale, "", markdown_common::KEYS));
+                parsed.expect("validated reader catalog")
+            })
         });
         self.ui
             .world
@@ -382,7 +381,7 @@ impl Reader {
     }
     fn style_chrome(&mut self, colors: Colors) {
         fill(&mut self.ui, self.root.0, colors.surface);
-        fill(&mut self.ui, self.sidebar.0, colors.panel);
+        fill(&mut self.ui, self.sidebar.0, behavior::panel(colors.panel));
         for (part, background, foreground) in [
             (self.button, colors.accent, colors.surface),
             (self.toggle, colors.text, colors.surface),
@@ -401,6 +400,21 @@ impl Reader {
                 },
             ),
         ] {
+            let style = syna::style::Style::resolve(
+                &self.ui.world,
+                part.0,
+                "toolbar-button",
+                syna::style::State {
+                    focused: self.ui.input().focus() == Some(part.0),
+                    ..Default::default()
+                },
+            );
+            let background = style
+                .background
+                .map_or(background, |value| value.resolve(&colors));
+            let foreground = style
+                .color
+                .map_or(foreground, |value| value.resolve(&colors));
             let (background, foreground) = if self.ui.input().focus() == Some(part.0) {
                 (colors.focus, Colors::LIGHT.text)
             } else {

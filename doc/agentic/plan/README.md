@@ -75,6 +75,10 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [32.6. Markdown migration and comparison](32.6-markdown-migration.md) | [Verified](32.6-markdown-migration.md#verification) both hosts, all three reader builds, description changes and command parity. |
 | [33. Styling and motion authoring](33-styling-and-motion.md) | Typed themes, scoped motion and optional CSS/SCSS implemented. |
 | [33.1. Named states](33.1-named-states.md) | Concurrent predicates, directional timings and sampled parity across three authoring paths. |
+| [34. Live reload](34-live-reload.md) | 34.0 implemented for markup, CSS/SCSS and Fluent. |
+| [34.0.1. Shared development sessions](34.0.1-shared-development.md) | Chat and both readers use the shared window lifecycle and package-specific resources. |
+| [34.1. Live assets](34.1-live-assets.md) | Shared chat images and reader font replacement verified on CPU and GPU. |
+| [34.2. Rust patches](34.2-rust-patches.md) | Experimental scalar patches and automatic rebuild with checkpoint recovery verified on macOS. |
 
 ## Decisions
 

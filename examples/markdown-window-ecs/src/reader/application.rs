@@ -10,6 +10,13 @@ impl Handler<(), HostContext<'_>> for Reader {
 }
 impl Application for Reader {
     type Message = ();
+    #[cfg(feature = "reload")]
+    fn development(&self) -> Option<syna::host::Development<Self>> {
+        let mut dev =
+            syna::host::Development::new(self.root.0, |reader: &mut Reader| &mut reader.ui);
+        resources::register(&mut dev, self);
+        Some(dev)
+    }
     fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
         (&mut self.ui, &mut self.extractor)
     }
@@ -126,4 +133,65 @@ impl Application for Reader {
         }
         Frame { transaction, stats }
     }
+}
+
+#[cfg(all(test, feature = "reload"))]
+#[test]
+fn ecs_reload_preserves_edit_and_rejects_mixed_failures() {
+    use syna::host::reload::{Outcome, Patches, Snapshot};
+    let mut reader = Reader::with_gender(crate::SAMPLE.into(), "female");
+    reader.resize(Size {
+        width: 800.,
+        height: 420.,
+    });
+    reader.frame();
+    reader.toggle();
+    reader.frame();
+    reader.edit(Command::Custom(Edit::Insert("draft".into())));
+    reader.frame();
+    let draft = reader.view.source().to_string();
+    let selection = reader.view.selection();
+    let focus = reader.ui.input().focus();
+    let mut dev = reader.development().unwrap();
+    let theme = reader.theme_button.0;
+    let label = reader.ui.world.children(theme).next().unwrap();
+    let key = markdown_common::KEYS
+        .iter()
+        .find(|entry| entry.0 == "Theme")
+        .unwrap()
+        .2;
+    for (revision, css, caption, outcome, background, expected) in [
+        (1, "#123456", "Live", Outcome::Applied, 0x123456ff, "Live"),
+        (2, "#abcdef", "{", Outcome::Rejected, 0x123456ff, "Live"),
+        (3, "#abcdef", "Fixed", Outcome::Applied, 0xabcdefff, "Fixed"),
+    ] {
+        let mut batch = Snapshot::read(revision, dev.paths());
+        batch.files[0].1 = Ok(format!("toolbar-button {{background-color: {css}}}").into());
+        batch.files[1].1 = Ok(format!("{key} = {caption}").into());
+        assert!(dev.apply_snapshot(&mut reader, batch));
+        reader.frame();
+        let world = &reader.ui.world;
+        assert_eq!(
+            world
+                .resolve(reader.root.0, Patches::LATEST)
+                .unwrap()
+                .value
+                .outcome,
+            outcome
+        );
+        assert_eq!(
+            world
+                .resolve(theme, PaintStyle::BACKGROUND)
+                .unwrap()
+                .value
+                .color,
+            background
+        );
+        assert_eq!(world.resolve(label, Label::TEXT).unwrap().value, expected);
+        assert_eq!(reader.view.source().to_string(), draft);
+        assert_eq!(reader.view.selection(), selection);
+        assert_eq!(reader.ui.input().focus(), focus);
+    }
+    reader.edit(Command::Undo);
+    assert_eq!(reader.view.source().to_string(), crate::SAMPLE);
 }

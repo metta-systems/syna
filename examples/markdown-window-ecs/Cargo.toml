@@ -5,6 +5,8 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde = {version="1",features=["derive"],optional=true}
+serde_json = {version="1",optional=true}
 argh.workspace = true
 syna-host-winit = { workspace = true, optional = true }
 markdown-common.workspace = true
@@ -19,6 +21,8 @@ syna-markdown-view.workspace = true
 fastrand = {version="2.5.0",optional=true}
 
 [features]
+dev = ["syna/patch","dep:serde","dep:serde_json","desktop","reload","live-inspector"]
+reload = ["syna/reload","syna-host-winit?/reload"]
 default = ["desktop"]
 desktop = ["dep:fastrand","dep:syna-host-winit","syna/wgpu","syna/accesskit"]
 headless = ["syna/headless"]

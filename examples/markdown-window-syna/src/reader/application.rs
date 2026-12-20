@@ -2,14 +2,17 @@ use super::*;
 use syna::{
     host::{Application, Event, Frame, HostContext, Key, NamedKey, Scroll},
     input::{Button as PointerButton, PointerChange},
-    messaging::Handler,
 };
 
-impl Handler<(), HostContext<'_>> for Reader {
+impl syna::messaging::Handler<(), HostContext<'_>> for Reader {
     fn handle(&mut self, (): (), _: &mut HostContext<'_>) {}
 }
 impl Application for Reader {
     type Message = ();
+    #[cfg(feature = "reload")]
+    fn development(&self) -> Option<syna::host::Development<Self>> {
+        Some(reload::development(self))
+    }
     fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
         (&mut self.ui, &mut self.extractor)
     }

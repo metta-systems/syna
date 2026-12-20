@@ -138,6 +138,7 @@ impl Component for ButtonPart {}
 
 #[derive(Default)]
 pub struct Ui {
+    pub assets: syna_assets::Assets,
     pub world: World,
     pub layout: Layout,
     input: Dispatcher,

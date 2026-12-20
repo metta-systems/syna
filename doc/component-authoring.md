@@ -1,5 +1,7 @@
 # Authoring a Syna component
 
+[Enable hot reload and automatic restart in your application](hot-reload.md)
+
 Start in an application module with the public `syna` facade. A component can
 compose existing controls or use lower-level APIs directly. Give the caller a root
 entity for placement and keep instance state in a Rust value. The ECS owns the

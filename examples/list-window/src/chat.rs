@@ -1,10 +1,13 @@
+#[cfg(feature = "dev")]
+mod checkpoint;
+mod policy;
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
 use core::time::Duration;
 use syna::{
-    animation::Frame, core::Bitmap, extract::Extractor, prelude::*, scene::Transaction, text::Text,
+    animation::Frame, assets::Image, extract::Extractor, prelude::*, scene::Transaction, text::Text,
 };
 
 #[path = "../../common/avatar.rs"]
@@ -13,6 +16,7 @@ mod avatar;
 #[path = "chat/avatar.rs"]
 mod avatar_tests;
 use avatar::Avatar;
+mod application;
 mod editing;
 #[cfg(feature = "headless")]
 mod headless;
@@ -61,7 +65,7 @@ const ALT: [&str; 2] = ["Sunset over the lake", "Moonlit mountain ridge"];
 fn message(key: u64) -> (&'static str, &'static str, Option<usize>) {
     MESSAGES[key as usize % MESSAGES.len()]
 }
-fn fonts() -> Text {
+pub(crate) fn fonts() -> Text {
     let data: [Arc<[u8]>; 4] = [
         dejavu::sans::regular().into(),
         include_bytes!("../../common/fonts/NotoSansTamil.ttf")
@@ -112,7 +116,7 @@ fn photo_height(width: f32) -> f32 {
 fn mount(
     ui: &mut Ui,
     key: u64,
-    images: &[Bitmap; 2],
+    images: &[Image; 2],
     selection: Signal<Option<u64>>,
     now: Duration,
 ) -> Container {
@@ -170,9 +174,7 @@ fn mount(
     let photo = attachment.map(|index| {
         let photo = content.child(ui, Flex::default());
 
-        ui.world
-            .set(photo.0, PaintStyle::BITMAP, images[index].clone())
-            .unwrap();
+        images[index].bind(&mut ui.world, photo.0).unwrap();
         photo.0
     });
     ui.world
@@ -190,7 +192,16 @@ fn mount(
     row
 }
 
+pub enum Smoke {
+    Startup,
+    Menu,
+    Edit,
+    Presented(u64),
+}
 pub struct Chat {
+    pub smoke: Option<Smoke>,
+    title_changed: bool,
+    #[cfg(test)]
     pub bridge: syna::accesskit::Bridge,
     pub ui: Ui,
     pub list: KeyedList,
@@ -204,6 +215,8 @@ pub struct Chat {
     clipboard: Box<dyn syna::edit::Clipboard>,
     summary: Entity,
     root: Entity,
+    #[cfg(feature = "reload")]
+    header_color: u32,
     language: usize,
     catalogs: [Option<Arc<syna::l10n::Catalog>>; LANGUAGES.len()],
     pub menu: Option<Menu>,
@@ -211,17 +224,19 @@ pub struct Chat {
     selection: Signal<Option<u64>>,
     saved: BTreeSet<u64>,
     activated: Option<u64>,
-    images: [Bitmap; 2],
+    images: [Image; 2],
     measure: Text,
 }
 impl Chat {
     fn install_catalog(&mut self) {
+        self.title_changed = true;
         let (locale, ftl) = LANGUAGES[self.language];
         let catalog = self.catalogs[self.language].get_or_insert_with(|| {
-            Arc::new(
-                syna::l10n::Catalog::new(locale, ftl, include!("../locales/keys.rs"))
-                    .expect("chat catalog"),
-            )
+            let keys = include!("../locales/keys.rs");
+            let parsed = syna::l10n::Catalog::new(locale, ftl, keys);
+            #[cfg(feature = "reload")]
+            let parsed = parsed.or_else(|_| syna::l10n::Catalog::new(locale, "", keys));
+            Arc::new(parsed.expect("chat catalog"))
         });
         self.ui
             .world
@@ -232,7 +247,8 @@ impl Chat {
         format!("Syna  /  {}", self.localized(tr!("Field notes")))
     }
     pub fn switch_language(&mut self) {
-        self.language = (self.language + 1) % LANGUAGES.len();
+        self.language =
+            policy::behavior::next_language(self.language, LANGUAGES.len()) % LANGUAGES.len();
         self.install_catalog();
     }
     pub fn localized(&self, message: syna::l10n::Message) -> String {
@@ -260,7 +276,7 @@ impl Chat {
             },
         );
         item(&mut ui, header.0, FlexItem::fixed(HEADER));
-        fill(&mut ui, header.0, 0x0b1320ff);
+        fill(&mut ui, header.0, policy::behavior::panel(0x0b1320ff));
         label(&mut ui, header, "#  field-notes", 20., 0x88e4cfff);
         let summary = label(&mut ui, header, "", 12., 0xa7bad0ff);
         ui.bind_message(LabelHandle(summary), summary_message(count));
@@ -271,8 +287,17 @@ impl Chat {
             .unwrap();
         item(&mut ui, list.root.0, FlexItem::weighted(1.));
         let selection = ui.world.signal(None);
+        let images = [
+            ui.assets
+                .image(&mut ui.world, "postcard", super::landscape::postcard(false)),
+            ui.assets
+                .image(&mut ui.world, "night", super::landscape::postcard(true)),
+        ];
         let mut chat = Self {
             ui,
+            smoke: None,
+            title_changed: true,
+            #[cfg(test)]
             bridge: Default::default(),
             list,
             extractor: Extractor::default(),
@@ -282,9 +307,11 @@ impl Chat {
             overrides: BTreeMap::new(),
             session: None,
             edit_serial: 0,
-            clipboard: Box::<editing::SystemClipboard>::default(),
+            clipboard: Box::<syna_host_winit::SystemClipboard>::default(),
             summary,
             root: root.0,
+            #[cfg(feature = "reload")]
+            header_color: 0x0b1320ff,
             language: 0,
             catalogs: Default::default(),
             menu: None,
@@ -292,10 +319,7 @@ impl Chat {
             selection,
             saved: BTreeSet::new(),
             activated: None,
-            images: [
-                super::landscape::postcard(false),
-                super::landscape::postcard(true),
-            ],
+            images,
             measure: fonts(),
         };
         chat.install_catalog();
@@ -368,6 +392,12 @@ impl Chat {
         let activation = self.list.apply(action);
         self.activate(activation);
     }
+    pub fn row_binding_count(&self) -> usize {
+        self.list
+            .rows()
+            .map(|(key, _)| 1 + usize::from(message(key).2.is_some()))
+            .sum()
+    }
     fn row_at(&self, point: [f32; 2]) -> Option<(u64, Entity)> {
         self.list
             .rows()
@@ -407,6 +437,18 @@ impl Chat {
         })
     }
     pub fn frame(&mut self, now: Duration) -> Option<Transaction> {
+        self.frame_at(now).transaction
+    }
+    fn frame_at(&mut self, now: Duration) -> syna::host::Frame {
+        #[cfg(feature = "dev")]
+        {
+            let header = self.ui.world.parent(self.summary).unwrap();
+            fill(
+                &mut self.ui,
+                header,
+                policy::behavior::panel(self.header_color),
+            );
+        }
         let selection = self.selection;
         let previous = self.ui.world.signal_value(selection).copied().flatten();
         self.ui
@@ -481,9 +523,11 @@ impl Chat {
             )
             .unwrap();
         self.deadline = stats.next_deadline;
-        self.extractor
+        let transaction = self
+            .extractor
             .extract(&self.ui.world, &self.ui.layout, &stats)
-            .unwrap()
+            .unwrap();
+        syna::host::Frame { transaction, stats }
     }
 }
 

@@ -5,7 +5,7 @@ use syna_text_field::TextField;
 
 pub(super) struct Find {
     pub field: Entity,
-    pending_focus: bool,
+    pub(super) pending_focus: bool,
 }
 impl Reader {
     pub fn find_focused(&self) -> bool {

@@ -197,6 +197,158 @@ mod tests {
         let row = reader.view.list().mounted(item.key).unwrap();
         (item.key, reader.ui.layout.geometry(row).unwrap().0.y)
     }
+    #[cfg(feature = "reload")]
+    #[test]
+    fn font_reload_preserves_anchor_selection_and_fresh_pixels() {
+        use syna::host::{
+            Application,
+            reload::{Outcome, Patches, Snapshot},
+        };
+        let mut reader = Reader::new(SAMPLE.into());
+        reader.resize(size(960.));
+        reader.frame();
+        reader.section(true);
+        reader.scroll(7.);
+        reader.frame();
+        let anchor = first(&reader);
+        let mut dev = reader.development().unwrap();
+        let font = reader.ui.assets.fonts.get("regular").unwrap();
+        let snapshot = |revision, bytes: Result<Vec<u8>, String>| {
+            let mut snapshot = Snapshot::read(revision, dev.paths());
+            snapshot.files.last_mut().unwrap().1 = bytes;
+            snapshot
+        };
+        let missing = snapshot(1, Err("missing".into()));
+        let broken = snapshot(2, Ok(vec![0, 255]));
+        let replacement = snapshot(3, Ok(dejavu::serif::regular().to_vec()));
+        let unchanged = snapshot(4, Ok(dejavu::serif::regular().to_vec()));
+        let restore = snapshot(5, Ok(dejavu::sans::regular().to_vec()));
+        for invalid in [missing, broken] {
+            assert!(dev.apply_snapshot(&mut reader, invalid));
+            reader.frame();
+            assert_eq!(
+                reader
+                    .ui
+                    .world
+                    .resolve(reader.root.0, Patches::LATEST)
+                    .unwrap()
+                    .value
+                    .outcome,
+                Outcome::Rejected
+            );
+            assert_eq!(reader.ui.assets.fonts.revision(font), 1);
+        }
+        dev.apply_snapshot(&mut reader, replacement.clone());
+        let (transaction, stats) = reader.frame_stats();
+        assert_eq!(reader.ui.assets.fonts.revision(font), 2);
+        assert!(stats.measured > 0);
+        let ops = transaction.unwrap().ops;
+        assert_eq!(
+            ops.iter()
+                .filter(|op| matches!(op, syna::scene::Op::Load(1, _)))
+                .count(),
+            1
+        );
+        assert_eq!(first(&reader), anchor);
+        let mut fresh = Reader::new(SAMPLE.into());
+        fresh
+            .development()
+            .unwrap()
+            .apply_snapshot(&mut fresh, replacement);
+        fresh.resize(size(960.));
+        fresh.frame();
+        fresh.scroll(reader.offset() as f32);
+        fresh.frame();
+        for scale in [1., 1.5] {
+            let pixels = |app: &Reader| {
+                syna::render::cpu_frame_scaled(
+                    app.extractor.scene(),
+                    (960. * scale) as u16,
+                    (420. * scale) as u16,
+                    scale,
+                )
+            };
+            assert!(pixels(&reader).data_as_u8_slice() == pixels(&fresh).data_as_u8_slice());
+        }
+        let revision = reader.ui.layout.font_revision();
+        dev.apply_snapshot(&mut reader, unchanged);
+        reader.frame();
+        assert_eq!(reader.ui.layout.font_revision(), revision);
+        reader.toggle();
+        reader.frame();
+        reader.edit(Command::Custom(Edit::Insert("draft".into())));
+        reader.frame();
+        let selection = reader.view.selection();
+        let draft = reader.view.source().to_string();
+        dev.apply_snapshot(&mut reader, restore);
+        reader.frame();
+        assert_eq!(reader.ui.assets.fonts.revision(font), 3);
+        assert_eq!(reader.view.selection(), selection);
+        assert_eq!(reader.view.source().to_string(), draft);
+        reader.edit(Command::Undo);
+        assert_eq!(reader.view.source().to_string(), SAMPLE);
+    }
+    #[cfg(all(feature = "reload", feature = "desktop"))]
+    #[test]
+    #[ignore = "requires a GPU"]
+    fn repeated_font_reloads_match_full_gpu_draws() {
+        use syna::{
+            host::{Application, reload::Snapshot},
+            scene::{Op, Scene},
+            wgpu::Gpu,
+        };
+        let mut reader = Reader::new(SAMPLE.into());
+        reader.resize(size(960.));
+        let mut dev = reader.development().unwrap();
+        let mut scene = Scene::default();
+        let mut gpu = Gpu::offscreen(960, 420).unwrap();
+        let mut references: [Option<Vec<u8>>; 2] = [None, None];
+        for step in 0..=16 {
+            let variant = step % 2;
+            let mut snapshot = Snapshot::read(step as u64 + 1, dev.paths());
+            let face = if variant == 0 {
+                dejavu::sans::regular()
+            } else {
+                dejavu::serif::regular()
+            };
+            snapshot.files.last_mut().unwrap().1 = Ok(face.to_vec());
+            dev.apply_snapshot(&mut reader, snapshot);
+            let transaction = reader.frame().unwrap();
+            assert_eq!(
+                transaction
+                    .ops
+                    .iter()
+                    .filter(|op| matches!(op, Op::Load(1, _)))
+                    .count(),
+                1
+            );
+            let damage = scene.apply(&transaction).unwrap();
+            let retired = gpu.draw(&scene, Some(&damage)).unwrap().unwrap();
+            assert_eq!(retired, scene.epoch - 1);
+            reader.extractor.retire_through(retired);
+            let pixels = gpu.readback().unwrap();
+            gpu.draw(&scene, None).unwrap();
+            let full = gpu.readback().unwrap();
+            assert!(
+                pixels
+                    .iter()
+                    .zip(&full)
+                    .all(|(left, right)| left.abs_diff(*right) <= 1)
+            );
+            if let Some(expected) = &references[variant] {
+                let max_error = full
+                    .iter()
+                    .zip(expected)
+                    .map(|(left, right)| left.abs_diff(*right))
+                    .max()
+                    .unwrap();
+                assert!(max_error <= 1, "step {step} max error {max_error}");
+            } else {
+                references[variant] = Some(full);
+            }
+        }
+        assert!(references[0] != references[1]);
+    }
     #[test]
     fn color_skips_layout_and_type_preserves_anchor_and_matches_fresh_pixels() {
         let mut reader = Reader::new(SAMPLE.into());
@@ -836,11 +988,7 @@ mod editing_tests {
         reader.frame();
         assert_eq!(reader.view.word_count(), 3);
         assert_eq!(
-            reader
-                .ui
-                .semantics(reader.count_label())
-                .unwrap()
-                .name,
+            reader.ui.semantics(reader.count_label()).unwrap().name,
             "\u{2068}3\u{2069} words"
         );
     }

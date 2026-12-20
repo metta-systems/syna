@@ -133,6 +133,7 @@ fn styles(block: &Block) -> Vec<StyledRange> {
 /// Call [Self::resize] with the assigned content size, then [Self::update]
 /// before committing the host UI frame. Remove the subtree with [Self::unmount].
 pub struct MarkdownView {
+    font_revision: u64,
     semantic_revision: u64,
     catalog: Option<alloc::sync::Arc<syna::l10n::Catalog>>,
     reading_focus: Option<syna::a11y::NodeId>,
@@ -165,6 +166,7 @@ impl MarkdownView {
             .unwrap();
         let mut view = Self {
             semantic_revision: 0,
+            font_revision: ui.layout.font_revision(),
             catalog: None,
             reading_focus: None,
             style: DocumentStyle::resolve(ui, list.root.0),
@@ -416,7 +418,9 @@ impl MarkdownView {
         self.style = DocumentStyle::resolve(ui, self.root());
         let style = self.style;
         let colors = style.colors;
-        if previous.scale != style.scale && self.viewport.width > 0. {
+        let fonts_changed = self.font_revision != ui.layout.font_revision();
+        self.font_revision = ui.layout.font_revision();
+        if (previous.scale != style.scale || fonts_changed) && self.viewport.width > 0. {
             self.heights.fill(0.);
             self.reflow(ui, true);
             if self.caret.is_some() {

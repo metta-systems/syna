@@ -1,5 +1,8 @@
 [workspace]
 members = [
+    "crates/syna-patch",
+    "crates/syna-patch/macros",
+    "crates/syna-assets",
     "examples/host",
     "crates/syna-components",
     "crates/syna-contracts",
@@ -8,6 +11,7 @@ members = [
     "examples/declarative",
     "crates/syna-text-field",
     "crates/syna-messaging",
+    "crates/syna-reload",
     "crates/syna-host",
     "crates/syna-host-winit",
     "crates/syna-host-headless",
@@ -57,6 +61,8 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+syna-patch = { path = "crates/syna-patch" }
+syna-assets = { path = "crates/syna-assets" }
 argh = { version = "0.1.19", default-features = false, features = ["help"] }
 markdown-common = { path = "examples/markdown-common" }
 syna-components = { path = "crates/syna-components" }
@@ -65,6 +71,7 @@ syna-syntax = { path = "crates/syna-syntax", default-features = false }
 syna-declarative = { path = "crates/syna-declarative", default-features = false }
 syna-text-field = { path = "crates/syna-text-field" }
 syna-messaging = { path = "crates/syna-messaging" }
+syna-reload = { path = "crates/syna-reload" }
 syna-host = { path = "crates/syna-host" }
 syna-host-winit = { path = "crates/syna-host-winit" }
 syna-host-headless = { path = "crates/syna-host-headless" }

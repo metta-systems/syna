@@ -1,0 +1,19 @@
+stack {
+    markdown-view key="document" source=initial.source
+    absolute key="controls" {
+        column key="outline" absolute.width=0 absolute.height=0 {}
+        column key="status" absolute.width=0 absolute.height=0 {}
+        toolbar-button key="theme" text="Theme" size=14 absolute.left=4 absolute.bottom=4 absolute.width=78 absolute.height=36 {
+            on click => theme()
+        }
+        toolbar-button key="type" text="Aa" size=14 absolute.left=86 absolute.bottom=4 absolute.width=48 absolute.height=36 {
+            on click => typography()
+        }
+        toolbar-button key="mode" text="Edit / View" size=14 absolute.right=56 absolute.bottom=4 absolute.width=108 absolute.height=36 {
+            on click => toggle()
+        }
+        toolbar-button key="top" text="↑" size=14 absolute.right=4 absolute.bottom=4 absolute.width=48 absolute.height=36 {
+            on click => top()
+        }
+    }
+}
