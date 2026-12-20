@@ -1,9 +1,8 @@
 pub mod animation;
 #[cfg(feature = "headless")]
 mod headless;
-use alloc::sync::Arc;
 use core::time::Duration;
-use syna::{core::FrameStats, extract::Extractor, prelude::*, scene::Transaction, text::Text};
+use syna::{core::FrameStats, extract::Extractor, prelude::*, scene::Transaction};
 
 pub struct WidgetCounter {
     ui: Ui,
@@ -19,12 +18,7 @@ impl Default for WidgetCounter {
     fn default() -> Self {
         let mut ui = Ui::default();
         ui.reduced_motion = true;
-        let fonts: [Arc<[u8]>; 2] = [
-            epaint_default_fonts::HACK_REGULAR.into(),
-            dejavu::sans::regular().into(),
-        ];
-        ui.layout
-            .set_text(Text::new(fonts, 2 * 1024 * 1024).unwrap(), 1.);
+        ui.layout.set_text(crate::counter_text(), 1.);
         let background = ui.world.spawn();
         ui.world
             .set(

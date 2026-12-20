@@ -452,3 +452,74 @@ Final comparison using `--workload wide --cycles 5` in execution order. The fixe
 | Fixed | — | 496/500 | 5 | 30.64 |
 
 Fewer reallocations consistently preserved more measured requests. Refresh misses and latency showed no consistent improvement. Keep real edge dragging and cross-display checks open.
+
+## Shipping profiles
+
+Measure the [ADR 0068](../adr/0068-resource-budgets.md) budgets on macOS with `just profile-packages`, `just profile-packages compact` and `just profile-packages tiny`. The recipes build each package separately, check the desktop dependency graphs and measure copies made with `strip -x`. Compare the stripped copies in `target/phase354/` for release and the corresponding profile subdirectories for the other builds. The original Cargo executables retain symbols.
+
+For a faster check of just the two budgeted applications, use the following commands. Substitute `compact` or `release` for `tiny` to compare profiles.
+
+```sh
+cargo build --locked --profile tiny -p counter-window --no-default-features
+cargo build --locked --profile tiny -p markdown-window-syna --no-default-features --features desktop,generated
+```
+
+The [workspace profiles](../../../Cargo.toml) leave ordinary release builds unchanged. All three opt-in profiles enable cross-crate fat LTO and one codegen unit. Compact uses `opt-level = "s"`. Tiny uses `"z"`. [Hybrid](#hybrid-shipping-profile) restores speed optimization on selected dependencies. All preserve panic unwinding, the CLI replays, embedded fonts, Parley dictionaries and the existing shipping feature sets. Full LTO adds substantial link time.
+
+On the M3 with rustc 1.100.0, the original stripped release measured 15.88 MiB for the counter and 20.37 MiB for the generated reader. The counter linked Hack Regular and DejaVu Sans twice across two implementations. A shared font initializer reduced the ordinary counter to 14.86 MiB. Byte searches confirmed one copy of each. LTO already merged these bytes, so the two savings overlap.
+
+| Build | Counter MiB | Generated reader MiB |
+|---|---:|---:|
+| Original release | 15.88 | 20.37 |
+| Release with shared font initializer | 14.86 | 20.37 |
+| Release with only fat LTO, trial on original code | 12.40 | 17.35 |
+| Compact | 10.46 | 14.59 |
+| Compact with panic abort, trial only | 9.51 | 13.33 |
+| Tiny | 8.98 | 12.71 |
+| Budget | 10.00 | 15.00 |
+
+The fat LTO control used the original release optimization level and codegen defaults. Aborting on panic changes failure handling and was unnecessary for the size targets. The two budgeted applications were built directly for both opt-in profiles. The full five-package recipe was run with release.
+
+The counter CPU input trace and reader captures at 1× and 1.5× matched across release, compact and tiny. All five locale captures matched after collecting both randomized Hebrew variants. Both opt-in profiles passed the counter `--offscreen` and reader `--gpu-replay` checks. The [hybrid comparison](#hybrid-shipping-profile) includes subsequent native checks for all three profiles.
+
+The generated reader's `--replay` at 1000×760 includes CPU rasterization. Two sequential passes with reversed profile order gave the following scroll results in milliseconds. The second pass also included the fat LTO control, which measured 1.68 ms p50 and 2.27 ms p99.
+
+| Profile | Run 1 p50 / p95 / p99 | Run 2 p50 / p95 / p99 |
+|---|---|---|
+| Release | 1.70 / 2.97 / 3.61 | 1.85 / 2.69 / 3.04 |
+| Compact | 3.21 / 4.40 / 5.38 | 3.48 / 6.37 / 7.04 |
+| Tiny | 5.75 / 8.48 / 9.24 | 4.35 / 10.41 / 45.50 |
+
+Tiny clears both size budgets but misses the 8.33 ms CPU deadline at p95 in both runs. Keep it opt-in. Measure native presentation before choosing a shipping default. A future trial could restore speed optimization selectively for text and rasterization. Preserve the [complex-script dictionaries](../adr/0012-shaped-text.md) and font coverage.
+
+## Hybrid shipping profile
+
+On the M3, macOS `sample` at 1 ms put 1,401 of 2,164 tiny replay samples under `cpu_frame_scaled`, including 622 under glyph rendering and 278 under pixmap initialization. Release had 326 of 576 samples under the same entry point, including 212 and 3 respectively. These profiles cover the whole replay, including motion, reflow and PNG encoding. Inlining affects attribution. Use the separate scroll timings below to compare frame costs.
+
+The first trial restored `opt-level = 3` for `vello_common` and `vello_cpu`. The resulting profile still showed time in UI updates, property lookups, extraction and glyph outlines. The [hybrid profile](../../../Cargo.toml) additionally optimizes `syna-world`, `syna-core`, `syna-extract`, `syna-declarative` and `ttf-parser`. Other settings inherit from tiny. Release remains unchanged.
+
+Use the [two shipping builds](#shipping-profiles) with `--profile hybrid`, or run `just profile-packages hybrid` for all packages on macOS. Run `target/hybrid/markdown-window-syna --replay` to compare CPU work. Each trial used the generated reader with desktop support, 120 measured scrolls after one warmup, three runs and a rotating profile order without concurrent compilation. Times are medians of the per-run percentiles in milliseconds. UI includes scene application. Raster includes pixel buffer allocation. Percentiles do not add.
+
+| Profile | Counter / reader stripped MiB | UI p50 | Raster p50 | 1000×760 scroll p50 / p95 / p99 | 480×600 at 1.5× scroll p50 / p95 / p99 |
+|---|---:|---:|---:|---:|---:|
+| Release | 14.86 / 20.37 | 0.16 | 1.25 | 1.40 / 1.55 / 1.64 | 0.93 / 1.00 / 1.12 |
+| Tiny | 8.98 / 12.71 | 0.42 | 3.53 | 3.93 / 4.23 / 4.34 | 2.76 / 2.93 / 3.20 |
+| Vello overrides only | 9.12 / 12.85 | 0.42 | 2.09 | 2.51 / 2.72 / 2.90 | 1.64 / 1.79 / 2.08 |
+| Hybrid | 9.26 / 13.10 | 0.26 | 2.08 | 2.31 / 2.54 / 2.64 | 1.54 / 1.68 / 1.80 |
+
+All four variants met 8.33 ms on all 720 measured CPU scrolls each. The earlier tiny misses did not reproduce. The two renderer overrides produced most of the scroll improvement. The remaining five also reduced median UI time at the smaller width from 0.21 to 0.12 ms.
+
+Hybrid matched release on the counter input trace, six reader captures and both sets of five localized images including randomized Hebrew gender. Offscreen Metal checks passed. In one 1000×760 `--gpu-replay` run, scroll p50 / p99 was 1.42 / 2.09 ms for release, 2.12 / 2.96 for tiny and 1.75 / 3.48 for hybrid. This measures the draw call through submission and retirement waits. It excludes display timestamps.
+
+Native `--smoke` passed for both applications in each profile. Peak RSS in MiB for counter / reader was 119.12 / 119.97 for compact, 117.45 / 119.59 for tiny and 118.23 / 120.72 for hybrid. Hybrid peak macOS footprint was 341.89 / 375.99 MiB. The [128 MiB limit](../adr/0068-resource-budgets.md) applies to RSS.
+
+For presentation timing, build the ECS probe with `cargo build --locked --profile hybrid -p markdown-window-ecs --example display-stall` and repeat with release. Run `target/hybrid/examples/display-stall --workload scroll --cycles 3` and its release counterpart on the external LG at 1920×1080 120 Hz. This probe uses the ECS reader. The size and CPU measurements above use the generated reader.
+
+| Run order | Presented | Missed refreshes | Event to presentation p50 / p95 / p99 ms |
+|---|---:|---:|---:|
+| Release | 300/300 | 6 | 21.44 / 22.57 / 28.98 |
+| Hybrid | 300/300 | 2 | 21.44 / 22.63 / 24.44 |
+| Hybrid | 300/300 | 2 | 29.00 / 30.65 / 30.88 |
+| Release | 300/300 | 1 | 21.44 / 21.91 / 21.97 |
+
+Every warmup presented. All four median display intervals were 8.33 ms. The two pairs establish neither a consistent latency advantage nor uninterrupted 120 Hz. Use hybrid when both size and CPU performance matter. Keep release as the speed reference.

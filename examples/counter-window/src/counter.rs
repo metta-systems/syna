@@ -1,3 +1,4 @@
+#[cfg(test)]
 use alloc::sync::Arc;
 use core::time::Duration;
 use syna::core::{Background, PaintStyle, Rect, Size};
@@ -5,6 +6,7 @@ use syna::core::{Entity, Label, Layout, Signal, TextStyle, World};
 use syna::extract::Extractor;
 use syna::input::{Dispatcher, Interactive};
 use syna::scene::Transaction;
+#[cfg(test)]
 use syna::text::Text;
 
 fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
@@ -69,12 +71,8 @@ impl Default for Counter {
         }
         world.set(heading, TextStyle::COLOR, 0x70e2ccff).unwrap();
         world.set(hint, TextStyle::COLOR, 0xb9c9deff).unwrap();
-        let fonts: [Arc<[u8]>; 2] = [
-            epaint_default_fonts::HACK_REGULAR.into(),
-            dejavu::sans::regular().into(),
-        ];
         let mut layout = Layout::default();
-        layout.set_text(Text::new(fonts, 2 * 1024 * 1024).unwrap(), 1.);
+        layout.set_text(crate::counter_text(), 1.);
         Self {
             world,
             layout,

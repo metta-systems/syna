@@ -27,6 +27,8 @@ pub fn run(use_gpu: bool, record: bool) {
         motion(size, scale, gpu.as_mut());
         reader.resize(size);
         let mut timings = vec![];
+        let mut raster = Vec::with_capacity(120);
+        let mut update = Vec::with_capacity(120);
         let mut mounted = 0;
         for step in 0..=120 {
             let start = Instant::now();
@@ -38,8 +40,14 @@ pub fn run(use_gpu: bool, record: bool) {
             if let Some(gpu) = &mut gpu {
                 gpu.draw_scaled(&scene, Some(&damage), scale).unwrap();
             } else {
+                let prepared = start.elapsed();
                 let image = cpu_frame_scaled(&scene, pixels.0 as u16, pixels.1 as u16, scale);
-                timings.push(start.elapsed());
+                let elapsed = start.elapsed();
+                timings.push(elapsed);
+                if step > 0 {
+                    update.push(prepared);
+                    raster.push(elapsed - prepared);
+                }
                 if step == 0 {
                     std::fs::write(
                         format!("target/reader-{scale}.png"),
@@ -129,6 +137,20 @@ pub fn run(use_gpu: bool, record: bool) {
         }
         timings.remove(0);
         timings.sort_unstable();
+        if !use_gpu {
+            for (stage, mut samples) in [("UI and scene", update), ("CPU raster", raster)] {
+                samples.sort_unstable();
+                println!(
+                    "{width} @{scale} {stage} p50 {:?} p95 {:?} p99 {:?}",
+                    samples[59], samples[113], samples[118]
+                );
+            }
+            let misses = timings
+                .iter()
+                .filter(|&&elapsed| elapsed * 120 > std::time::Duration::from_secs(1))
+                .count();
+            println!("{width} @{scale} CPU scroll missed {misses}/120 deadlines");
+        }
         let mut reflow = vec![];
         for step in 0..100 {
             let start = Instant::now();

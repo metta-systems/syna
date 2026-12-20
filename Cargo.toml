@@ -55,6 +55,30 @@ members = [
 ]
 resolver = "3"
 
+# Opt in for shipping measurements without slowing regular release builds.
+[profile.compact]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+
+[profile.tiny]
+inherits = "compact"
+opt-level = "z"
+
+# Preserve speed in the CPU rasterizer and the measured UI update paths.
+[profile.hybrid]
+inherits = "tiny"
+
+[profile.hybrid.package]
+vello_common = { opt-level = 3 }
+vello_cpu = { opt-level = 3 }
+syna-world = { opt-level = 3 }
+syna-core = { opt-level = 3 }
+syna-extract = { opt-level = 3 }
+syna-declarative = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+
 [workspace.package]
 version = "0.1.0"
 edition = "2024"

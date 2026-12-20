@@ -25,6 +25,16 @@ use winit::{
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
 
+// Keep both counter implementations from embedding separate copies of the fonts.
+#[inline(never)]
+fn counter_text() -> syna::text::Text {
+    let fonts: [Arc<[u8]>; 2] = [
+        epaint_default_fonts::HACK_REGULAR.into(),
+        dejavu::sans::regular().into(),
+    ];
+    syna::text::Text::new(fonts, 2 * 1024 * 1024).unwrap()
+}
+
 fn check_pixels(pixels: &[u8]) {
     let pixel = |x: usize, y: usize| &pixels[(y * WIDTH as usize + x) * 4..][..4];
     assert_eq!(pixel(0, 0), [16, 22, 30, 255]);

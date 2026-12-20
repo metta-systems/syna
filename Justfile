@@ -105,7 +105,7 @@ dev package *args:
     shift && cargo run --locked -p syna-patch -- {{quote(package)}} -- "$@"
 
 # Verify production builds exclude development dependencies.
-check-shipping:
+check-shipping profile="release":
     #!/usr/bin/env bash
     set -euo pipefail
     for package in markdown-window-syna markdown-window-ecs list-window; do
@@ -119,7 +119,7 @@ check-shipping:
             echo "Development dependency in $package" >&2
             exit 1
         fi
-        cargo build --release "${flags[@]}"
+        cargo build --profile {{quote(profile)}} "${flags[@]}"
     done
 
 # Isolate reader storage, entities, lifecycle and accessibility in fresh test processes.
@@ -143,16 +143,19 @@ profile-editing blocks="100000":
     SYNA_PROFILE_BLOCKS={{quote(blocks)}} SYNA_PROFILE_CASE=editing-on cargo test --release --locked -p markdown-window-ecs --bin markdown-window-ecs --features profile-heap phase35_profile -- --ignored --nocapture
 
 # Measure separately linked shipping binaries with the macOS strip tool.
-profile-packages: check-shipping
+profile-packages profile="release": (check-shipping profile)
     #!/usr/bin/env bash
     set -euo pipefail
-    mkdir -p target/phase354
+    profile={{quote(profile)}}
+    output=target/phase354
+    if [[ $profile != release ]]; then output="$output/$profile"; fi
+    mkdir -p "$output"
     for package in counter counter-window; do
-        cargo build --locked --release --no-default-features -p "$package"
+        cargo build --locked --profile "$profile" --no-default-features -p "$package"
     done
     for package in counter counter-window list-window markdown-window-ecs markdown-window-syna; do
-        strip -x -o "target/phase354/$package.stripped" "target/release/$package"
-        wc -c "target/release/$package" "target/phase354/$package.stripped"
+        strip -x -o "$output/$package.stripped" "target/$profile/$package"
+        wc -c "target/$profile/$package" "$output/$package.stripped"
     done
 
 # Run CPU traces serially to avoid competing with another benchmark.
