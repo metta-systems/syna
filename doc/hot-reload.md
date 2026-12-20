@@ -36,7 +36,7 @@ fn development(&self) -> Option<syna::host::Development<Self>> {
 }
 ```
 
-Omit `dev.styles(...)` if you have no stylesheet. For resource-only sessions, omit `dev.rust(...)` and skip to step 4. Register only files your app uses. See [chat resources](../examples/list-window/src/chat/application.rs) and [declarative layout reconciliation](../examples/markdown-window-syna/src/reader/reload.rs).
+Omit `dev.styles(...)` if you have no stylesheet. For resource-only sessions, omit `dev.rust(...)` and skip to step 4. Register only files your app uses. See [chat resources](../examples/list-window/src/chat/application.rs) and [declarative layout reconciliation](../examples/markdown-common/declarative/reload.rs).
 
 ## 3. Supply Rust behavior and restart state
 

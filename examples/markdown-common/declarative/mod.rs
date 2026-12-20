@@ -1,15 +1,15 @@
-#[path = "../../markdown-common/src/behavior.rs"]
+#[path = "../src/behavior.rs"]
 mod policy;
 use policy::behavior;
 mod markup;
 #[cfg(feature = "reload")]
-#[path = "../../markdown-common/checks/development.rs"]
+#[path = "../checks/development.rs"]
 mod resources;
 use markup::Markup;
 use syna_declarative::syntax::Expr;
 mod application;
 #[cfg(feature = "headless")]
-#[path = "../../markdown-common/checks/commands.rs"]
+#[path = "../checks/commands.rs"]
 pub mod commands;
 mod find;
 #[cfg(feature = "headless")]
@@ -35,7 +35,7 @@ use syna::{extract::Extractor, prelude::*, scene::Transaction};
 use syna_markdown::Kind;
 use syna_markdown_view::MarkdownView;
 
-#[path = "../../markdown-common/src/fonts.rs"]
+#[path = "../src/fonts.rs"]
 mod reader_fonts;
 #[cfg(any(test, feature = "live-inspector"))]
 pub(crate) use reader_fonts::fonts;
@@ -920,7 +920,7 @@ impl Reader {
 }
 
 #[cfg(test)]
-include!("../../markdown-common/checks/reader.rs");
+include!("../checks/reader.rs");
 #[cfg(test)]
 impl Reader {
     fn mode_label(&self) -> Entity {

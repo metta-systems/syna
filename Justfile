@@ -72,13 +72,30 @@ headless: host-headless
     cargo run --release --locked -p markdown-window-ecs --no-default-features --features headless -- --headless examples/markdown-common/keyboard.kdl target/headless
     just markdown-compare
 
+# Validate standard Slint source independently (cargo install slint-compiler --version 1.19.1 --locked).
+slint-check:
+    slint-compiler -f rust examples/declarative/ui/toolbar.slint -o /dev/null
+    slint-compiler -f rust examples/markdown-window-slint/src/reader.slint -o /dev/null
+
+# Time warm document loading and construction through the first headless frame.
+profile-import:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for package in markdown-window-syna markdown-window-slint; do
+        for mode in generated runtime; do
+            echo "$package $mode"
+            cargo test --release --locked -p "$package" --no-default-features --features "headless,$mode" phase36_startup -- --ignored --nocapture
+        done
+    done
+
 # Exercise each delivery mode independently, including parser-free generation.
 markdown-compare:
     #!/usr/bin/env bash
     set -euo pipefail
-    for mode in ecs runtime generated; do
+    for mode in ecs runtime generated slint-runtime slint-generated; do
         package=markdown-window-syna
-        features=headless,$mode
+        features=headless,${mode#slint-}
+        if [[ $mode == slint-* ]]; then package=markdown-window-slint; fi
         if [[ $mode == ecs ]]; then
             package=markdown-window-ecs
             features=headless
@@ -89,7 +106,7 @@ markdown-compare:
             echo "Desktop dependency in $mode replay" >&2
             exit 1
         fi
-        if [[ $mode == generated ]] && grep -E '^syna-syntax .* parser' <<< "$dependencies"; then
+        if [[ $mode == *generated ]] && grep -E '^(syna-slint |syna-syntax .* parser)' <<< "$dependencies"; then
             echo "Runtime parser in generated reader" >&2
             exit 1
         fi
@@ -97,7 +114,7 @@ markdown-compare:
         cargo run --release "${flags[@]}" -- --compare "$output"
         cargo run --release "${flags[@]}" -- --headless examples/markdown-common/keyboard.kdl "$output/keyboard"
     done
-    cargo run --release --locked -p markdown-common --example compare -- target/markdown-comparison/ecs target/markdown-comparison/runtime target/markdown-comparison/generated
+    cargo run --release --locked -p markdown-common --example compare -- --keyboard target/markdown-comparison/ecs target/markdown-comparison/runtime target/markdown-comparison/generated target/markdown-comparison/slint-runtime target/markdown-comparison/slint-generated
 
 # Watch resources and trusted Rust, rebuilding and restoring drafts automatically.
 [positional-arguments]
@@ -108,10 +125,10 @@ dev package *args:
 check-shipping profile="release":
     #!/usr/bin/env bash
     set -euo pipefail
-    for package in markdown-window-syna markdown-window-ecs list-window; do
+    for package in markdown-window-syna markdown-window-slint markdown-window-ecs list-window; do
         flags=(--locked -p "$package" --no-default-features)
         case "$package" in
-            markdown-window-syna) flags+=(--features desktop,generated) ;;
+            markdown-window-syna|markdown-window-slint) flags+=(--features desktop,generated) ;;
             markdown-window-ecs) flags+=(--features desktop) ;;
         esac
         graph=$(cargo tree "${flags[@]}" --edges normal,build --prefix none)
@@ -153,7 +170,7 @@ profile-packages profile="release": (check-shipping profile)
     for package in counter counter-window; do
         cargo build --locked --profile "$profile" --no-default-features -p "$package"
     done
-    for package in counter counter-window list-window markdown-window-ecs markdown-window-syna; do
+    for package in counter counter-window list-window markdown-window-ecs markdown-window-syna markdown-window-slint; do
         strip -x -o "$output/$package.stripped" "target/$profile/$package"
         wc -c "target/$profile/$package" "$output/$package.stripped"
     done

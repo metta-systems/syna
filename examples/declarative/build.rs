@@ -1,7 +1,15 @@
+#[cfg(feature = "generated")]
+include!("toolbar_import.rs");
 fn main() {
     #[cfg(feature = "generated")]
     {
         let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+        println!("cargo:rerun-if-changed=ui/toolbar.slint");
+        std::fs::write(
+            output.join("slint.rs"),
+            syna_syntax::generate_rust(&slint_toolbar()),
+        )
+        .unwrap();
         for name in [
             "toolbar",
             "avatar",

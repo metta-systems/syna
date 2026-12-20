@@ -9,6 +9,9 @@ use syna_host_headless::Step;
 /// Compare Markdown replay captures and command traces.
 #[derive(argh::FromArgs)]
 struct Options {
+    /// also compare the keyboard replay captures in each keyboard subdirectory
+    #[argh(switch)]
+    keyboard: bool,
     /// reference capture directory
     #[argh(positional)]
     reference: PathBuf,
@@ -67,13 +70,14 @@ fn read(path: &Path) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 }
 fn main() -> Result<(), String> {
     let Options {
+        keyboard,
         reference,
         candidates,
     } = argh::from_env();
     if candidates.is_empty() {
         return Err("expected at least one candidate".into());
     }
-    let files: Vec<_> = syna_host_headless::parse(markdown_common::COMPARISON)?
+    let mut files: Vec<_> = syna_host_headless::parse(markdown_common::COMPARISON)?
         .into_iter()
         .filter_map(|step| match step {
             Step::Screenshot(file) | Step::DumpAccessibility(file) => Some(file),
@@ -82,6 +86,13 @@ fn main() -> Result<(), String> {
         .collect();
     if files.is_empty() {
         return Err("empty comparison trace".into());
+    }
+    if keyboard {
+        for step in syna_host_headless::parse(markdown_common::KEYBOARD)? {
+            if let Step::Screenshot(file) | Step::DumpAccessibility(file) = step {
+                files.push(format!("keyboard/{file}"));
+            }
+        }
     }
     for candidate in candidates {
         for name in files.iter().map(String::as_str).chain(["commands.txt"]) {

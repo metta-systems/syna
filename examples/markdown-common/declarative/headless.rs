@@ -9,4 +9,4 @@ impl Reader {
     }
 }
 #[cfg(test)]
-include!("../../../markdown-common/checks/headless.rs");
+include!("../checks/headless.rs");

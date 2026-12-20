@@ -1,0 +1,22 @@
+import { Button, LineEdit, TextEdit } from "std-widgets.slint";
+
+export component Toolbar inherits Window {
+    in property <string> document-title;
+    in property <bool> document-dirty;
+    callback save();
+
+    VerticalLayout {
+        spacing: 6px;
+        toolbar := HorizontalLayout {
+            spacing: 12px;
+            title := Text { text: root.document-title; }
+            save := Button {
+                text: @tr("document action" => "Save");
+                enabled: root.document-dirty;
+                clicked => { root.save(); }
+            }
+        }
+        subject := LineEdit { accessible-label: @tr("Subject"); width: 320px; height: 32px; }
+        notes := TextEdit { accessible-label: @tr("Notes"); width: 320px; height: 96px; }
+    }
+}

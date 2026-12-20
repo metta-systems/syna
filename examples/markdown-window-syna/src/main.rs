@@ -1,6 +1,9 @@
 extern crate alloc;
+#[cfg(feature = "runtime")]
+mod frontend;
 #[path = "../../common/keys.rs"]
 mod keys;
+#[path = "../../markdown-common/declarative/mod.rs"]
 mod reader;
 #[cfg(feature = "desktop")]
 #[path = "../../markdown-common/checks/replay.rs"]

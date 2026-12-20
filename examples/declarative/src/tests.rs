@@ -155,11 +155,28 @@ fn toolbar(document: Option<&Document>) -> Vec<Snapshot> {
 
 #[test]
 fn parity_with_imperative_toolbar() {
-    let reference = toolbar(None);
     #[cfg(feature = "generated")]
     let document = generated();
     #[cfg(not(feature = "generated"))]
     let document = parse(include_str!("../ui/toolbar.syna"));
+    compare_toolbar(document);
+}
+
+include!("../toolbar_import.rs");
+
+#[test]
+fn slint_matches_imperative_toolbar() {
+    let document = slint_toolbar();
+    #[cfg(feature = "generated")]
+    {
+        let generated: Document = include!(concat!(env!("OUT_DIR"), "/slint.rs"));
+        assert_eq!(generated, document);
+    }
+    compare_toolbar(document);
+}
+
+fn compare_toolbar(document: Document) {
+    let reference = toolbar(None);
     for (index, ((layout, tree, pixels, commands), (expected, nodes, image, actions))) in
         toolbar(Some(&document))
             .into_iter()

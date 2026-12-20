@@ -1,0 +1,39 @@
+// External component interfaces. Syna supplies the implementations.
+export struct Heading { id: int, title: string }
+export component Stack inherits Rectangle { @children }
+export component Tracks inherits Rectangle {
+    in property <[float]> columns;
+    in property <[float]> rows;
+    @children
+}
+export component MarkdownView inherits Rectangle {
+    in property <string> source;
+    in property <int> grid-column;
+}
+export component Column inherits VerticalLayout {
+    in property <int> grid-row-span;
+    in property <bool> center;
+    in property <length> inset-right;
+    in property <length> inset-bottom;
+    @children
+}
+export component Absolute inherits Rectangle {
+    in property <length> inset-right;
+    in property <length> inset-bottom;
+    @children
+}
+export component ToolbarButton inherits Rectangle {
+    in property <string> text;
+    in property <float> size;
+    in property <length> inset-right;
+    in property <length> inset-bottom;
+    callback clicked();
+}
+export component HeadingButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+}
+export component SearchField inherits Rectangle {
+    accessible-role: text-input;
+    in property <length> inset-right;
+}

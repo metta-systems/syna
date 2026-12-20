@@ -77,6 +77,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0073 — Incremental geometry publication](0073-incremental-publication.md) — Accepted. Share changed traversal ranges between scene extraction and input.
 - [0074 — Reuse Metal window allocations](0074-window-allocation.md) — Trial bounded growth and idle reclamation.
 - [0075 — Follow-up phase order](0075-follow-up-order.md) — Slint through mobile feasibility.
+- [0076 — Slint import and delivery](0076-slint.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

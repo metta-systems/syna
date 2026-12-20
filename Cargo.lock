@@ -743,6 +743,7 @@ dependencies = [
  "syna",
  "syna-declarative",
  "syna-markdown-view",
+ "syna-slint",
  "syna-syntax",
  "syna-text-field",
 ]
@@ -1847,6 +1848,29 @@ dependencies = [
  "syna-markdown-view",
  "syna-text-field",
  "winit",
+]
+
+[[package]]
+name = "markdown-window-slint"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "argh",
+ "dejavu",
+ "epaint_default_fonts",
+ "fastrand",
+ "markdown-common",
+ "serde",
+ "serde_json",
+ "syna",
+ "syna-declarative",
+ "syna-host-winit",
+ "syna-markdown",
+ "syna-markdown-view",
+ "syna-slint",
+ "syna-syntax",
+ "syna-text-field",
 ]
 
 [[package]]
@@ -3259,6 +3283,7 @@ dependencies = [
  "syna-reactive",
  "syna-render",
  "syna-scene",
+ "syna-slint",
  "syna-style",
  "syna-style-css",
  "syna-text",
@@ -3615,6 +3640,13 @@ dependencies = [
  "syna-layout",
  "syna-paint",
  "ttf-parser",
+]
+
+[[package]]
+name = "syna-slint"
+version = "0.1.0"
+dependencies = [
+ "syna-syntax",
 ]
 
 [[package]]

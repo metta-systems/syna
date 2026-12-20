@@ -1,5 +1,7 @@
 # Authoring Syna markup
 
+[Import Slint layouts](slint.md)
+
 [Enable hot reload and automatic restart in your application](hot-reload.md)
 
 [Toolbar](../examples/declarative/ui/toolbar.syna) · [Host](../examples/declarative/src/main.rs) · [Build script](../examples/declarative/build.rs) · [Tests](../examples/declarative/src/tests.rs)
@@ -29,6 +31,7 @@ Run `just dev <package> [args]` from the repository root. Add `--inspect` to see
 
 | Command | Live inputs |
 |---|---|
+| `just dev markdown-window-slint --inspect` | [Slint reader](../examples/markdown-window-slint/src/reader.slint), toolbar styles, translations and regular font |
 | `just dev markdown-window-syna --inspect` | Reader markup, toolbar styles, translations and regular font |
 | `just dev markdown-window-ecs --inspect` | [ECS toolbar styles](../examples/markdown-window-ecs/src/reader.scss) plus the same translations and regular font |
 | `just dev list-window --inspect` | [Chat header styles](../examples/list-window/src/chat.scss) plus [chat translations](../examples/list-window/locales) and the sunset postcard |
@@ -60,7 +63,7 @@ fn development(&self) -> Option<syna::host::Development<Self>> {
 }
 ```
 
-Use [styles_with or catalogs](../examples/list-window/src/chat/application.rs) to refresh custom paint properties or install translations. An adapter can register a [layout parser and reconciliation callback](../examples/markdown-window-syna/src/reader/reload.rs). The host prepares a complete batch on a worker and dispatches it on the owning window. The application keeps its existing message type. Observe `syna::host::reload::Patches::LATEST` on the root or read up to 32 entries through `Patches::events`.
+Use [styles_with or catalogs](../examples/list-window/src/chat/application.rs) to refresh custom paint properties or install translations. An adapter can register a [layout parser and reconciliation callback](../examples/markdown-common/declarative/reload.rs). The host prepares a complete batch on a worker and dispatches it on the owning window. The application keeps its existing message type. Observe `syna::host::reload::Patches::LATEST` on the root or read up to 32 entries through `Patches::events`.
 
 Run `just check-shipping` to check all three production builds for development dependencies.
 
@@ -369,7 +372,7 @@ The default build supports both paths and selects generated markup unless
 `SYNA_READER` names a file. A runtime file replaces the whole reader description.
 Keep the named slots and component contracts used by the host. Restart to reread it.
 
-The [reader registry](../examples/markdown-window-syna/src/reader/markup.rs)
+The [reader registry](../examples/markdown-common/declarative/markup.rs)
 registers the application’s toolbar and heading buttons alongside MarkdownView.
 The standard registry supplies the text field. Bind the mode caption to
 `document.editing` and the word count to `document.words`. Use the generated

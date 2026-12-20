@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**[Phase 36, Slint](#follow-up-sequence), leads the follow-up work.** The current Metal resize behavior is accepted for v1. Keep the remaining [phase 35 checks](#35-resource-optimization), native verification and localization review open. See the [acceptance review](plan/README.md#acceptance-review) for earlier results and [phase 33 measurements](plan/33-styling-and-motion.md#verification) for styling.
+**[Phase 37, Flutter-style widgets](#follow-up-sequence), is next.** The [Slint importer](plan/36-slint-importer.md) passed the toolbar and Markdown comparisons. The current Metal resize behavior is accepted for v1. Keep the remaining [phase 35 checks](#35-resource-optimization), native verification and localization review open. See the [acceptance review](plan/README.md#acceptance-review) for earlier results and [phase 33 measurements](plan/33-styling-and-motion.md#verification) for styling.
 
 ## Working agreement
 
@@ -100,7 +100,6 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 | Phase | Work | First proof |
 |---|---|---|
-| 36 | Slint importer | Import layout, labels and an action. Compare with the phase 32 screen, document unsupported constructs and exercise the Markdown reader. |
 | 37 | Flutter-style widgets and layout | Build an [independent adapter](adr/0039-flutter-adapter.md). Exercise constraints and compose ordinary Syna components. |
 | 38 | Riverpod-style providers | Test scoped providers, overrides and disposal over [reactive state](../../crates/syna-reactive/src/lib.rs). |
 | 39 | A2UI | Map an [A2UI](https://a2ui.org/) catalog to approved components and actions. Apply incremental updates and reject unknown types and unauthorized actions without executing supplied code. |

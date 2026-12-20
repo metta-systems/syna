@@ -4,7 +4,7 @@
 
 ## Starting point
 
-[Screen reconciliation](../../../crates/syna-declarative/src/mount.rs) checks the initial plan before replacing the current program. Output connection and the first reactive flush can still fail after replacement. [The reader](../../../examples/markdown-window-syna/src/reader/markup.rs) loads a file at startup and checks required keys. A matching key under a different parent can still replace the entity behind a retained handle. [Fluent catalogs](../../../examples/markdown-common/src/lib.rs) are embedded.
+[Screen reconciliation](../../../crates/syna-declarative/src/mount.rs) checks the initial plan before replacing the current program. Output connection and the first reactive flush can still fail after replacement. [The reader](../../../examples/markdown-common/declarative/markup.rs) loads a file at startup and checks required keys. A matching key under a different parent can still replace the entity behind a retained handle. [Fluent catalogs](../../../examples/markdown-common/src/lib.rs) are embedded.
 
 ## Implementation
 
@@ -32,7 +32,7 @@ Next are [34.1, live assets](34.1-live-assets.md) and [34.2, experimental Rust p
 ## Results
 
 - [Watcher and session](../../../crates/syna-reload/src/lib.rs) tests passed with native macOS FSEvents and with the restricted environment’s polling fallback. They cover atomic replacement, deletion and recovery, queue pressure, shutdown and ECS notifications. A native rename reached the test messenger in 68 ms including the 60 ms debounce. Polling took about 250 ms. These are individual samples.
-- [Reader tests](../../../examples/markdown-window-syna/src/reader/reload.rs) moved a live Markdown editor into another parent, retained the same entity, draft, focus, selection, offset and undo history, and compared the restored screen with fresh pixels. One debug UI application took 1.35 ms after preparation. File delivery and UI application were measured separately. End-to-end save-to-presentation latency remains unmeasured.
+- [Reader tests](../../../examples/markdown-window-syna/src/reload_tests.rs) moved a live Markdown editor into another parent, retained the same entity, draft, focus, selection, offset and undo history, and compared the restored screen with fresh pixels. One debug UI application took 1.35 ms after preparation. File delivery and UI application were measured separately. End-to-end save-to-presentation latency remains unmeasured.
 - The first reactive evaluation rejected invalid opacity derived from the live editing flag. Malformed markup, unavailable exports, CSS errors and invalid Fluent resources preserved the working batch. A corrected translation reached the label. An incompatible Find edit waited for explicit acceptance. Ten add/remove cycles kept entity and binding counts stable, removed old command routes and left no motion tracks.
 - The native development reader with the inspector applied the initial batch and passed the self-closing presentation, resize and IME smoke test. The watcher tests changed files separately. No interactive inspection of the patch history or screen-reader speech was performed.
 - Workspace build and Clippy, all-feature Clippy, reload-enabled reader tests, the Markdown comparison and `just check-shipping` passed. The generated release reader excludes the reload crate and its development dependencies.

@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 33–35. The [follow-up sequence](../implementation-plan.md#follow-up-sequence) covers phases 36–44. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 33–35. The [follow-up sequence](../implementation-plan.md#follow-up-sequence) covers phases 37–44. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 
@@ -80,6 +80,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [34.1. Live assets](34.1-live-assets.md) | Shared chat images and reader font replacement verified on CPU and GPU. |
 | [34.2. Rust patches](34.2-rust-patches.md) | Experimental scalar patches and automatic rebuild with checkpoint recovery verified on macOS. |
 | [35. Resource optimization](35-resource-optimization.md) | Budgets accepted. Reader allocations, [lazy accessibility and teardown](35-resource-optimization.md#lazy-providers), [structural edits and mode switches](35-resource-optimization.md#structural-edits-and-mode-changes), [long-block resize and idle energy](35-resource-optimization.md#long-blocks-and-idle-refinement) and [global updates, recovery and packaging](35-resource-optimization.md#global-updates) measured. [Incremental publication](35-resource-optimization.md#incremental-publication) measured. Check [display paths](35-resource-optimization.md#windows-host) for 120 Hz validation. |
+| [36. Slint importer](36-slint-importer.md) | Toolbar and both Markdown paths match the reference. Upstream validation and keyed reload passed. |
 
 ## Decisions
 

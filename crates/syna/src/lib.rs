@@ -73,6 +73,8 @@ pub use syna_reactive as reactive;
 #[cfg(feature = "render")]
 pub use syna_render as render;
 pub use syna_scene as scene;
+#[cfg(feature = "slint")]
+pub use syna_slint as slint;
 pub use syna_style as style;
 #[cfg(feature = "css")]
 pub use syna_style_css as css;
