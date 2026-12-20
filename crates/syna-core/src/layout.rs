@@ -1,9 +1,11 @@
+mod publication;
 use crate::{
     Algorithm, Constraints, Entity, Label, LayoutStyle, Measurement, NonConvergent, Rect,
     Scheduler, Size, TextStyle, World, passes::*,
 };
 use alloc::sync::Arc;
 use core::time::Duration;
+pub use publication::GeometryDelta;
 use std::collections::{HashMap, HashSet};
 use syna_layout::{Intrinsic, MeasureCache, WindowSize, take_column, visible_rows};
 use syna_text::{Paragraph, Text};
@@ -92,6 +94,7 @@ pub struct Layout {
     bounds: Option<Rect>,
     sizing: Option<(Entity, WindowSize)>,
     geometry_revision: u64,
+    publication: publication::Publication,
 }
 
 // Adding or removing a visual anchor changes the placement chain.
@@ -333,6 +336,8 @@ impl Layout {
             }
             self.bounds = Some(bounds);
         }
+        let mut hit_roots = Vec::new();
+        let mut retired = Vec::new();
         for edit in world.drain_tree_edits() {
             self.sizing = None;
             #[cfg(feature = "inspect")]
@@ -345,11 +350,13 @@ impl Layout {
                     old_parent,
                     new_parent,
                 } => {
+                    hit_roots.push(entity);
                     for node in [Some(entity), old_parent, new_parent].into_iter().flatten() {
                         scheduler.invalidate(node, MEASURE);
                     }
                 }
                 TreeEdit::Remove { entity, parent } => {
+                    retired.push(entity);
                     state.nodes.remove(&entity);
                     if state.labels.remove(&entity).is_some() {
                         stats.removed.push(entity);
@@ -360,7 +367,6 @@ impl Layout {
                 }
             }
         }
-        let mut hit_changed = false;
         for mut change in world.pending_property_changes().iter().cloned() {
             let placement = change.affects & PLACEMENT != 0;
             if placement {
@@ -375,7 +381,9 @@ impl Layout {
                 }
                 change.affects = MEASURE;
             }
-            hit_changed |= changes_hit_geometry(&change);
+            if changes_hit_geometry(&change) {
+                hit_roots.push(change.entity);
+            }
             if change.affects & (MEASURE | TEXT) != 0 {
                 self.sizing = None;
             }
@@ -442,7 +450,7 @@ impl Layout {
                 }
             })
             .map_err(UpdateError::Schedule)?;
-        if hit_changed
+        if !hit_roots.is_empty()
             || stats.tree_changed
             || !stats.geometry_changed.is_empty()
             || self.geometry_revision == 0
@@ -450,6 +458,15 @@ impl Layout {
             // Distinguish fresh layout drivers even when their first frame is identical.
             use core::sync::atomic::{AtomicU64, Ordering};
             static NEXT: AtomicU64 = AtomicU64::new(1);
+            self.publication.record(
+                self.geometry_revision,
+                world,
+                stats.tree_changed,
+                hit_roots
+                    .into_iter()
+                    .chain(stats.geometry_changed.iter().copied()),
+                retired,
+            );
             self.geometry_revision = NEXT.fetch_add(1, Ordering::Relaxed);
         }
         Ok(stats)

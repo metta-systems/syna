@@ -1,4 +1,22 @@
 //! Geometry, measurement and arrangement independent of the UI world.
+/// Independent invalidation clocks for one allocated slot. Consumers compare
+/// only the dimensions their measurement depends on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ViewportRevisions {
+    pub width: u64,
+    pub height: u64,
+}
+impl ViewportRevisions {
+    pub fn update(&mut self, previous: Size, next: Size) {
+        if previous.width != next.width {
+            self.width += 1;
+        }
+        if previous.height != next.height {
+            self.height += 1;
+        }
+    }
+}
+
 /// Client-area measurements in logical pixels. Infinity means an unrestricted axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowSize {
@@ -356,4 +374,25 @@ mod tests {
             Measurement::default()
         );
     }
+}
+
+#[test]
+fn viewport_revisions_are_local_and_independent() {
+    let mut revisions = ViewportRevisions::default();
+    let other = revisions;
+    let mut size = Size {
+        width: 400.,
+        height: 300.,
+    };
+    revisions.update(Size::default(), size);
+    revisions.update(size, size);
+    let taller = Size {
+        height: 600.,
+        ..size
+    };
+    revisions.update(size, taller);
+    size.width = 330.;
+    revisions.update(taller, size);
+    assert_eq!((revisions.width, revisions.height), (2, 3));
+    assert_eq!(other, ViewportRevisions::default());
 }

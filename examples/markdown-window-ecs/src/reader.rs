@@ -601,18 +601,13 @@ impl Reader {
         self.outline_range = 0..0;
     }
     fn update_outline(&mut self, colors: Colors) {
-        let offset = self.offset();
-        let active = self
-            .view
-            .headings()
-            .partition_point(|&(_, top)| top <= offset + 0.5)
-            .saturating_sub(1);
+        let active = self.view.active_heading();
         let count = if self.side > 0. {
             ((self.size.height - 90.) / 40.) as usize
         } else {
             0
         };
-        let available = count > 0 && !self.view.headings().is_empty();
+        let available = count > 0 && !self.view.heading_blocks().is_empty();
         if available
             != self
                 .ui
@@ -636,7 +631,7 @@ impl Reader {
         }
         let cursor = if self.outline_focused() && available {
             let index = self.outline_index().unwrap_or(active);
-            self.outline_cursor = Some(self.view.key(self.view.headings()[index].0));
+            self.outline_cursor = Some(self.view.key(self.view.heading_blocks()[index]));
             Some(index)
         } else {
             self.outline_cursor = None;
@@ -645,11 +640,11 @@ impl Reader {
         let start = cursor
             .unwrap_or(active)
             .saturating_sub(count / 2)
-            .min(self.view.headings().len().saturating_sub(count));
-        let range = start..(start + count).min(self.view.headings().len());
+            .min(self.view.heading_blocks().len().saturating_sub(count));
+        let range = start..(start + count).min(self.view.heading_blocks().len());
         if self.outline_range != range
             || self.outline.iter().any(|&(index, entity)| {
-                let title = &self.view.document().blocks[self.view.headings()[index].0].text;
+                let title = &self.view.document().blocks[self.view.heading_blocks()[index]].text;
                 self.ui
                     .world
                     .get::<Label>(entity)
@@ -659,7 +654,7 @@ impl Reader {
             self.clear_outline();
             self.outline_range = range.clone();
             for index in range {
-                let block = &self.view.document().blocks[self.view.headings()[index].0];
+                let block = &self.view.document().blocks[self.view.heading_blocks()[index]];
                 let title = short_title(&block.text);
                 let entity = label(&mut self.ui, self.sidebar, &title, 14., colors.text);
                 self.ui
@@ -793,7 +788,7 @@ impl Reader {
                 [0., if self.view.editing() { -9. } else { 0. }],
             )
             .unwrap();
-        self.view.update(&mut self.ui).unwrap();
+        self.view.update_at(&mut self.ui, now).unwrap();
         let colors = Colors::resolve(&self.ui.world, self.root.0);
         self.style_chrome(colors);
         self.layout_find(colors);
@@ -924,7 +919,7 @@ impl Reader {
             .outline
             .iter()
             .map(|&(index, entity)| {
-                let title = &self.view.document().blocks[self.view.headings()[index].0].text;
+                let title = &self.view.document().blocks[self.view.heading_blocks()[index]].text;
                 let mut tree = self
                     .ui
                     .accessible_button(entity, title, self.displayed(entity));
@@ -1024,3 +1019,7 @@ impl Reader {
         self.status_labels.unwrap().0.0
     }
 }
+
+#[cfg(all(test, feature = "profile-heap"))]
+#[path = "reader/profile.rs"]
+mod profile;

@@ -1,7 +1,7 @@
 //! Translate committed UI output into retained scene transactions.
 extern crate alloc;
 
-use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+use alloc::collections::{BTreeMap, VecDeque};
 use core::time::Duration;
 use syna_core::{Entity, FrameStats, Layout, PaintStyle, World};
 use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, VisualId};
@@ -30,7 +30,7 @@ pub struct Extractor {
     roles: BTreeMap<Entity, Roles>,
     fonts: BTreeMap<u64, usize>,
     waiting: VecDeque<(u64, VisualId)>,
-    initialized: bool,
+    geometry_revision: Option<u64>,
     visited: usize,
 }
 
@@ -81,38 +81,67 @@ impl Extractor {
         reduced: bool,
     ) -> Result<Option<Transaction>, Error> {
         self.visited = 0;
-        let full = !self.initialized || frame.tree_changed;
+        let revision = layout.geometry_revision(world);
+        let same = revision.is_some() && self.geometry_revision == revision;
+        let delta = self
+            .geometry_revision
+            .filter(|_| !same && revision.is_some())
+            .and_then(|previous| layout.geometry_changes_since(previous));
         let stop = reduced && self.scene.motions().next().is_some();
-        if !full
+        if same
             && !stop
             && frame.changed.is_empty()
             && frame.removed.is_empty()
             && frame.geometry_changed.is_empty()
+            && !frame.tree_changed
         {
             return Ok(None);
         }
         let tree = world.traversal();
-        let mut indices = BTreeSet::new();
+        let mut ranges = Vec::new();
         let mut replacements = BTreeMap::<Entity, Roles>::new();
-        if full {
-            indices.extend(0..tree.preorder().len());
+        if !same && delta.is_none() {
+            ranges.push(0..tree.preorder().len());
             for &entity in self.roles.keys() {
                 if !world.contains(entity) {
                     replacements.insert(entity, Roles::new());
                 }
             }
         } else {
-            for &entity in frame
-                .changed
-                .iter()
-                .chain(&frame.removed)
-                .chain(&frame.geometry_changed)
-            {
-                if let Some(range) = tree.subtree_range(entity) {
-                    indices.extend(range);
+            if let Some(delta) = delta {
+                // Resizing every box can still affect just a few visuals. New
+                // paint roles and labels are scheduled separately below.
+                if !frame.tree_changed
+                    && delta.covers_all(tree.preorder().len())
+                    && self.roles.len() < tree.preorder().len() / 2
+                {
+                    ranges.extend(self.roles.keys().filter_map(|&entity| {
+                        let index = tree.subtree_range(entity)?.start;
+                        Some(index..index + 1)
+                    }));
+                } else {
+                    ranges.extend_from_slice(&delta.ranges);
+                }
+                for &entity in &delta.removed {
+                    replacements.insert(entity, Roles::new());
                 }
             }
+            ranges.extend(
+                frame
+                    .changed
+                    .iter()
+                    .chain(&frame.removed)
+                    .filter_map(|&entity| tree.subtree_range(entity)),
+            );
+            ranges.sort_unstable_by_key(|range| range.start);
         }
+        // Resolve parents first and never emit a visual twice when spans overlap.
+        let mut covered = 0;
+        let indices = ranges.into_iter().flat_map(|range| {
+            let start = covered.max(range.start);
+            covered = covered.max(range.end);
+            start..range.end
+        });
         let base = self.scene.epoch;
         let mut ops = Vec::new();
         if stop {
@@ -121,7 +150,7 @@ impl Extractor {
         let mut fonts = self.fonts.clone();
         let mut allocated = Vec::new();
         let mut destroyed = Vec::new();
-        self.initialized = false;
+        self.geometry_revision = None;
         for index in indices {
             self.visited += 1;
             let entity = tree.preorder()[index].entity;
@@ -187,7 +216,9 @@ impl Extractor {
                 };
                 roles.insert(role, id);
             }
-            replacements.insert(entity, roles);
+            if !roles.is_empty() || self.roles.contains_key(&entity) {
+                replacements.insert(entity, roles);
+            }
         }
         for (entity, new) in &replacements {
             if let Some(old) = self.roles.get(entity) {
@@ -220,7 +251,7 @@ impl Extractor {
             ops = resources;
         }
         if ops.is_empty() {
-            self.initialized = true;
+            self.geometry_revision = revision;
             return Ok(None);
         }
         let transaction = Transaction {
@@ -244,7 +275,7 @@ impl Extractor {
                 self.roles.insert(entity, roles);
             }
         }
-        self.initialized = true;
+        self.geometry_revision = revision;
         Ok(Some(transaction))
     }
 }
@@ -411,13 +442,32 @@ fn collect(
             occurrence: *occurrence,
         };
         *occurrence += 1;
+        // The renderer clips and tracks damage by visual bounds. Keep a
+        // logical pixel of antialiasing margin around each outline union.
+        // Preserve the label box for single-line text and unknown outlines.
+        let run_area = run
+            .ink
+            .filter(|_| paragraph.lines.len() > 1)
+            .map_or(area, |ink| {
+                let left = ink.x.floor() - 1.;
+                let top = ink.y.floor() - 1.;
+                syna_core::Rect {
+                    x: origin.x + left,
+                    y: origin.y + top,
+                    size: syna_core::Size {
+                        width: (ink.x + ink.size.width).ceil() + 1. - left,
+                        height: (ink.y + ink.size.height).ceil() + 1. - top,
+                    },
+                }
+                .clipped_to(area)
+            });
         let glyphs = run
             .glyphs
             .iter()
             .map(|glyph| Glyph {
                 id: glyph.id,
-                x: glyph.x + (origin.x - area.x),
-                y: glyph.y + (bounds.y - area.y),
+                x: glyph.x + (origin.x - run_area.x),
+                y: glyph.y + (bounds.y - run_area.y),
             })
             .collect();
         let paint = Paint::Glyphs {
@@ -430,7 +480,7 @@ fn collect(
             Visual {
                 parent,
                 order: text_order + position as u64,
-                bounds: area,
+                bounds: run_area,
                 clip,
                 translation,
                 color: tint(label.color),

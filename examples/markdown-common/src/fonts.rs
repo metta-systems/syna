@@ -1,5 +1,6 @@
 use super::*;
-pub(super) const BUDGET: usize = 2 * 1024 * 1024;
+// Allow a 64 KiB wrapped paragraph and the surrounding controls to coexist.
+pub(super) const BUDGET: usize = 12 * 1024 * 1024;
 fn font_data() -> [Arc<[u8]>; 7] {
     [
         dejavu::sans::regular().into(),

@@ -121,3 +121,70 @@ check-shipping:
         fi
         cargo build --release "${flags[@]}"
     done
+
+# Isolate reader storage, entities, lifecycle and accessibility in fresh test processes.
+profile-reader blocks="100000":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export SYNA_PROFILE_BLOCKS={{quote(blocks)}}
+    for workload in storage entities cycles cycles-on off on; do
+        SYNA_PROFILE_CASE=$workload cargo test --release --locked -p markdown-window-ecs --bin markdown-window-ecs --features profile-heap phase35_profile -- --ignored --nocapture
+    done
+    cargo test --release --locked -p markdown-window-ecs --bin markdown-window-ecs phase27_profile -- --ignored --nocapture
+
+# Measure allocated-slot delivery and continuous resize in both readers.
+profile-resize:
+    cargo test --release --locked -p declarative layout_pass_cost -- --ignored --nocapture
+    cargo test --release --locked -p markdown-window-ecs -p markdown-window-syna phase35_resize_ -- --ignored --nocapture --test-threads=1
+
+# Replay mode switches, inline delimiters and line splits with accessibility off and on.
+profile-editing blocks="100000":
+    SYNA_PROFILE_BLOCKS={{quote(blocks)}} SYNA_PROFILE_CASE=editing cargo test --release --locked -p markdown-window-ecs --bin markdown-window-ecs --features profile-heap phase35_profile -- --ignored --nocapture
+    SYNA_PROFILE_BLOCKS={{quote(blocks)}} SYNA_PROFILE_CASE=editing-on cargo test --release --locked -p markdown-window-ecs --bin markdown-window-ecs --features profile-heap phase35_profile -- --ignored --nocapture
+
+# Measure separately linked shipping binaries with the macOS strip tool.
+profile-packages: check-shipping
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p target/phase354
+    for package in counter counter-window; do
+        cargo build --locked --release --no-default-features -p "$package"
+    done
+    for package in counter counter-window list-window markdown-window-ecs markdown-window-syna; do
+        strip -x -o "target/phase354/$package.stripped" "target/release/$package"
+        wc -c "target/release/$package" "target/phase354/$package.stripped"
+    done
+
+# Run CPU traces serially to avoid competing with another benchmark.
+profile-global:
+    cargo test --release --locked -p syna-render --test replay phase35_staged_recovery -- --ignored --nocapture
+    cargo test --release --locked -p markdown-window-ecs --bin markdown-window-ecs --features profile-heap phase35_localization -- --ignored --nocapture
+    cargo bench --locked -p syna-world --bench hierarchy
+    cargo bench --locked -p syna-extract --bench extract
+    cargo bench --locked -p syna-theme --bench tokens
+    SYNA_TRACE=all SYNA_SAMPLES=101 cargo bench --locked -p counter-window --bench frame
+
+# Check the active mode and high-refresh options on connected Mac displays.
+[macos]
+display-modes:
+    #!/usr/bin/env swift
+    import CoreGraphics
+    var count: UInt32 = 0
+    precondition(CGGetActiveDisplayList(0, nil, &count) == .success)
+    var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    precondition(CGGetActiveDisplayList(count, &displays, &count) == .success)
+    for display in displays.prefix(Int(count)) {
+        let kind = CGDisplayIsBuiltin(display) != 0 ? "internal" : "external"
+        print("Display \(display) (\(kind))")
+        func describe(_ mode: CGDisplayMode) -> String {
+            let rate = mode.refreshRate > 0 ? "\(mode.refreshRate) Hz" : "refresh unknown"
+            return "\(mode.width)×\(mode.height) (\(mode.pixelWidth)×\(mode.pixelHeight) pixels) \(rate)"
+        }
+        if let current = CGDisplayCopyDisplayMode(display) {
+            print("  active", describe(current))
+        }
+        let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
+        let fast = Set(modes.filter { $0.refreshRate >= 119 }.map(describe))
+        for mode in fast.sorted() { print("  available", mode) }
+        if fast.isEmpty { print("  No high-refresh mode reported") }
+    }

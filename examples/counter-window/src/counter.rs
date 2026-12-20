@@ -302,6 +302,99 @@ fn mixed_runs_preserve_logical_accessibility_text() {
 }
 
 #[test]
+fn wrapped_runs_match_paragraph_box_pixels_at_fractional_scale() {
+    use syna::{
+        extract::VisualRole,
+        render::cpu_frame_scaled,
+        scene::{Op, Paint, Scene},
+    };
+    let mut counter = Counter::default();
+    counter
+        .world
+        .set(
+            counter.heading,
+            Label::TEXT,
+            "Áj Count שלום مرحبا".repeat(4),
+        )
+        .unwrap();
+    counter.update(0, 188, 360).unwrap();
+    let scene = counter.extractor.scene();
+    let paragraph = counter
+        .layout
+        .label(counter.heading)
+        .unwrap()
+        .paragraph
+        .as_ref()
+        .unwrap();
+    assert!(paragraph.lines.len() > 2);
+    let mut reference = scene.snapshot();
+    let runs = paragraph.lines.iter().flat_map(|line| &line.runs);
+    let origin = counter.layout.geometry(counter.heading).unwrap().0;
+    let mut counts = std::collections::BTreeMap::new();
+    let ink = paragraph.ink.unwrap();
+    let left = ink.x.min(0.).floor();
+    let top = ink.y.min(0.).floor();
+    let area = rect(
+        origin.x + left,
+        origin.y + top,
+        paragraph.size.width.max(ink.x + ink.size.width).ceil() - left,
+        paragraph.size.height.max(ink.y + ink.size.height).ceil() - top,
+    );
+    for run in runs {
+        let occurrence = counts.entry(run.font).or_insert(0);
+        let id = counter
+            .extractor
+            .id(
+                counter.heading,
+                VisualRole::Text {
+                    font: run.font,
+                    occurrence: *occurrence,
+                },
+            )
+            .unwrap();
+        *occurrence += 1;
+        let visual = reference
+            .ops
+            .iter_mut()
+            .find_map(|op| match op {
+                Op::Create(key, visual) if *key == id => Some(visual),
+                _ => None,
+            })
+            .unwrap();
+        if run.ink.is_some() {
+            assert!(visual.bounds.size.height < paragraph.size.height);
+        }
+        // Render original paragraph coordinates without the per-run crop.
+        visual.bounds = area;
+        let Paint::Glyphs { glyphs, .. } = &mut visual.paint else {
+            unreachable!()
+        };
+        for (glyph, original) in Arc::make_mut(glyphs).iter_mut().zip(&run.glyphs) {
+            glyph.x = original.x - left;
+            glyph.y = original.y - top;
+        }
+    }
+    let mut wide = Scene::default();
+    wide.apply(&reference).unwrap();
+    for scale in [1., 1.5, 2.] {
+        let draw =
+            |scene| cpu_frame_scaled(scene, (188. * scale) as u16, (360. * scale) as u16, scale);
+        let actual = draw(scene);
+        let expected = draw(&wide);
+        let max = actual
+            .data_as_u8_slice()
+            .iter()
+            .zip(expected.data_as_u8_slice())
+            .map(|(left, right)| left.abs_diff(*right))
+            .max()
+            .unwrap();
+        // Vello CPU can round antialiased edge coverage differently after
+        // rebasing a glyph run. Limit this to one channel value.
+        assert!(max <= 1, "scale {scale} maximum channel delta {max}");
+    }
+}
+
+#[test]
 fn removing_accents_and_switching_fonts_preserves_the_count() {
     use syna::extract::VisualRole;
     use syna::scene::Op;

@@ -17,13 +17,21 @@ impl TreeChangeHandler for Changes {
 
 #[test]
 fn incremental_matches_full_after_recycling_resize_mode_and_composition() {
+    check_document(25);
+    check_document(125);
+}
+fn check_document(repetitions: usize) {
     let mut ui = Ui::default();
     ui.layout.set_text(
         Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024 * 1024).unwrap(),
         1.,
     );
     let root = ui.column();
-    let mut view = MarkdownView::mount(&mut ui, root, "# Test\n\nBody text.\n\n".repeat(25));
+    let mut view = MarkdownView::mount(
+        &mut ui,
+        root,
+        "# Test\n\nBody text.\n\n".repeat(repetitions),
+    );
     let button = root.button(&mut ui, "Edit");
     let mut bridge = Bridge::default();
     let mut consumer: Option<Tree> = None;
@@ -55,6 +63,9 @@ fn incremental_matches_full_after_recycling_resize_mode_and_composition() {
         .unwrap();
         assert!(view.focus(&mut ui));
         let provider = view.accessibility_update(&ui, &bridge.window);
+        if repetitions == 125 && !view.editing() {
+            assert!(provider.nodes.len() < 60);
+        }
         if step == 1 {
             assert!(provider.nodes.len() < 50);
         }
@@ -70,6 +81,21 @@ fn incremental_matches_full_after_recycling_resize_mode_and_composition() {
             consumer = Some(Tree::new(delta, true));
         }
         let state = consumer.as_ref().unwrap().state();
+        // The inspector must still see offscreen runs after scroll, scale
+        // changes, editing and IME. Compare with the live incremental consumer.
+        let snapshot = bridge.snapshot();
+        let logical = bridge
+            .window
+            .nodes
+            .values()
+            .filter_map(|node| node.lines.as_ref())
+            .map(|lines| lines.count())
+            .sum::<usize>();
+        assert_eq!(snapshot.nodes.len(), bridge.window.nodes.len() + logical);
+        assert!(snapshot.nodes.iter().any(|(_,node)|node.role()==accesskit::Role::TextRun && node.bounds().is_none()));
+        for (id, node) in snapshot.nodes {
+            assert_eq!(state.node_by_id(id).unwrap().data(), &node);
+        }
         let mut fresh = syna_a11y::Window::default();
         ui.accessibility(&mut fresh, "Test", [view.accessibility(&ui)]);
         fn check_nodes(
@@ -87,6 +113,18 @@ fn incremental_matches_full_after_recycling_resize_mode_and_composition() {
             if let (Some(one), Some(two)) = (&mut a.selection, &mut b.selection) {
                 one.anchor.node = two.anchor.node;
                 one.focus.node = two.focus.node;
+            }
+            match (a.lines.take(), b.lines.take()) {
+                (Some(left), Some(right)) => {
+                    assert_eq!(left.source(), right.source());
+                    assert_eq!(left.count(), right.count());
+                    for index in 0..left.count() {
+                        assert_eq!(left.line(index), right.line(index));
+                        assert_eq!(left.bounds(index), right.bounds(index));
+                    }
+                }
+                (None, None) => {}
+                _ => panic!("mismatched text providers"),
             }
             assert_eq!(a, b);
         }
@@ -230,4 +268,110 @@ fn transport_splits_oversized_clusters_but_rejects_partial_selection() {
         panic!()
     };
     assert_eq!(result.focus, position);
+}
+
+#[test]
+fn lazy_editor_streams_lines_and_rejects_retired_selection_targets() {
+    use accesskit::{Action, ActionData, TextPosition, TextSelection};
+    use syna_a11y::{LazyLines, Node, NodeId, Role, Subtree};
+    let mut world = syna_core::World::new();
+    let owner = world.spawn();
+    let mut bridge = Bridge::default();
+    let compose = |bridge: &mut Bridge, text: &str| {
+        let mut editor = Node::new(Role::MultilineTextInput);
+        editor.add_action(syna_a11y::Action::SetTextSelection);
+        editor.lines = Some(Box::new(LazyLines::new(text.into(), NodeId(10))));
+        bridge.window.compose(
+            "Editor",
+            [Subtree {
+                owner,
+                revision: None,
+                root: NodeId(0),
+                focus: Some(NodeId(0)),
+                nodes: vec![(NodeId(0), editor)],
+            }],
+        );
+        bridge.update(1.)
+    };
+    let initial = compose(&mut bridge, "first\n\n👩‍💻 word\n");
+    assert_eq!(bridge.window.nodes.len(), 2);
+    let mut tree = Tree::new(initial, true);
+    let field = tree.state().focus().unwrap();
+    let target = field.id();
+    let remote = field.data().children()[2];
+    let request = |bridge: &Bridge| {
+        let anchor = TextPosition {
+            node: remote,
+            character_index: 0,
+        };
+        bridge.request(
+            &world,
+            target,
+            Action::SetTextSelection,
+            Some(ActionData::SetTextSelection(TextSelection {
+                anchor,
+                focus: TextPosition {
+                    character_index: 1,
+                    ..anchor
+                },
+            })),
+        )
+    };
+    let Some(syna_a11y::ActionData::SetTextSelection(selection)) = request(&bridge).unwrap().data
+    else {
+        panic!()
+    };
+    assert_eq!(selection.focus.node, NodeId(12));
+    let delta = compose(&mut bridge, "first\n\n👩‍💻 change\n");
+    assert_eq!(
+        delta
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == accesskit::Role::TextRun)
+            .count(),
+        1
+    );
+    tree.update_and_process_changes(delta, &mut Changes);
+    assert_eq!(
+        tree.state().focus().unwrap().document_range().text(),
+        "first\n\n👩‍💻 change\n"
+    );
+    assert!(
+        compose(&mut bridge, "first\n\n👩‍💻 change\n")
+            .nodes
+            .is_empty()
+    );
+    let split = compose(&mut bridge, "fi\nrst\n\n👩‍💻 change\n");
+    assert_eq!(
+        split
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == accesskit::Role::TextRun)
+            .count(),
+        2
+    );
+    tree.update_and_process_changes(split, &mut Changes);
+    assert_eq!(tree.state().focus().unwrap().data().children()[3], remote);
+    let Some(syna_a11y::ActionData::SetTextSelection(selection)) = request(&bridge).unwrap().data
+    else {
+        panic!()
+    };
+    assert_eq!(selection.focus.node, NodeId(13));
+    let join = compose(&mut bridge, "first\n\n👩‍💻 change\n");
+    assert_eq!(
+        join.nodes
+            .iter()
+            .filter(|(_, node)| node.role() == accesskit::Role::TextRun)
+            .count(),
+        1
+    );
+    tree.update_and_process_changes(join, &mut Changes);
+    assert_eq!(tree.state().focus().unwrap().data().children()[2], remote);
+    let replacement = compose(&mut bridge, "only one");
+    tree.update_and_process_changes(replacement, &mut Changes);
+    assert!(request(&bridge).is_none());
+    assert_eq!(
+        tree.state().focus().unwrap().document_range().text(),
+        "only one"
+    );
 }

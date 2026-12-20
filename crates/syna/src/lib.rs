@@ -106,7 +106,7 @@ pub mod prelude {
     pub use crate::stack::{Stack, StackPlacement};
     pub use crate::theme::{Colors, Theme};
     pub use crate::tr;
-    pub use crate::widgets::list::{KeyedList, ListAction, ListSemantics};
+    pub use crate::widgets::list::{KeyedList, ListAction, ListAnchor, ListSemantics};
     pub use crate::widgets::{
         Action, Button, ButtonStyle, Column, Container, LabelHandle, Localization, Palette, Role,
         Semantics, Ui,

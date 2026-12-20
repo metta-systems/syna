@@ -568,3 +568,86 @@ fn sibling_overlap_is_not_darker_and_opacity_edits_reuse_hits() {
     assert_eq!(scene.apply(&invalid), Err(Error::Geometry));
     assert_eq!(scene.epoch, 0);
 }
+
+#[test]
+fn local_moves_preserve_visual_identity_and_skip_unrelated_roots() {
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let parent = world.spawn();
+    let child = world.spawn();
+    let sibling = world.spawn();
+    fill(&mut world, child, 0x112233ff);
+    fill(&mut world, sibling, 0xaaff00ff);
+    world
+        .set(parent, PaintStyle::TRANSLATION, [4., 0.])
+        .unwrap();
+    for _ in 0..500 {
+        world.spawn();
+    }
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    let id = extractor.id(child, VisualRole::Background).unwrap();
+    // Same position, different placement chain.
+    world.attach(parent, child).unwrap();
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    assert_eq!(extractor.visited(), 1);
+    assert_eq!(extractor.scene().visual(id).unwrap().translation, [4., 0.]);
+
+    world.reparent(sibling, None, Some(parent)).unwrap();
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    assert_eq!(extractor.visited(), 3);
+    assert_eq!(extractor.id(child, VisualRole::Background), Some(id));
+    let mut fresh = Extractor::default();
+    extract(&mut world, &mut layout, &mut fresh).unwrap();
+    let visuals = |scene: &Scene| {
+        scene
+            .items()
+            .into_iter()
+            .map(|item| (item.visual.clone(), item.bounds, item.clip))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(visuals(extractor.scene()), visuals(fresh.scene()));
+
+    world.despawn(child);
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    assert!(extractor.scene().visual(id).is_none());
+    assert_eq!(extractor.scene().items().len(), 1);
+}
+
+#[test]
+fn sparse_resize_discovers_new_roles_and_skipped_revisions_rebuild() {
+    let mut world = World::new();
+    let mut layout = Layout::default();
+    let mut extractor = Extractor::default();
+    let first = world.spawn();
+    let second = world.spawn();
+    fill(&mut world, first, 0x112233ff);
+    for _ in 0..500 {
+        world.spawn();
+    }
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+
+    fill(&mut world, second, 0x443322ff);
+    let frame = layout
+        .update(&mut world, region(0., 64.), Duration::ZERO)
+        .unwrap();
+    extractor.extract(&world, &layout, &frame).unwrap();
+    assert_eq!(extractor.visited(), 2);
+    assert_eq!(extractor.scene().items().len(), 2);
+    assert!(
+        extractor
+            .scene()
+            .items()
+            .iter()
+            .all(|item| item.bounds.size.width == 64.)
+    );
+
+    world.despawn(second);
+    layout
+        .update(&mut world, region(0., 64.), Duration::ZERO)
+        .unwrap();
+    world.set(first, PaintStyle::OFFSET, [1., 0.]).unwrap();
+    extract(&mut world, &mut layout, &mut extractor).unwrap();
+    assert_eq!(extractor.visited(), 501);
+    assert_eq!(extractor.scene().items().len(), 1);
+}

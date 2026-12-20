@@ -33,8 +33,12 @@ unsafe impl GlobalAlloc for Heap {
 
 pub fn reset() {
     ALLOCATIONS.store(0, Relaxed);
-    PEAK.store(LIVE.load(Relaxed), Relaxed);
+    PEAK.store(live(), Relaxed);
 }
 pub fn counters() -> (usize, usize) {
     (ALLOCATIONS.load(Relaxed), PEAK.load(Relaxed))
+}
+
+pub fn live() -> usize {
+    LIVE.load(Relaxed)
 }

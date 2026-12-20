@@ -492,11 +492,7 @@ impl Reader {
         outline_cursor: &mut Option<u64>,
         colors: Colors,
     ) {
-        let offset = view.offset();
-        let active = view
-            .headings()
-            .partition_point(|&(_, top)| top <= offset + 0.5)
-            .saturating_sub(1);
+        let active = view.active_heading();
         let size = ui
             .layout
             .allocated_slot(sidebar.0)
@@ -507,7 +503,7 @@ impl Reader {
         } else {
             0
         };
-        let available = count > 0 && !view.headings().is_empty();
+        let available = count > 0 && !view.heading_blocks().is_empty();
         if available
             != ui
                 .world
@@ -528,12 +524,12 @@ impl Reader {
         let cursor = if (ui.input().focus() == Some(sidebar.0)) && available {
             let index = outline_cursor
                 .and_then(|key| {
-                    view.headings()
+                    view.heading_blocks()
                         .iter()
-                        .position(|&(block, _)| view.key(block) == key)
+                        .position(|&block| view.key(block) == key)
                 })
                 .unwrap_or(active);
-            *outline_cursor = Some(view.key(view.headings()[index].0));
+            *outline_cursor = Some(view.key(view.heading_blocks()[index]));
             Some(index)
         } else {
             *outline_cursor = None;
@@ -542,14 +538,14 @@ impl Reader {
         let start = cursor
             .unwrap_or(active)
             .saturating_sub(count / 2)
-            .min(view.headings().len().saturating_sub(count));
-        let range = start..(start + count).min(view.headings().len());
+            .min(view.heading_blocks().len().saturating_sub(count));
+        let range = start..(start + count).min(view.heading_blocks().len());
         if !outline
             .iter()
             .map(|&(index, _)| index)
             .eq(range.clone())
             || outline.iter().any(|&(index, entity)| {
-                let block = view.headings()[index].0;
+                let block = view.heading_blocks()[index];
                 !matches!(view.screen.event(ui,entity,"click"),Some((_,[Expr::Id(id)])) if *id==view.key(block))
                     || ui.world.get::<Label>(entity).is_none_or(|label| {
                         label.text() != short_title(&view.document().blocks[block].text)
@@ -559,7 +555,7 @@ impl Reader {
             let headings = range
                 .clone()
                 .map(|index| {
-                    let block = view.headings()[index].0;
+                    let block = view.heading_blocks()[index];
                     [
                         ("id".into(), Expr::Id(view.key(block))),
                         (
@@ -841,7 +837,7 @@ impl Reader {
             .outline
             .iter()
             .map(|&(index, entity)| {
-                let title = &self.view.document().blocks[self.view.headings()[index].0].text;
+                let title = &self.view.document().blocks[self.view.heading_blocks()[index]].text;
                 let mut tree = self
                     .ui
                     .accessible_button(entity, title, self.displayed(entity));

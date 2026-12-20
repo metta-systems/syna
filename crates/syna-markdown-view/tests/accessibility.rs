@@ -56,6 +56,11 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
     refresh(&mut ui, &mut window, &mut first, &mut second);
     assert_eq!(first.key(0), second.key(0));
     assert_eq!(window.nodes[&syna::a11y::ROOT].children.len(), 3);
+    let document = &window.nodes[&window.nodes[&syna::a11y::ROOT].children[0]];
+    let paragraph = &window.nodes[&document.children[0]];
+    assert_eq!(paragraph.role, Role::Label);
+    assert_eq!(paragraph.value.as_deref(), Some("a👩‍💻b"));
+    assert_eq!(window.nodes[&paragraph.children[0]].role, Role::TextRun);
     let links: Vec<_> = window
         .nodes
         .iter()
@@ -87,7 +92,7 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
     assert!(!first.navigate_reading(&ui, Movement::Up));
     refresh(&mut ui, &mut window, &mut first, &mut second);
     let editor = window.focus();
-    let run = window.nodes[&editor].children[0];
+    let run = window.nodes[&editor].child(0).unwrap();
     let other_run = *window
         .nodes
         .iter()
@@ -188,4 +193,102 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
         ui.accessible_action(&click),
         Some(syna::Action::Activate(button))
     );
+}
+
+#[test]
+fn lazy_reading_reveals_neighbors_pins_focus_and_retires_old_actions() {
+    use syna::a11y::Materialization;
+    let mut ui = Ui::default();
+    ui.layout.set_text(
+        Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024 * 1024).unwrap(),
+        1.,
+    );
+    let root = ui.column();
+    let mut view = MarkdownView::mount(
+        &mut ui,
+        root,
+        (0..1000)
+            .map(|index| format!("Paragraph {index}\n\n"))
+            .collect(),
+    );
+    let size = Size {
+        width: 320.,
+        height: 180.,
+    };
+    view.resize(&mut ui, size);
+    let mut window = Window::default();
+    let refresh = |ui: &mut Ui, view: &mut MarkdownView, window: &mut Window| {
+        view.update(ui).unwrap();
+        ui.update(
+            Rect {
+                size,
+                ..Default::default()
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+        let tree = view.accessibility_update(ui, window);
+        ui.accessibility(window, "Reader", [tree]);
+    };
+    refresh(&mut ui, &mut view, &mut window);
+    assert!(window.nodes.len() < 40);
+    let first = window
+        .nodes
+        .iter()
+        .find(|(_, node)| node.value.as_deref() == Some("Paragraph 0"))
+        .unwrap();
+    let first = *first.0;
+    let (&neighbor, label) = window
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role == Role::Label && node.bounds.is_none())
+        .unwrap();
+    assert_eq!(label.total, Some(1000));
+    let request = window
+        .request(&ui.world, neighbor, Action::Focus, None)
+        .unwrap();
+    view.accessible_request(&mut ui, request, &mut NoClipboard);
+    refresh(&mut ui, &mut view, &mut window);
+    assert_eq!(window.focus(), neighbor);
+    assert!(window.nodes[&neighbor].bounds.is_some());
+    view.scroll(20_000.);
+    refresh(&mut ui, &mut view, &mut window);
+    assert_eq!(window.focus(), neighbor);
+    assert!(window.nodes[&neighbor].bounds.is_none());
+    assert!(
+        window
+            .request(&ui.world, first, Action::Focus, None)
+            .is_none()
+    );
+    let request = window
+        .request(
+            &ui.world,
+            window
+                .id(view.root(), view.accessibility(&ui).root)
+                .unwrap(),
+            Action::ScrollDown,
+            None,
+        )
+        .unwrap();
+    view.accessible_request(&mut ui, request, &mut NoClipboard);
+    refresh(&mut ui, &mut view, &mut window);
+    assert!(window.nodes[&window.focus()].bounds.is_some());
+    assert!(
+        window
+            .request(&ui.world, neighbor, Action::Focus, None)
+            .is_none()
+    );
+    window.materialization = Materialization::Complete;
+    refresh(&mut ui, &mut view, &mut window);
+    assert_eq!(
+        window
+            .nodes
+            .values()
+            .filter(|node| node.role == Role::Label)
+            .count(),
+        1000
+    );
+    window.materialization = Materialization::default();
+    refresh(&mut ui, &mut view, &mut window);
+    assert!(window.nodes.len() < 40);
 }

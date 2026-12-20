@@ -106,20 +106,41 @@ pub fn active(document: &Document, byte: usize) -> usize {
         .saturating_sub(1)
 }
 
+/// Keep the rendered block only while editing exposes hidden source. A
+/// synthetic blank row or a table can change the shape of the mounted tree.
+pub(super) enum Overlay {
+    Clean,
+    Replaced(usize, Box<Block>),
+    Structural,
+}
+
+fn replace(document: &mut Document, index: usize, block: Block) -> Overlay {
+    let original = &mut document.blocks[index];
+    if *original == block {
+        return Overlay::Clean;
+    }
+    Overlay::Replaced(index, Box::new(core::mem::replace(original, block)))
+}
+
+pub(super) fn editable_block(document: &Document, byte: usize) -> Option<usize> {
+    let index = active(document, byte);
+    let block = document.blocks.get(index)?;
+    (block.source.start <= byte
+        && byte <= block.source.end
+        && !(byte == block.source.end
+            && (byte == 0 || document.source().as_bytes()[byte - 1] == b'\n')))
+        .then_some(index)
+}
+
 /// Only the active construct changes projection. A blank line can own a caret
 /// even though CommonMark emits no paragraph event for it.
-pub fn reveal(document: &mut Document, byte: usize) {
+pub(super) fn reveal(document: &mut Document, byte: usize) -> Overlay {
     let raw = document.source();
     let line_start = raw[..byte].rfind('\n').map_or(0, |offset| offset + 1);
     let line_end = raw[byte..]
         .find('\n')
         .map_or(raw.len(), |offset| byte + offset);
-    let index = active(document, byte);
-    if document.blocks.get(index).is_none_or(|block| {
-        byte < block.source.start
-            || byte > block.source.end
-            || (byte == block.source.end && byte == line_start)
-    }) {
+    let Some(index) = editable_block(document, byte) else {
         let mut block = Block {
             kind: Kind::Paragraph,
             source: line_start..line_end,
@@ -132,8 +153,8 @@ pub fn reveal(document: &mut Document, byte: usize) {
             .blocks
             .partition_point(|block| block.source.start < line_start);
         document.blocks.insert(at, block);
-        return;
-    }
+        return Overlay::Structural;
+    };
     let mut block = document.blocks[index].clone();
     let end = block.source.start
         + raw[block.source.clone()]
@@ -166,13 +187,12 @@ pub fn reveal(document: &mut Document, byte: usize) {
             expose(&mut block, raw, start..end, 0..length);
         }
         document.blocks[index] = block;
-        return;
+        return Overlay::Structural;
     }
     let Some(first) = block.spans.first() else {
         let length = block.text.len();
         expose(&mut block, raw, start..end, 0..length);
-        document.blocks[index] = block;
-        return;
+        return replace(document, index, block);
     };
     // A soft break is a space in reading mode. Show the real line boundary
     // while editing this paragraph, retaining its original CRLF source range.
@@ -235,7 +255,7 @@ pub fn reveal(document: &mut Document, byte: usize) {
             expose(&mut block, raw, start..prefix_end, 0..prefix_len);
         }
     }
-    document.blocks[index] = block;
+    replace(document, index, block)
 }
 
 #[cfg(test)]

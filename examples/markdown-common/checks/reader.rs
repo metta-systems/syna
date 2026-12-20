@@ -459,6 +459,58 @@ mod tests {
     }
 
     #[test]
+    fn idle_deadlines_finish_measurement_after_a_resize_and_heading_jump() {
+        let mut reader = Reader::new(
+            (0..1000)
+                .map(|index| format!("# Heading {index}\n\n"))
+                .collect(),
+        );
+        reader.resize(size(730.));
+        reader.frame_at(Duration::ZERO, true);
+        reader.resize(size(420.));
+        reader.view.jump(500);
+        let mut now = Duration::from_millis(10);
+        let mut frames = 0;
+        loop {
+            let (_, stats) = reader.frame_at(now, true);
+            reader
+                .extractor
+                .retire_through(reader.extractor.scene().epoch);
+            assert_eq!(reader.view.active_heading(), 500);
+            assert_eq!(reader.view.list().row_top(reader.view.key(500)), Some(0.));
+            if !reader.view.list().pending_measurements() {
+                break;
+            }
+            let next = stats.next_deadline.expect("idle refinement needs a wakeup");
+            assert!(next > now);
+            now = next;
+            frames += 1;
+            assert!(frames <= 130);
+        }
+        assert!(frames >= 125);
+    }
+    #[test]
+    fn tall_paragraph_keeps_its_text_position_through_a_drag() {
+        let mut reader = Reader::new("word ".repeat(1200));
+        reader.resize(size(510.));
+        reader.frame();
+        reader.scroll(680.);
+        reader.frame();
+        let initial = reader.offset();
+        for width in [460., 410., 360., 310., 360., 410., 460., 510.] {
+            reader.resize(size(width));
+            reader.frame();
+            if width == 310. {
+                assert!(reader.offset() > initial * 1.3);
+            }
+        }
+        assert!(
+            (reader.offset() - initial).abs() < 1.,
+            "{}",
+            reader.offset()
+        );
+    }
+    #[test]
     fn anchor_survives_reflow_and_prepend_and_matches_fresh_pixels() {
         let mut reader = Reader::new(SAMPLE.into());
         reader.resize(size(960.));
@@ -556,6 +608,31 @@ mod editing_tests {
             focus: Caret::at(end)
         })));
     }
+    #[test]
+    fn inline_edits_restore_rendered_rows_when_focus_moves_and_editing_ends() {
+        let source = "First **bold**.\n\nSecond *word*.";
+        let mut reader = setup(source);
+        let keys = [reader.view.key(0), reader.view.key(1)];
+        reader.toggle();
+        let first = source.find("bold").unwrap();
+        select(&mut reader, first, first);
+        assert!(reader.edit(Command::Custom(Edit::Insert("é".into()))));
+        reader.frame();
+        assert_eq!(reader.view.document().blocks[0].text, "First **ébold**.");
+        let second = reader.view.document().source().find("word").unwrap();
+        select(&mut reader, second, second);
+        reader.frame();
+        assert_eq!(reader.view.document().blocks[0].text, "First ébold.");
+        assert_eq!(reader.view.document().blocks[1].text, "Second *word*.");
+        reader.toggle();
+        reader.frame();
+        assert_eq!([reader.view.key(0), reader.view.key(1)], keys);
+        assert_eq!(
+            *reader.view.document(),
+            syna_markdown::Document::parse(source.replace("bold", "ébold"))
+        );
+    }
+
     #[test]
     fn grid_columns_align_wrap_and_recycle_as_one_block() {
         let table = crate::SAMPLE
@@ -1335,6 +1412,62 @@ mod editing_tests {
     }
 
     #[test]
+    fn resize_keeps_remote_editor_selection_visible_and_accessible() {
+        let source = format!("{}{}", "Paragraph.\n\n".repeat(150), "word ".repeat(600));
+        let mut reader = setup(&source);
+        reader.toggle();
+        select(&mut reader, source.len() - 5, source.len() - 1);
+        reader.frame();
+        let selection = reader.view.selection();
+        for width in [340., 690., 450.] {
+            reader.resize(Size {
+                width,
+                height: 320.,
+            });
+            reader.frame();
+            assert_eq!(reader.view.selection(), selection);
+            let caret = reader.view.caret().unwrap();
+            assert!(
+                caret.y >= 0. && caret.y + caret.size.height <= 321.,
+                "{caret:?}"
+            );
+            let tree = accesskit_consumer::Tree::new(reader.tree(1.), true);
+            let editor = tree.state().focus().unwrap();
+            assert_eq!(editor.role(), Role::MultilineTextInput);
+            assert_eq!(editor.text_selection().unwrap().text(), "word");
+
+            let mut fresh = Reader::new(source.clone());
+            fresh.resize(Size {
+                width,
+                height: 320.,
+            });
+            fresh.frame();
+            fresh.toggle();
+            select(&mut fresh, selection.0.byte, selection.1.byte);
+            fresh.frame();
+            let expected = fresh.view.caret().unwrap();
+            assert_eq!((caret.x, caret.size), (expected.x, expected.size));
+            let local_y = |reader: &Reader| {
+                let key = reader.view.key(150);
+                f64::from(reader.view.caret().unwrap().y) - reader.view.list().row_top(key).unwrap()
+            };
+            assert!((local_y(&reader) - local_y(&fresh)).abs() < 0.01);
+            let fresh_tree = accesskit_consumer::Tree::new(fresh.tree(1.), true);
+            let fresh_editor = fresh_tree.state().focus().unwrap();
+            let selected = editor.text_selection().unwrap();
+            let expected = fresh_editor.text_selection().unwrap();
+            assert_eq!(
+                selected.start().to_global_utf16_index(),
+                expected.start().to_global_utf16_index()
+            );
+            assert_eq!(
+                selected.end().to_global_utf16_index(),
+                expected.end().to_global_utf16_index()
+            );
+        }
+    }
+
+    #[test]
     fn editor_value_and_utf16_selection_round_trip_across_lines() {
         let source = format!("# Title\n\n{}a👩‍💻 **word**\n", "Body\n\n".repeat(30));
         let mut reader = setup(&source);
@@ -1613,7 +1746,193 @@ fn phase27_profile() {
                     .retire_through(reader.extractor.scene().epoch);
             }
             times.sort();
-            println!("{blocks} blocks active {active} {case} p99 {:?}", times[98]);
+            println!(
+                "{blocks} blocks active {active} {case} p50 {:?} p95 {:?} p99 {:?} over 8.33ms {}/100",
+                times[49],
+                times[94],
+                times[98],
+                times
+                    .iter()
+                    .filter(|elapsed| elapsed.as_nanos() * 120 > 1_000_000_000)
+                    .count()
+            );
         }
     }
+}
+
+#[test]
+#[ignore = "release resize trace"]
+fn phase35_resize_drag() {
+    let source=(0..100_000).map(|index|format!("Paragraph {index}. A long line of text measures wrapping and the cost of resizing a document in its allocated grid cell.\n\n")).collect::<String>();
+    let mut reader = Reader::new(source);
+    let mut size = Size {
+        width: 720.,
+        height: 720.,
+    };
+    reader.resize(size);
+    reader.frame();
+    reader.scroll(2_000_000.);
+    reader.frame();
+    let mut times = vec![];
+    let mut layouts = vec![];
+    let first = reader.view.list().key_at([0., 0.]).unwrap();
+    // Start exactly at the leading row so this measures key drift independently
+    // of source-position anchoring within a wrapped paragraph.
+    reader.scroll(reader.view.list().row_top(first).unwrap() as f32);
+    reader.frame();
+    let mut drift = 0_f64;
+    for step in 0..110 {
+        let previous = reader.ui.layout.text_stats().unwrap().layouts;
+        size.width = if step < 55 {
+            720. - step as f32 * 6.
+        } else {
+            393. + (step - 55) as f32 * 6.
+        };
+        let start = std::time::Instant::now();
+        reader.resize(size);
+        reader.frame_at(Duration::from_micros(8333 * (step + 1)), true);
+        let elapsed = start.elapsed();
+        reader
+            .extractor
+            .retire_through(reader.extractor.scene().epoch);
+        assert_eq!(reader.view.list().key_at([0., 0.]), Some(first));
+        drift = drift.max(reader.view.list().row_top(first).unwrap().abs());
+        if elapsed.as_nanos() * 120 > 1_000_000_000 {
+            println!("missed width={} elapsed={elapsed:?}", size.width);
+        }
+        if step >= 10 {
+            times.push(elapsed);
+            layouts.push(reader.ui.layout.text_stats().unwrap().layouts - previous);
+        }
+    }
+    times.sort_unstable();
+    layouts.sort_unstable();
+    println!(
+        "100k drag p50 {:?} p95 {:?} p99 {:?} max {:?} over {} layouts p50 {} max {} anchor drift {drift}",
+        times[49],
+        times[94],
+        times[98],
+        times[99],
+        times
+            .iter()
+            .filter(|time| time.as_nanos() * 120 > 1_000_000_000)
+            .count(),
+        layouts[49],
+        layouts[99]
+    );
+    assert!(layouts[99] < 100);
+    assert!(drift < 0.01);
+}
+
+#[test]
+#[ignore = "release resize trace for individual paragraphs"]
+fn phase35_resize_long_block() {
+    for words in [1200, 13108] {
+        let mut reader = Reader::new("word ".repeat(words));
+        let mut size = Size {
+            width: 510.,
+            height: 420.,
+        };
+        reader.resize(size);
+        reader.frame();
+        reader.scroll(680.);
+        reader.frame();
+        let initial = reader.offset();
+        let mut times = Vec::new();
+        let mut shapes = 0;
+        let mut layouts = 0;
+        for step in 0..110 {
+            let previous = reader.ui.layout.text_stats().unwrap();
+            let phase = step % 10;
+            size.width = 510. - 38. * (phase + 1).min(9 - phase) as f32;
+            let start = std::time::Instant::now();
+            reader.resize(size);
+            reader.frame_at(Duration::from_micros(8333 * (step + 1)), true);
+            let elapsed = start.elapsed();
+            reader
+                .extractor
+                .retire_through(reader.extractor.scene().epoch);
+            if step >= 10 {
+                times.push(elapsed);
+                let current = reader.ui.layout.text_stats().unwrap();
+                shapes += current.shapes - previous.shapes;
+                layouts += current.layouts - previous.layouts;
+            }
+            if phase == 9 {
+                assert!(
+                    (reader.offset() - initial).abs() < 1.,
+                    "{}",
+                    reader.offset()
+                );
+            }
+        }
+        assert_eq!(shapes, 0, "resizing evicted the wrapped paragraph");
+        times.sort_unstable();
+        println!(
+            "{} bytes p50 {:?} p95 {:?} p99 {:?} max {:?} over {} shapes {shapes} layouts {layouts}",
+            words * 5,
+            times[49],
+            times[94],
+            times[98],
+            times[99],
+            times
+                .iter()
+                .filter(|time| time.as_nanos() * 120 > 1_000_000_000)
+                .count()
+        );
+    }
+}
+
+#[test]
+#[ignore = "release idle resize trace"]
+fn phase35_resize_idle() {
+    let source = (0..10000).map(|index| format!("Paragraph {index}. Text wraps differently after resizing the window and takes time to shape.\n\n")).collect();
+    let mut reader = Reader::new(source);
+    reader.resize(Size {
+        width: 720.,
+        height: 420.,
+    });
+    reader.frame_at(Duration::ZERO, true);
+    reader.resize(Size {
+        width: 420.,
+        height: 420.,
+    });
+    let paced = std::env::var_os("SYNA_PROFILE_PACED").is_some();
+    let mut now = Duration::from_millis(10);
+    let mut times = Vec::new();
+    if paced {
+        std::thread::sleep(Duration::from_secs(1));
+        println!("begin refinement");
+    }
+    loop {
+        let start = std::time::Instant::now();
+        let (_, stats) = reader.frame_at(now, true);
+        times.push(start.elapsed());
+        reader
+            .extractor
+            .retire_through(reader.extractor.scene().epoch);
+        let Some(next) = stats.next_deadline else {
+            break;
+        };
+        assert!(next > now && times.len() < 2000);
+        if paced {
+            std::thread::sleep((next - now).saturating_sub(start.elapsed()));
+            now += start.elapsed();
+        } else {
+            now = next;
+        }
+    }
+    assert!(!reader.view.list().pending_measurements());
+    if paced {
+        println!("end refinement");
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    times.sort_unstable();
+    println!(
+        "idle frames {} clock {now:?} total {:?} p99 {:?} max {:?}",
+        times.len(),
+        times.iter().sum::<Duration>(),
+        times[(times.len() * 99).div_ceil(100) - 1],
+        times.last().unwrap()
+    );
 }

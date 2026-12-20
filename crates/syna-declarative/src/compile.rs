@@ -80,6 +80,12 @@ impl<C> Registry<C> {
         }
         for (name, input) in &self.inputs {
             let value = match input {
+                // Only validate type and liveness for direct text bindings.
+                // Renderer::Custom passes the original signal to the instance.
+                Input::Text(signal) if program.direct_text.contains(name) => ui
+                    .world
+                    .signal_value(*signal)
+                    .map(|_| Expr::Text(String::new())),
                 Input::Text(signal) => ui.world.signal_value(*signal).cloned().map(Expr::Text),
                 Input::Bool(signal) => ui.world.signal_value(*signal).copied().map(Expr::Bool),
                 Input::Number(signal) => ui.world.signal_value(*signal).copied().map(Expr::Number),

@@ -126,3 +126,101 @@ fn offscreen_navigation_preserves_selection_on_scroll_and_restores_focus() {
     assert_eq!(state.items[1].key, 99999);
     assert!(state.focused);
 }
+
+#[test]
+fn lazy_width_revisions_bound_work_and_converge_without_moving_the_anchor() {
+    use syna_widgets::list::ListAnchor;
+    let mut ui = Ui::default();
+    let mut list = KeyedList::new(&mut ui);
+    let mut size = Size {
+        width: 640.,
+        height: 100.,
+    };
+    list.resize(size, |_| unreachable!());
+    list.replace((0..1000).map(|key| (key, 20.)));
+    list.apply(Scroll(10007.));
+    let height = |key: u64| 10. + (key % 5) as f32;
+    let mut visits = vec![0; 1000];
+    let mut measure = |key: u64| {
+        visits[key as usize] += 1;
+        height(key)
+    };
+    size.width = 320.;
+    list.resize_window(size, ListAnchor::Leading);
+    list.measure_window(2, &mut measure);
+    assert_eq!(list.row_top(500), Some(-7.));
+    assert_eq!(list.key_at([0., 3.]), Some(501));
+    assert_eq!(
+        list.refine(Duration::ZERO, 8, &mut measure),
+        Some(Duration::from_millis(80))
+    );
+    assert!(visits.iter().sum::<usize>() <= 14);
+    size.height = 80.;
+    list.resize_window(size, ListAnchor::Leading);
+    list.measure_window(2, |_| {
+        panic!("height-only shrink remeasured an existing row")
+    });
+    assert_eq!(
+        list.refine(Duration::from_millis(40), 8, |_| unreachable!()),
+        Some(Duration::from_millis(120))
+    );
+    for step in 0..125 {
+        let mut count = 0;
+        list.refine(Duration::from_millis(120 + step * 10), 8, |key| {
+            count += 1;
+            visits[key as usize] += 1;
+            height(key)
+        });
+        assert!(count <= 8);
+        assert_eq!(list.row_top(500), Some(-7.));
+    }
+    assert!(visits.iter().all(|count| *count == 1));
+    assert!(!list.pending_measurements());
+    let mut exact = KeyedList::new(&mut ui);
+    exact.resize(size, |_| unreachable!());
+    exact.replace((0..1000).map(|key| (key, height(key))));
+    exact.apply(Scroll(6007.));
+    assert_eq!(
+        list.semantics(|_| String::new()),
+        exact.semantics(|_| String::new())
+    );
+}
+
+#[test]
+fn trailing_affinity_point_and_new_width_supersede_old_estimates() {
+    use syna_widgets::list::ListAnchor;
+    let mut ui = Ui::default();
+    let mut list = KeyedList::new(&mut ui);
+    let mut size = Size {
+        width: 640.,
+        height: 100.,
+    };
+    list.resize(size, |_| unreachable!());
+    list.replace((0..1000).map(|key| (key, 20.)));
+    list.apply(Last);
+    size.width = 350.;
+    list.resize_window(size, ListAnchor::FollowEnd);
+    list.measure_window(2, |_| 35.);
+    assert_eq!(list.key_at([0., 99.]), Some(999));
+    list.apply(Scroll(-250.));
+    let key = list.key_at([0., 0.]).unwrap();
+    size.width = 300.;
+    list.resize_window(size, ListAnchor::FollowEnd);
+    list.measure_window(2, |_| 40.);
+    assert_eq!(list.key_at([0., 0.]), Some(key));
+    list.apply(Reveal(42));
+    list.measure_window(2, |_| 40.);
+    list.resize_window(
+        size,
+        ListAnchor::Point {
+            key: 42,
+            local_y: 22.,
+            viewport_y: 4.,
+        },
+    );
+    assert_eq!(list.row_top(42), Some(-18.));
+    list.set_height(0, 160.);
+    assert_eq!(list.row_top(42), Some(-18.));
+    list.remove(1);
+    assert_eq!(list.row_top(42), Some(-18.));
+}

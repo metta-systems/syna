@@ -8,7 +8,7 @@ mod paint;
 pub use paint::{Background, Bitmap, PaintGeometry, PaintStyle};
 pub use syna_paint as painting;
 mod layout;
-pub use layout::{FrameStats, LabelOutput, Layout, UpdateError, VirtualList};
+pub use layout::{FrameStats, GeometryDelta, LabelOutput, Layout, UpdateError, VirtualList};
 #[cfg(feature = "inspect")]
 pub use layout::{LayoutEvent, LayoutTrace};
 pub use syna_layout::{Constraints, Measurement, Rect, Size, WindowSize};

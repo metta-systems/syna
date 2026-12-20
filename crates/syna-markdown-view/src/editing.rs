@@ -1,4 +1,5 @@
 use super::*;
+use projection::Overlay;
 use ropey::Rope;
 use syna::edit::{Clipboard, Edit, Movement, Operation, UnicodeSegmentation};
 
@@ -54,13 +55,77 @@ impl MarkdownView {
             return;
         }
         self.editing = editing;
-        self.composition = None;
+        let composing = self.composition.take().is_some();
         self.reading_focus = None;
         self.semantic_revision += 1;
         self.link = None;
         self.focus(ui);
-        self.refresh(ui, false);
+        if composing || !self.reproject(ui) {
+            self.refresh(ui, false);
+        }
     }
+
+    /// Move the source overlay without reparsing unchanged Markdown.
+    fn reproject(&mut self, ui: &mut Ui) -> bool {
+        if matches!(self.overlay, Overlay::Structural) {
+            return false;
+        }
+        let byte = self.state.selection.focus.byte;
+        let next = if self.editing {
+            let Some(index) = projection::editable_block(&self.document, byte) else {
+                return false;
+            };
+            if matches!(self.document.blocks[index].kind, Kind::Table { .. }) {
+                return false;
+            }
+            Some(index)
+        } else {
+            None
+        };
+        let previous = match core::mem::replace(&mut self.overlay, Overlay::Clean) {
+            Overlay::Replaced(index, original) => {
+                self.document.blocks[index] = *original;
+                Some(index)
+            }
+            _ => None,
+        };
+        if let Some(index) = next {
+            self.overlay = projection::reveal(&mut self.document, byte);
+            if previous != next && matches!(self.overlay, Overlay::Replaced(..)) {
+                self.update_block(ui, index);
+            }
+        }
+        if let Some(index) = previous {
+            self.update_block(ui, index);
+        }
+        #[cfg(feature = "declarative")]
+        self.publish(ui);
+        true
+    }
+
+    fn update_block(&mut self, ui: &mut Ui, index: usize) {
+        self.drag_anchor = None;
+        let block = &self.document.blocks[index];
+        let key = self.keys[index];
+        if let Some(row) = self.list.mounted(key) {
+            let entity = ui.world.children(row).next().unwrap();
+            ui.world
+                .set(entity, Label::TEXT, block.text.clone())
+                .unwrap();
+            ui.world
+                .set(entity, TextStyle::SPANS, styles(block))
+                .unwrap();
+        }
+        if self.viewport.width > 0. {
+            let height = self.style.height(ui, block, self.viewport);
+            if self.heights[index] != height {
+                self.headings.take();
+            }
+            self.heights[index] = height;
+            self.list.set_height(key, height);
+        }
+    }
+
     pub(super) fn refresh(&mut self, ui: &mut Ui, reveal: bool) {
         #[cfg(feature = "declarative")]
         self.publish(ui);
@@ -72,9 +137,11 @@ impl MarkdownView {
                 Selection::after_splice(&source, self.state.selection.focus.byte);
         }
         let mut parsed = Document::parse(source);
-        if self.editing {
-            projection::reveal(&mut parsed, self.display_selection().1.byte);
-        }
+        self.overlay = if self.editing {
+            projection::reveal(&mut parsed, self.display_selection().1.byte)
+        } else {
+            Overlay::Clean
+        };
         self.reconcile(ui, parsed);
         if reveal {
             self.reveal_caret(ui);
@@ -83,17 +150,22 @@ impl MarkdownView {
     /// Reveal the saved insertion point when keyboard focus returns to the editor.
     pub fn reveal_caret(&mut self, ui: &mut Ui) {
         let index = projection::active(&self.document, self.display_selection().1.byte);
-        let Some(block) = self.document.blocks.get(index) else {
-            return;
-        };
-        if self.viewport.width == 0. {
+        if index >= self.document.blocks.len() || self.viewport.width == 0. {
             return;
         }
-        let caret = self
-            .style
-            .shape(ui, block, self.viewport)
-            .caret(self.selection_in(index).1);
+        self.reveal_position(ui, index, self.selection_in(index).1);
+    }
+    fn reveal_position(&mut self, ui: &mut Ui, index: usize, position: Caret) {
+        let block = &self.document.blocks[index];
+        let shaped = self.style.shape(ui, block, self.viewport);
+        let caret = shaped.caret(position);
         let padding = self.style.block(&block.kind, self.viewport.width).0.padding;
+        let height = shaped.height().ceil() + padding.top + padding.bottom;
+        if self.heights[index] != height {
+            self.headings.take();
+        }
+        self.heights[index] = height;
+        self.list.set_height(self.keys[index], height);
         self.list
             .reveal_region(self.keys[index], padding.top + caret.y, caret.size.height);
     }
@@ -123,31 +195,28 @@ impl MarkdownView {
         self.state.words = self.state.words - removed + count(rope, end - range.len() + text.len());
         self.state.selection = Selection::collapsed(Caret::at(range.start + text.len()));
         let index = projection::active(&self.document, range.start);
-        if collapsed && self.document.edit_prose(index, range, text) {
+        let local = match self.overlay {
+            Overlay::Clean => true,
+            Overlay::Replaced(previous, _) => index == previous,
+            Overlay::Structural => false,
+        };
+        let prose = collapsed
+            && matches!(self.overlay, Overlay::Clean)
+            && self.document.edit_prose(index, range.clone(), text);
+        if prose || (local && self.document.edit_paragraph(index, range, text)) {
             self.state.selection =
                 Selection::after_splice(self.document.source(), self.state.selection.focus.byte);
+            if !prose {
+                let byte = self.state.selection.focus.byte;
+                if projection::editable_block(&self.document, byte) != Some(index) {
+                    self.refresh(ui, true);
+                    return;
+                }
+                self.overlay = projection::reveal(&mut self.document, byte);
+            }
             #[cfg(feature = "declarative")]
             self.publish(ui);
-            let block = &self.document.blocks[index];
-            let key = self.keys[index];
-            if let Some(row) = self.list.mounted(key) {
-                let entity = ui.world.children(row).next().unwrap();
-                ui.world
-                    .set(entity, Label::TEXT, block.text.clone())
-                    .unwrap();
-                ui.world
-                    .set(entity, TextStyle::SPANS, styles(block))
-                    .unwrap();
-            }
-            let height = self.style.height(ui, block, self.viewport);
-            let delta = f64::from(height - self.heights[index]);
-            self.heights[index] = height;
-            self.list.set_height(key, height);
-            for (heading, offset) in &mut self.headings {
-                if *heading > index {
-                    *offset += delta;
-                }
-            }
+            self.update_block(ui, index);
             self.reveal_caret(ui);
         } else {
             self.refresh(ui, true);
@@ -293,6 +362,7 @@ impl MarkdownView {
             }
             command => Some(command),
         };
+        let mut restored = false;
         if let Some(command) = command {
             let change =
                 match self
@@ -307,11 +377,13 @@ impl MarkdownView {
                 Change::Copied => return Outcome::Changed,
                 Change::Select(selection) => self.state.selection = selection,
                 Change::Undo => {
+                    restored = true;
                     if !self.history.undo(&mut self.state) {
                         return Outcome::Unchanged;
                     }
                 }
                 Change::Redo => {
+                    restored = true;
                     if !self.history.redo(&mut self.state) {
                         return Outcome::Unchanged;
                     }
@@ -322,7 +394,7 @@ impl MarkdownView {
                 }
             }
         }
-        if self.editing {
+        if self.editing && (restored || !self.reproject(ui)) {
             self.refresh(ui, true);
         } else {
             self.reveal_caret(ui);
@@ -364,7 +436,9 @@ impl MarkdownView {
         self.semantic_revision += 1;
         self.link = None;
         if self.editing {
-            self.refresh(ui, false);
+            if !self.reproject(ui) {
+                self.refresh(ui, false);
+            }
         } else if !extend {
             self.link = block
                 .inline
@@ -436,14 +510,7 @@ impl MarkdownView {
             return false;
         };
         self.link = Some(inline.source.clone());
-        let block = &self.document.blocks[index];
-        let caret = self
-            .style
-            .shape(ui, block, self.viewport)
-            .caret(Caret::at(inline.display.start));
-        let padding = self.style.block(&block.kind, self.viewport.width).0.padding;
-        self.list
-            .reveal_region(self.keys[index], padding.top + caret.y, caret.size.height);
+        self.reveal_position(ui, index, Caret::at(inline.display.start));
         true
     }
     pub fn select_link(&mut self, index: usize, inline: usize) -> bool {

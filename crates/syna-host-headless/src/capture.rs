@@ -48,7 +48,7 @@ impl<A: HeadlessApp> Runner<A> {
         let world = json!({"keyboard_focus":ui.input().focus().map(identity),"entities":entities,
             "epoch":self.scene.epoch, "scale":self.scale,"viewport":[self.size.width,self.size.height],
             "time_ns":self.now.as_nanos().to_string(), "deadline_ns":self.deadline.map(|value|value.as_nanos().to_string())});
-        let nodes=self.window.nodes.iter().map(|(id,node)|{
+        let nodes=self.window.expanded_nodes().map(|(id,node)|{
             let actions=node.actions.iter().map(|action|format!("{action:?}")).collect::<Vec<_>>();
             json!({
                 "id":id.0,"role":format!("{:?}",node.role),"label":node.label,"value":node.value,

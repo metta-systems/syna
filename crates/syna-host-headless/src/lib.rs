@@ -110,7 +110,7 @@ impl<A: HeadlessApp> Runner<A> {
     pub fn resolve(&self, target: &Target) -> Result<NodeId, String> {
         let mut matches = self.window.nodes.iter().filter(|(id, node)| match target {
             Target::Name(name) => {
-                node.label.as_ref() == Some(name) || node.value.as_ref() == Some(name)
+                node.label.as_ref() == Some(name) || node.text_value() == Some(name.as_str())
             }
             Target::Item(position) => {
                 node.role == Role::ListBoxOption
@@ -208,7 +208,11 @@ impl<A: HeadlessApp> Runner<A> {
                     .nodes
                     .values()
                     .any(|node| {
-                        node.value.as_ref() == Some(text) || node.label.as_ref() == Some(text)
+                        node.text_value() == Some(text.as_str())
+                            || node.label.as_ref() == Some(text)
+                            || node.lines.as_ref().is_some_and(|lines| {
+                                (0..lines.count()).any(|index| lines.line(index) == text)
+                            })
                     })
                     .then_some(())
                     .ok_or_else(|| format!("expected text {text:?} absent from semantic tree"));

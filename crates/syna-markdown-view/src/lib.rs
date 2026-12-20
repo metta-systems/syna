@@ -143,10 +143,16 @@ pub struct MarkdownView {
     pending_scroll: f64,
     heights: Vec<f32>,
     document: Document,
+    overlay: projection::Overlay,
     indices: BTreeMap<u64, usize>,
     keys: Vec<u64>,
     next: u64,
-    headings: Vec<(usize, f64)>,
+    // Reuse the same display byte throughout a drag to avoid rounding to
+    // a different line start at every intermediate width.
+    drag_anchor: Option<(u64, Caret, f32, f32)>,
+    heading_indices: Vec<usize>,
+    headings: core::cell::OnceCell<Vec<(usize, f64)>>,
+    now: core::time::Duration,
     #[cfg(feature = "declarative")]
     outputs: Option<(Signal<f32>, Signal<bool>)>,
     state: Snapshot,
@@ -175,10 +181,14 @@ impl MarkdownView {
             viewport: Size::default(),
             pending_scroll: 0.,
             document: Document::parse(""),
+            overlay: projection::Overlay::Clean,
             indices: BTreeMap::new(),
             keys: vec![],
             next: 10,
-            headings: vec![],
+            drag_anchor: None,
+            heading_indices: vec![],
+            headings: Default::default(),
+            now: core::time::Duration::ZERO,
             #[cfg(feature = "declarative")]
             outputs: None,
             state: Snapshot::new(&source),
@@ -210,8 +220,23 @@ impl MarkdownView {
     pub fn document(&self) -> &Document {
         &self.document
     }
+    pub fn heading_blocks(&self) -> &[usize] {
+        &self.heading_indices
+    }
+    /// Index in the outline, or zero before the first heading.
+    pub fn active_heading(&self) -> usize {
+        self.heading_indices
+            .partition_point(|&index| self.list.row_offset(index) <= self.offset() + 0.5)
+            .saturating_sub(1)
+    }
+    /// Snapshot of outline positions, including estimated offscreen offsets.
     pub fn headings(&self) -> &[(usize, f64)] {
-        &self.headings
+        self.headings.get_or_init(|| {
+            self.heading_indices
+                .iter()
+                .map(|&index| (index, self.list.row_offset(index)))
+                .collect()
+        })
     }
     pub fn key(&self, index: usize) -> u64 {
         self.keys[index]
@@ -273,6 +298,7 @@ impl MarkdownView {
         let count = new.len() - prefix - suffix;
         if prefix == old.len() && prefix == new.len() {
             self.semantic_revision += 1;
+            self.drag_anchor = None;
             self.document = document;
             return;
         }
@@ -290,54 +316,130 @@ impl MarkdownView {
             .map(|(index, &key)| (key, index))
             .collect();
         self.semantic_revision += 1;
+        self.drag_anchor = None;
         self.document = document;
-        if self.viewport.width > 0. {
-            self.reflow(ui, true);
+        self.heading_indices = self.document.headings().map(|(index, _)| index).collect();
+        self.headings.take();
+        // Keep surviving rows as estimates. Newly inserted rows start with
+        // approximately one line and are measured before becoming visible.
+        let pending = self.list.pending_measurements();
+        for (index, height) in self.heights.iter_mut().enumerate() {
+            if *height == 0. {
+                *height = if self.viewport.width > 0. && self.keys.len() <= 32 {
+                    self.style
+                        .height(ui, &self.document.blocks[index], self.viewport)
+                } else {
+                    40.
+                };
+            }
+        }
+        self.list
+            .replace(self.keys.iter().copied().zip(self.heights.iter().copied()));
+        if pending || self.keys.len() > 32 || self.viewport.width == 0. {
+            self.list.invalidate_heights();
+        }
+        self.measure_rows(ui, None);
+    }
+
+    fn measure_rows(&mut self, ui: &mut Ui, now: Option<core::time::Duration>) {
+        let size = self.viewport;
+        let overscan = if self.keys.len() <= 32 { 32 } else { 2 };
+        let mut measure = |ui: &mut Ui, key| {
+            let index = self.indices[&key];
+            let height = self.style.height(ui, &self.document.blocks[index], size);
+            if self.heights[index] != height {
+                self.headings.take();
+            }
+            self.heights[index] = height;
+            height
+        };
+        if let Some(now) = now {
+            self.list.prepare_window(ui, now, measure);
+        } else {
+            self.list.measure_window(overscan, |key| measure(ui, key));
         }
     }
+
+    // Preserve the text at the leading edge of a tall paragraph. The displayed
+    // byte identifies the same source position while only width is changing.
+    fn resize_anchor(&mut self, ui: &mut Ui, size: Size) -> ListAnchor {
+        let Some(key) = self.list.key_at([0., 0.]) else {
+            return ListAnchor::Leading;
+        };
+        let index = self.indices[&key];
+        let block = &self.document.blocks[index];
+        let top = self.list.row_top(key).unwrap() as f32;
+        let padding = self
+            .style
+            .block(&block.kind, self.viewport.width)
+            .0
+            .padding
+            .top;
+        if top >= -padding || !matches!(block.kind, Kind::Paragraph | Kind::Code | Kind::Quote) {
+            return ListAnchor::Leading;
+        }
+        let (hit, viewport_y) = match self.drag_anchor {
+            Some((saved, hit, viewport_y, expected))
+                if saved == key && (expected - top).abs() < 0.01 =>
+            {
+                (hit, viewport_y)
+            }
+            _ => {
+                let old = self.style.shape(ui, block, self.viewport);
+                let hit = old.hit(0., -top - padding);
+                (hit, top + padding + old.caret(hit).y)
+            }
+        };
+        let padding = self.style.block(&block.kind, size.width).0.padding;
+        let next = self.style.shape(ui, block, size);
+        let height = next.height().ceil() + padding.top + padding.bottom;
+        self.heights[index] = height;
+        self.list.set_height(key, height);
+        let local_y = padding.top + next.caret(hit).y;
+        self.drag_anchor = Some((key, hit, viewport_y, viewport_y - local_y));
+        ListAnchor::Point {
+            key,
+            local_y,
+            viewport_y,
+        }
+    }
+
     pub fn resize(&mut self, ui: &mut Ui, size: Size) {
         if self.viewport == size {
             return;
         }
-        let keep_caret = self.caret.is_some();
         let first = self.viewport.width == 0.;
-        let changed = self.viewport.width != size.width;
-        self.viewport = size;
-        if changed {
-            self.heights.fill(0.);
-            self.reflow(ui, first);
+        let width_changed = self.viewport.width != size.width;
+        let anchor = if width_changed && !first && size.width > 0. && self.caret.is_none() {
+            self.resize_anchor(ui, size)
         } else {
-            self.list.resize(size, |_| unreachable!());
+            ListAnchor::Leading
+        };
+        self.viewport = size;
+        self.list.resize_window(size, anchor);
+        if let ListAnchor::Point { key, .. } = anchor {
+            self.list.set_height(key, self.heights[self.indices[&key]]);
+        } else {
+            self.drag_anchor = None;
         }
-        if first && self.pending_scroll != 0. && self.viewport.width > 0. {
+        if width_changed {
+            self.headings.take();
+        }
+        if first && self.pending_scroll != 0. && size.width > 0. {
+            self.measure_rows(ui, None);
             self.list.apply(ListAction::Scroll(core::mem::take(
                 &mut self.pending_scroll,
             )));
         }
-        if keep_caret {
+        self.measure_rows(ui, None);
+        if self.caret.is_some() {
             self.reveal_caret(ui);
+            self.measure_rows(ui, None);
         }
-    }
-    fn reflow(&mut self, ui: &mut Ui, rebuild: bool) {
-        let viewport = self.viewport;
-        let mut offset = 0.;
-        self.headings.clear();
-        let heights = &mut self.heights;
-        for (index, block) in self.document.blocks.iter().enumerate() {
-            if matches!(block.kind, Kind::Heading(_)) {
-                self.headings.push((index, offset));
-            }
-            if heights[index] == 0. {
-                heights[index] = self.style.height(ui, block, viewport);
-            }
-            offset += f64::from(heights[index]);
+        if !width_changed {
+            return;
         }
-        if rebuild {
-            self.list
-                .replace(self.keys.iter().copied().zip(heights.iter().copied()));
-        }
-        self.list
-            .resize(viewport, |key| heights[self.indices[&key]]);
+        let viewport = size;
         for (key, row) in self.list.rows() {
             if matches!(
                 self.document.blocks[self.indices[&key]].kind,
@@ -372,18 +474,19 @@ impl MarkdownView {
         self.list.offset()
     }
     pub fn jump(&mut self, index: usize) {
-        if let Some(&(_, top)) = self.headings.get(index) {
+        if let Some(&block) = self.heading_indices.get(index) {
+            let top = self.list.row_offset(block);
             self.list.apply(ListAction::Scroll(top - self.offset()));
         }
     }
     pub fn section(&mut self, forward: bool) {
         let offset = self.offset();
         let index = if forward {
-            self.headings
-                .partition_point(|&(_, top)| top <= offset + 0.5)
+            self.heading_indices
+                .partition_point(|&block| self.list.row_offset(block) <= offset + 0.5)
         } else {
-            self.headings
-                .partition_point(|&(_, top)| top < offset - 0.5)
+            self.heading_indices
+                .partition_point(|&block| self.list.row_offset(block) < offset - 0.5)
                 .saturating_sub(1)
         };
         self.jump(index)
@@ -400,6 +503,16 @@ impl MarkdownView {
         let (anchor, focus) = self.display_selection();
         (local(anchor), local(focus))
     }
+    /// Use the host clock to pace deferred offscreen measurements.
+    pub fn update_at(
+        &mut self,
+        ui: &mut Ui,
+        now: core::time::Duration,
+    ) -> Result<(), syna::world::BindingError> {
+        self.now = now;
+        self.update(ui)
+    }
+
     /// Commit token bindings before resolving document metrics and paint.
     pub fn update(&mut self, ui: &mut Ui) -> Result<(), syna::world::BindingError> {
         ui.world.commit()?;
@@ -421,12 +534,13 @@ impl MarkdownView {
         let fonts_changed = self.font_revision != ui.layout.font_revision();
         self.font_revision = ui.layout.font_revision();
         if (previous.scale != style.scale || fonts_changed) && self.viewport.width > 0. {
-            self.heights.fill(0.);
-            self.reflow(ui, true);
+            self.list.invalidate_heights();
+            self.measure_rows(ui, None);
             if self.caret.is_some() {
                 self.reveal_caret(ui);
             }
         }
+        self.measure_rows(ui, Some(self.now));
         fill(ui, self.root(), colors.surface);
         let viewport = self.viewport;
         self.list.reconcile(ui, |ui, key| {

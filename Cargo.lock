@@ -1830,10 +1830,15 @@ dependencies = [
  "accesskit",
  "accesskit_consumer",
  "argh",
+ "block2 0.6.2",
  "dejavu",
  "epaint_default_fonts",
  "fastrand",
+ "libc",
  "markdown-common",
+ "objc2 0.6.5",
+ "objc2-metal 0.3.2",
+ "objc2-quartz-core 0.3.2",
  "serde",
  "serde_json",
  "syna",
@@ -1841,6 +1846,7 @@ dependencies = [
  "syna-markdown",
  "syna-markdown-view",
  "syna-text-field",
+ "winit",
 ]
 
 [[package]]
@@ -2280,6 +2286,7 @@ dependencies = [
  "bitflags 2.13.2",
  "block2 0.6.2",
  "objc2 0.6.5",
+ "objc2-core-foundation",
  "objc2-foundation 0.3.2",
 ]
 
@@ -3663,6 +3670,7 @@ dependencies = [
 name = "syna-wgpu"
 version = "0.1.0"
 dependencies = [
+ "objc2-quartz-core 0.3.2",
  "pollster",
  "syna-render",
  "syna-scene",
@@ -3681,6 +3689,7 @@ dependencies = [
  "syna-edit",
  "syna-input",
  "syna-l10n",
+ "syna-layout",
  "syna-layout-flex",
  "syna-style",
  "syna-theme",

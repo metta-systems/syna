@@ -69,6 +69,13 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0065 — Typed styling, CSS and SCSS authoring](0065-style-authoring.md) — Accepted. Shared button feedback and scoped overrides. Named states follow in phase 33.1.
 - [0066 — Named presentation states](0066-named-states.md) — Accepted. Concurrent predicates and directional timings in syna-style.
 - [0067 — Development-only reload infrastructure](0067-development-reload.md) — Accepted. Development-only sessions, selective protection and observable patch history.
+- [0068 — Host resource budgets](0068-resource-budgets.md) — Accepted. Package and resident memory targets and optimization order.
+- [0069 — Defer Markdown parser replacement](0069-incremental-markdown.md) — Accepted. Use the new editor’s pure-Rust engine when ready.
+- [0070 — Resize virtual lists by viewport](0070-viewport-resize.md) — Accepted. Independent dimension revisions, bounded measurement and configurable scroll anchoring.
+- [0071 — Lazy accessibility providers](0071-lazy-accessibility.md) — Accepted. Viewport ranges and compact logical text with backend-specific expansion.
+- [0072 — High-refresh validation across hosts](0072-windows-baselines.md) — Accepted. Verify the display path and isolate each host and backend.
+- [0073 — Incremental geometry publication](0073-incremental-publication.md) — Accepted. Share changed traversal ranges between scene extraction and input.
+- [0074 — Reuse Metal window allocations](0074-window-allocation.md) — Trial bounded growth and idle reclamation.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

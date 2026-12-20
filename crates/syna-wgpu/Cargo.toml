@@ -9,3 +9,6 @@ pollster = "1.0.1"
 syna-render.workspace = true
 syna-scene.workspace = true
 vello = "0.12.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["CAMetalLayer", "objc2-metal"] }

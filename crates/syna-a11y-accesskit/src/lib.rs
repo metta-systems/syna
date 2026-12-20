@@ -73,6 +73,10 @@ fn role(value: model::Role) -> Role {
 // AccessKit stores byte lengths as u8. Split oversized clusters for transport
 // and translate positions through byte offsets to reject partial clusters.
 fn lengths(text: &str) -> Vec<u8> {
+    // CRLF is the only multi-byte grapheme in ASCII.
+    if text.is_ascii() && !text.as_bytes().contains(&b'\r') {
+        return vec![1; text.len()];
+    }
     let mut result = Vec::new();
     for cluster in text.graphemes(true) {
         if let Ok(length) = u8::try_from(cluster.len()) {
@@ -108,6 +112,33 @@ fn segment(node: &mut Node, text: &str) {
     node.set_word_lengths(words);
 }
 
+// AccessKit derives line boundaries and global UTF-16 indices from text runs.
+// Stream virtual children into the outgoing update without retaining a second tree.
+fn emit_lines(
+    nodes: &mut Vec<(NodeId, Node)>,
+    lines: &model::LazyLines,
+    scale: f64,
+    incremental: bool,
+) {
+    let delta = if incremental { lines.changes() } else { None };
+    nodes.reserve(delta.map_or(lines.count(), |indices| indices.len()));
+    let emit = |index| {
+        let text = lines.line(index);
+        let mut run = Node::new(Role::TextRun);
+        run.set_value(text);
+        segment(&mut run, text);
+        if let Some(bounds) = lines.bounds(index) {
+            run.set_bounds(screen(bounds, scale));
+        }
+        nodes.push((NodeId(lines.id(index).0 as u64), run));
+    };
+    if let Some(indices) = delta {
+        indices.iter().copied().for_each(emit);
+    } else {
+        (0..lines.count()).for_each(emit);
+    }
+}
+
 fn translate(
     source: &model::Node,
     window: &model::Window,
@@ -141,6 +172,14 @@ fn translate(
     }
     if let Some(rect) = source.bounds {
         node.set_bounds(screen(rect, scale));
+    }
+    if let Some(lines) = &source.lines {
+        node.set_value(lines.source());
+        node.set_children(
+            (0..lines.count())
+                .map(|index| NodeId(lines.id(index).0 as u64))
+                .collect::<Vec<_>>(),
+        );
     }
     for child in &source.children {
         node.push_child(NodeId(child.0 as u64));
@@ -188,10 +227,14 @@ fn translate(
     }
     if let Some(selection) = source.selection {
         let convert = |position: model::TextPosition| {
-            let text = window.nodes[&position.node]
-                .value
-                .as_deref()
-                .unwrap_or_default();
+            let text = if let Some(lines) = &source.lines {
+                lines.line(lines.index(position.node).unwrap())
+            } else {
+                window.nodes[&position.node]
+                    .value
+                    .as_deref()
+                    .unwrap_or_default()
+            };
             let end = model::byte_offset(text, position.character_index).unwrap_or(text.len());
             TextPosition {
                 node: NodeId(position.node.0 as u64),
@@ -216,12 +259,24 @@ pub struct Bridge {
 }
 impl Bridge {
     pub fn snapshot(&self) -> TreeUpdate {
+        let mut nodes = Vec::new();
+        if !self.projected.is_empty() {
+            nodes.reserve_exact(self.window.nodes.len());
+            for (&key, source) in &self.window.nodes {
+                let id = NodeId(key.0 as u64);
+                let node = self
+                    .projected
+                    .get(&id)
+                    .cloned()
+                    .unwrap_or_else(|| translate(source, &self.window, self.scale, None));
+                nodes.push((id, node));
+                if let Some(lines) = &source.lines {
+                    emit_lines(&mut nodes, lines, self.scale, false);
+                }
+            }
+        }
         TreeUpdate {
-            nodes: self
-                .projected
-                .iter()
-                .map(|(&id, node)| (id, node.clone()))
-                .collect(),
+            nodes,
             tree: Some(Tree::new(NodeId(0))),
             focus: NodeId(self.window.focus().0 as u64),
         }
@@ -242,14 +297,31 @@ impl Bridge {
             self.projected.clear();
             &self.window.nodes.keys().copied().collect::<Vec<_>>()
         };
-        let mut nodes = Vec::new();
+        let mut nodes = Vec::with_capacity(keys.len());
         for &key in keys {
             let source = &self.window.nodes[&key];
             let id = NodeId(key.0 as u64);
+            if let Some(lines) = &source.lines {
+                if !incremental || lines.changes().is_none() {
+                    // Leave room for the editor and its siblings after the runs.
+                    nodes.reserve_exact(lines.count() + keys.len());
+                }
+                emit_lines(&mut nodes, lines, scale, incremental);
+            }
             let cached = self.projected.get(&id);
             let node = translate(source, &self.window, scale, cached);
             if cached != Some(&node) {
-                self.projected.insert(id, node.clone());
+                // Offscreen text is already retained in the portable tree. Send
+                // it to the platform, but only cache geometry-bearing copies.
+                if self.window.nodes.len() > 1024
+                    && source.bounds.is_none()
+                    && (source.role == model::Role::TextRun
+                        || (source.role == model::Role::Label && !source.children.is_empty()))
+                {
+                    self.projected.remove(&id);
+                } else {
+                    self.projected.insert(id, node.clone());
+                }
                 nodes.push((id, node));
             }
         }
@@ -278,9 +350,12 @@ impl Bridge {
                 continue;
             };
             let id = NodeId(key.0 as u64);
-            let Some(node) = self.projected.get_mut(&id) else {
-                continue;
-            };
+            if self.projected.is_empty() {
+                break;
+            }
+            let node = self.projected.entry(id).or_insert_with(|| {
+                translate(&self.window.nodes[&key], &self.window, self.scale, None)
+            });
             self.window.nodes.get_mut(&key).unwrap().bounds = Some(rect);
             let physical = screen(rect, self.scale);
             if node.bounds() != Some(physical) {
@@ -302,14 +377,36 @@ impl Bridge {
         data: Option<ActionData>,
     ) -> Option<model::Request> {
         let position = |value: TextPosition| {
-            let run = self.projected.get(&value.node)?;
-            let bytes: usize = run
-                .character_lengths()
+            if self.projected.is_empty() {
+                return None;
+            }
+            let key = model::NodeId(value.node.0.into());
+            let text = if let Some(lines) = &self
+                .window
+                .nodes
+                .get(&model::NodeId(target.0.into()))?
+                .lines
+            {
+                lines.line(lines.index(key)?)
+            } else {
+                let run = self.window.nodes.get(&key)?;
+                if run.role != model::Role::TextRun {
+                    return None;
+                }
+                run.value.as_deref()?
+            };
+            let uncached;
+            let characters = if let Some(cached) = self.projected.get(&value.node) {
+                cached.character_lengths()
+            } else {
+                uncached = lengths(text);
+                &uncached
+            };
+            let bytes: usize = characters
                 .get(..value.character_index)?
                 .iter()
                 .map(|&len| usize::from(len))
                 .sum();
-            let text = run.value()?;
             let index = model::character_count(text.get(..bytes)?);
             if model::byte_offset(text, index) != Some(bytes) {
                 return None;

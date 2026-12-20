@@ -240,8 +240,7 @@ fn shared_edges_snap_once_at_fractional_scales() {
 
 const HOST_BUDGET: usize = 2 * 1024 * 1024;
 
-#[test]
-fn individually_small_deltas_can_require_an_oversized_snapshot() {
+fn oversized_scene() -> Scene {
     let mut ids = Ids::default();
     let mut scene = Scene::default();
     for epoch in 1..=2 {
@@ -252,6 +251,12 @@ fn individually_small_deltas_can_require_an_oversized_snapshot() {
         assert!(journal.bytes() <= HOST_BUDGET);
         scene.apply(&journal).unwrap();
     }
+    scene
+}
+
+#[test]
+fn individually_small_deltas_can_require_an_oversized_snapshot() {
+    let scene = oversized_scene();
     let snapshot = scene.snapshot();
     assert!(snapshot.bytes() > HOST_BUDGET);
     let (sent, received) = mpsc::channel();
@@ -654,4 +659,66 @@ fn unchanged_timer_samples_skip_draws_but_an_explicit_expose_still_presents() {
     );
     worker.request_redraw();
     assert_eq!(receiver.recv_timeout(Duration::from_secs(2)).unwrap(), 0);
+}
+
+#[test]
+#[ignore = "release recovery timing, run in a separate process"]
+fn phase35_staged_recovery() {
+    let scene = std::sync::Arc::new(oversized_scene());
+    let mut snapshots = Vec::new();
+    let mut recoveries = Vec::new();
+    let mut shutdowns = Vec::new();
+    for step in 0..=100 {
+        let expected = scene.clone();
+        let (sender, receiver) = mpsc::channel();
+        let mut worker = Worker::spawn(
+            2,
+            HOST_BUDGET,
+            || {},
+            move |published, _, _| {
+                sender.send(published == expected.as_ref()).unwrap();
+                Ok(())
+            },
+        );
+        // A missing base epoch forces a full snapshot on the fresh worker.
+        worker.offer(delta(2, vec![])).unwrap();
+        assert_eq!(drain_transfer(&mut worker), (0, Err(Error::Epoch)));
+        let start = Instant::now();
+        let snapshot = scene.snapshot();
+        let built = start.elapsed();
+        let bytes = snapshot.bytes();
+        worker.offer(snapshot).unwrap();
+        assert_eq!(worker.staging_bytes(), bytes);
+        assert_eq!(drain_transfer(&mut worker), (1, Ok(())));
+        let elapsed = start.elapsed();
+        assert!(receiver.recv_timeout(Duration::from_secs(5)).unwrap());
+        let closing = Instant::now();
+        drop(worker);
+        let shutdown = closing.elapsed();
+        if step == 0 {
+            println!("snapshot bytes={bytes} chunks=2");
+        } else {
+            snapshots.push(built);
+            recoveries.push(elapsed);
+            shutdowns.push(shutdown);
+        }
+    }
+    for (name, mut samples) in [
+        ("snapshot", snapshots),
+        ("through-apply", recoveries),
+        ("shutdown", shutdowns),
+    ] {
+        samples.sort_unstable();
+        println!(
+            "{name} p50={:?} p95={:?} p99={:?} max={:?} over={}",
+            samples[49],
+            samples[94],
+            samples[98],
+            samples[99],
+            samples
+                .iter()
+                .filter(|sample| sample.as_nanos() * 120 > 1_000_000_000)
+                .count()
+        );
+    }
 }

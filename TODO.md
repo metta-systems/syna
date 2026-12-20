@@ -300,3 +300,17 @@ I suggest reopening this work as several focused subphases before styling and li
 Validation should accompany each subphase.
 
 The most important outcome is that a developer should be able to author a new component, register it once, and use it throughout an application without implementing another renderer, reactive system or accessibility integration.
+
+---
+
+### 120 Hz validation
+
+I've updated the plan to allow three independent routes.
+
+1. macOS + external monitor — Metal through the HDMI adapter.
+2. Linux on the same PC — Vulkan.
+3. Windows — DX12 and Vulkan.
+
+Added a read-only display probe:
+
+just display-modes

@@ -22,6 +22,8 @@ pub struct Glyph {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Run {
+    /// Union of glyph outlines in paragraph coordinates, before clipping.
+    pub ink: Option<Rect>,
     pub font: usize,
     pub size: f32,
     pub rtl: bool,
@@ -290,6 +292,10 @@ impl Text {
             lines: Vec::new(),
             missing: 0,
         };
+        // Wrapped lines often share a face and glyphs. Bounds are in font units,
+        // so the same entry also works across different point sizes.
+        let mut current_face = None;
+        let mut bounds_cache = [None; 128];
         for line in layout.lines() {
             let metrics = line.metrics();
             let mut result = Line {
@@ -309,35 +315,45 @@ impl Text {
                     .iter()
                     .position(|source| source.id() == run.font().data.id())
                     .expect("registered font");
-                let face = Face::parse(self.sources[font].data(), 0).unwrap();
+                if current_face
+                    .as_ref()
+                    .is_none_or(|(index, _)| *index != font)
+                {
+                    current_face = Some((font, Face::parse(self.sources[font].data(), 0).unwrap()));
+                }
+                let (_, face) = current_face.as_ref().unwrap();
                 let size = run.font_size();
                 let factor = size / f32::from(face.units_per_em());
                 let mut glyphs = Vec::new();
+                let mut ink: Option<Rect> = None;
                 for glyph in positioned.positioned_glyphs() {
                     let mut id = GlyphId(glyph.id as u16);
                     if id.0 == 0 {
                         paragraph.missing += 1;
                         id = face.glyph_index('□').unwrap_or(id);
                     }
-                    if let Some(bounds) = face.glyph_bounding_box(id) {
-                        let mut left = glyph.x + f32::from(bounds.x_min) * factor;
-                        let mut top = glyph.y - f32::from(bounds.y_max) * factor;
-                        let mut right = glyph.x + f32::from(bounds.x_max) * factor;
-                        let mut bottom = glyph.y - f32::from(bounds.y_min) * factor;
-                        if let Some(ink) = paragraph.ink {
-                            left = left.min(ink.x);
-                            top = top.min(ink.y);
-                            right = right.max(ink.x + ink.size.width);
-                            bottom = bottom.max(ink.y + ink.size.height);
+                    let index = usize::from(id.0) % bounds_cache.len();
+                    let slot = &mut bounds_cache[index];
+                    let bounds = match *slot {
+                        Some((cached_font, cached_id, bounds))
+                            if (cached_font, cached_id) == (font, id) =>
+                        {
+                            bounds
                         }
-                        paragraph.ink = Some(Rect {
-                            x: left,
-                            y: top,
-                            size: Size {
-                                width: right - left,
-                                height: bottom - top,
-                            },
-                        });
+                        _ => {
+                            let bounds = face.glyph_bounding_box(id);
+                            *slot = Some((font, id, bounds));
+                            bounds
+                        }
+                    };
+                    if let Some(bounds) = bounds {
+                        include_ink(
+                            &mut ink,
+                            glyph.x + f32::from(bounds.x_min) * factor,
+                            glyph.y - f32::from(bounds.y_max) * factor,
+                            glyph.x + f32::from(bounds.x_max) * factor,
+                            glyph.y - f32::from(bounds.y_min) * factor,
+                        );
                     }
                     glyphs.push(Glyph {
                         id: id.0.into(),
@@ -346,7 +362,17 @@ impl Text {
                         advance: glyph.advance,
                     });
                 }
+                if let Some(bounds) = ink {
+                    include_ink(
+                        &mut paragraph.ink,
+                        bounds.x,
+                        bounds.y,
+                        bounds.x + bounds.size.width,
+                        bounds.y + bounds.size.height,
+                    );
+                }
                 result.runs.push(Run {
+                    ink,
                     font,
                     size,
                     rtl: run.is_rtl(),
@@ -357,6 +383,29 @@ impl Text {
         }
         paragraph
     }
+}
+
+fn include_ink(
+    ink: &mut Option<Rect>,
+    mut left: f32,
+    mut top: f32,
+    mut right: f32,
+    mut bottom: f32,
+) {
+    if let Some(previous) = ink {
+        left = left.min(previous.x);
+        top = top.min(previous.y);
+        right = right.max(previous.x + previous.size.width);
+        bottom = bottom.max(previous.y + previous.size.height);
+    }
+    *ink = Some(Rect {
+        x: left,
+        y: top,
+        size: Size {
+            width: right - left,
+            height: bottom - top,
+        },
+    });
 }
 
 #[cfg(test)]
@@ -392,6 +441,47 @@ mod tests {
         assert_eq!(empty.size.width, 0.);
         assert!(empty.ink.is_none());
     }
+    #[test]
+    fn wrapped_fallback_ink_matches_individual_glyph_outlines() {
+        let mut engine = engine(0);
+        let paragraph = engine.paragraph(&"W אבג Áj ".repeat(20), 20., 1., 90.);
+        let ink = paragraph.ink.unwrap();
+        let mut left = f32::INFINITY;
+        let mut right = f32::NEG_INFINITY;
+        let mut top = f32::INFINITY;
+        let mut bottom = f32::NEG_INFINITY;
+        for run in paragraph.lines.iter().flat_map(|line| &line.runs) {
+            let mut has_outline = false;
+            let face = Face::parse(engine.font(run.font).unwrap(), 0).unwrap();
+            let scale = run.size / f32::from(face.units_per_em());
+            for glyph in &run.glyphs {
+                if let Some(bounds) = face.glyph_bounding_box(GlyphId(glyph.id as u16)) {
+                    has_outline = true;
+                    let run_ink = run.ink.unwrap();
+                    assert!(run_ink.x <= glyph.x + scale * f32::from(bounds.x_min));
+                    assert!(run_ink.y <= glyph.y - scale * f32::from(bounds.y_max));
+                    assert!(
+                        run_ink.x + run_ink.size.width + 0.001
+                            >= glyph.x + scale * f32::from(bounds.x_max)
+                    );
+                    assert!(
+                        run_ink.y + run_ink.size.height + 0.001
+                            >= glyph.y - scale * f32::from(bounds.y_min)
+                    );
+                    assert!(run_ink.size.height < ink.size.height);
+                    left = left.min(glyph.x + scale * f32::from(bounds.x_min));
+                    right = right.max(glyph.x + scale * f32::from(bounds.x_max));
+                    top = top.min(glyph.y - scale * f32::from(bounds.y_max));
+                    bottom = bottom.max(glyph.y - scale * f32::from(bounds.y_min));
+                }
+            }
+            assert_eq!(run.ink.is_some(), has_outline);
+        }
+        assert_eq!((ink.x, ink.y), (left, top));
+        assert!((ink.size.width - (right - left)).abs() < 0.001);
+        assert!((ink.size.height - (bottom - top)).abs() < 0.001);
+    }
+
     #[test]
     fn locale_and_base_direction_are_part_of_the_shaping_cache_key() {
         let mut engine = engine(1024 * 1024);

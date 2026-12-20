@@ -1,4 +1,5 @@
 //! Deterministic host replay. See doc/agentic/plan/14-frame-measurements.md.
+#[path = "../../../common/heap.rs"]
 mod heap;
 mod painted;
 use core::{hint::black_box, time::Duration};
@@ -237,6 +238,11 @@ fn replay(count: usize, samples: u32) {
                 assert!(fresh.scene.fonts().eq(trace.scene.fonts()));
             }
         }
+        let missed = rows
+            .iter()
+            .filter(|row| row[8] as u128 * 120 > 1_000_000_000)
+            .count();
+        eprintln!("{case} {count} total over 8.33ms: {missed}/{samples}");
         report(
             case,
             count,

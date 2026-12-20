@@ -180,3 +180,42 @@ and record only committed text. Map visual hits into source bytes before calling
 selection and word count in each snapshot. Its projection handles inline syntax,
 tables and movement across blocks. The [shared edit test](../crates/syna-markdown-view/tests/shared_editing.rs)
 compares the document with a multiline field after each operation.
+
+## Lazy accessibility
+
+For a large custom control, read the previous accessibility window's
+`materialization` policy. Supply the visible half-open range and pin the focused
+item. The provider calls your builder in logical order, once per requested item.
+
+```rust
+use syna::a11y::{LazyProvider, Materialization, Node, Role};
+
+let mut rows = LazyProvider::new(100_000, 30..40, Materialization::default());
+rows.pin(7);
+let labels = rows.materialize(|index| {
+    let mut node = Node::new(Role::Label);
+    node.set_value(format!("Entry {index}"));
+    node.position = Some(index);
+    node.total = Some(100_000);
+    node
+});
+assert_eq!(labels.count(), 15);
+```
+
+Use stable local IDs derived from model keys. Rebuild the subtree with
+`revision: None` when membership changes. Handle focus and scroll requests by
+revealing the target before the next update. Set `window.materialization` to
+`Materialization::Complete` for clients that need every item at once.
+
+For editable text, create `LazyLines::new(source, first_local_id)`. Reserve
+one consecutive key per line, including a final empty line after a newline.
+Use `position(byte)` for selection endpoints and `set_bounds` for visible lines.
+Set `node.lines = Some(Box::new(lines))` on a single editor root with no
+explicit children and publish it with `revision: None`. Keep the root key
+outside the line range. Requests return current local line keys and grapheme offsets.
+After a split or join, matching prefix and suffix lines keep their platform
+IDs. Resolve the local key against the current source on every request.
+
+Use `node.child(index)` and `node.text_value()` for both ordinary and lazy
+nodes. Use `window.expanded_nodes()` for a full capture. Rebuilding every
+line for routine inspection defeats the memory savings.

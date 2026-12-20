@@ -434,7 +434,7 @@ impl<A: Application> Runner<A> {
     }
     fn wait(&mut self, events: &ActiveEventLoop) -> Result<(), String> {
         events.set_control_flow(ControlFlow::Wait);
-        let Some(renderer) = self.renderer.as_ref() else {
+        let Some(renderer) = self.renderer.as_mut() else {
             return Ok(());
         };
         let now = renderer.worker.elapsed();
@@ -442,6 +442,7 @@ impl<A: Application> Runner<A> {
             self.window.dispatch(now, &mut self.clipboard);
         }
         if self.window.visible() {
+            renderer.settle_resize(now);
             let retry = &mut self.surface.as_mut().unwrap().retry;
             if retry.is_some_and(|deadline| deadline <= now) {
                 *retry = None;
@@ -486,6 +487,7 @@ impl<A: Application> Runner<A> {
                 .deadline()
                 .into_iter()
                 .chain(surface.retry)
+                .chain(self.renderer.as_ref().unwrap().resize_deadline())
                 .min()
             {
                 events.set_control_flow(ControlFlow::wait_duration(deadline.saturating_sub(now)));

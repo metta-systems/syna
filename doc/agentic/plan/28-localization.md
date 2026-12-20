@@ -76,3 +76,5 @@ Before adding the status bar, on Apple M3 in the debug profile, the first switch
 The localized Arabic reader matched a fresh CPU render at 1× and 1.5×. The general GPU replay also passed at both scales. Debug scrolling exceeded the 8.33 ms target at both sizes. Repeat in release for the resource optimization phase.
 
 With the status bar and paragraph locale bindings enabled, the all-features debug replay on the same host measured 3.91–8.23 ms for first switches. Across 100 cached switches the UI and accessibility work took 3.19 ms p50, 4.41 ms p95 and 4.58 ms p99. The workload and build features changed, so repeat both configurations in release before attributing the difference.
+
+[Phase 35.4](35-resource-optimization.md#localization-and-shipping-size) compares release switches with and without the status labels, holding paragraph locale bindings constant.

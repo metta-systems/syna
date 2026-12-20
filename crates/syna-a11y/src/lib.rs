@@ -1,7 +1,9 @@
 //! Portable accessibility. A provider owns local keys, a window owns their lifetimes.
 #![no_std]
 extern crate alloc;
+mod lazy;
 use alloc::{boxed::Box, collections::BTreeMap, string::String, vec::Vec};
+pub use lazy::{LazyLines, LazyProvider, Materialization};
 use syna_core::{Entity, Rect, World};
 use syna_edit::{Caret, Edit, UnicodeSegmentation};
 
@@ -110,6 +112,9 @@ impl Request {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub role: Role,
+    /// Optional logical children for a single-node text provider. Publish
+    /// the root with revision None. Window maps the line keys for each mount.
+    pub lines: Option<Box<LazyLines>>,
     pub label: Option<String>,
     pub value: Option<String>,
     pub url: Option<String>,
@@ -138,6 +143,7 @@ impl Node {
     pub fn new(role: Role) -> Self {
         Self {
             role,
+            lines: None,
             label: None,
             value: None,
             url: None,
@@ -160,6 +166,19 @@ impl Node {
             position_description: None,
             item_name: None,
             scroll: None,
+        }
+    }
+    /// Text of either a conventional control or a compact text provider.
+    pub fn text_value(&self) -> Option<&str> {
+        self.lines
+            .as_ref()
+            .map(|lines| lines.source())
+            .or(self.value.as_deref())
+    }
+    pub fn child(&self, index: usize) -> Option<NodeId> {
+        match &self.lines {
+            Some(lines) => (index < lines.count()).then(|| lines.id(index)),
+            None => self.children.get(index).copied(),
         }
     }
     pub fn set_label(&mut self, label: impl Into<String>) {
@@ -213,6 +232,7 @@ struct Mount {
 
 #[derive(Default)]
 pub struct Window {
+    pub materialization: Materialization,
     mounts: BTreeMap<Entity, Mount>,
     changed: Vec<NodeId>,
     removed: Vec<NodeId>,
@@ -229,7 +249,13 @@ impl Window {
         self.focus.unwrap_or(ROOT)
     }
     pub fn id(&self, owner: Entity, key: NodeId) -> Option<NodeId> {
-        self.ids.get(&(owner, key)).copied()
+        self.ids.get(&(owner, key)).copied().or_else(|| {
+            let mount = self.mounts.get(&owner)?;
+            let [root] = mount.members.as_slice() else {
+                return None;
+            };
+            self.nodes.get(root)?.lines.as_ref()?.map(key)
+        })
     }
     /// Drop content on deactivation without recycling any outstanding IDs.
     pub fn clear(&mut self) {
@@ -269,9 +295,27 @@ impl Window {
         self.focus = None;
         let mut window = Node::new(Role::Window);
         window.set_label(title);
-        for tree in trees {
+        for mut tree in trees {
             let owner = tree.owner;
             let mut mount = previous.remove(&owner).unwrap_or_default();
+            let single = tree.nodes.len() == 1;
+            for (key, node) in &mut tree.nodes {
+                if let Some(lines) = &mut node.lines {
+                    assert!(
+                        single
+                            && *key == tree.root
+                            && tree.revision.is_none()
+                            && node.children.is_empty()
+                            && lines.map(*key).is_none()
+                    );
+                    let previous = self
+                        .ids
+                        .get(&(owner, *key))
+                        .and_then(|id| self.nodes.get(id))
+                        .and_then(|node| node.lines.as_deref());
+                    lines.attach(previous, &mut self.next);
+                }
+            }
             if tree.revision.is_some() && mount.revision == tree.revision {
                 // Offscreen nodes retain their reading order and text but lose geometry.
                 for id in mount.visible.drain(..) {
@@ -310,6 +354,8 @@ impl Window {
                 for id in &old {
                     self.nodes.remove(id);
                 }
+                mount.members.reserve_exact(tree.nodes.len());
+                self.changed.reserve(tree.nodes.len());
                 for &(key, _) in &tree.nodes {
                     let address = (owner, key);
                     let id = *self.ids.entry(address).or_insert_with(|| {
@@ -323,23 +369,43 @@ impl Window {
                     mount.members.push(id);
                 }
                 let map = |key| self.ids[&(owner, key)];
-                for (key, mut node) in tree.nodes {
-                    let id = map(key);
+                let mut incoming = tree.nodes;
+                for (key, node) in &mut incoming {
+                    let id = map(*key);
+                    *key = id;
                     for child in &mut node.children {
                         *child = map(*child);
                     }
                     if let Some(selection) = &mut node.selection {
-                        selection.anchor.node = map(selection.anchor.node);
-                        selection.focus.node = map(selection.focus.node);
+                        let position = |key| {
+                            node.lines
+                                .as_ref()
+                                .and_then(|lines| lines.map(key))
+                                .unwrap_or_else(|| map(key))
+                        };
+                        selection.anchor.node = position(selection.anchor.node);
+                        selection.focus.node = position(selection.focus.node);
                     }
                     if node.bounds.is_some() {
                         mount.visible.push(id);
                     }
                     self.changed.push(id);
-                    assert!(
-                        self.nodes.insert(id, node).is_none(),
-                        "duplicate semantic key"
-                    );
+                }
+                // Bulk collection packs B-tree leaves more densely than
+                // sequential inserts. Keep other providers in place for small updates.
+                if incoming.len() > self.nodes.len().max(64) {
+                    let count = incoming.len();
+                    let mut packed: BTreeMap<_, _> = incoming.into_iter().collect();
+                    assert_eq!(packed.len(), count, "duplicate semantic key");
+                    packed.extend(core::mem::take(&mut self.nodes));
+                    self.nodes = packed;
+                } else {
+                    for (id, node) in incoming {
+                        assert!(
+                            self.nodes.insert(id, node).is_none(),
+                            "duplicate semantic key"
+                        );
+                    }
                 }
                 for id in old {
                     if !self.nodes.contains_key(&id) {
@@ -381,6 +447,12 @@ impl Window {
         }
         if let Some(ActionData::SetTextSelection(selection)) = &mut data {
             for position in [&mut selection.anchor, &mut selection.focus] {
+                if let Some(lines) = &node.lines {
+                    let index = lines.index(position.node)?;
+                    byte_offset(lines.line(index), position.character_index)?;
+                    position.node = lines.local_id(index);
+                    continue;
+                }
                 let &(source, key) = self.targets.get(&position.node)?;
                 let run = self.nodes.get(&position.node)?;
                 if source != owner

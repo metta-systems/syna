@@ -131,7 +131,8 @@ impl Flex {
         };
         let gaps = self.gap * items.len().saturating_sub(1) as f32;
         let space = (axis.main(available) - axis.main(inset) - gaps).max(0.);
-        let cross_limit = (axis.cross(available) - axis.cross(inset)).max(0.);
+        // Match the exact wrapping width used by components measuring their content.
+        let cross_limit = axis.cross(padding.inner(available));
         let mut metrics = Vec::with_capacity(items.len());
         let mut lengths = Vec::with_capacity(items.len());
         for (index, item) in items.iter().enumerate() {

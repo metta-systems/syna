@@ -1,16 +1,23 @@
 use super::{Wake, Window};
 #[cfg(feature = "live-inspector")]
 use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
 use std::sync::{Arc, Mutex};
 use syna_host::Application;
 use syna_render::{AnimationCommands, Event, OfferError, Worker};
-use syna_wgpu::Gpu;
+use syna_wgpu::{Gpu, WindowAllocation};
 use winit::{event_loop::EventLoopProxy, window::Window as Native};
+
+struct Surface {
+    allocation: WindowAllocation,
+    scale: f32,
+    retry: Option<Duration>,
+}
 
 pub(super) struct Renderer {
     pub worker: Worker,
     commands: AnimationCommands,
-    surface: Arc<Mutex<((u32, u32), f32)>>,
+    surface: Arc<Mutex<Surface>>,
     #[cfg(feature = "live-inspector")]
     pub inspecting: Arc<AtomicBool>,
 }
@@ -21,14 +28,19 @@ impl Renderer {
         presentation: Option<syna_host::Presentation>,
     ) -> Result<Self, String> {
         let size = window.inner_size();
-        let mut extent = (size.width.max(1), size.height.max(1));
-        let surface = Arc::new(Mutex::new((extent, window.scale_factor() as f32)));
+        let extent = (size.width.max(1), size.height.max(1));
+        let scale = window.scale_factor() as f32;
+        let mut gpu = Gpu::window(window, extent.0, extent.1)?;
+        let surface = Arc::new(Mutex::new(Surface {
+            allocation: gpu.window_allocation(),
+            scale,
+            retry: None,
+        }));
         let geometry = surface.clone();
         #[cfg(feature = "live-inspector")]
         let inspecting = Arc::new(AtomicBool::new(false));
         #[cfg(feature = "live-inspector")]
         let tracing = inspecting.clone();
-        let mut gpu = Gpu::window(window, extent.0, extent.1)?;
         let credit = proxy.clone();
         let mut first = true;
         let worker = Worker::spawn_with_retirement(
@@ -38,12 +50,12 @@ impl Renderer {
                 let _ = credit.send_event(Wake::Credit);
             },
             move |scene, damage, _ops| {
-                let (next, scale) = *geometry.lock().unwrap();
-                if next != extent {
-                    gpu.resize(next.0, next.1);
-                    gpu.size_surface(next.0, next.1);
-                    extent = next;
-                }
+                let (allocation, scale) = {
+                    let mut surface = geometry.lock().unwrap();
+                    surface.retry = None;
+                    (surface.allocation, surface.scale)
+                };
+                allocation.apply(&mut gpu);
                 let retired = gpu.draw_scaled(scene, Some(damage), scale)?;
                 #[cfg(feature = "live-inspector")]
                 if tracing.load(Ordering::Relaxed) {
@@ -79,7 +91,21 @@ impl Renderer {
     }
     pub fn resize(&self, size: (u32, u32), scale: f32) {
         if size.0 > 0 && size.1 > 0 {
-            *self.surface.lock().unwrap() = (size, scale);
+            let mut surface = self.surface.lock().unwrap();
+            surface.allocation.resize(size, self.worker.elapsed());
+            surface.scale = scale;
+        }
+    }
+    pub fn resize_deadline(&self) -> Option<Duration> {
+        let surface = self.surface.lock().unwrap();
+        surface.allocation.deadline().or(surface.retry)
+    }
+    pub fn settle_resize(&mut self, now: Duration) {
+        let mut surface = self.surface.lock().unwrap();
+        if surface.allocation.settle(now) || surface.retry.is_some_and(|deadline| deadline <= now) {
+            // A busy worker can coalesce a redraw. Retry until it takes the new size.
+            surface.retry = Some(now + Duration::from_millis(16));
+            self.worker.request_redraw();
         }
     }
     pub fn poll<A: Application>(&mut self, window: &mut Window<A>) -> Result<(), String> {

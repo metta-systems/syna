@@ -65,6 +65,14 @@ impl Block {
             inline: Vec::new(),
         }
     }
+    fn push_inline(&mut self, inline: Inline) {
+        // A single formatted range is common. Avoid allocating space for
+        // four ranges in every such paragraph. Grow normally after that.
+        if self.inline.is_empty() {
+            self.inline.reserve_exact(1);
+        }
+        self.inline.push(inline);
+    }
     fn push(&mut self, text: &str, source: Range<usize>) {
         let start = self.text.len();
         self.text.push_str(text);
@@ -232,7 +240,7 @@ impl Document {
                         _ => InlineKind::Strike,
                     };
                     open.push(block.inline.len());
-                    block.inline.push(Inline {
+                    block.push_inline(Inline {
                         kind,
                         source: range,
                         display: block.text.len()..block.text.len(),
@@ -249,7 +257,7 @@ impl Document {
                 Event::Code(text) => {
                     let block =
                         current.get_or_insert_with(|| Block::new(Kind::Paragraph, range.clone()));
-                    block.inline.push(Inline {
+                    block.push_inline(Inline {
                         kind: InlineKind::Code,
                         source: range.clone(),
                         display: block.text.len()..block.text.len() + text.len(),
@@ -288,7 +296,7 @@ impl Document {
         document
     }
     /// Update a plain paragraph's leading prose without touching Markdown grammar.
-    /// Require an unchanged alphabetic first character, no syntax before the edit
+    /// Require an alphabetic first character before and after the edit, no syntax before it
     /// and a following space or letter. Otherwise the caller must reparse.
     pub fn edit_prose(&mut self, index: usize, range: Range<usize>, replacement: &str) -> bool {
         let Some(block) = self.blocks.get(index) else {
@@ -304,7 +312,7 @@ impl Document {
         if block.kind != Kind::Paragraph
             || first.source.start != block.source.start
             || first.display.start != 0
-            || range.start <= first.source.start
+            || range.start < first.source.start
             || range.start > range.end
             || range.end >= first.source.end
             || !self.source.is_char_boundary(range.start)
@@ -314,6 +322,10 @@ impl Document {
                 .starts_with(|character: char| character == ' ' || character.is_alphabetic())
             || !plain(&self.source[first.source.start..range.end])
             || !plain(replacement)
+            // Leading whitespace could expose a list marker or indented code.
+            || (range.start == first.source.start
+                && !replacement.chars().chain(self.source[range.end..].chars())
+                    .next().is_some_and(char::is_alphabetic))
             || self.source[first.source.clone()] != block.text[first.display.clone()]
         {
             return false;
@@ -338,20 +350,66 @@ impl Document {
             advance(&mut inline.source);
             advance(&mut inline.display);
         }
-        for block in rest {
-            advance(&mut block.source);
-            if let Kind::Table { cells, .. } = &mut block.kind {
-                for cell in cells {
-                    advance(&mut cell.source);
-                }
-            }
-            for span in &mut block.spans {
-                advance(&mut span.source);
-            }
-            for inline in &mut block.inline {
-                advance(&mut inline.source);
-            }
+        shift_blocks(rest, range.len(), replacement.len());
+        true
+    }
+
+    /// Reparse one independent paragraph. False leaves the document intact
+    /// when a block boundary or reference may depend on surrounding source.
+    pub fn edit_paragraph(&mut self, index: usize, range: Range<usize>, replacement: &str) -> bool {
+        let Some(block) = self.blocks.get(index) else {
+            return false;
+        };
+        let start = block.source.start;
+        let end = block.source.end;
+        if block.kind != Kind::Paragraph
+            || range.start < start
+            || range.end > end
+            || range.start > range.end
+            || self.source.get(range.clone()).is_none()
+            || (start != 0 && !self.source[..start].ends_with("\n\n"))
+            || (end != self.source.len()
+                && !(self.source[..end].ends_with('\n') && self.source[end..].starts_with('\n')))
+        {
+            return false;
         }
+        let original = &self.source[start..end];
+        if original.ends_with('\n') && range.end == end {
+            return false;
+        }
+        let mut candidate = original.to_owned();
+        candidate.replace_range(range.start - start..range.end - start, replacement);
+        // Keep both boundaries intact. Alphabetic line starts exclude list
+        // markers, setext headings, fences, definitions and blank lines.
+        let independent = |text: &str| {
+            !text.is_empty()
+                && !text.contains('\r')
+                && text
+                    .lines()
+                    .all(|line| line.starts_with(char::is_alphabetic))
+        };
+        if original.ends_with('\n') != candidate.ends_with('\n')
+            || !independent(original)
+            || !independent(&candidate)
+            || (candidate.contains('[') && self.source.contains("]:"))
+        {
+            return false;
+        }
+        let mut parsed = Self::parse(candidate);
+        if parsed.blocks.len() != 1
+            || parsed.blocks[0].kind != Kind::Paragraph
+            || parsed.blocks[0].source != (0..parsed.source.len())
+        {
+            return false;
+        }
+        shift_blocks(&mut parsed.blocks, 0, start);
+        self.source.replace_range(range.clone(), replacement);
+        self.blocks[index] = parsed.blocks.pop().unwrap();
+        shift_blocks(
+            &mut self.blocks[index + 1..],
+            range.len(),
+            replacement.len(),
+        );
         true
     }
     pub fn headings(&self) -> impl Iterator<Item = (usize, &Block)> {
@@ -362,9 +420,63 @@ impl Document {
     }
 }
 
+fn shift_blocks(rest: &mut [Block], removed: usize, inserted: usize) {
+    if removed == inserted {
+        return;
+    }
+    let advance = |range: &mut Range<usize>| {
+        range.start = range.start - removed + inserted;
+        range.end = range.end - removed + inserted;
+    };
+    for block in rest {
+        advance(&mut block.source);
+        if let Kind::Table { cells, .. } = &mut block.kind {
+            for cell in cells {
+                advance(&mut cell.source);
+            }
+        }
+        for span in &mut block.spans {
+            advance(&mut span.source);
+        }
+        for inline in &mut block.inline {
+            advance(&mut inline.source);
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn isolated_edits_match_complete_parse_and_preserve_distant_cells() {
+        for paragraph in ["Alpha **word**.", "Alpha [link](#section).", "Alpha தமிழில்"]
+        {
+            let mut document = Document::parse(format!(
+                "# Title\n\n{paragraph}\n\n| title |\n| --- |\n| **cell** |\n"
+            ));
+            let at = document.blocks[1].source.start + 2;
+            for insert in ["*", "\n", "_", "😊", "~~"] {
+                assert!(
+                    document.edit_paragraph(1, at..at, insert),
+                    "{paragraph:?} {insert:?}"
+                );
+                assert_eq!(document, Document::parse(document.source()));
+                assert!(document.edit_paragraph(1, at..at + insert.len(), ""));
+                assert_eq!(document, Document::parse(document.source()));
+            }
+        }
+        for (text, insert) in [
+            ("Alpha", "\n\n"),
+            ("Alpha", "\n# "),
+            ("Alpha [ref]\n\n[ref]: /url", "*"),
+            ("Alpha", "\n- item "),
+        ] {
+            let mut document = Document::parse(text);
+            let before = document.clone();
+            assert!(!document.edit_paragraph(0, 2..2, insert));
+            assert_eq!(document, before);
+        }
+    }
+
     #[test]
     fn incremental_prose_matches_full_parse_and_rejects_delimiter_changes() {
         let mut document = Document::parse(
@@ -381,6 +493,31 @@ mod tests {
         }
         for text in ["*", "\n", "]", "<html>", "1. "] {
             assert!(!document.edit_prose(0, 1..1, text));
+        }
+    }
+    #[test]
+    fn paragraph_start_edits_preserve_syntax_and_later_offsets() {
+        let prefix = "# Intro\n\n";
+        let mut document = Document::parse(format!(
+            "{prefix}A paragraph with **formatting**.\n\n[link](here)"
+        ));
+        let start = prefix.len();
+        for (remove, insert) in [(0, "λ"), ("λ".len(), ""), (1, "Word")] {
+            assert!(document.edit_prose(1, start..start + remove, insert));
+            assert_eq!(document, Document::parse(document.source()));
+        }
+        for source in [
+            "A # title",
+            "A - item",
+            "A    code",
+            "A 1. item",
+            "A > quote",
+        ] {
+            let mut document = Document::parse(source);
+            for (range, text) in [(0..1, ""), (0..0, " "), (0..2, "# ")] {
+                assert!(!document.edit_prose(0, range, text));
+                assert_eq!(document.source(), source);
+            }
         }
     }
     #[test]

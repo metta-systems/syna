@@ -1,4 +1,6 @@
 //! Vello rendering into a persistent RGBA8 image with optional window output.
+mod allocation;
+pub use allocation::WindowAllocation;
 use std::{collections::BTreeMap, sync::Arc};
 use syna_render::{Retirement, color};
 use syna_scene::{Layer, Paint, Rect, Scene};
@@ -257,6 +259,15 @@ impl Gpu {
             PresentMode::AutoVsync,
         ))
         .map_err(message)?;
+        // Metal uses one more drawable than the requested frame latency.
+        // Two drawables save a queued refresh in the 120 Hz scroll replay.
+        #[cfg(target_os = "macos")]
+        let surface = {
+            let mut surface = surface;
+            surface.config.desired_maximum_frame_latency = 1;
+            context.configure_surface(&surface);
+            surface
+        };
         Self::new(context, Some(surface), width, height)
     }
     fn new(
@@ -430,7 +441,11 @@ impl Gpu {
                     );
                     frame = Some(output);
                 }
-                CurrentSurfaceTexture::Occluded | CurrentSurfaceTexture::Timeout => {}
+                reason @ (CurrentSurfaceTexture::Occluded | CurrentSurfaceTexture::Timeout) => {
+                    if self.trace_present {
+                        eprintln!("skipped,{},{reason:?}", scene.epoch);
+                    }
+                }
                 _ => return Err("surface acquisition failed".into()),
             }
         }
@@ -452,9 +467,13 @@ impl Gpu {
             }
             self.frames.present(epoch);
         }
+        let waiting = self.trace_present.then(std::time::Instant::now);
         device
             .poll(PollType::wait_indefinitely())
             .map_err(message)?;
+        if let Some(waiting) = waiting {
+            eprintln!("wait,{},{}", scene.epoch, waiting.elapsed().as_nanos());
+        }
         self.frames.gpu_done(epoch);
         // wgpu owns swapchain lifetimes. Simulate a separate release one frame late.
         self.frames.release(epoch - 1);
@@ -515,9 +534,11 @@ mod tests {
     use super::*;
     use syna_scene::{Ids, Op, Size, Transaction, Visual};
 
-    fn pair(scene: &mut Scene, step: u64) -> Vec<Rect> {
+    fn pair(scene: &mut Scene, step: u64, side: u16) -> (Vec<Rect>, std::sync::Weak<[u8]>) {
         let mut ids = Ids::default();
-        let pixels: Arc<[u8]> = [step as u8, 30, 50, 255].into();
+        let pixels: Arc<[u8]> = [step as u8, 30, 50, 255]
+            .repeat(usize::from(side).pow(2))
+            .into();
         let ops = (0..2)
             .map(|index| {
                 let bounds = Rect {
@@ -536,8 +557,8 @@ mod tests {
                     translation: [0.; 2],
                     color: 0xffffffff,
                     paint: Paint::Image {
-                        width: 1,
-                        height: 1,
+                        width: side,
+                        height: side,
                         pixels: pixels.clone(),
                     },
                 };
@@ -549,21 +570,35 @@ mod tests {
                 }
             })
             .collect();
-        scene
+        let damage = scene
             .apply(&Transaction {
                 base: Some(step - 1),
                 epoch: step,
                 ops,
             })
-            .unwrap()
+            .unwrap();
+        (damage, Arc::downgrade(&pixels))
     }
+
+    #[test]
+    fn cpu_frame_releases_replaced_image_data() {
+        let mut scene = Scene::default();
+        let (_, previous) = pair(&mut scene, 1, 1);
+        let frame = syna_render::cpu_frame(&scene, 16, 8);
+        let (_, current) = pair(&mut scene, 2, 1);
+        assert!(previous.upgrade().is_none());
+        assert_eq!(frame.data_as_u8_slice()[0], 1);
+        drop(scene);
+        assert!(current.upgrade().is_none());
+    }
+
     #[test]
     fn one_upload_identity_per_shared_revision() {
         let mut resources = Resources::default();
         let mut scene = Scene::default();
         let target = PixelRect::new(0., 0., 16., 8.);
         for step in 1..=64 {
-            pair(&mut scene, step);
+            let _ = pair(&mut scene, step, 1);
             encode(&mut resources, &scene, 1., None, target);
             encode(
                 &mut resources,
@@ -579,11 +614,47 @@ mod tests {
 
     #[test]
     #[ignore = "requires a GPU"]
+    fn padded_damage_matches_exact_draw_after_shrink_and_expansion() {
+        let mut gpu = Gpu::offscreen(64, 32).unwrap();
+        let mut scene = Scene::default();
+        for (index, scale) in [1., 1.5, 2.].into_iter().enumerate() {
+            gpu.resize(64, 32);
+            let mut captures = Vec::new();
+            for (step, width) in [16, 7, 15].into_iter().enumerate() {
+                let (damage, _) = pair(&mut scene, (index * 3 + step + 1) as u64, 1);
+                gpu.draw_scaled(&scene, Some(&damage), scale).unwrap();
+                let width = (width as f32 * scale) as u32;
+                let height = (8. * scale) as u32;
+                let visible: Vec<_> = gpu
+                    .readback()
+                    .unwrap()
+                    .as_chunks::<{ 64 * 4 }>()
+                    .0
+                    .iter()
+                    .take(height as usize)
+                    .flat_map(|row| row[..width as usize * 4].iter().copied())
+                    .collect();
+                captures.push((scene.clone(), width, height, visible));
+            }
+            for (snapshot, width, height, visible) in captures {
+                gpu.resize(width, height);
+                gpu.draw_scaled(&snapshot, None, scale).unwrap();
+                assert_eq!(visible, gpu.readback().unwrap());
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a GPU"]
     fn repeated_image_replacement_matches_full_gpu_draws() {
         let mut gpu = Gpu::offscreen(16, 8).unwrap();
         let mut scene = Scene::default();
+        let mut revisions = Vec::new();
+        let mut peak = 0;
         for step in 1..=32 {
-            let damage = pair(&mut scene, step);
+            // Exceed the initial Vello atlas so stale revisions face eviction.
+            let (damage, current) = pair(&mut scene, step, 256);
+            revisions.push(current);
             let retired = gpu.draw(&scene, Some(&damage)).unwrap();
             assert_eq!(retired, Some(step - 1));
             let pixels = gpu.readback().unwrap();
@@ -592,6 +663,23 @@ mod tests {
             gpu.draw(&scene, None).unwrap();
             assert_eq!(pixels, gpu.readback().unwrap());
             assert_eq!(gpu.resources.uploads, step as usize);
+            assert_eq!(gpu.resources.blobs.len(), 1);
+            peak = peak.max(
+                revisions
+                    .iter()
+                    .filter(|image| image.strong_count() > 0)
+                    .count(),
+            );
         }
+        // Retirement releases scene references. The renderer can retain atlas entries.
+        drop(scene);
+        let retained = revisions
+            .iter()
+            .filter(|image| image.strong_count() > 0)
+            .count();
+        println!("image revisions peak={peak} retained={retained}");
+        assert!(retained < revisions.len());
+        drop(gpu);
+        assert!(revisions.iter().all(|image| image.strong_count() == 0));
     }
 }

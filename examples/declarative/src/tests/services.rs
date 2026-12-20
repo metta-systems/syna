@@ -93,7 +93,7 @@ fn check(document: Document) {
         let mut window = Window::default();
         compose(&screen, &ui, &mut window);
         let editor = window.focus();
-        let run = window.nodes[&editor].children[0];
+        let run = window.nodes[&editor].child(0).unwrap();
         let selection = window
             .request(
                 &ui.world,
@@ -387,11 +387,19 @@ fn layout_pass_cost() {
                         );
                     }
                     let mut frame = Frame::new(Duration::from_micros(8333 * step), false);
+                    screen.update(&mut ui, &mut frame).unwrap();
+                    if preallocated {
+                        // The normal tick reads last frame's field slot. Deliver the
+                        // known width after that tick so it cannot be overwritten.
+                        screen
+                            .field(&["find"])
+                            .unwrap()
+                            .update(&mut ui, Size { width, height: 42. });
+                    }
                     let stats = if mode == "isolated" {
                         // Time the two stages separately on a replay. Discard the
                         // frame stats here, since this run never extracts a scene.
                         let now = frame.now;
-                        screen.update(&mut ui, &mut frame).unwrap();
                         ui.update_frame_with_layout(viewport, frame, |ui| {
                             let before = Instant::now();
                             assert!(screen.after_layout(ui)?);
@@ -405,7 +413,8 @@ fn layout_pass_cost() {
                         })
                         .unwrap()
                     } else {
-                        screen.update_frame(&mut ui, viewport, frame).unwrap()
+                        ui.update_frame_with_layout(viewport, frame, |ui| screen.after_layout(ui))
+                            .unwrap()
                     };
                     let elapsed = start.elapsed().as_nanos();
                     assert_eq!(
@@ -426,7 +435,7 @@ fn layout_pass_cost() {
                     layout.sort_unstable();
                     println!(
                         "isolated {paragraphs} {case} delivery p50 {} p95 {} layout p50 {} p95 {}",
-                        delivery[50], delivery[95], layout[50], layout[95]
+                        delivery[49], delivery[94], layout[49], layout[94]
                     );
                     continue;
                 }
@@ -439,9 +448,10 @@ fn layout_pass_cost() {
                     }
                 );
                 println!(
-                    "passes {paragraphs} {case} preallocated {preallocated} extra {extra} p50 {} p95 {} max {} over {}",
-                    times[50],
-                    times[95],
+                    "passes {paragraphs} {case} preallocated {preallocated} extra {extra} p50 {} p95 {} p99 {} max {} over {}",
+                    times[49],
+                    times[94],
+                    times[98],
                     times[99],
                     times.iter().filter(|&&n| n > 8_333_333).count()
                 );
@@ -520,5 +530,38 @@ fn allocation_pass_never_advances_component_time_twice() {
             assert_eq!(probe.ticks, index + 1);
             assert_eq!(probe.slot.unwrap().size.width, width);
         }
+    }
+}
+
+#[cfg(feature = "runtime")]
+#[test]
+fn direct_document_text_is_only_observed_when_an_expression_reads_it() {
+    for mixed in [false, true] {
+        let (mut ui, _, _, _) = setup();
+        let parent = ui.container(Stack::default());
+        let (mut registry, show) = mount_registry(&mut ui);
+        let source = ui.world.signal(String::from("Field notes"));
+        registry.input("source", Binding::Text(source));
+        let mut markup =
+            include_str!("../../ui/services.syna").replace("\"Field notes\"", "source");
+        if mixed {
+            markup = markup.replace("if show", r#"if source == "Field notes""#);
+        }
+        let mut screen = std::sync::Arc::new(registry)
+            .mount(&mut ui, parent, &parse(&markup))
+            .unwrap();
+        let handle = screen.export::<MarkdownView>("document").unwrap();
+        assert_eq!(screen.instance_mut(handle).unwrap().source(), "Field notes");
+        ui.world.set_signal(source, "changed".to_owned()).unwrap();
+        screen.flush(&mut ui).unwrap();
+        assert_eq!(screen.field(&["find"]).is_some(), !mixed);
+        if !mixed {
+            assert_eq!(screen.flush_stats().changed, 0);
+            ui.world.set_signal(show, false).unwrap();
+            screen.flush(&mut ui).unwrap();
+            assert!(screen.field(&["find"]).is_none());
+        }
+        let handle = screen.export::<MarkdownView>("document").unwrap();
+        assert_eq!(screen.instance_mut(handle).unwrap().source(), "Field notes");
     }
 }

@@ -333,30 +333,40 @@ impl Chat {
             height: (size.height - HEADER).max(0.),
             ..size
         };
-        let width = (size.width - 90.).max(1.);
-        let heights =
-            MESSAGES.map(|(_, text, _)| self.measure.paragraph(text, 16., 1., width).size.height);
-        let overrides = &self.overrides;
-        let row_height = |key: u64| {
-            let text_height = match overrides.get(&key) {
-                Some(text) => self.measure.paragraph(text, 16., 1., width).size.height,
-                None => heights[key as usize % heights.len()],
-            };
-            height(key, size.width, text_height)
-        };
-        let mut row_height = row_height;
-        self.list.resize(viewport, &mut row_height);
-        if self.size == Size::default() {
-            self.list
-                .replace((0..self.count as u64).map(|key| (key, row_height(key))));
-        }
+        let first = self.size == Size::default();
+        let width_changed = self.size.width != size.width;
         self.size = size;
-        if let Some(session) = &mut self.session {
+        if first {
+            self.list
+                .replace((0..self.count as u64).map(|key| (key, height(key, size.width, 20.))));
+            self.list.invalidate_heights();
+        }
+        self.list.resize_window(viewport, ListAnchor::FollowEnd);
+        if width_changed && let Some(session) = &mut self.session {
             session
                 .field
-                .reflow(&mut self.ui, 16., self.size.width - 90.);
+                .reflow(&mut self.ui, 16., (size.width - 90.).max(1.));
+            self.refresh_edit(false);
         }
-        self.refresh_edit(false);
+        self.measure_rows(None);
+    }
+
+    fn measure_rows(&mut self, now: Option<Duration>) {
+        let width = self.size.width;
+        let mut measure = |key| {
+            let text = self
+                .overrides
+                .get(&key)
+                .map_or_else(|| message(key).1, String::as_str);
+            let paragraph = self.measure.paragraph(text, 16., 1., (width - 90.).max(1.));
+            height(key, width, paragraph.size.height)
+        };
+        // Use existing avatar ticks for offscreen work. A static chat doesn't
+        // need to wake up just to refine estimates for distant messages.
+        if let Some(now) = now {
+            self.list.refine(now, 8, &mut measure);
+        }
+        self.list.measure_window(2, measure);
     }
     pub fn window_focus(&mut self, focused: bool, at: Duration) {
         if !focused && let Some(session) = &mut self.session {
@@ -455,6 +465,7 @@ impl Chat {
             .world
             .set_signal(selection, self.list.selected())
             .unwrap();
+        self.measure_rows(Some(now));
         self.list.reconcile(&mut self.ui, |ui, key| {
             let row = mount(ui, key, &self.images, selection, now);
             if let Some(text) = self.overrides.get(&key) {

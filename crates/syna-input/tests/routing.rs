@@ -582,3 +582,58 @@ fn affine_local_coordinates_exact_clips_and_singular_capture_recovery() {
     fixture.commit();
     assert_eq!(fixture.send(pointer(1, 33., Move)).target, Some(leaf));
 }
+
+#[test]
+fn partial_commits_preserve_hit_order_across_moves_overlays_and_skipped_updates() {
+    let mut fixture = Fixture::default();
+    let parent = fixture.world.spawn();
+    let child = fixture.control();
+    let sibling = fixture.control();
+    fixture
+        .world
+        .set(parent, PaintStyle::TRANSLATION, [20., 0.])
+        .unwrap();
+    for _ in 0..500 {
+        fixture.world.spawn();
+    }
+    fixture.commit();
+    fixture.world.attach(parent, child).unwrap();
+    fixture.commit();
+    assert_eq!(fixture.input.commit_visits(), 1);
+    assert_eq!(fixture.input.placement(child).unwrap().bounds.x, 20.);
+    fixture.world.reparent(sibling, None, Some(parent)).unwrap();
+    fixture.commit();
+    assert_eq!(fixture.input.commit_visits(), 3);
+    assert_eq!(fixture.send(pointer(0, 30., Move)).target, Some(child));
+    assert_eq!(fixture.send(pointer(0, 10., Move)).target, Some(sibling));
+
+    fixture
+        .world
+        .set(child, syna_core::LayoutStyle::OVERLAY, rect(40.))
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.send(pointer(0, 10., Move)).target, Some(child));
+    fixture
+        .world
+        .clear(child, syna_core::LayoutStyle::OVERLAY)
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.send(pointer(0, 10., Move)).target, Some(sibling));
+
+    fixture
+        .world
+        .set(parent, PaintStyle::TRANSLATION, [50., 0.])
+        .unwrap();
+    fixture
+        .layout
+        .update(&mut fixture.world, rect(100.), Duration::ZERO)
+        .unwrap();
+    fixture
+        .world
+        .set(sibling, PaintStyle::CLIP, rect(5.))
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.input.commit_visits(), 503);
+    assert_eq!(fixture.send(pointer(0, 30., Move)).target, None);
+    assert_eq!(fixture.send(pointer(0, 60., Move)).target, Some(child));
+}

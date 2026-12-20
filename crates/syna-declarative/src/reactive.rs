@@ -227,6 +227,9 @@ type Guards = Vec<(Signal<Expr>, bool)>;
 type Rows = Rc<Vec<Rc<Fields>>>;
 #[derive(Default)]
 pub(super) struct Program {
+    // Only the signal handle reaches these custom components. Keep the payload
+    // out of expression snapshots and the per-frame equality check.
+    pub direct_text: std::collections::BTreeSet<String>,
     branches: BTreeMap<String, Vec<Guards>>,
     slices: BTreeMap<String, Signal<Rows>>,
     pub plan: Option<compile::Plan>,
@@ -277,6 +280,42 @@ impl Program {
             model: model.clone(),
             ..Self::default()
         };
+        fn classify<C>(
+            node: &Node,
+            registry: &Registry<C>,
+            used: &mut std::collections::BTreeSet<String>,
+            evaluated: &mut std::collections::BTreeSet<String>,
+        ) {
+            for property in &node.properties {
+                if let Expr::Reference(name) = &property.value
+                    && matches!(registry.inputs.get(name), Some(Input::Text(_)))
+                    && let Some(component) = registry.components.get(&node.name)
+                    && matches!(component.renderer, Renderer::Custom(_))
+                    && component
+                        .descriptor
+                        .inputs
+                        .get(property.name.as_str())
+                        .is_some_and(|field| field.kind == Type::Text)
+                {
+                    used.insert(name.clone());
+                } else {
+                    references(&property.value, &mut |name| {
+                        evaluated.insert(name.into());
+                    });
+                }
+            }
+            for child in &node.children {
+                classify(child, registry, used, evaluated);
+            }
+        }
+        let mut evaluated = std::collections::BTreeSet::new();
+        classify(
+            &document.root,
+            registry,
+            &mut program.direct_text,
+            &mut evaluated,
+        );
+        program.direct_text.retain(|name| !evaluated.contains(name));
         for (name, collection) in &registry.collections {
             let order = collection
                 .order(ui)
@@ -393,6 +432,9 @@ impl Program {
             );
         }
         for (name, &input) in &registry.inputs {
+            if self.direct_text.contains(name) {
+                continue;
+            }
             sources.insert(
                 name.clone(),
                 Rc::new(move |context| match input {

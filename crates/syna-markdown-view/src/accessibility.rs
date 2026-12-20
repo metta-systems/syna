@@ -68,7 +68,7 @@ impl MarkdownView {
         self.reading_focus.is_some()
     }
     pub fn focus_heading(&mut self, index: usize) {
-        let Some(&(block, _)) = self.headings().get(index) else {
+        let Some(&block) = self.heading_blocks().get(index) else {
             return;
         };
         self.jump(index);
@@ -86,7 +86,7 @@ impl MarkdownView {
 
     fn table_size(&self, key: u64) -> Option<(usize, usize)> {
         let blocks = &self.document().blocks;
-        let index = (0..blocks.len()).find(|&index| self.key(index) == key)?;
+        let index = *self.indices.get(&key)?;
         match &blocks[index].kind {
             Kind::Table { alignments, cells } => Some((alignments.len(), cells.len())),
             _ => None,
@@ -216,25 +216,33 @@ impl MarkdownView {
         self.build_accessibility(ui, Some(window))
     }
     fn build_accessibility(&self, ui: &Ui, window: Option<&Window>) -> Subtree {
-        // The editor has one child per source line. A structural edit changes
-        // its revision. In reading mode each new projection owns a new revision.
-        let revision = if self.editing() {
-            let breaks = self
-                .document()
-                .source()
-                .bytes()
-                .filter(|&byte| byte == b'\n')
-                .count();
-            Some(((breaks as u64) << 1) | 1)
+        let editing = self.editing();
+        let list = self.list().semantics(|_| String::new());
+        let start = list.items.first().map_or(0, |item| item.index);
+        let visible = start..start + list.items.len();
+        let policy = window.map_or_else(Materialization::default, |window| window.materialization);
+        let mut provider = LazyProvider::new(self.document.blocks.len(), visible.clone(), policy);
+        if let Some(focus) = self.reading_focus {
+            let key = cell_position(focus).map_or((focus.0 ^ STATIC) as u64, |(key, _)| key);
+            if let Some(&index) = self.indices.get(&key) {
+                provider.pin(index);
+            }
+        }
+        if let Some(link) = self.focused_link() {
+            provider.pin(super::projection::active(&self.document, link.start));
+        }
+        let virtualized = !provider.is_complete();
+        let revision = if editing || virtualized || self.focused_link().is_some() {
+            None
         } else {
-            self.focused_link()
-                .is_none()
-                .then_some(self.semantic_revision << 1)
+            Some(self.semantic_revision << 1)
         };
         let retained =
             window.filter(|window| revision.is_some() && window.revision(self.root()) == revision);
         let mut nodes = Vec::new();
-        let editing = self.editing();
+        if !editing && !virtualized && retained.is_none() {
+            nodes.reserve_exact(self.document.blocks.len() * 2 + self.heading_blocks().len() + 1);
+        }
         let document_id = self.document_id();
         let mut focus = document_id;
         let mut document = Node::new(if editing {
@@ -251,7 +259,6 @@ impl MarkdownView {
         } else {
             syna::tr!("Markdown document")
         }));
-        let list = self.list().semantics(|_| String::new());
         let placement = ui.input().placement(self.root());
         document.bounds = ui.accessible_bounds(self.root());
         document.actions.extend([
@@ -268,20 +275,12 @@ impl MarkdownView {
             Some(geometry.project(item.bounds).clipped_to(geometry.clip))
         };
         if editing {
-            let previous = retained.and_then(|window| {
-                window.nodes[&window.id(self.root(), EDITOR)?]
-                    .value
-                    .as_deref()
-            });
-            self.editor_text(&mut document, &mut nodes, bounds, previous);
+            self.editor_text(&mut document, visible, bounds);
         } else {
-            let range = if retained.is_some() {
-                let start = list.items.first().map_or(0, |item| item.index);
-                start..start + list.items.len()
-            } else {
-                0..self.document().blocks.len()
-            };
-            focus = self.reading_text(&mut document, &mut nodes, bounds, ui, range);
+            if retained.is_some() {
+                provider = LazyProvider::visible(self.document.blocks.len(), visible);
+            }
+            focus = self.reading_text(&mut document, &mut nodes, bounds, ui, provider, virtualized);
             // The retained selection can span nodes outside the viewport.
             if retained.is_some() {
                 document.selection = None;
@@ -305,52 +304,33 @@ impl MarkdownView {
     fn editor_text(
         &self,
         document: &mut Node,
-        nodes: &mut Vec<(NodeId, Node)>,
+        visible: core::ops::Range<usize>,
         bounds: impl Fn(usize) -> Option<Rect>,
-        previous: Option<&str>,
     ) {
-        let blocks = &self.document().blocks;
-        let (start, end) = self.display_selection();
-        // The rendered projection changes as syntax is revealed. Keep AX offsets
-        // stable in the editable source, including pending IME text.
-        let source = self.document().source();
-        document.set_value(source);
-        document.add_action(Action::ReplaceSelectedText);
-        let mut endpoints = [TextPosition {
-            node: NodeId(LINE),
-            character_index: 0,
-        }; 2];
-        let mut previous_lines = previous.map(source_lines);
-        let mut block = 0;
-        for (index, (offset, line)) in source_lines(source).enumerate() {
-            let id = NodeId(LINE | index as u128);
-            while block + 1 < blocks.len() && blocks[block + 1].source.start <= offset {
-                block += 1;
-            }
-            let rect = bounds(block);
-            let unchanged = previous_lines
-                .as_mut()
-                .and_then(Iterator::next)
-                .is_some_and(|(_, old)| old == line);
-            if !unchanged || rect.is_some() {
-                let mut run = Node::text_run(line);
-                run.bounds = rect;
-                nodes.push((id, run));
-            }
-            for (endpoint, position) in endpoints.iter_mut().zip([start, end]) {
-                if (offset..=offset + line.len()).contains(&position.byte) {
-                    *endpoint = TextPosition {
-                        node: id,
-                        character_index: character_count(&line[..position.byte - offset]),
-                    };
+        let blocks = &self.document.blocks;
+        let mut lines = LazyLines::new(self.document.source().to_owned(), NodeId(LINE));
+        for index in visible {
+            if let Some(rect) = bounds(index) {
+                let first = if index == 0 {
+                    0
+                } else {
+                    lines.line_index(blocks[index].source.start)
+                };
+                let end = blocks
+                    .get(index + 1)
+                    .map_or(lines.count(), |next| lines.line_index(next.source.start));
+                for line in first..end {
+                    lines.set_bounds(line, rect);
                 }
             }
-            if previous.is_none() {
-                document.push_child(id);
-            }
         }
-        let [anchor, focus] = endpoints;
-        document.selection = Some(TextSelection { anchor, focus });
+        let (anchor, focus) = self.display_selection();
+        document.add_action(Action::ReplaceSelectedText);
+        document.selection = Some(TextSelection {
+            anchor: lines.position(anchor.byte),
+            focus: lines.position(focus.byte),
+        });
+        document.lines = Some(Box::new(lines));
     }
 
     fn reading_text(
@@ -359,14 +339,14 @@ impl MarkdownView {
         nodes: &mut Vec<(NodeId, Node)>,
         bounds: impl Fn(usize) -> Option<Rect>,
         ui: &Ui,
-        range: core::ops::Range<usize>,
+        provider: LazyProvider,
+        virtualized: bool,
     ) -> NodeId {
         let blocks = &self.document().blocks;
         let (start, end) = self.display_selection();
         let mut focus = DOCUMENT;
         let mut endpoints = [None, None];
-        for index in range {
-            let block = &blocks[index];
+        for (index, block) in provider.materialize(|index| (index, &blocks[index])) {
             let key = self.key(index);
             let mut node = Node::new(match block.kind {
                 Kind::Heading(_) => Role::Heading,
@@ -380,11 +360,13 @@ impl MarkdownView {
                 node.level = Some(level as usize);
             }
             let run_id = NodeId(RUN | u128::from(key));
-            let mut text = block.text.clone();
+            let mut text = String::with_capacity(block.text.len() + 1);
+            text.push_str(&block.text);
             if index + 1 < blocks.len() && !text.ends_with('\n') {
                 text.push('\n');
             }
-            let mut run = Node::text_run(&text);
+            let mut run = Node::new(Role::TextRun);
+            run.set_value(text);
             let (anchor, caret) = self.selection_in(index);
             for (endpoint, (position, local)) in
                 endpoints.iter_mut().zip([(start, anchor), (end, caret)])
@@ -494,14 +476,29 @@ impl MarkdownView {
                 if self.reading_focus == Some(label_id) {
                     focus = label_id;
                 }
-                label.push_child(run_id);
+                if virtualized {
+                    label.position = Some(index);
+                    label.total = Some(blocks.len());
+                }
+                label.children = vec![run_id];
                 if let Some(rect) = bounds(index) {
                     node.set_bounds(rect);
                     label.set_bounds(rect);
                     run.set_bounds(rect);
                 }
-                node.push_child(label_id);
                 nodes.extend([(run_id, run), (label_id, label)]);
+                // A plain paragraph already has a focusable static text node.
+                // Keep grouping for links, tables and semantic block roles.
+                if node.role == Role::GenericContainer
+                    && !block
+                        .inline
+                        .iter()
+                        .any(|span| matches!(span.kind, InlineKind::Link(_)))
+                {
+                    document.push_child(label_id);
+                    continue;
+                }
+                node.push_child(label_id);
             }
             for (inline_index, inline) in block.inline.iter().enumerate() {
                 if let InlineKind::Link(destination) = &inline.kind {
@@ -540,8 +537,8 @@ impl MarkdownView {
             let (offset, line) = source_lines(document.source()).nth(index)?;
             return Some(Caret::at(offset + byte(line)?));
         }
-        let index = (0..document.blocks.len())
-            .find(|&index| NodeId(RUN | u128::from(self.key(index))) == position.node)?;
+        let key = u64::try_from(position.node.0 ^ RUN).ok()?;
+        let index = *self.indices.get(&key)?;
         let text = &document.blocks[index].text;
         if let Some(offset) = byte(text) {
             self.position(index, offset)

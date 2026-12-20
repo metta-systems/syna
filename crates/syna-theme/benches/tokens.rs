@@ -74,8 +74,14 @@ fn preset(count: usize) {
     }
     samples.sort_unstable();
     println!(
-        "full palette {count} p50 {:?} p95 {:?} p99 {:?}",
-        samples[49], samples[94], samples[98]
+        "full palette {count} p50 {:?} p95 {:?} p99 {:?} over {}",
+        samples[49],
+        samples[94],
+        samples[98],
+        samples
+            .iter()
+            .filter(|sample| sample.as_nanos() * 120 > 1_000_000_000)
+            .count()
     );
 }
 

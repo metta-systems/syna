@@ -154,6 +154,7 @@ impl Worker {
             let mut scene = Scene::default();
             let mut retired = 0;
             let mut assembly = Assembly::default();
+            let trace = std::env::var_os("SYNA_TRACE_PRESENT").is_some();
             let mut deadline: Option<Duration> = None;
             let mut previous: Option<Scene> = None;
             loop {
@@ -206,7 +207,9 @@ impl Worker {
                     }
                     (Vec::new(), Vec::new())
                 };
-                let sample = scene.sample(origin.elapsed());
+                let now = origin.elapsed();
+                let scheduled = deadline;
+                let sample = scene.sample(now);
                 deadline = sample.as_ref().map(|(_, next)| *next);
                 let current = sample.as_ref().map_or(&scene, |(sample, _)| sample);
                 if previous.is_some() || sample.is_some() {
@@ -227,7 +230,24 @@ impl Worker {
                     previous = sample.map(|(scene, _)| scene);
                     continue;
                 }
+                let ready = trace.then(|| origin.elapsed());
                 let result = render(current, &damage, &ops);
+                if let Some(ready) = ready {
+                    let late = if autonomous {
+                        now.saturating_sub(scheduled.unwrap())
+                    } else {
+                        Duration::ZERO
+                    };
+                    eprintln!(
+                        "worker,{},{},{},{},{},{}",
+                        scene.epoch,
+                        autonomous,
+                        now.as_nanos(),
+                        late.as_nanos(),
+                        (ready - now).as_nanos(),
+                        (origin.elapsed() - ready).as_nanos()
+                    );
+                }
                 previous = sample.map(|(scene, _)| scene);
                 match result {
                     Ok(Some(through)) if through > retired => {

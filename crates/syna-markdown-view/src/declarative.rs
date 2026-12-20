@@ -49,8 +49,8 @@ impl Instance for MarkdownView {
             outputs.signal(Self::EDITING, editing);
         }
     }
-    fn update(&mut self, ui: &mut Ui, _: &Properties, _: &mut syna::animation::Frame) {
-        self.update(ui).expect("document bindings");
+    fn update(&mut self, ui: &mut Ui, _: &Properties, frame: &mut syna::animation::Frame) {
+        self.update_at(ui, frame.now).expect("document bindings");
     }
     fn unmount(self: Box<Self>, ui: &mut Ui) {
         Self::unmount(*self, ui)

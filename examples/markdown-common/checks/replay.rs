@@ -327,62 +327,11 @@ pub fn typing(record: bool) {
     }
 }
 
-/// Block the producer after each change. Only the worker can produce samples.
+#[path = "stall.rs"]
+mod stall;
+
 pub fn gpu_stall() {
-    use core::time::Duration;
-    use std::sync::mpsc;
-    use syna::render::{Event, Worker};
-    let mut reader = Reader::new(SAMPLE.into());
-    reader.resize(Size {
-        width: 1000.,
-        height: 760.,
-    });
-    let mut gpu = Gpu::offscreen(1000, 760).unwrap();
-    let (sender, receiver) = mpsc::channel();
-    let mut worker = Worker::spawn_with_retirement(
-        2,
-        32 * 1024 * 1024,
-        || {},
-        move |scene, damage, ops| {
-            let retired = gpu.draw(scene, Some(damage))?;
-            sender
-                .send((Instant::now(), scene.epoch, ops.len()))
-                .unwrap();
-            Ok(retired)
-        },
-    );
-    let initial = reader.frame_at(worker.elapsed(), false).0.unwrap();
-    worker.offer(initial).unwrap();
-    receiver.recv_timeout(Duration::from_secs(10)).unwrap();
-    let mut intervals = Vec::new();
-    for _ in 0..6 {
-        while let Some(event) = worker.poll() {
-            if let Event::Retired { through } = event {
-                reader.extractor.retire_through(through);
-            }
-        }
-        reader.toggle();
-        let delta = reader.frame_at(worker.elapsed(), false).0.unwrap();
-        let epoch = delta.epoch;
-        worker.offer(delta).unwrap();
-        std::thread::sleep(Duration::from_millis(320));
-        let frames = receiver.try_iter().collect::<Vec<_>>();
-        assert!(frames.len() > 2 && frames.iter().all(|sample| sample.1 == epoch));
-        assert!(frames[1..].iter().all(|sample| sample.2 == 0));
-        intervals.extend(frames.windows(2).map(|pair| pair[1].0 - pair[0].0));
-    }
-    intervals.sort_unstable();
-    let count = intervals.len();
-    let late = intervals
-        .iter()
-        .filter(|&&gap| gap > Duration::from_millis(12))
-        .count();
-    println!(
-        "{count} worker intervals during six 320 ms stalls, p50 {:?} p95 {:?} p99 {:?}, {late} over 12 ms",
-        intervals[count / 2],
-        intervals[count * 95 / 100],
-        intervals[count * 99 / 100]
-    );
+    stall::run(Gpu::offscreen(1000, 760).unwrap(), |_| {}, || true, || {});
 }
 
 #[cfg(feature = "inspect")]

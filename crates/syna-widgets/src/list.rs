@@ -1,6 +1,25 @@
 //! Single-selection, variable-height lists. Keys belong to the application.
 //! Keep keys unique and do not reuse them for unrelated items.
+mod heights;
 use super::{Container, Ui};
+use core::time::Duration;
+use heights::Heights;
+use syna_layout::ViewportRevisions;
+
+/// Scroll policy for a size change. Text components map a source position or
+/// caret to a row-local pixel and the desired viewport coordinate.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum ListAnchor {
+    #[default]
+    Leading,
+    FollowEnd,
+    Point {
+        key: u64,
+        local_y: f32,
+        viewport_y: f32,
+    },
+}
+
 use alloc::collections::BTreeMap;
 use core::ops::Range;
 use syna_core::{Entity, LayoutStyle, Rect, Size};
@@ -45,7 +64,13 @@ pub struct KeyedList {
     keys: Vec<u64>,
     indices: BTreeMap<u64, usize>,
     // Accumulate in double precision so long timelines still scroll by subpixels.
-    edges: Vec<f64>,
+    edges: Heights,
+    revisions: ViewportRevisions,
+    measured: Vec<u64>,
+    cursor: usize,
+    idle_at: Option<Duration>,
+    following: bool,
+    scheduled: Option<Duration>,
     mounted: BTreeMap<u64, Entity>,
     size: Size,
     offset: f64,
@@ -60,7 +85,13 @@ impl KeyedList {
             root: ui.column(),
             keys: Vec::new(),
             indices: BTreeMap::new(),
-            edges: vec![0.],
+            edges: Heights::default(),
+            revisions: ViewportRevisions::default(),
+            measured: vec![],
+            cursor: 0,
+            idle_at: None,
+            following: false,
+            scheduled: None,
             mounted: BTreeMap::new(),
             size: Size::default(),
             offset: 0.,
@@ -76,17 +107,19 @@ impl KeyedList {
         self.pressed = None;
         self.keys.clear();
         self.indices.clear();
-        self.edges.truncate(1);
-        for (key, height) in rows {
+        self.edges.rebuild(rows.into_iter().map(|(key, height)| {
             assert!(height.is_finite() && height > 0.);
             assert!(
                 self.indices.insert(key, self.keys.len()).is_none(),
                 "duplicate list key"
             );
             self.keys.push(key);
-            self.edges
-                .push(self.edges.last().unwrap() + f64::from(height));
-        }
+            f64::from(height)
+        }));
+        self.measured.clear();
+        self.measured.resize(self.keys.len(), self.revisions.width);
+        self.cursor = self.keys.len();
+        self.idle_at = None;
         self.selected = self
             .selected
             .filter(|key| self.indices.contains_key(key))
@@ -103,26 +136,175 @@ impl KeyedList {
                 && size.height >= 0.
         );
         let anchor = self.anchor();
-        if self.size.width != size.width {
-            for (index, &key) in self.keys.iter().enumerate() {
-                let height = height(key);
-                assert!(height.is_finite() && height > 0.);
-                self.edges[index + 1] = self.edges[index] + f64::from(height);
-            }
+        let previous = self.revisions;
+        self.revisions.update(self.size, size);
+        if self.revisions.width != previous.width || self.pending_measurements() {
+            self.edges.rebuild(self.keys.iter().map(|&key| {
+                let value = height(key);
+                assert!(value.is_finite() && value > 0.);
+                f64::from(value)
+            }));
+            self.measured.fill(self.revisions.width);
+            self.cursor = self.keys.len();
+            self.idle_at = None;
         }
         self.size = size;
         self.restore(anchor);
     }
 
+    /// Previous heights remain estimates until measured at the new width.
+    /// Call measure_window before reconciling, including after scrolling.
+    pub fn resize_window(&mut self, size: Size, policy: ListAnchor) {
+        assert!(
+            size.width.is_finite()
+                && size.width >= 0.
+                && size.height.is_finite()
+                && size.height >= 0.
+        );
+        let at_end = self.max_offset() > 0. && self.offset >= self.max_offset();
+        let anchor = self.anchor();
+        self.following = policy == ListAnchor::FollowEnd;
+        let previous = self.revisions;
+        self.revisions.update(self.size, size);
+        if previous.width != self.revisions.width {
+            self.cursor = 0;
+        }
+        if previous != self.revisions {
+            self.idle_at = None;
+        }
+        self.size = size;
+        match policy {
+            ListAnchor::FollowEnd if at_end => self.offset = self.max_offset(),
+            ListAnchor::Point {
+                key,
+                local_y,
+                viewport_y,
+            } if self.indices.contains_key(&key) => {
+                self.offset = (self.edges.prefix(self.indices[&key])
+                    + f64::from(local_y - viewport_y))
+                .clamp(0., self.max_offset());
+            }
+            _ => self.restore(anchor),
+        }
+    }
+
+    /// Invalidate measurements for a changed font or scale without visiting rows.
+    pub fn invalidate_heights(&mut self) {
+        self.revisions.width += 1;
+        self.cursor = 0;
+        self.idle_at = None;
+    }
+
+    pub fn pending_measurements(&self) -> bool {
+        self.cursor < self.keys.len()
+    }
+
+    pub fn row_offset(&self, index: usize) -> f64 {
+        self.edges.prefix(index)
+    }
+
+    fn measure_one(&mut self, index: usize, height: &mut impl FnMut(u64) -> f32) {
+        if self.measured[index] != self.revisions.width {
+            let key = self.keys[index];
+            self.set_height(key, height(key));
+        }
+    }
+
+    /// Resolve visible rows and overscan to a fixed point. Shrinking estimates
+    /// can expose more rows. At most one measurement per row per revision.
+    pub fn measure_window(&mut self, overscan: usize, mut height: impl FnMut(u64) -> f32) {
+        if !self.pending_measurements() {
+            return;
+        }
+        loop {
+            let visible = self.visible();
+            if visible.is_empty() {
+                return;
+            }
+            let start = visible.start.saturating_sub(overscan);
+            let end = visible.end.saturating_add(overscan).min(self.keys.len());
+            for index in start..end {
+                self.measure_one(index, &mut height);
+            }
+            if start == 0 && end == self.keys.len() {
+                self.cursor = end;
+                self.idle_at = None;
+                return;
+            }
+            if self.visible() == visible {
+                return;
+            }
+        }
+    }
+
+    /// Bound both visits and measurements. Delay work while resizing or scrolling.
+    /// Return the next wakeup in the caller's monotonic clock.
+    pub fn refine(
+        &mut self,
+        now: Duration,
+        budget: usize,
+        mut height: impl FnMut(u64) -> f32,
+    ) -> Option<Duration> {
+        if !self.pending_measurements()
+            || budget == 0
+            || self.size.width == 0.
+            || self.size.height == 0.
+        {
+            return None;
+        }
+        let deadline = *self
+            .idle_at
+            .get_or_insert_with(|| now.saturating_add(Duration::from_millis(80)));
+        if now < deadline {
+            return Some(deadline);
+        }
+        let end = self.cursor.saturating_add(budget).min(self.keys.len());
+        while self.cursor < end {
+            self.measure_one(self.cursor, &mut height);
+            self.cursor += 1;
+        }
+        self.idle_at = self
+            .pending_measurements()
+            .then(|| now.saturating_add(Duration::from_millis(9)));
+        self.idle_at
+    }
+
+    /// Common host policy. Two extra rows on each side, then at most eight
+    /// more row visits per idle frame. Only visible rows are mounted.
+    pub fn prepare_window(
+        &mut self,
+        ui: &mut Ui,
+        now: Duration,
+        mut height: impl FnMut(&mut Ui, u64) -> f32,
+    ) {
+        self.measure_window(2, |key| height(ui, key));
+        let next = self.refine(now, 8, |key| height(ui, key));
+        // A correction near the end can move the clamped viewport.
+        self.measure_window(2, |key| height(ui, key));
+        if self.scheduled.is_some_and(|when| when <= now) {
+            self.scheduled = None;
+        }
+        if let Some(deadline) = next
+            && self.scheduled.is_none()
+        {
+            ui.layout.repaint_at(self.root.0, deadline);
+            self.scheduled = Some(deadline);
+        }
+    }
+
     fn anchor(&self) -> Option<(u64, f64)> {
         let index = self.index_at(self.offset);
-        Some((*self.keys.get(index)?, self.offset - self.edges[index]))
+        Some((
+            *self.keys.get(index)?,
+            self.offset - self.edges.prefix(index),
+        ))
     }
     fn restore(&mut self, anchor: Option<(u64, f64)>) {
         if let Some((key, delta)) = anchor
             && let Some(&index) = self.indices.get(&key)
         {
-            self.offset = (self.edges[index] + delta).min(self.edges[index + 1].next_down());
+            self.offset =
+                (self.edges.prefix(index) + delta).min(self.edges.prefix(index + 1).next_down());
         }
         self.offset = self.offset.min(self.max_offset());
     }
@@ -132,25 +314,20 @@ impl KeyedList {
     }
     /// Unclipped row origin relative to the viewport.
     pub fn row_top(&self, key: u64) -> Option<f64> {
-        Some(self.edges[*self.indices.get(&key)?] - self.offset)
+        Some(self.edges.prefix(*self.indices.get(&key)?) - self.offset)
     }
     fn max_offset(&self) -> f64 {
-        (self.edges.last().unwrap() - f64::from(self.size.height)).max(0.)
+        (self.edges.prefix(self.keys.len()) - f64::from(self.size.height)).max(0.)
     }
     fn index_at(&self, y: f64) -> usize {
-        self.edges
-            .partition_point(|edge| *edge <= y)
-            .saturating_sub(1)
+        self.edges.index_at(y)
     }
     fn visible(&self) -> Range<usize> {
         if self.size.height <= 0. || self.size.width <= 0. {
             return 0..0;
         }
-        self.index_at(self.offset)
-            ..self
-                .edges
-                .partition_point(|edge| *edge < self.offset + f64::from(self.size.height))
-                .min(self.keys.len())
+        let bottom = self.offset + f64::from(self.size.height);
+        self.index_at(self.offset)..(self.index_at(bottom.next_down()) + 1).min(self.keys.len())
     }
     pub fn selected(&self) -> Option<u64> {
         self.selected
@@ -184,7 +361,7 @@ impl KeyedList {
         for index in range.clone().rev() {
             let key = self.keys[index];
             let entity = *self.mounted.entry(key).or_insert_with(|| build(ui, key).0);
-            let height = (self.edges[index + 1] - self.edges[index]) as f32;
+            let height = (self.edges.prefix(index + 1) - self.edges.prefix(index)) as f32;
             ui.world
                 .set(entity, LayoutStyle::ROW_HEIGHT, height)
                 .unwrap();
@@ -196,7 +373,7 @@ impl KeyedList {
         let scroll = if range.is_empty() {
             0.
         } else {
-            (self.offset - self.edges[range.start]) as f32
+            (self.offset - self.edges.prefix(range.start)) as f32
         };
         ui.layout.variable_rows(self.root.0, self.size, scroll);
     }
@@ -207,15 +384,19 @@ impl KeyedList {
         let Some(&index) = self.indices.get(&key) else {
             return;
         };
-        let delta = f64::from(height) - (self.edges[index + 1] - self.edges[index]);
+        self.measured[index] = self.revisions.width;
+        let delta = f64::from(height) - (self.edges.prefix(index + 1) - self.edges.prefix(index));
         if delta == 0. {
             return;
         }
+        let follow = self.following && self.max_offset() > 0. && self.offset >= self.max_offset();
         let anchor = self.anchor();
-        for edge in &mut self.edges[index + 1..] {
-            *edge += delta
+        self.edges.add(index, delta);
+        if follow {
+            self.offset = self.max_offset();
+        } else {
+            self.restore(anchor);
         }
-        self.restore(anchor);
     }
 
     /// Keep a caret visible even in a row taller than the viewport.
@@ -223,7 +404,7 @@ impl KeyedList {
         let Some(&index) = self.indices.get(&key) else {
             return;
         };
-        let top = self.edges[index] + f64::from(top);
+        let top = self.edges.prefix(index) + f64::from(top);
         let bottom = top + f64::from(height);
         self.offset = self
             .offset
@@ -243,15 +424,15 @@ impl KeyedList {
         };
         let anchor = self.anchor();
         self.keys.remove(index);
-        let height = self.edges[index + 1] - self.edges[index];
-        self.edges.remove(index + 1);
+        self.edges.remove(index);
+        self.measured.remove(index);
+        if index < self.cursor {
+            self.cursor -= 1;
+        }
         for position in self.indices.values_mut() {
             if *position > index {
                 *position -= 1;
             }
-        }
-        for edge in &mut self.edges[index + 1..] {
-            *edge -= height;
         }
         if self.selected == Some(key) {
             self.selected = self.keys.get(index).or_else(|| self.keys.last()).copied();
@@ -303,6 +484,7 @@ impl KeyedList {
             }
             Scroll(delta) => {
                 if delta.is_finite() {
+                    self.idle_at = None;
                     self.offset = (self.offset + delta).clamp(0., self.max_offset())
                 }
                 return None;
@@ -313,9 +495,11 @@ impl KeyedList {
             Previous => current.saturating_sub(1),
             Next => current + 1,
             PageUp => self
-                .index_at((self.edges[current] - height).max(0.))
+                .index_at((self.edges.prefix(current) - height).max(0.))
                 .min(current.saturating_sub(1)),
-            PageDown => self.index_at(self.edges[current] + height).max(current + 1),
+            PageDown => self
+                .index_at(self.edges.prefix(current) + height)
+                .max(current + 1),
             Reveal(key) | Select(key) | Activate(key) => *self.indices.get(&key)?,
             ActivateSelection => current,
         }
@@ -325,10 +509,10 @@ impl KeyedList {
             self.selected = Some(key);
             self.focused = true;
         }
-        let top = self.edges[index];
+        let top = self.edges.prefix(index);
         self.offset = self
             .offset
-            .clamp((self.edges[index + 1] - height).min(top), top)
+            .clamp((self.edges.prefix(index + 1) - height).min(top), top)
             .min(self.max_offset());
         matches!(action, Activate(_) | ActivateSelection).then_some(key)
     }
@@ -345,9 +529,9 @@ impl KeyedList {
                 .visible()
                 .map(|index| {
                     let key = self.keys[index];
-                    let top = (self.edges[index] - self.offset).max(0.);
-                    let bottom =
-                        (self.edges[index + 1] - self.offset).min(f64::from(self.size.height));
+                    let top = (self.edges.prefix(index) - self.offset).max(0.);
+                    let bottom = (self.edges.prefix(index + 1) - self.offset)
+                        .min(f64::from(self.size.height));
                     ItemSemantics {
                         key,
                         index,

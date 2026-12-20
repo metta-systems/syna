@@ -120,10 +120,38 @@ struct Node {
     placement: PaintGeometry,
     visible: bool,
 }
+// Keep preorder positions out of the hot pointer scan.
+#[derive(Default)]
+struct TargetLayer {
+    positions: Vec<usize>,
+    hits: Vec<(Entity, Rect)>,
+}
+
+impl TargetLayer {
+    fn push(&mut self, index: usize, entity: Entity, region: Rect) {
+        self.positions.push(index);
+        self.hits.push((entity, region));
+    }
+
+    fn truncate(&mut self, end: usize) {
+        let count = self.positions.partition_point(|&index| index < end);
+        self.positions.truncate(count);
+        self.hits.truncate(count);
+    }
+
+    fn replace(&mut self, range: &core::ops::Range<usize>, updates: &mut Self) {
+        let start = self.positions.partition_point(|&index| index < range.start);
+        let end = self.positions.partition_point(|&index| index < range.end);
+        self.positions
+            .splice(start..end, updates.positions.drain(..));
+        self.hits.splice(start..end, updates.hits.drain(..));
+    }
+}
+
 #[derive(Default)]
 pub struct Dispatcher {
     nodes: HashMap<Entity, Node>,
-    targets: Vec<(Entity, Rect)>,
+    targets: [TargetLayer; 2],
     focus: Option<Entity>,
     scopes: Vec<(Entity, Option<Entity>)>,
     captured: HashMap<u64, Entity>,
@@ -259,58 +287,89 @@ impl Dispatcher {
             }
             return;
         }
+        let delta = self
+            .published
+            .zip(revision)
+            .filter(|((_, old), (_, new))| old == new)
+            .and_then(|((previous, _), _)| layout.geometry_changes_since(previous));
         self.published = revision;
-        self.nodes.clear();
-        self.targets.clear();
-        let mut overlays = Vec::new();
-        for visit in world.traversal().preorder() {
-            self.commit_visits += 1;
-            let entity = visit.entity;
-            let Some(relative) = layout.paint_geometry(world, entity) else {
-                continue;
-            };
-            let parent = relative
-                .parent
-                .and_then(|id| self.nodes.get(&id))
-                .map(|node| &node.placement);
-            let clip_parent = relative.parent.and_then(|ancestor| {
-                let node = self.nodes.get(&ancestor)?;
-                if node.shape.is_some()
-                    || node.placement.mapping.as_coeffs()[..4] != [1., 0., 0., 1.]
-                {
-                    Some(ancestor)
-                } else {
-                    node.clip_parent
+        let order = world.traversal().preorder();
+        if let Some(delta) = delta.filter(|delta| !delta.covers_all(order.len())) {
+            for entity in &delta.removed {
+                self.nodes.remove(entity);
+            }
+            // Keep each layer sorted by preorder. A deletion can truncate the
+            // old suffix without leaving any changed positions in the new tree.
+            for layer in &mut self.targets {
+                layer.truncate(order.len());
+            }
+            let mut updates = [TargetLayer::default(), TargetLayer::default()];
+            for range in &delta.ranges {
+                for index in range.clone() {
+                    let entity = order[index].entity;
+                    if let Some((layer, region)) = self.publish_node(world, layout, entity) {
+                        updates[layer].push(index, entity, region);
+                    }
                 }
-            });
-            let placement = relative.in_window(parent);
-            let region = placement.bounds.intersect(placement.clip);
-            self.nodes.insert(
-                entity,
-                Node {
-                    parent: world.parent(entity),
-                    shape: world
-                        .resolve(entity, syna_core::PaintStyle::SHAPE_CLIP)
-                        .map(|value| value.value),
-                    clip_parent,
-                    placement,
-                    visible: region.is_some(),
-                },
-            );
-            // Match the two paint layers while keeping logical paths for delivery.
-            if let Some(region) = region
-                && enabled(world, entity)
-            {
-                if placement.overlay {
-                    overlays.push((entity, region))
-                } else {
-                    self.targets.push((entity, region))
+                for (layer, changes) in self.targets.iter_mut().zip(&mut updates) {
+                    layer.replace(range, changes);
+                }
+            }
+        } else {
+            self.nodes.clear();
+            for layer in &mut self.targets {
+                layer.truncate(0);
+            }
+            for (index, visit) in order.iter().enumerate() {
+                if let Some((layer, region)) = self.publish_node(world, layout, visit.entity) {
+                    self.targets[layer].push(index, visit.entity, region);
                 }
             }
         }
-        self.targets.extend(overlays);
         self.reconcile(world);
         self.refresh_hover(world);
+    }
+
+    #[inline]
+    fn publish_node(
+        &mut self,
+        world: &World,
+        layout: &Layout,
+        entity: Entity,
+    ) -> Option<(usize, Rect)> {
+        self.commit_visits += 1;
+        let Some(relative) = layout.paint_geometry(world, entity) else {
+            self.nodes.remove(&entity);
+            return None;
+        };
+        let parent = relative
+            .parent
+            .and_then(|id| self.nodes.get(&id))
+            .map(|node| &node.placement);
+        let clip_parent = relative.parent.and_then(|ancestor| {
+            let node = self.nodes.get(&ancestor)?;
+            if node.shape.is_some() || node.placement.mapping.as_coeffs()[..4] != [1., 0., 0., 1.] {
+                Some(ancestor)
+            } else {
+                node.clip_parent
+            }
+        });
+        let placement = relative.in_window(parent);
+        let region = placement.bounds.intersect(placement.clip);
+        self.nodes.insert(
+            entity,
+            Node {
+                parent: world.parent(entity),
+                shape: world
+                    .resolve(entity, syna_core::PaintStyle::SHAPE_CLIP)
+                    .map(|value| value.value),
+                clip_parent,
+                placement,
+                visible: region.is_some(),
+            },
+        );
+        let region = region?;
+        enabled(world, entity).then_some((usize::from(placement.overlay), region))
     }
 
     fn reconcile(&mut self, world: &World) {
@@ -348,6 +407,7 @@ impl Dispatcher {
         let mut order = self
             .targets
             .iter()
+            .flat_map(|layer| &layer.hits)
             .map(|&(entity, _)| entity)
             .filter(|id| focusable(world, *id) && within(world, self.scope(), *id))
             .collect::<Vec<_>>();
@@ -412,17 +472,20 @@ impl Dispatcher {
         true
     }
     fn hit(&self, world: &World, point: [f32; 2], visits: &mut usize) -> Option<Entity> {
-        self.targets
-            .iter()
-            .rev()
-            .find(|(id, region)| {
-                *visits += 1;
-                contains(*region, point)
-                    && self.contains_point(*id, point)
-                    && enabled(world, *id)
-                    && within(world, self.scope(), *id)
-            })
-            .map(|&(entity, _)| entity)
+        self.targets.iter().rev().find_map(|layer| {
+            layer
+                .hits
+                .iter()
+                .rev()
+                .find(|(entity, region)| {
+                    *visits += 1;
+                    contains(*region, point)
+                        && self.contains_point(*entity, point)
+                        && enabled(world, *entity)
+                        && within(world, self.scope(), *entity)
+                })
+                .map(|&(entity, _)| entity)
+        })
     }
 
     /// The callback sees an immutable world for the whole route. Deferred

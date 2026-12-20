@@ -9,7 +9,7 @@ Reviewed 2026-12-18. `just build`, `just clippy` and all-feature Clippy passed. 
 | Phases | Evidence and disposition |
 | --- | --- |
 | 1–12, including 11.1 | Retire the host checks for storage, hierarchy, properties, scheduling, bindings, render isolation, shaping, extraction, input, controls, sizing and animation. The [window test](11.1-window-sizing.md#results) requests the minimum programmatically. |
-| 13–16 | Recovery, credit accounting, incremental publication and damage replay have regression coverage. Keep the outstanding recovery measurements, scaling costs and display timing in [resource optimization](../implementation-plan.md#35-resource-optimization). |
+| 13–16 | Recovery, credit accounting, incremental publication and damage replay have regression coverage. See recovery measurements, scaling costs and pending display timing in [resource optimization](../implementation-plan.md#35-resource-optimization). |
 | 17–19 | Keyed rows, command routing, editing and accessible actions have automated coverage. [Native interaction checks](../implementation-plan.md#native-editing-and-accessibility) remain. |
 | 20 | [Independent damage checks](20-rich-painting.md#independent-damage-verification) passed for all eight layers and the shape clip at both scales. The CPU replay runs with workspace tests. |
 | 21 | Retire overlap, affine damage, pointer mapping and transformed bounds checks. The [scrolled editor test](../../../examples/list-window/src/editing_tests.rs) also checks collapse and recovery. Native IME and speech remain open. |
@@ -70,7 +70,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [32.1. Markdown comparison](32.1-markdown-comparison.md) | Compare a separate markup application with the ECS reference |
 | [32.2. Unified declarative compilation and mounting](32.2-unified-composition.md) | [Verified](32.2-unified-composition.md#implementation-and-verification) shared mounting, typed keyed access and diagnostic recovery in both delivery modes. |
 | [32.3. Reactive expressions and component outputs](32.3-reactive-composition.md) | [Verified](32.3-reactive-composition.md#verification) responsive placement, typed outputs and row identity. Measured incremental flush and full resolution. |
-| [32.4. Component capabilities and lifecycle](32.4-component-capabilities.md) | [Verified](32.4-component-capabilities.md#verification) service discovery, disposal and slot delivery. Large-document reflow remains in phase 35. |
+| [32.4. Component capabilities and lifecycle](32.4-component-capabilities.md) | [Verified](32.4-component-capabilities.md#verification) service discovery, disposal and slot delivery. See [large-document resize results](35-resource-optimization.md#353--viewport-resize-investigation). |
 | [32.5. Portable hosting and winit integration](32.5-portable-host.md) | [Verified](32.5-portable-host.md#verification) portable replay, native presentation, recovery and inspector closure. |
 | [32.6. Markdown migration and comparison](32.6-markdown-migration.md) | [Verified](32.6-markdown-migration.md#verification) both hosts, all three reader builds, description changes and command parity. |
 | [33. Styling and motion authoring](33-styling-and-motion.md) | Typed themes, scoped motion and optional CSS/SCSS implemented. |
@@ -79,6 +79,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [34.0.1. Shared development sessions](34.0.1-shared-development.md) | Chat and both readers use the shared window lifecycle and package-specific resources. |
 | [34.1. Live assets](34.1-live-assets.md) | Shared chat images and reader font replacement verified on CPU and GPU. |
 | [34.2. Rust patches](34.2-rust-patches.md) | Experimental scalar patches and automatic rebuild with checkpoint recovery verified on macOS. |
+| [35. Resource optimization](35-resource-optimization.md) | Budgets accepted. Reader allocations, [lazy accessibility and teardown](35-resource-optimization.md#lazy-providers), [structural edits and mode switches](35-resource-optimization.md#structural-edits-and-mode-changes), [long-block resize and idle energy](35-resource-optimization.md#long-blocks-and-idle-refinement) and [global updates, recovery and packaging](35-resource-optimization.md#global-updates) measured. [Incremental publication](35-resource-optimization.md#incremental-publication) measured. Check [display paths](35-resource-optimization.md#windows-host) for 120 Hz validation. |
 
 ## Decisions
 

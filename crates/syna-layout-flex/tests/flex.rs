@@ -160,3 +160,19 @@ fn client_minimum_accounts_for_shared_shrink_and_grow_weights() {
     ]);
     assert_eq!(fixed.minimum.size, size(98., 24.));
 }
+
+#[test]
+fn fractional_padding_matches_the_precomputed_wrapping_width() {
+    let available = size(510., 420.);
+    let padding = Insets::all(available.width * 0.07);
+    let expected = padding.inner(available).width;
+    let flex = Flex {
+        padding,
+        ..Flex::default()
+    };
+    let (_, slots) = flex.solve(available, &[FlexItem::default()], |_, width| {
+        assert_eq!(width, expected);
+        Measurement::default()
+    });
+    assert_eq!(slots[0].size.width, expected);
+}

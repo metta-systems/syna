@@ -59,6 +59,14 @@ Bring the working counter, recorded inputs and reference frames from [phase 6](p
 
 **Open decisions for [ADRs](adr/README.md)** — Should Syna use the native API directly or through a future wgpu shim? Which capabilities and GPU service operations support these lifetimes? Who owns each animation and how does input recover the displayed transform?
 
+## Incremental Markdown parsing
+
+**Resume when the new editor’s pure-Rust Tree-sitter replacement is ready.** Use that engine in Syna’s Markdown editor, following [ADR 0069](adr/0069-incremental-markdown.md). Keep Ropey and pulldown-cmark in the meantime.
+
+- Follow the [tree-sitter-md input model](https://docs.rs/tree-sitter-md/latest/tree_sitter_md/struct.MarkdownParser.html). Let the parser request bytes at arbitrary offsets from a stable Ropey snapshot. Return the suffix of the containing chunk without flattening the document. Allow the parser to revisit earlier offsets.
+- Apply each edit to the previous syntax tree and reuse unaffected subtrees. Explore separate block and inline parsing. Map changed ranges to Syna’s retained blocks and preserve selection, source offsets and accessibility across edits.
+- Compare incremental results with a full parse for Unicode, incomplete syntax, nested lists, fences, tables, distant link definitions and footnotes. Repeat the [phase 35 traces](plan/35-resource-optimization.md) for latency, memory and package size.
+
 ## Markdown adapter comparison
 
 [ADR 0047](adr/0047-declarative-composition.md) makes the [ECS app](../../examples/markdown-window-ecs/) the reference. Keep it independently runnable. Add separate packages as each frontend is exercised, starting with Syna markup, then one per supported adapter including QML, Slint and [Flutter-style traits](adr/0039-flutter-adapter.md). Exercise runtime and generated Syna descriptions against the same fixtures.
