@@ -33,7 +33,13 @@ syna-theme.workspace = true
 syna-layout-absolute.workspace = true
 syna-layout-stack.workspace = true
 syna-layout-grid.workspace = true
+syna-layout-sizing.workspace = true
+syna-layout-fit.workspace = true
+syna-layout-intrinsic.workspace = true
+syna-layout-wrap.workspace = true
+syna-layout-overflow.workspace = true
 syna-layout-flex.workspace = true
+syna-layout-viewport.workspace = true
 syna-paint.workspace = true
 syna-animation.workspace = true
 syna-commands.workspace = true
@@ -53,3 +59,7 @@ syna-world.workspace = true
 syna-inspect = { workspace = true, optional = true }
 syna-a11y.workspace = true
 syna-a11y-accesskit = { workspace = true, optional = true }
+
+[dev-dependencies]
+dejavu = "2.37.0"
+syna-render.workspace = true

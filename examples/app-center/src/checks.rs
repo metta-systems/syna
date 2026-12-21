@@ -332,3 +332,215 @@ fn back_reveals_the_focused_card_after_a_covered_grid_changes_columns() {
     assert_eq!(replay.window.app.ui.input().focus(), Some(card));
     assert!(replay.window.app.tree.offset("explore-Explore").unwrap() > 0.);
 }
+
+#[test]
+fn manage_filters_reflow_without_replacing_the_search_field() {
+    let mut replay = Replay::new(1200., 720.);
+    replay.click("tab-Manage");
+    let field = replay.entity("installed-search");
+    for width in [1200., 460., 1200.] {
+        replay.resize(width, 720.);
+        assert_eq!(replay.entity("installed-search"), field);
+        let bounds = |key| {
+            replay
+                .window
+                .app
+                .ui
+                .accessible_bounds(replay.entity(key))
+                .unwrap()
+        };
+        let search = bounds("installed-search");
+        let format = bounds("format");
+        let system = bounds("system");
+        assert_eq!(format.size.height, 36.);
+        assert!(system.x + system.size.width <= width);
+        if width == 460. {
+            assert!(
+                format.y >= search.y + search.size.height,
+                "{format:?} {search:?}"
+            );
+        } else {
+            assert!(
+                format.x >= search.x + search.size.width,
+                "{format:?} {search:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn featured_banner_keeps_its_action_across_local_layout_changes() {
+    let mut replay = Replay::new(1200., 720.);
+    let discover = replay.entity("discover");
+    for width in [460., 1200.] {
+        replay.resize(width, 720.);
+        assert_eq!(replay.entity("discover"), discover);
+        let bounds = replay.window.app.ui.accessible_bounds(discover).unwrap();
+        assert!(bounds.size.width > 0. && bounds.x >= 0. && bounds.x + bounds.size.width <= width);
+    }
+    replay.click("discover");
+    assert_eq!(replay.state(section()), Section::Featured);
+}
+
+#[test]
+fn gallery_keeps_writer_and_impress_at_their_original_aspect_ratios() {
+    let mut replay = Replay::new(1100., 920.);
+    replay.click("open-libreoffice");
+    replay.advance(330);
+    for (key, ratio) in [("preview-0", 1024. / 768.), ("preview-2", 1024. / 720.)] {
+        if key == "preview-2" {
+            replay.scroll("gallery", 1600.);
+        }
+        let preview = replay.entity(key);
+        let ui = &replay.window.app.ui;
+        let image = ui.world.children(preview).next().unwrap();
+        let tile = ui.layout.allocated_slot(preview).unwrap();
+        let fitted = ui.input().placement(image).unwrap().bounds;
+        assert!((fitted.size.width / fitted.size.height - ratio).abs() < 0.001);
+        assert!((tile.size.width - fitted.size.width).abs() < 0.01);
+        assert!((fitted.y - tile.y - (tile.size.height - fitted.size.height) / 2.).abs() < 0.01);
+    }
+}
+
+#[test]
+fn details_header_clips_scrolling_actions_and_gallery_supports_drag_keys_and_access() {
+    use syna::{
+        PointerButton, PointerChange, a11y,
+        host::{Key, NamedKey},
+    };
+    let mut replay = Replay::new(1100., 580.);
+    replay.scroll("explore-Explore", 215.);
+    replay.click("open-libreoffice");
+    replay.advance(330);
+    replay.advance(200);
+    let title = replay.entity("details-title");
+    let bounds = |replay: &Replay, owner| replay.window.app.ui.accessible_bounds(owner).unwrap();
+    let expanded = bounds(&replay, title);
+    assert_eq!(expanded.size.height, 108.);
+    replay.scroll("details", 85.);
+    assert_eq!(title, replay.entity("details-title"));
+    let collapsed = bounds(&replay, title);
+    assert_eq!(collapsed.y, expanded.y);
+    assert_eq!(collapsed.size.height, 54.);
+    let action = replay.entity("channel");
+    let clipped = bounds(&replay, action);
+    assert!(clipped.y >= collapsed.y + 54.);
+    assert!(
+        !replay
+            .window
+            .app
+            .ui
+            .input()
+            .contains_point(action, [clipped.x + 10., collapsed.y + 50.])
+    );
+    let gallery = replay.entity("gallery");
+    let slot = bounds(&replay, gallery);
+    let position = [slot.x + 540., slot.y + 90.];
+    for (change, distance) in [
+        (PointerChange::Down(PointerButton::Primary), 0.),
+        (PointerChange::Move, 400.),
+        (PointerChange::Up(PointerButton::Primary), 400.),
+    ] {
+        replay.event(Event::Pointer {
+            position: [position[0] - distance, position[1]],
+            change,
+            modifiers: Default::default(),
+        });
+    }
+    assert_eq!(replay.window.app.ui.input().focus(), Some(gallery));
+    assert_eq!(replay.window.app.tree.offset("details"), Some(85.));
+    replay.advance(200);
+    assert_eq!(replay.window.app.tree.offset("gallery"), Some(660.));
+    let calc = replay.entity("preview-1");
+    assert_eq!(bounds(&replay, calc).size.width, 648.);
+    replay.resize(950., 580.);
+    assert_eq!(replay.entity("preview-1"), calc);
+    let mut access = a11y::Window::default();
+    replay.window.app.semantics(&mut access);
+    let selected = access.id(gallery, a11y::NodeId(2)).unwrap();
+    assert_eq!(access.focus(), selected);
+    assert_eq!(access.nodes[&selected].label.as_deref(), Some("Calc"));
+    assert_eq!(access.nodes[&selected].position, Some(1));
+    assert_eq!(access.nodes[&selected].total, Some(3));
+    assert_eq!(access.nodes[&selected].bounds, Some(bounds(&replay, calc)));
+    replay.window.app.ui.reduced_motion = true;
+    replay.event(Event::Key {
+        key: Key::Named(NamedKey::ArrowRight),
+        text: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    });
+    replay.window.app.semantics(&mut access);
+    assert_eq!(access.focus(), access.id(gallery, a11y::NodeId(3)).unwrap());
+    let request = access
+        .request(
+            &replay.window.app.ui.world,
+            selected,
+            a11y::Action::Click,
+            None,
+        )
+        .unwrap();
+    replay.event(Event::Access(request));
+    replay.window.app.semantics(&mut access);
+    assert_eq!(access.focus(), selected);
+    let next = replay.entity("slide-2");
+    let neighbor = bounds(&replay, next);
+    for change in [
+        PointerChange::Down(PointerButton::Primary),
+        PointerChange::Up(PointerButton::Primary),
+    ] {
+        replay.event(Event::Pointer {
+            position: [neighbor.x + neighbor.size.width / 2., neighbor.y + 20.],
+            change,
+            modifiers: Default::default(),
+        });
+    }
+    replay.window.app.semantics(&mut access);
+    assert_eq!(access.focus(), access.id(gallery, a11y::NodeId(3)).unwrap());
+}
+
+#[test]
+#[ignore = "CPU sampling, run in release mode"]
+fn profile_specialized_layouts() {
+    use std::time::Instant;
+    let mut replay = Replay::new(1100., 580.);
+    replay.scroll("explore-Explore", 215.);
+    replay.click("open-libreoffice");
+    replay.advance(330);
+    for (name, step, count) in [
+        ("flow", 0., 160),
+        ("header", 1., 240),
+        ("gallery", 10., 240),
+    ] {
+        let mut samples = Vec::new();
+        for index in 0..count {
+            let start = Instant::now();
+            if step > 0. {
+                replay.window.app.tree.scroll_by(
+                    if name == "header" {
+                        "details"
+                    } else {
+                        "gallery"
+                    },
+                    if index % 120 < 60 { step } else { -step },
+                );
+                replay.window.app.rebuild = true;
+            }
+            replay.now += Duration::from_millis(1);
+            let frame = replay
+                .window
+                .frame(replay.now, &mut MemoryClipboard::default());
+            samples.push(start.elapsed());
+            if step == 0. {
+                assert_eq!((frame.stats.measured, frame.stats.arranged), (0, 0));
+            }
+        }
+        samples.sort_unstable();
+        println!(
+            "{name} p50 {:?} p95 {:?}",
+            samples[count / 2],
+            samples[count * 95 / 100]
+        );
+    }
+}

@@ -1,0 +1,9 @@
+[package]
+name = "syna-layout-fit"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-layout.workspace = true
+syna-paint.workspace = true

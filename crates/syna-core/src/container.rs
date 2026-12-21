@@ -1,4 +1,6 @@
-pub use syna_layout::{Insets, Intrinsic, LayoutAlgorithm, Placement};
+pub use syna_layout::{
+    Arrangement, ChildQuery, Insets, Intrinsic, IntrinsicQuery, LayoutAlgorithm, Placement,
+};
 use {
     crate::{Constraints, Entity, Measurement, Rect, World},
     alloc::sync::Arc,
@@ -93,13 +95,21 @@ pub(crate) trait Erased: Any {
     fn placement(&self) -> crate::PropertyId;
     fn intrinsic(&self, world: &World, children: &[Entity], metrics: &[Intrinsic]) -> Intrinsic;
 
+    fn intrinsic_measure(
+        &self,
+        world: &World,
+        children: &[Entity],
+        request: IntrinsicQuery,
+        query: &mut dyn FnMut(usize, ChildQuery) -> Measurement,
+    ) -> Measurement;
+
     fn arrange(
         &self,
         world: &World,
         children: &[Entity],
         constraints: Constraints,
-        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
-    ) -> (Measurement, Vec<Rect>);
+        measure: &mut dyn FnMut(usize, ChildQuery) -> Measurement,
+    ) -> Arrangement;
 }
 
 impl<T: LayoutAlgorithm> Erased for T {
@@ -127,14 +137,24 @@ impl<T: LayoutAlgorithm> Erased for T {
         LayoutAlgorithm::intrinsic(self, &placements(world, children), metrics)
     }
 
+    fn intrinsic_measure(
+        &self,
+        world: &World,
+        children: &[Entity],
+        request: IntrinsicQuery,
+        query: &mut dyn FnMut(usize, ChildQuery) -> Measurement,
+    ) -> Measurement {
+        LayoutAlgorithm::intrinsic_measure(self, request, &placements(world, children), query)
+    }
+
     fn arrange(
         &self,
         world: &World,
         children: &[Entity],
         constraints: Constraints,
-        measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
-    ) -> (Measurement, Vec<Rect>) {
-        LayoutAlgorithm::arrange(self, constraints, &placements(world, children), measure)
+        measure: &mut dyn FnMut(usize, ChildQuery) -> Measurement,
+    ) -> Arrangement {
+        LayoutAlgorithm::arrange_with(self, constraints, &placements(world, children), measure)
     }
 }
 

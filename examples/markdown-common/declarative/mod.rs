@@ -129,6 +129,8 @@ pub struct Reader {
     pub smoke: bool,
     start_epoch: u64,
     dragging: bool,
+    divider: markdown_common::Divider,
+    window: Size,
     ime: bool,
     title_state: Option<(usize, bool)>,
     pub clipboard: Box<dyn Clipboard>,
@@ -216,6 +218,8 @@ impl Reader {
             smoke: false,
             start_epoch: 0,
             dragging: false,
+            divider: Default::default(),
+            window: Size::default(),
             ime: false,
             title_state: None,
             clipboard: Box::<syna::host::MemoryClipboard>::default(),
@@ -322,7 +326,21 @@ impl Reader {
     }
 
     fn style_chrome(&mut self, colors: Colors) {
-        fill(&mut self.ui, self.root.0, colors.surface);
+        let pane = self
+            .view
+            .screen
+            .typed_export::<Stack>("pane", "stack")
+            .unwrap()
+            .entity;
+        let handle = self
+            .view
+            .screen
+            .typed_export::<Absolute>("divider", "absolute")
+            .unwrap()
+            .entity;
+        fill(&mut self.ui, self.root.0, 0x343b41ff);
+        fill(&mut self.ui, pane, colors.surface);
+        fill(&mut self.ui, handle, 0x729995ff);
         fill(&mut self.ui, self.sidebar.0, behavior::panel(colors.panel));
         for (part, background, foreground) in [
             (self.button, colors.accent, colors.surface),
@@ -512,7 +530,31 @@ impl Reader {
                 .map_or(0., |slot| slot.size.height)
     }
 
-    pub fn resize(&mut self, size: Size) {
+    fn stop_drag(&mut self) {
+        self.dragging = false;
+        self.divider.cancel();
+    }
+
+    fn move_split(&mut self, x: f32) -> bool {
+        if !self.divider.drag(x) {
+            return false;
+        }
+        self.resize(self.window);
+        true
+    }
+
+    fn toggle_split(&mut self) {
+        self.stop_drag();
+        self.divider.toggle(self.window.width);
+        self.resize(self.window);
+    }
+
+    pub fn resize(&mut self, window: Size) {
+        self.window = window;
+        let size = Size {
+            width: self.divider.resize(window.width),
+            ..window
+        };
         if self.size != size {
             self.size = size;
             self.ui
@@ -757,7 +799,7 @@ impl Reader {
             .ui
             .update_frame_with_layout(
                 Rect {
-                    size: self.size,
+                    size: self.window,
                     ..Default::default()
                 },
                 frame,

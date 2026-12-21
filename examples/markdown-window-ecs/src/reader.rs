@@ -129,6 +129,7 @@ pub struct Reader {
     live: bool,
     pub ui: Ui,
     root: Container,
+    handle: Container,
     theme_button: Container,
     type_button: Container,
     dark: bool,
@@ -152,6 +153,8 @@ pub struct Reader {
     pub smoke: bool,
     start_epoch: u64,
     dragging: bool,
+    divider: markdown_common::Divider,
+    window: Size,
     ime: bool,
     title_state: Option<(usize, bool)>,
     pub clipboard: Box<dyn Clipboard>,
@@ -177,7 +180,11 @@ impl Reader {
     fn with_gender(source: String, gender: &str) -> Self {
         let mut ui = Ui::default();
         reader_fonts::install(&mut ui);
-        let root = ui.container(Stack::default());
+        let shell = ui.container(Absolute::default());
+        fill(&mut ui, shell.0, 0x343b41ff);
+        let root = shell.child(&mut ui, Stack::default());
+        let handle = shell.child(&mut ui, Stack::default());
+        fill(&mut ui, handle.0, 0x729995ff);
 
         let grid = root.child(&mut ui, columns(0.));
         let sidebar = grid.child(
@@ -273,6 +280,7 @@ impl Reader {
             presentation: Presentation::default(),
             live: false,
             root,
+            handle,
             theme_button,
             type_button,
             dark: false,
@@ -297,6 +305,8 @@ impl Reader {
             smoke: false,
             start_epoch: 0,
             dragging: false,
+            divider: Default::default(),
+            window: Size::default(),
             ime: false,
             title_state: None,
             clipboard: Box::<syna::host::MemoryClipboard>::default(),
@@ -589,7 +599,52 @@ impl Reader {
         footer_height(self.size.width)
     }
 
-    pub fn resize(&mut self, size: Size) {
+    fn stop_drag(&mut self) {
+        self.dragging = false;
+        self.divider.cancel();
+    }
+
+    fn move_split(&mut self, x: f32) -> bool {
+        if !self.divider.drag(x) {
+            return false;
+        }
+        self.resize(self.window);
+        true
+    }
+
+    fn toggle_split(&mut self) {
+        self.stop_drag();
+        self.divider.toggle(self.window.width);
+        self.resize(self.window);
+    }
+
+    pub fn resize(&mut self, window: Size) {
+        self.window = window;
+        let size = Size {
+            width: self.divider.resize(window.width),
+            ..window
+        };
+        if self.size.width != size.width {
+            for (part, left, width) in [
+                (self.root, 0., size.width),
+                (self.handle, size.width, markdown_common::Divider::THICKNESS),
+            ] {
+                self.ui
+                    .world
+                    .set(
+                        part.0,
+                        Attached::<AbsolutePlacement>::VALUE,
+                        AbsolutePlacement {
+                            left: Some(left),
+                            width: Some(width),
+                            top: Some(0.),
+                            bottom: Some(0.),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+            }
+        }
         if self.size == size {
             return;
         }
@@ -859,7 +914,7 @@ impl Reader {
             .ui
             .update(
                 Rect {
-                    size: self.size,
+                    size: self.window,
                     ..Default::default()
                 },
                 now,

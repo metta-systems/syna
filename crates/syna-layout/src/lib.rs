@@ -354,6 +354,72 @@ pub trait Placement: Clone + Default + PartialEq + 'static {
     }
 }
 
+/// The argument is the available extent on the *other* axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum IntrinsicQuery {
+    MinWidth(f32),
+    MaxWidth(f32),
+    MinHeight(f32),
+    MaxHeight(f32),
+}
+
+impl IntrinsicQuery {
+    pub fn constraints(self) -> Constraints {
+        let mut max = Constraints::default().max();
+        match self {
+            Self::MinWidth(height) | Self::MaxWidth(height) => max.height = height,
+            Self::MinHeight(width) | Self::MaxHeight(width) => max.width = width,
+        }
+        // The opposite axis is an allocation. A weighted row must divide
+        // this exact width before asking how tall its wrapped labels are.
+        Constraints::loose(max).tighten(
+            max.width.is_finite().then_some(max.width),
+            max.height.is_finite().then_some(max.height),
+        )
+    }
+
+    pub fn extent(self, size: Size) -> f32 {
+        match self {
+            Self::MinWidth(_) | Self::MaxWidth(_) => size.width,
+            Self::MinHeight(_) | Self::MaxHeight(_) => size.height,
+        }
+    }
+
+    fn within(self, bounds: Constraints) -> Self {
+        match self {
+            Self::MinWidth(_) => Self::MinWidth(bounds.max().height),
+            Self::MaxWidth(_) => Self::MaxWidth(bounds.max().height),
+            Self::MinHeight(_) => Self::MinHeight(bounds.max().width),
+            Self::MaxHeight(_) => Self::MaxHeight(bounds.max().width),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ChildQuery {
+    Measure(Constraints),
+    Intrinsic(IntrinsicQuery),
+}
+
+/// Slots stay in layout coordinates. Optional child-local transforms apply
+/// inside the parent's clip, outside each child's own paint transform.
+pub struct Arrangement {
+    pub measurement: Measurement,
+    pub slots: Vec<Rect>,
+    /// Empty for ordinary layout, otherwise one entry per slot.
+    pub transforms: Vec<syna_paint::Affine>,
+}
+
+impl From<(Measurement, Vec<Rect>)> for Arrangement {
+    fn from((measurement, slots): (Measurement, Vec<Rect>)) -> Self {
+        Self {
+            measurement,
+            slots,
+            transforms: Vec::new(),
+        }
+    }
+}
+
 impl Placement for () {}
 
 /// Measure children with independent bounds on each axis. Return a constrained
@@ -380,6 +446,42 @@ pub trait LayoutAlgorithm: PartialEq + 'static {
         items: &[Self::Item],
         measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>);
+
+    /// Full protocol. Existing rectangle-only algorithms keep their fast path.
+    fn arrange_with(
+        &self,
+        bounds: Constraints,
+        items: &[Self::Item],
+        query: &mut dyn FnMut(usize, ChildQuery) -> Measurement,
+    ) -> Arrangement {
+        self.arrange(bounds, items, &mut |index, limits| {
+            query(index, ChildQuery::Measure(limits))
+        })
+        .into()
+    }
+
+    /// Propagate the query through the same track, padding and spacing rules
+    /// as ordinary layout. An algorithm may specialize its intrinsic policy.
+    fn intrinsic_measure(
+        &self,
+        request: IntrinsicQuery,
+        items: &[Self::Item],
+        query: &mut dyn FnMut(usize, ChildQuery) -> Measurement,
+    ) -> Measurement {
+        self.arrange_with(
+            request.constraints(),
+            items,
+            &mut |index, child| match child {
+                ChildQuery::Measure(bounds) => {
+                    let mut metric = query(index, ChildQuery::Intrinsic(request.within(bounds)));
+                    metric.size = bounds.constrain(metric.size);
+                    metric
+                }
+                ChildQuery::Intrinsic(_) => query(index, child),
+            },
+        )
+        .measurement
+    }
 
     fn intrinsic(&self, items: &[Self::Item], children: &[Intrinsic]) -> Intrinsic {
         let natural = Constraints::default();

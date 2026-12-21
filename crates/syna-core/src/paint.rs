@@ -187,6 +187,7 @@ impl PaintStyle {
 /// the scene's visual hierarchy even through non-painting containers.
 #[derive(Clone, Copy, Debug)]
 pub struct PaintGeometry {
+    pub clips_children: bool,
     /// Maps untransformed layout coordinates into the parent or window.
     pub mapping: Affine,
     pub source: Rect,
@@ -249,13 +250,26 @@ impl PaintGeometry {
 
 impl Layout {
     pub fn paint_geometry(&self, world: &World, entity: Entity) -> Option<PaintGeometry> {
+        self.paint_geometry_with_transform(world, entity)
+            .map(|(geometry, _)| geometry)
+    }
+
+    /// Extraction also needs the local transform before placement. Keep it
+    /// out of the geometry retained for every input node.
+    pub fn paint_geometry_with_transform(
+        &self,
+        world: &World,
+        entity: Entity,
+    ) -> Option<(PaintGeometry, Option<Affine>)> {
         let (bounds, mut clip) = self.geometry(entity)?;
         let mut translation = [0., 0.];
         let overlay_root = self.overlay_root(entity);
         let mut cursor = Some(entity);
         while let Some(node) = cursor {
             if node != entity
-                && (world.resolve(node, PaintStyle::BACKGROUND).is_some()
+                && (self.clips_children(node)
+                    || self.layout_transform(node).is_some()
+                    || world.resolve(node, PaintStyle::BACKGROUND).is_some()
                     || world.resolve(node, PaintStyle::SHAPE_CLIP).is_some()
                     || world.resolve(node, PaintStyle::CLIP).is_some()
                     || world.resolve(node, PaintStyle::TRANSFORM).is_some()
@@ -282,18 +296,26 @@ impl Layout {
                 world.parent(node)
             };
         }
-        let local = world
+        let authored = world
             .resolve(entity, PaintStyle::TRANSFORM)
-            .map_or(Affine::IDENTITY, |value| value.value);
-        Some(PaintGeometry {
-            mapping: bounds.placement(local, translation),
-            source: bounds,
-            source_clip: clip,
-            bounds,
-            clip,
-            translation,
-            parent: cursor,
-            overlay: overlay_root.is_some(),
-        })
+            .map(|property| property.value);
+        let local_transform = match (self.layout_transform(entity), authored) {
+            (Some(outer), Some(inner)) => Some(outer * inner),
+            (outer, inner) => outer.or(inner),
+        };
+        Some((
+            PaintGeometry {
+                clips_children: self.clips_children(entity),
+                mapping: bounds.placement(local_transform.unwrap_or(Affine::IDENTITY), translation),
+                source: bounds,
+                source_clip: clip,
+                bounds,
+                clip,
+                translation,
+                parent: cursor,
+                overlay: overlay_root.is_some(),
+            },
+            local_transform,
+        ))
     }
 }

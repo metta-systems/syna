@@ -469,3 +469,52 @@ impl KeyedList {
         }))
     }
 }
+
+impl Ui {
+    /// Project mounted slides only. Their IDs and positions refer to the full model.
+    pub fn accessible_carousel(
+        &self,
+        owner: Entity,
+        name: &str,
+        count: usize,
+        selected: usize,
+        slides: impl IntoIterator<Item = (usize, Entity, String)>,
+    ) -> Subtree {
+        let mut list = Node::new(Role::ListBox);
+        list.set_label(name);
+        list.bounds = self.accessible_bounds(owner);
+        list.add_action(Action::Focus);
+        let mut nodes = Vec::new();
+        let mut focus = None;
+        for (index, entity, label) in slides {
+            let Some(bounds) = self.accessible_bounds(entity) else {
+                continue;
+            };
+            if bounds.size.width <= 0. || bounds.size.height <= 0. {
+                continue;
+            }
+            let id = NodeId(index as u128 + 1);
+            let mut item = Node::new(Role::ListBoxOption);
+            item.bounds = Some(bounds);
+            item.set_label(label);
+            item.position = Some(index);
+            item.total = Some(count);
+            item.selected = Some(index == selected);
+            item.actions
+                .extend([Action::Click, Action::Focus, Action::ScrollIntoView]);
+            if index == selected && self.input().focus() == Some(owner) {
+                focus = Some(id);
+            }
+            list.push_child(id);
+            nodes.push((id, item));
+        }
+        nodes.insert(0, (ROOT, list));
+        Subtree {
+            revision: None,
+            owner,
+            root: ROOT,
+            nodes,
+            focus,
+        }
+    }
+}

@@ -50,7 +50,7 @@ impl Application for Reader {
     fn event(&mut self, event: Event, host: &mut HostContext<'_>) {
         match event {
             Event::Viewport(viewport) => self.resize(viewport.size),
-            Event::Focus(false) => self.dragging = false,
+            Event::Focus(false) => self.stop_drag(),
             Event::Focus(true) => {}
             Event::Key {
                 key,
@@ -59,6 +59,7 @@ impl Application for Reader {
                 pressed: true,
                 repeat,
             } => match &key {
+                Key::Named(NamedKey::F8) if !repeat => self.toggle_split(),
                 Key::Named(NamedKey::F3) if !repeat => self.switch_colors(),
                 Key::Named(NamedKey::F4) if !repeat => self.switch_type(),
                 Key::Named(NamedKey::F5) if !repeat => {
@@ -86,13 +87,21 @@ impl Application for Reader {
             Event::Pointer {
                 position, change, ..
             } => match change {
-                PointerChange::Down(PointerButton::Primary) => self.dragging = self.click(position),
+                PointerChange::Down(PointerButton::Primary) => {
+                    if !self.divider.press(position[0]) {
+                        self.dragging = self.click(position);
+                    }
+                }
+                PointerChange::Move if self.move_split(position[0]) => {}
+                PointerChange::Up(PointerButton::Primary) if self.move_split(position[0]) => {
+                    self.stop_drag()
+                }
                 PointerChange::Move if self.dragging => self.drag(position, true),
                 PointerChange::Up(PointerButton::Primary) if self.dragging => {
                     self.dragging = false;
                     self.activate();
                 }
-                PointerChange::Cancel => self.dragging = false,
+                PointerChange::Cancel => self.stop_drag(),
                 _ => return,
             },
             Event::Scroll(delta) => self.scroll(match delta {

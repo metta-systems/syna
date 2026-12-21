@@ -1,0 +1,13 @@
+[package]
+name = "syna-layout-wrap"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-layout.workspace = true
+syna-layout-common.workspace = true
+
+[dev-dependencies]
+syna-core.workspace = true
+syna-layout-overflow.workspace = true

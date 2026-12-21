@@ -4,12 +4,16 @@ use {
     syna::{
         Align, Insets, Size,
         core::Bitmap,
+        overflow::OverflowBar,
         paint::{Brush, Point},
         tr,
+        wrap::Wrap,
     },
     syna_flutters::{
-        BuildContext, ConsumerWidget, CustomScrollView, EventContext, Expanded, Image, SliverGrid,
-        SliverList, SliverToBoxAdapter, Text, TextField, Widget, column, row,
+        AspectRatio, BoxConstraints, BoxFit, BuildContext, CarouselView, ConsumerWidget,
+        CustomScrollView, EventContext, Expanded, FractionallySizedBox, Image, Layout,
+        LayoutBuilder, SliverFillRemaining, SliverGrid, SliverList, SliverPadding,
+        SliverPersistentHeader, SliverToBoxAdapter, Text, TextField, Widget, column, row,
     },
     syna_riverpod::{AsyncValue, ProviderRef},
     syna_yaru::{Icons, action, navigation_tile, panel},
@@ -283,16 +287,21 @@ fn explore(
 
     if page == Section::Explore && term.is_empty() {
         let height = if size.width > 670. { 240. } else { 144. };
+        // The scroll run consumes one gap and the banner reserves the other.
+        let featured = art.clone();
         scroll = scroll.sliver(SliverToBoxAdapter::new(
-            height + 28.,
-            banner(
-                context,
-                art,
-                Size {
-                    width: size.width,
-                    height,
-                },
-            ),
+            height + 2. * GAP,
+            LayoutBuilder::new(move |context, bounds| {
+                let slot = bounds.max();
+                banner(
+                    context,
+                    &featured,
+                    Size {
+                        height: (slot.height - GAP).max(0.),
+                        ..slot
+                    },
+                )
+            }),
         ));
     } else if term.is_empty() {
         scroll = scroll.sliver(SliverToBoxAdapter::new(
@@ -301,8 +310,8 @@ fn explore(
         ));
     } else {
         scroll = scroll.sliver(SliverToBoxAdapter::new(
-            if size.width < 560. { 100. } else { 62. },
-            filter_bar(context, reference, false, size.width),
+            96.,
+            filter_bar(context, reference, false),
         ));
     }
 
@@ -388,7 +397,7 @@ fn change_filter(context: &mut EventContext, mutate: impl FnOnce(&mut Filters)) 
     context.set(filters(), state);
 }
 
-fn filter_bar(context: &BuildContext, reference: &ProviderRef, manage: bool, width: f32) -> Widget {
+fn filter_bar(context: &BuildContext, reference: &ProviderRef, manage: bool) -> Widget {
     let filter = reference.watch(filters());
     let format = action(
         ["All", "Snap", "Deb"][filter.format].into(),
@@ -404,8 +413,15 @@ fn filter_bar(context: &BuildContext, reference: &ProviderRef, manage: bool, wid
     )
     .key("sort");
 
-    let mut controls = row![format, sort].align(Align::Center).gap(8.);
-    let title = if manage {
+    // Yaru actions specify their preferred dimensions through FlexItem.
+    let mut controls = Layout::new(Wrap {
+        gap: 8.,
+        run_gap: 6.,
+        ..Default::default()
+    })
+    .child(column![format])
+    .child(column![sort]);
+    let title: Widget = if manage {
         let system = action(
             context.translate(&if filter.system {
                 tr!("System ●")
@@ -416,22 +432,26 @@ fn filter_bar(context: &BuildContext, reference: &ProviderRef, manage: bool, wid
             |context| change_filter(context, |state| state.system = !state.system),
         )
         .key("system");
-        controls = controls.child(system);
-        TextField::new(tr!("Search installed apps"), filter.term)
-            .on_changed(|context, value| change_filter(context, |state| state.term = value))
-            .key("installed-search")
+        controls = controls.child(column![system]);
+        column![
+            TextField::new(tr!("Search installed apps"), filter.term)
+                .on_changed(|context, value| change_filter(context, |state| state.term = value))
+                .key("installed-search")
+                .sized(240., 38.)
+        ]
+        .into()
     } else {
         heading(context.translate(&tr!("Search results"))).into()
     };
 
-    if width < 560. {
-        column![title, controls].gap(6.).into()
-    } else {
-        row![Expanded::new(title), controls]
-            .align(Align::Center)
-            .gap(12.)
-            .into()
-    }
+    Layout::new(OverflowBar {
+        gap: 12.,
+        overflow_gap: 6.,
+        ..Default::default()
+    })
+    .child(title)
+    .child(controls)
+    .into()
 }
 
 fn job_action(
@@ -517,8 +537,8 @@ fn manage(
             heading(context.translate(&tr!("Installed apps"))),
         ))
         .sliver(SliverToBoxAdapter::new(
-            if size.width < 560. { 100. } else { 58. },
-            filter_bar(context, reference, true, size.width),
+            126.,
+            filter_bar(context, reference, true),
         ));
 
     let art = art.clone();
@@ -613,20 +633,30 @@ impl ConsumerWidget for Details {
             .gap(20.)
             .into(),
             AsyncValue::Data(entry) => {
-                let title = row![
-                    icon(art, entry.icon, 88.),
-                    Expanded::new(
-                        column![
-                            Text::new(entry.name).size(28.),
-                            small(entry.publisher),
-                            Text::new(section_name(context, entry.category))
-                                .color(art.colors.accent)
+                let bitmap = art.icons.get(entry.icon);
+                let category = section_name(context, entry.category);
+                let accent = art.colors.accent;
+                let title = SliverPersistentHeader::pinned(54., 108., move |geometry| {
+                    let fraction = (geometry.extent - 54.) / 54.;
+                    let edge = 36. + 52. * fraction;
+                    let mut lines =
+                        column![Text::new(entry.name).size(19. + 9. * fraction)].gap(6.);
+                    if geometry.extent >= 78. {
+                        lines = lines.child(small(entry.publisher));
+                    }
+                    if geometry.extent >= 100. {
+                        lines = lines.child(Text::new(category.clone()).color(accent));
+                    }
+                    Widget::from(
+                        row![
+                            Image::bitmap(bitmap.clone()).sized(edge, edge),
+                            Expanded::new(lines)
                         ]
-                        .gap(6.)
+                        .align(Align::Center)
+                        .gap(20.),
                     )
-                ]
-                .align(Align::Center)
-                .gap(20.);
+                    .key("details-title")
+                });
 
                 let install = job_action(
                     context,
@@ -675,29 +705,80 @@ impl ConsumerWidget for Details {
                     Text::new(entry.summary)
                 ]
                 .gap(18.);
+                let actions = Widget::from(actions).flow(syna::Flow::new(
+                    1.,
+                    syna::animation::Timing::millis(180),
+                    |progress, index, _, slot| {
+                        let distance = slot.size.height.min(32.) * (1. + index as f32 * 0.25);
+                        syna::paint::Affine::translate((f64::from(distance * (1. - progress)), 0.))
+                    },
+                ));
                 let mut view = CustomScrollView::new(size)
-                    .sliver(SliverToBoxAdapter::new(108., title))
+                    .sliver(title)
                     .sliver(SliverToBoxAdapter::new(62., actions))
-                    .sliver(SliverToBoxAdapter::new(120., metadata));
+                    .sliver(SliverPadding::wrap(
+                        syna::viewport::Padding {
+                            before: 8.,
+                            after: 8.,
+                            ..Default::default()
+                        },
+                        SliverToBoxAdapter::new(104., metadata),
+                    ));
                 if entry.icon == "libreoffice-main" {
-                    let width = (size.width * 0.84).min(648.);
-                    let height = width * 0.75;
+                    // Virtual slivers need the stride before mounting their children.
+                    let tile = FractionallySizedBox {
+                        width: Some(0.84),
+                        height: None,
+                    }
+                    .child_bounds(BoxConstraints::loose(size));
+                    let width = tile.max().width.min(648.);
+                    let height = AspectRatio(4. / 3.)
+                        .resolve(
+                            BoxConstraints::default().tighten(Some(width), None),
+                            Size::default(),
+                        )
+                        .height;
                     let gallery = art.gallery.clone();
-                    let strip = CustomScrollView::new(Size {
-                        width: size.width,
-                        height,
-                    })
-                    .horizontal()
-                    .gap(20.)
-                    .sliver(SliverList::builder(
-                        gallery.len(),
-                        width + 20.,
-                        move |index| Image::bitmap(gallery[index].clone()),
-                    ));
-                    view = view.sliver(SliverToBoxAdapter::new(
-                        height,
-                        Widget::from(strip).key("gallery"),
-                    ));
+                    let label = context.translate(&tr!("Screenshots"));
+                    view = view.sliver(SliverFillRemaining::builder(height, move |geometry| {
+                        let breadth = geometry.constraints.cross;
+                        let gap = 12_f32.min(breadth * 0.04);
+                        let side = ((breadth - width) * 0.5 - gap).max(1.);
+                        let carousel = syna::viewport::Carousel::weighted(
+                            breadth,
+                            gap,
+                            gallery.len(),
+                            side,
+                            width.max(side),
+                        );
+                        let images = gallery.clone();
+                        CarouselView::builder(
+                            Size {
+                                width: breadth,
+                                height: geometry.extent,
+                            },
+                            carousel,
+                            label.clone(),
+                            |index| ["Writer", "Calc", "Impress"][index].into(),
+                            move |index| {
+                                // Reveal a slice of each neighbor without shrinking
+                                // its whole screenshot to the width of the margin.
+                                let canvas = Size {
+                                    width,
+                                    height: geometry.extent,
+                                };
+                                Widget::from(
+                                    Layout::new(syna::FittedBox::new(BoxFit::None).source(canvas))
+                                        .child(
+                                            Image::fitted(images[index].clone(), BoxFit::Contain)
+                                                .key(format!("preview-{index}")),
+                                        ),
+                                )
+                                .key(format!("slide-{index}"))
+                            },
+                        )
+                        .key("gallery")
+                    }));
                 }
                 Widget::from(view).key("details")
             }

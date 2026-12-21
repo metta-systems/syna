@@ -82,7 +82,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [35. Resource optimization](35-resource-optimization.md) | Budgets accepted. Reader allocations, [lazy accessibility and teardown](35-resource-optimization.md#lazy-providers), [structural edits and mode switches](35-resource-optimization.md#structural-edits-and-mode-changes), [long-block resize and idle energy](35-resource-optimization.md#long-blocks-and-idle-refinement) and [global updates, recovery and packaging](35-resource-optimization.md#global-updates) measured. [Incremental publication](35-resource-optimization.md#incremental-publication) measured. Check [display paths](35-resource-optimization.md#windows-host) for 120 Hz validation. |
 | [36. Slint importer](36-slint-importer.md) | Toolbar and both Markdown paths match the reference. Upstream validation and keyed reload passed. |
 | [37. Flutter authoring and App Center](37-flutter-catalog.md) | Constraint API, Flutter widgets, mock App Center and Markdown replay complete. See [layout gaps](../../flutter-layouts.md). |
-| [37.4–37.6. Native layouts](37-native-layouts.md) | Responsive layout and sizing are planned. Specialized viewport and motion work is proposed. |
+| [37.4–37.6. Native layouts](37-native-layouts.md) | Responsive layouts passed the shared and adapter checks. [Sizing and fitting](37-native-layouts.md#375-results) passed gallery, clipping and wrapped text checks. [Specialized layouts](37-native-layouts.md#376-results) passed pinned header, carousel and paint-only motion checks. |
 
 ## Decisions
 

@@ -1,0 +1,9 @@
+[package]
+name = "syna-layout-overflow"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-layout.workspace = true
+syna-layout-common.workspace = true

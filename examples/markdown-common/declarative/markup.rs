@@ -194,6 +194,8 @@ pub(super) fn validate(document: &Document) -> Result<(), Diagnostic> {
     let mut keys = vec![];
     collect(&document.root, false, &mut keys);
     for (key, name) in [
+        ("pane", "stack"),
+        ("divider", "absolute"),
         ("document", "markdown-view"),
         ("outline", "column"),
         ("status", "column"),

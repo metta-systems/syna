@@ -46,6 +46,14 @@ pub struct Shaped {
     pub(super) layout: Arc<Layout<()>>,
 }
 
+impl Shaped {
+    /// Min-content and max-content advances using the shaped line-break opportunities.
+    pub fn content_widths(&self) -> (f32, f32) {
+        let widths = self.layout.calculate_content_widths();
+        (widths.min, widths.max)
+    }
+}
+
 fn rectangle(bounds: parley::BoundingBox) -> Rect {
     Rect {
         x: bounds.x0 as f32,

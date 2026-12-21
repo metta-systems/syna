@@ -1,6 +1,9 @@
 // External component interfaces. Syna supplies the implementations.
 export struct Heading { id: int, title: string }
-export component Stack inherits Rectangle { @children }
+export component Stack inherits Rectangle {
+    in property <length> inset-bottom;
+    @children
+}
 export component Tracks inherits Rectangle {
     in property <[float]> columns;
     in property <[float]> rows;

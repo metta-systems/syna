@@ -53,6 +53,8 @@ msg-productivity-6e455ad4a9124dc6 = Productivity
 
 msg-retry-dec2e040f474f5b2 = Retry
 
+msg-screenshots-a3223265c6872a7b = Screenshots
+
 msg-search-apps-ba008b463d294248 = Search apps
 
 msg-search-installed-apps-bec5cb8b31892f42 = Search installed apps

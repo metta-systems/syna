@@ -1,45 +1,48 @@
-stack {
-    let wide = viewport.width >= 740
-    let compact = viewport.width < 560
-    let inset = compact ? 14 : 154
-    let bottom = compact ? 64 : 10
-    grid columns=[wide ? 224 : 0, 1fr] rows=[1fr, compact ? 110 : 64] {
-        column key="outline" grid.row_span=2 gap=19 top=40 left=22 right=12 {
-            if wide {
-                for heading in outline.visible key=heading.id {
-                    heading-button text=heading.title {
-                        on click => navigate(heading.id)
+absolute {
+    stack key="pane" absolute.width=viewport.width absolute.top=0 absolute.bottom=0 {
+        let wide = viewport.width >= 740
+        let compact = viewport.width < 560
+        let inset = compact ? 14 : 154
+        let bottom = compact ? 64 : 10
+        grid columns=[wide ? 224 : 0, 1fr] rows=[1fr, compact ? 110 : 64] {
+            column key="outline" grid.row_span=2 gap=19 top=40 left=22 right=12 {
+                if wide {
+                    for heading in outline.visible key=heading.id {
+                        heading-button text=heading.title {
+                            on click => navigate(heading.id)
+                        }
                     }
                 }
             }
+            markdown-view key="document" grid.column=1 source=initial.source
         }
-        markdown-view key="document" grid.column=1 source=initial.source
-    }
-    absolute key="controls" {
-        toolbar-button key="theme" text=tr("Theme") size=15 absolute.left=14 absolute.height=40 absolute.bottom=14 absolute.width=82 {
-            on click => theme()
-        }
-        toolbar-button key="type" text="Aa" size=16 absolute.left=102 absolute.height=40 absolute.bottom=14 absolute.width=48 {
-            on click => typography()
-        }
-        toolbar-button key="mode" text=(document.editing ? tr("View") : tr("Edit")) size=15 absolute.right=60 absolute.height=40 absolute.bottom=14 absolute.width=76 {
-            on click => toggle()
-        }
-        toolbar-button key="top" text="↑" size=22 absolute.right=14 absolute.height=40 absolute.bottom=14 absolute.width=40 {
-            on click => top()
-        }
-        column key="status" center=true absolute.left=inset absolute.right=inset absolute.bottom=bottom absolute.height=46 gap=2 {
+        absolute key="controls" {
+            toolbar-button key="theme" text=tr("Theme") size=15 absolute.left=14 absolute.height=40 absolute.bottom=14 absolute.width=82 {
+                on click => theme()
+            }
+            toolbar-button key="type" text="Aa" size=16 absolute.left=102 absolute.height=40 absolute.bottom=14 absolute.width=48 {
+                on click => typography()
+            }
+            toolbar-button key="mode" text=(document.editing ? tr("View") : tr("Edit")) size=15 absolute.right=60 absolute.height=40 absolute.bottom=14 absolute.width=76 {
+                on click => toggle()
+            }
+            toolbar-button key="top" text="↑" size=22 absolute.right=14 absolute.height=40 absolute.bottom=14 absolute.width=40 {
+                on click => top()
+            }
+            column key="status" center=true absolute.left=inset absolute.right=inset absolute.bottom=bottom absolute.height=46 gap=2 {
+                if find.open {
+                } else {
+                    label key="count" text=tr("{count} words", count=document.words)
+                    label key="editor" text=tr("Last edited by {author}", author=editor.name, gender=editor.gender)
+                }
+            }
             if find.open {
-            } else {
-                label key="count" text=tr("{count} words", count=document.words)
-                label key="editor" text=tr("Last edited by {author}", author=editor.name, gender=editor.gender)
-            }
-        }
-        if find.open {
-            absolute key="search" absolute.left=inset absolute.right=inset absolute.bottom=bottom absolute.height=46 {
-                label key="caption" text=(find.missed ? tr("No match") : tr("Find")) absolute.left=4 absolute.top=12 absolute.width=82
-                text-field key="find" name=tr("Find in document") height=30 absolute.left=90 absolute.right=4 absolute.top=8 absolute.height=30
+                absolute key="search" absolute.left=inset absolute.right=inset absolute.bottom=bottom absolute.height=46 {
+                    label key="caption" text=(find.missed ? tr("No match") : tr("Find")) absolute.left=4 absolute.top=12 absolute.width=82
+                    text-field key="find" name=tr("Find in document") height=30 absolute.left=90 absolute.right=4 absolute.top=8 absolute.height=30
+                }
             }
         }
     }
+    absolute key="divider" absolute.left=viewport.width absolute.width=8 absolute.top=0 absolute.bottom=0 {}
 }

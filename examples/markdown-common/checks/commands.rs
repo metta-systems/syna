@@ -5,6 +5,7 @@ use {
 };
 
 pub fn compare(directory: &std::path::Path) -> Result<(), String> {
+    verify_divider()?;
     let steps = syna::headless::parse(markdown_common::COMPARISON)?;
     syna::headless::verify(Reader::headless, &steps, Some(directory))?;
     let mut hosted = Reader::headless();
@@ -58,4 +59,80 @@ pub fn compare(directory: &std::path::Path) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     println!("Verified {} steps and {previous} commands", steps.len());
     Ok(())
+}
+
+/// Exercise the host pointer route because a script tap cannot hold the divider.
+fn verify_divider() -> Result<(), String> {
+    use syna::{
+        host::{Event, Key, MemoryClipboard, NamedKey, Viewport},
+        input::{Button, PointerChange},
+    };
+    let mut window = Reader::headless().window;
+    let mut clipboard = MemoryClipboard::default();
+    let mut send = |event| {
+        window.event(event, Duration::ZERO, &mut clipboard);
+        window.frame(Duration::ZERO, &mut clipboard);
+        let reader = &window.app;
+        (
+            reader.size.width,
+            reader.side,
+            reader.view.root(),
+            reader.ui.input().focus(),
+            reader
+                .ui
+                .layout
+                .allocated_slot(reader.view.root())
+                .unwrap()
+                .size
+                .width,
+        )
+    };
+    let toggle = || Event::Key {
+        key: Key::Named(NamedKey::F8),
+        text: None,
+        modifiers: Default::default(),
+        pressed: true,
+        repeat: false,
+    };
+    let pointer = |x, change| Event::Pointer {
+        position: [x, 100.],
+        change,
+        modifiers: Default::default(),
+    };
+    let initial = send(Event::Viewport(Viewport {
+        size: Size {
+            width: 1000.,
+            height: 500.,
+        },
+        scale: 1.,
+    }));
+    if send(toggle()).0 != 800. {
+        return Err("F8 did not open the pane".into());
+    }
+    send(pointer(803., PointerChange::Down(Button::Primary)));
+    for width in [740., 739., 560., 559., 560., 740.] {
+        let (pane, outline, document, focus, content) =
+            send(pointer(width + 3., PointerChange::Move));
+        let side = if width >= 740. { 224. } else { 0. };
+        if pane != width
+            || outline != side
+            || content != width - side
+            || document != initial.2
+            || focus != initial.3
+        {
+            return Err(format!(
+                "Divider at {width} yielded pane {pane}, outline {outline}, content {content}, focus {focus:?}"
+            ));
+        }
+    }
+    send(pointer(743., PointerChange::Up(Button::Primary)));
+    if send(pointer(500., PointerChange::Move)).0 != 740. || send(toggle()) != initial {
+        return Err("Divider release or restoration failed".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn divider_drag_retains_document_and_focus() {
+    verify_divider().unwrap();
 }

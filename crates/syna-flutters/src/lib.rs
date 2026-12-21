@@ -1,6 +1,9 @@
 //! Flutter-style descriptions reconciled onto ordinary Syna owners.
 
-pub use syna::Constraints as BoxConstraints;
+pub use syna::{
+    AspectRatio, BoxFit, Constraints as BoxConstraints, FittedBox, FractionallySizedBox,
+    IntrinsicHeight, IntrinsicWidth,
+};
 #[cfg(feature = "riverpod")]
 pub use syna_riverpod as riverpod;
 use {
@@ -10,7 +13,7 @@ use {
 
 mod tree;
 
-pub use tree::{Stats, Tree, scroll::*};
+pub use tree::{Stats, Tree, responsive::LayoutBuilder, scroll::*};
 
 mod input;
 mod native;
@@ -112,6 +115,7 @@ type Build = Box<dyn FnOnce(&BuildContext, &mut Option<Box<dyn Any>>) -> Widget>
 type Consume = Box<dyn FnOnce(&BuildContext, &riverpod::ProviderRef) -> Widget>;
 
 enum Description {
+    Responsive(LayoutBuilder),
     Scroll(CustomScrollView),
     Image(syna::core::Bitmap),
     Surface(
@@ -135,6 +139,7 @@ pub struct Widget {
     key: Option<String>,
     description: Description,
     placement: Option<native::Placement>,
+    flow: Option<syna::Flow>,
     activation: Option<Tap>,
     item: Option<FlexItem>,
     background: Option<u32>,
@@ -147,6 +152,7 @@ impl Widget {
             key: None,
             description,
             placement: None,
+            flow: None,
             activation: None,
             item: None,
             background: None,
@@ -166,6 +172,11 @@ impl Widget {
     /// Route activation on the existing owner without changing its layout or semantics.
     pub fn on_activate(mut self, action: impl Fn(&mut EventContext) + 'static) -> Self {
         self.activation = Some(Box::new(action));
+        self
+    }
+
+    pub fn flow(mut self, flow: syna::Flow) -> Self {
+        self.flow = Some(flow);
         self
     }
 
@@ -210,6 +221,17 @@ impl<W: StatelessWidget> From<W> for Widget {
 pub struct Image;
 
 impl Image {
+    /// Keep the bitmap's natural pixel dimensions as the source canvas.
+    pub fn fitted(bitmap: syna::core::Bitmap, fit: BoxFit) -> Widget {
+        let source = syna::Size {
+            width: bitmap.width.into(),
+            height: bitmap.height.into(),
+        };
+        Layout::new(FittedBox::new(fit).source(source))
+            .child(Self::bitmap(bitmap))
+            .into()
+    }
+
     pub fn bitmap(bitmap: syna::core::Bitmap) -> Widget {
         Widget::new::<Self>(Description::Image(bitmap))
     }

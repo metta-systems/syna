@@ -1,6 +1,6 @@
 # Host implementation plan
 
-**Proposed next step is [37.4 — responsive layouts](plan/37-native-layouts.md#374--responsive-layouts).** The [Flutter-style Markdown reader](plan/37-flutter-catalog.md#373--cross-adapter-checks-and-gap-report) passed the ECS comparison. Track [App Center fidelity and Linux checks](plan/37-flutter-catalog.md#372-results-and-limits). The [Slint importer](plan/36-slint-importer.md) passed the toolbar and Markdown comparisons. The current Metal resize behavior is accepted for v1. Keep the remaining [phase 35 checks](#35-resource-optimization), native verification and localization review open. See the [acceptance review](plan/README.md#acceptance-review) for earlier results and [phase 33 measurements](plan/33-styling-and-motion.md#verification) for styling.
+**Next is phase 38 — Riverpod-style providers.** [37.6](plan/37-native-layouts.md#376-results) added pinned headers, weighted carousels and paint-time placement. [37.5](plan/37-native-layouts.md#375-results) added sizing, subtree fitting and intrinsic queries. [37.4](plan/37-native-layouts.md#374-results) added Wrap, OverflowBar and observation of allocated size. All six Markdown configurations support the split pane. The [Flutter-style Markdown reader](plan/37-flutter-catalog.md#373--cross-adapter-checks-and-gap-report) passed the ECS comparison. Track [App Center fidelity and Linux checks](plan/37-flutter-catalog.md#372-results-and-limits). The [Slint importer](plan/36-slint-importer.md) passed the toolbar and Markdown comparisons. The current Metal resize behavior is accepted for v1. Keep the remaining [phase 35 checks](#35-resource-optimization), native verification and localization review open. See the [acceptance review](plan/README.md#acceptance-review) for earlier results and [phase 33 measurements](plan/33-styling-and-motion.md#verification) for styling.
 
 ## Working agreement
 
@@ -100,9 +100,6 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 
 | Phase | Work | First proof |
 |---|---|---|
-| 37.4 | [Native responsive layouts](plan/37-native-layouts.md#374--responsive-layouts) | Wrap and stack actions, then resize a Markdown pane independently of its window. |
-| 37.5 | [Native sizing and constraints](plan/37-native-layouts.md#375--sizing-and-constraints) | Fit gallery images, test intrinsic sizing and evaluate overflow policies. |
-| 37.6 | [Specialized layouts](plan/37-native-layouts.md#376--specialized-layouts-proposed) (proposed) | Prototype pinned headers, remaining space, a carousel and paint-driven Flow. |
 | 38 | Riverpod-style providers | Generalize the [phase 37 provider subset](adr/0078-flutter-crates.md). Test scoped providers, overrides and disposal over [reactive state](../../crates/syna-reactive/src/lib.rs). |
 | 39 | A2UI | Map an [A2UI](https://a2ui.org/) catalog to approved components and actions. Apply incremental updates and reject unknown types and unauthorized actions without executing supplied code. |
 | 40 | WebAssembly and webpage embedding | Embed a counter in a page. Check rendering, resize, keyboard input and browser accessibility. Evaluate DOM integration separately. |

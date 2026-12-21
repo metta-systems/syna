@@ -84,6 +84,9 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0080 — Widget and provider authoring](0080-flutter-authoring.md) — Accepted.
 - [0081 — Scrolling, navigation and Ubuntu resources](0081-flutter-viewport.md) — Accepted.
 - [0082 — Native components in the Flutter adapter](0082-flutter-native-components.md) — Accepted.
+- [0083 — Responsive runs and pane sizing](0083-responsive-layouts.md) — Accepted.
+- [0084 — Sizing, fitting and intrinsic queries](0084-sizing-fit-intrinsics.md) — Accepted.
+- [0085 — Specialized layouts](0085-specialized-layouts.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

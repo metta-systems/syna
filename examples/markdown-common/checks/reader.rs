@@ -62,6 +62,78 @@ mod tests {
     }
 
     #[test]
+    fn divider_resizes_only_the_reader_and_retains_editors() {
+        let mut reader = Reader::new(crate::SAMPLE.to_owned());
+        let window = Size {
+            width: 1000.,
+            height: 760.,
+        };
+        reader.resize(window);
+        reader.frame();
+        let document = reader.view.root();
+        reader.toggle();
+        reader.frame();
+        reader.preedit("日本".into(), Some((3, 3)));
+        reader.frame();
+        let selection = reader.view.selection();
+        let focus = reader.ui.input().focus();
+        reader.toggle_split();
+        reader.frame();
+        for find in [false, true] {
+            if find {
+                reader.commit_ime("日本");
+                reader.key(
+                    &syna::host::Key::Character("f".into()),
+                    None,
+                    syna::host::Modifiers {
+                        control: true,
+                        ..Default::default()
+                    },
+                    false,
+                );
+                reader.frame();
+            }
+            let field = reader.ui.input().focus();
+            assert!(reader.divider.press(reader.size.width + 2.));
+            for width in [740., 739., 560., 559., 560., 740., 800.] {
+                assert!(reader.move_split(width + 2.));
+                reader.frame();
+                assert_eq!(reader.window, window);
+                assert_eq!(
+                    reader
+                        .ui
+                        .layout
+                        .allocated_slot(document)
+                        .unwrap()
+                        .size
+                        .width,
+                    width - reader.side
+                );
+                assert_eq!(reader.view.root(), document);
+                assert_eq!(reader.side > 0., width >= 740.);
+                assert_eq!(reader.footer(), if width < 560. { 110. } else { 64. });
+                assert_eq!(reader.ui.input().focus(), field);
+                if find {
+                    assert!(reader.find_focused());
+                    let bounds = reader.ui.accessible_bounds(field.unwrap()).unwrap();
+                    assert!(bounds.x + bounds.size.width <= width);
+                } else {
+                    assert_eq!(reader.ui.input().focus(), focus);
+                    assert!(reader.view.composing());
+                    assert_eq!(reader.view.selection(), selection);
+                }
+                let (_, stats) = reader.frame_stats();
+                assert_eq!(stats.arrangement_batches, 0);
+            }
+            reader.stop_drag();
+        }
+        reader.toggle_split();
+        reader.frame();
+        assert_eq!(reader.size, window);
+        assert!(reader.find_focused());
+    }
+
+    #[test]
     fn arabic_catalog_alone_selects_six_word_forms_in_the_footer() {
         for catalog in status_catalogs(
             "ar",

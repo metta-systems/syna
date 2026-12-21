@@ -58,7 +58,7 @@ mod tests {
                 assert_eq!(top, 0., "{file}");
             }
         }
-        assert_eq!(checkpoints, 7);
+        assert_eq!(checkpoints, 9);
     }
 
     #[test]

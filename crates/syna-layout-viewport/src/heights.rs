@@ -1,7 +1,7 @@
 //! Fenwick tree. Each one-based slot stores the sum of its lowest set bit's
 //! worth of rows, ending at that slot. Logical row indices are zero-based.
 #[derive(Default)]
-pub(super) struct Heights(Vec<f64>);
+pub struct Heights(Vec<f64>);
 
 impl Heights {
     pub fn rebuild(&mut self, values: impl Iterator<Item = f64>) {

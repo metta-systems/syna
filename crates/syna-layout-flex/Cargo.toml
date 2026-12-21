@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 syna-contracts.workspace = true
+syna-layout-common.workspace = true
 syna-layout.workspace = true
 
 [dev-dependencies]

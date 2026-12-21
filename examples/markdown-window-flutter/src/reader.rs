@@ -9,6 +9,7 @@ mod application;
 pub mod commands;
 mod find;
 mod screen;
+mod split;
 
 use {
     screen::{DocumentTree, Screen},
@@ -138,6 +139,8 @@ pub struct Reader {
     toggle: Container,
     #[cfg(test)]
     status: Container,
+    #[cfg(test)]
+    rebuilds: usize,
     previous: Option<screen::Inputs>,
     find: Option<find::Find>,
 
@@ -149,6 +152,9 @@ pub struct Reader {
     pub smoke: bool,
     start_epoch: u64,
     dragging: bool,
+    divider: markdown_common::Divider,
+    window: Size,
+    split: Option<split::Split>,
     ime: bool,
     title_state: Option<(usize, bool)>,
     pub clipboard: Box<dyn Clipboard>,
@@ -235,6 +241,8 @@ impl Reader {
             toggle,
             #[cfg(test)]
             status,
+            #[cfg(test)]
+            rebuilds: 0,
             previous: None,
             find: None,
             gender: gender.to_owned(),
@@ -245,6 +253,9 @@ impl Reader {
             smoke: false,
             start_epoch: 0,
             dragging: false,
+            divider: Default::default(),
+            window: Size::default(),
+            split: None,
             ime: false,
             title_state: None,
             clipboard: Box::<syna::host::MemoryClipboard>::default(),
@@ -537,7 +548,39 @@ impl Reader {
         footer_height(self.size.width)
     }
 
-    pub fn resize(&mut self, size: Size) {
+    fn stop_drag(&mut self) {
+        self.dragging = false;
+        self.divider.cancel();
+    }
+
+    fn move_split(&mut self, x: f32) -> bool {
+        if !self.divider.drag(x) {
+            return false;
+        }
+        self.resize(self.window);
+        true
+    }
+
+    fn toggle_split(&mut self) {
+        self.stop_drag();
+        self.divider.toggle(self.window.width);
+        if let Some(shell) = self.split.take() {
+            shell.unmount(&mut self.ui, self.root);
+        } else {
+            self.split = Some(split::Split::mount(&mut self.ui, self.root));
+        }
+        self.resize(self.window);
+    }
+
+    pub fn resize(&mut self, window: Size) {
+        self.window = window;
+        let size = Size {
+            width: self.divider.resize(window.width),
+            ..window
+        };
+        if let Some(shell) = &self.split {
+            self.ui.world.set_signal(shell.width, size.width).unwrap();
+        }
         if self.size == size {
             return;
         }
@@ -597,7 +640,8 @@ impl Reader {
         let range = start..(start + count).min(self.view.heading_blocks().len());
 
         let inputs = screen::Inputs {
-            size: self.size,
+            outlined: self.side > 0.,
+            compact: self.size.width < COMPACT_WIDTH,
             words: self.view.word_count(),
             editing: self.view.editing(),
             find: self.find.as_ref().map(|find| find.missed),
@@ -619,6 +663,10 @@ impl Reader {
             self.view
                 .tree
                 .rebuild(&mut self.ui, Widget::stateful(screen));
+            #[cfg(test)]
+            {
+                self.rebuilds += 1;
+            }
             self.previous = Some(inputs);
             self.outline = range
                 .map(|index| {
@@ -774,7 +822,7 @@ impl Reader {
             .ui
             .update(
                 Rect {
-                    size: self.size,
+                    size: self.window,
                     ..Default::default()
                 },
                 now,

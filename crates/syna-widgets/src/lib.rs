@@ -8,7 +8,9 @@ mod localization;
 
 pub use {editor::EditorView, localization::Localization};
 
+mod flow;
 mod motion;
+pub use flow::Flow;
 
 use {
     core::time::Duration,
@@ -16,7 +18,7 @@ use {
     syna_animation::Frame,
     syna_core::{
         Background, Component, Entity, FrameStats, Label, Layout, Local, PaintStyle, Property,
-        PropertyRegistry, Rect, Source, TextStyle, UpdateError, World, passes,
+        PropertyRegistry, Rect, Signal, Size, Source, TextStyle, UpdateError, World, passes,
     },
     syna_input::{Dispatcher, Event, Interactive},
     syna_style::{ButtonFeedback, Declarations, OpacityTiming, State, Style},
@@ -158,10 +160,12 @@ impl Component for ButtonPart {}
 
 #[derive(Default)]
 pub struct Ui {
+    flows: alloc::collections::BTreeMap<Entity, Flow>,
     pub assets: syna_assets::Assets,
     pub world: World,
     pub layout: Layout,
     input: Dispatcher,
+    allocations: std::collections::HashMap<Entity, Signal<Option<Size>>>,
     dirty: Vec<Entity>,
     widget_visits: usize,
     binding_evaluations: usize,
@@ -227,6 +231,45 @@ impl Ui {
         self.dirty.extend(self.input.interaction_targets());
         let target = outcome.activated?;
         self.semantics(target)?.action
+    }
+
+    /// Observe the slot assigned by the parent, before clipping. Reads return
+    /// None until the first allocation. Repeated calls share a signal, which
+    /// Ui retires on the update after its owner is despawned.
+    ///
+    /// Bind descendants of a stable slot. Feedback into the slot's own
+    /// measurement cannot converge within the single follow-up pass.
+    pub fn observe_size(&mut self, owner: Entity) -> Signal<Option<Size>> {
+        assert!(self.world.contains(owner), "cannot observe a stale owner");
+        *self.allocations.entry(owner).or_insert_with(|| {
+            self.world
+                .signal(self.layout.allocated_slot(owner).map(|slot| slot.size))
+        })
+    }
+
+    fn publish_sizes(&mut self) -> Result<bool, UpdateError> {
+        let mut changed = false;
+        self.allocations.retain(|&owner, signal| {
+            if !self.world.contains(owner) {
+                self.world.remove_signal(*signal);
+                return false;
+            }
+            true
+        });
+        for (&owner, &signal) in &self.allocations {
+            let size = self.layout.allocated_slot(owner).map(|slot| slot.size);
+            if self.world.signal_value(signal) != Some(&size) {
+                self.world
+                    .set_signal(signal, size)
+                    .map_err(UpdateError::Binding)?;
+                changed = true;
+            }
+        }
+        if !changed {
+            return Ok(false);
+        }
+        self.world.commit().map_err(UpdateError::Binding)?;
+        Ok(!self.world.pending_property_changes().is_empty())
     }
 
     pub fn update(&mut self, bounds: Rect, now: Duration) -> Result<FrameStats, UpdateError> {
@@ -366,7 +409,8 @@ impl Ui {
             }
         }
         let mut stats = self.layout.update(&mut self.world, bounds, now)?;
-        if after_layout(self)? {
+        let bindings_changed = !self.allocations.is_empty() && self.publish_sizes()?;
+        if after_layout(self)? || bindings_changed {
             let next = self.layout.update(&mut self.world, bounds, now)?;
             stats.component_passes = 1;
             for (total, visits) in stats.passes.iter_mut().zip(next.passes) {
@@ -385,6 +429,7 @@ impl Ui {
             stats.changed.extend(next.changed);
             stats.changed.retain(|&entity| self.world.contains(entity));
         }
+        self.paint_flows(&mut frame);
         self.widget_visits = 0;
         let mut controls = core::mem::take(&mut self.dirty);
 
@@ -475,6 +520,16 @@ impl Ui {
         // Commit presentation changes without invalidating measurement.
         let paint = self.layout.update(&mut self.world, bounds, now)?;
         stats.next_deadline = paint.next_deadline;
+        // A follow-up may mount another observer or change a nested allocation.
+        // Defer its notification instead of recursively entering layout.
+        if stats.component_passes != 0
+            && self.allocations.iter().any(|(&owner, &signal)| {
+                self.world.signal_value(signal)
+                    != Some(&self.layout.allocated_slot(owner).map(|slot| slot.size))
+            })
+        {
+            stats.next_deadline = Some(now);
+        }
         for (total, visits) in stats.passes.iter_mut().zip(paint.passes) {
             *total += visits;
         }

@@ -1,4 +1,6 @@
 mod publication;
+mod queries;
+pub use queries::QueryStats;
 
 pub use publication::GeometryDelta;
 use {
@@ -9,7 +11,9 @@ use {
     alloc::sync::Arc,
     core::time::Duration,
     std::collections::{HashMap, HashSet},
-    syna_layout::{Intrinsic, MeasureCache, WindowSize, take_column, visible_rows},
+    syna_layout::{
+        Arrangement, ChildQuery, Intrinsic, MeasureCache, WindowSize, take_column, visible_rows,
+    },
     syna_text::{Paragraph, Text},
     syna_world::{TreeEdit, schedule::Worklists},
 };
@@ -69,12 +73,15 @@ struct Node {
     viewport: Option<Viewport>,
     resized: bool,
     overlay_root: Option<Entity>,
+    clips_children: bool,
+    transform: Option<Box<syna_paint::Affine>>,
 }
 
 #[derive(Default)]
 struct State {
     #[cfg(feature = "inspect")]
     inspection: Option<LayoutTrace>,
+    queries: queries::Queries,
     text: Option<(Text, f32)>,
     nodes: HashMap<Entity, Node>,
     labels: HashMap<Entity, LabelOutput>,
@@ -196,6 +203,7 @@ impl Layout {
         self.sizing = None;
         self.font_revision += 1;
         self.state.text = Some((engine, scale));
+        self.state.queries.cache.clear();
         for (&entity, node) in &mut self.state.nodes {
             if node.intrinsic.is_some() {
                 node.shaped = None;
@@ -246,6 +254,17 @@ impl Layout {
     /// A fixed viewport can start with zero content and still have space to fill.
     pub fn allocated_slot(&self, entity: Entity) -> Option<Rect> {
         self.state.nodes.get(&entity).map(|node| node.slot)
+    }
+
+    pub(crate) fn layout_transform(&self, entity: Entity) -> Option<syna_paint::Affine> {
+        self.state.nodes.get(&entity)?.transform.as_deref().copied()
+    }
+
+    pub(crate) fn clips_children(&self, entity: Entity) -> bool {
+        self.state
+            .nodes
+            .get(&entity)
+            .is_some_and(|node| node.clips_children)
     }
 
     pub fn label(&self, entity: Entity) -> Option<&LabelOutput> {
@@ -372,6 +391,7 @@ impl Layout {
                 TreeEdit::Remove { entity, parent } => {
                     retired.push(entity);
                     state.nodes.remove(&entity);
+                    state.queries.cache.remove(&entity);
                     if state.labels.remove(&entity).is_some() {
                         stats.removed.push(entity);
                     }
@@ -400,6 +420,9 @@ impl Layout {
             }
             if change.affects & (MEASURE | TEXT) != 0 {
                 self.sizing = None;
+            } else if change.affects & ARRANGE != 0 {
+                // Direction can change without invalidating any measurements.
+                state.branches.push(change.entity);
             }
             // Placement belongs to the parent even at a fixed boundary.
             if (placement
@@ -565,6 +588,7 @@ impl State {
                 return;
             }
             let node = self.nodes.entry(current).or_default();
+            self.queries.cache.remove(&current);
             node.revision += 1;
             node.preferred.clear();
             // Only a change to the viewport's own size can escape this boundary.
@@ -623,8 +647,11 @@ impl State {
             } else {
                 self.nodes[&root].clip
             };
-            slots.push((root, slot, clip));
-            while let Some((entity, slot, clip)) = slots.pop() {
+            let existing = world
+                .parent(root)
+                .and_then(|_| self.nodes.get(&root)?.transform.as_deref().copied());
+            slots.push((root, slot, clip, existing));
+            while let Some((entity, slot, clip, transform)) = slots.pop() {
                 stats.arranged += 1;
                 let previous = self.geometry(entity);
                 let overlay_root = world.parent(entity).and_then(|owner| {
@@ -636,6 +663,11 @@ impl State {
                 });
                 self.measure(world, entity, Constraints::loose(slot.size), stats);
                 let node = self.nodes.get_mut(&entity).unwrap();
+                let transform_changed = node.transform.as_deref().copied() != transform;
+                if transform_changed {
+                    node.transform = transform.map(Box::new);
+                }
+                let was_clipped = core::mem::take(&mut node.clips_children);
                 node.overlay_root = overlay_root;
                 node.arranged = node.measured.size;
                 node.slot = slot;
@@ -661,7 +693,7 @@ impl State {
                 } else if self.labels.remove(&entity).is_some() {
                     stats.removed.push(entity);
                 }
-                if previous != self.geometry(entity) {
+                if transform_changed || previous != self.geometry(entity) {
                     stats.geometry_changed.push(entity);
                 }
                 let mut remaining = Rect {
@@ -679,7 +711,7 @@ impl State {
                         rect.y = bounds.y
                             + (slot.y - bounds.y + rect.y)
                                 .clamp(0., bounds.size.height - rect.size.height);
-                        slots.push((child, rect, rect));
+                        slots.push((child, rect, rect, None));
                     }
                 }
                 let flow = world
@@ -692,7 +724,11 @@ impl State {
                     let mirror = container.value.0.logical_horizontal()
                         && world.resolve(entity, LayoutStyle::DIRECTION).unwrap().value
                             == crate::Direction::Rtl;
-                    let (_, placements) = self.solve(
+                    let Arrangement {
+                        slots: placements,
+                        transforms,
+                        ..
+                    } = self.solve(
                         world,
                         entity,
                         container.value,
@@ -709,7 +745,12 @@ impl State {
                         },
                     }
                     .clipped_to(clip);
-                    for (child, mut placement) in flow.zip(placements) {
+                    let clips_children = !transforms.is_empty();
+                    self.nodes.get_mut(&entity).unwrap().clips_children = clips_children;
+                    if was_clipped != clips_children {
+                        stats.geometry_changed.push(entity);
+                    }
+                    for (index, (child, mut placement)) in flow.zip(placements).enumerate() {
                         if mirror {
                             placement.x = padding.left + measured.size.width
                                 - padding.right
@@ -718,9 +759,20 @@ impl State {
                         }
                         placement.x += slot.x;
                         placement.y += slot.y;
-                        slots.push((child, placement, placement.clipped_to(inner)));
+                        // A transformed subtree keeps its source clip. The parent
+                        // clips the result in destination coordinates.
+                        let transform = transforms.get(index).copied();
+                        let region = if transform.is_some() {
+                            placement
+                        } else {
+                            placement.clipped_to(inner)
+                        };
+                        slots.push((child, placement, region, transform));
                     }
                     continue;
+                }
+                if was_clipped {
+                    stats.geometry_changed.push(entity);
                 }
                 let mut children = flow.peekable();
                 let mut row_y = slot.y;
@@ -764,7 +816,7 @@ impl State {
                         _ => child_slot,
                     };
                     let child_clip = region.clipped_to(clip);
-                    slots.push((child, child_slot, child_clip));
+                    slots.push((child, child_slot, child_clip, None));
                 }
             }
         }
@@ -778,7 +830,7 @@ impl State {
         algorithm: Algorithm,
         constraints: Constraints,
         stats: &mut FrameStats,
-    ) -> (Measurement, Vec<Rect>) {
+    ) -> Arrangement {
         let children: Vec<_> = world
             .children(entity)
             .filter(|&child| world.resolve(child, LayoutStyle::OVERLAY).is_none())
@@ -786,12 +838,20 @@ impl State {
         let result = algorithm
             .0
             .arrange(world, &children, constraints, &mut |index, bounds| {
-                self.preferred(world, children[index], bounds, stats)
+                self.query(world, children[index], bounds, stats)
             });
         assert_eq!(
-            result.1.len(),
+            result.slots.len(),
             children.len(),
             "layout must place every child"
+        );
+        assert!(
+            result.transforms.is_empty()
+                || (result.transforms.len() == children.len()
+                    && result
+                        .transforms
+                        .iter()
+                        .all(|transform| transform.is_finite()))
         );
         result
     }
@@ -826,7 +886,7 @@ impl State {
             );
             stats.measured += 1;
             self.solve(world, entity, container.value, constraints, stats)
-                .0
+                .measurement
         } else if world.get::<Label>(entity).is_some() {
             self.measure(world, entity, constraints, stats)
         } else {

@@ -1,20 +1,7 @@
 pub use syna_layout::{Align, Insets};
 use syna_layout::{Constraints, Intrinsic, LayoutAlgorithm, Measurement, Placement, Rect, Size};
 
-#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Axis {
-    Row,
-    #[default]
-    Column,
-}
-
-#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Justify {
-    #[default]
-    Start,
-    Center,
-    End,
-}
+pub use syna_layout_common::{Axis, Justify};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct Flex {
@@ -79,35 +66,6 @@ impl FlexItem {
         .all(|value| value.is_finite() && value >= 0.)
             && self.max.width >= self.min.width
             && self.max.height >= self.min.height
-    }
-}
-
-impl Axis {
-    fn main(self, size: Size) -> f32 {
-        match self {
-            Self::Row => size.width,
-            Self::Column => size.height,
-        }
-    }
-
-    fn cross(self, size: Size) -> f32 {
-        match self {
-            Self::Column => size.width,
-            Self::Row => size.height,
-        }
-    }
-
-    fn size(self, main: f32, cross: f32) -> Size {
-        match self {
-            Self::Row => Size {
-                width: main,
-                height: cross,
-            },
-            Self::Column => Size {
-                width: cross,
-                height: main,
-            },
-        }
     }
 }
 
@@ -200,11 +158,7 @@ impl Flex {
         let span = cross.clamp(axis.cross(inner.min()), cross_limit);
         let natural = constraints.constrain(padding.outer(axis.size(space + gaps, span)));
         let extra = (space - lengths.iter().sum::<f32>()).max(0.);
-        let mut cursor = match self.justify {
-            Justify::Start => 0.,
-            Justify::Center => extra / 2.,
-            Justify::End => extra,
-        };
+        let mut cursor = self.justify.offset(extra);
         let mut slots = Vec::with_capacity(items.len());
         for (index, item) in items.iter().enumerate() {
             let metric = metrics[index];

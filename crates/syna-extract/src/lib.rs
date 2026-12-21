@@ -298,7 +298,7 @@ fn collect(
     anchor: impl Fn(Entity) -> Option<VisualId>,
 ) -> Vec<(VisualRole, Visual)> {
     let mut visuals = Vec::new();
-    let Some(geometry) = layout.paint_geometry(world, entity) else {
+    let Some((geometry, transform)) = layout.paint_geometry_with_transform(world, entity) else {
         return visuals;
     };
     let syna_core::PaintGeometry {
@@ -312,15 +312,14 @@ fn collect(
     let order = geometry.order(index);
     let opacity = world.resolve(entity, PaintStyle::OPACITY).unwrap().value;
     let tint = |color: u32| (color & 0xffffff00) | ((color & 255) as f32 * opacity).round() as u32;
-    let transform = world.resolve(entity, PaintStyle::TRANSFORM);
     let alpha = world.resolve(entity, PaintStyle::GROUP_OPACITY);
     // A clip above a rotated child stays in the parent's coordinate space.
     let needs_clip_anchor = world.resolve(entity, PaintStyle::CLIP).is_some()
         && world.resolve(entity, PaintStyle::BACKGROUND).is_none()
         && world.resolve(entity, PaintStyle::SHAPE_CLIP).is_none();
-    if transform.is_some() || alpha.is_some() || needs_clip_anchor {
+    if transform.is_some() || alpha.is_some() || needs_clip_anchor || geometry.clips_children {
         let group = syna_scene::Group {
-            transform: transform.map_or(syna_scene::Affine::IDENTITY, |value| value.value),
+            transform: transform.unwrap_or(syna_scene::Affine::IDENTITY),
             opacity: alpha.map_or(1., |value| value.value),
         };
         visuals.push((

@@ -21,58 +21,69 @@ export component Reader inherits Window {
     private property <length> inset: root.compact ? 14px : 154px;
     private property <length> bottom: root.compact ? 64px : 10px;
 
-    Stack {
-        Tracks {
-            columns: [root.wide ? 224 : 0, 100%];
-            rows: [100%, root.compact ? 110 : 64];
-            outline := Column {
-                grid-row-span: 2; spacing: 19px;
-                padding-top: 40px; padding-left: 22px; padding-right: 12px;
-                for heading in root.headings : HeadingButton {
-                    text: heading.title;
-                    clicked => { root.navigate(heading.id); }
+    Absolute {
+        pane := Stack {
+            width: root.viewport-width;
+            y: 0px;
+            inset-bottom: 0px;
+            Tracks {
+                columns: [root.wide ? 224 : 0, 100%];
+                rows: [100%, root.compact ? 110 : 64];
+                outline := Column {
+                    grid-row-span: 2; spacing: 19px;
+                    padding-top: 40px; padding-left: 22px; padding-right: 12px;
+                    for heading in root.headings : HeadingButton {
+                        text: heading.title;
+                        clicked => { root.navigate(heading.id); }
+                    }
+                }
+                document := MarkdownView { grid-column: 1; source: root.initial-source; }
+            }
+            controls := Absolute {
+                theme := ToolbarButton {
+                    text: @tr("Theme"); size: 15;
+                    x: 14px; height: 40px; inset-bottom: 14px; width: 82px;
+                    clicked => { root.theme(); }
+                }
+                type := ToolbarButton {
+                    text: "Aa"; size: 16;
+                    x: 102px; height: 40px; inset-bottom: 14px; width: 48px;
+                    clicked => { root.typography(); }
+                }
+                mode := ToolbarButton {
+                    text: root.editing ? @tr("View") : @tr("Edit"); size: 15;
+                    inset-right: 60px; height: 40px; inset-bottom: 14px; width: 76px;
+                    clicked => { root.toggle(); }
+                }
+                top := ToolbarButton {
+                    text: "↑"; size: 22;
+                    inset-right: 14px; height: 40px; inset-bottom: 14px; width: 40px;
+                    clicked => { root.top(); }
+                }
+                status := Column {
+                    center: true; x: root.inset; inset-right: root.inset;
+                    inset-bottom: root.bottom; height: 46px; spacing: 2px;
+                    if !root.find-open : count := Text { text: root.word-count; }
+                    if !root.find-open : editor := Text { text: root.last-editor; }
+                }
+                if root.find-open : search := Absolute {
+                    x: root.inset; inset-right: root.inset; inset-bottom: root.bottom; height: 46px;
+                    caption := Text {
+                        text: root.find-missed ? @tr("No match") : @tr("Find");
+                        x: 4px; y: 12px; width: 82px;
+                    }
+                    find := SearchField {
+                        accessible-label: @tr("Find in document");
+                        x: 90px; inset-right: 4px; y: 8px; height: 30px;
+                    }
                 }
             }
-            document := MarkdownView { grid-column: 1; source: root.initial-source; }
         }
-        controls := Absolute {
-            theme := ToolbarButton {
-                text: @tr("Theme"); size: 15;
-                x: 14px; height: 40px; inset-bottom: 14px; width: 82px;
-                clicked => { root.theme(); }
-            }
-            type := ToolbarButton {
-                text: "Aa"; size: 16;
-                x: 102px; height: 40px; inset-bottom: 14px; width: 48px;
-                clicked => { root.typography(); }
-            }
-            mode := ToolbarButton {
-                text: root.editing ? @tr("View") : @tr("Edit"); size: 15;
-                inset-right: 60px; height: 40px; inset-bottom: 14px; width: 76px;
-                clicked => { root.toggle(); }
-            }
-            top := ToolbarButton {
-                text: "↑"; size: 22;
-                inset-right: 14px; height: 40px; inset-bottom: 14px; width: 40px;
-                clicked => { root.top(); }
-            }
-            status := Column {
-                center: true; x: root.inset; inset-right: root.inset;
-                inset-bottom: root.bottom; height: 46px; spacing: 2px;
-                if !root.find-open : count := Text { text: root.word-count; }
-                if !root.find-open : editor := Text { text: root.last-editor; }
-            }
-            if root.find-open : search := Absolute {
-                x: root.inset; inset-right: root.inset; inset-bottom: root.bottom; height: 46px;
-                caption := Text {
-                    text: root.find-missed ? @tr("No match") : @tr("Find");
-                    x: 4px; y: 12px; width: 82px;
-                }
-                find := SearchField {
-                    accessible-label: @tr("Find in document");
-                    x: 90px; inset-right: 4px; y: 8px; height: 30px;
-                }
-            }
+        divider := Absolute {
+            x: root.viewport-width;
+            width: 8px;
+            y: 0px;
+            inset-bottom: 0px;
         }
     }
 }

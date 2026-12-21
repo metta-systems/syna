@@ -432,3 +432,289 @@ fn native_teardown_precedes_page_removal_and_clears_old_callbacks() {
     assert!(!ui.world.contains(owner));
     assert!(ui.world.contains(host.0));
 }
+
+#[test]
+fn layout_builder_tracks_a_local_slot_without_rebuilding_its_parent() {
+    use syna::{Absolute, AbsolutePlacement, Attached, Stack, animation::Frame};
+
+    let mut ui = Ui::default();
+    let mut tree = Tree::new(ui.container(Stack::default()));
+    let calls = Rc::new(Cell::new(0));
+    let observed = calls.clone();
+    let pane = LayoutBuilder::new(move |_, bounds| {
+        observed.set(observed.get() + 1);
+        assert_eq!(bounds.min(), bounds.max());
+        let title = if bounds.max().width >= 560. {
+            "Wide"
+        } else {
+            "Compact"
+        };
+        Widget::label(title).key("title")
+    });
+    let placement = |width| AbsolutePlacement {
+        width: Some(width),
+        height: Some(90.),
+        ..Default::default()
+    };
+    tree.rebuild(
+        &mut ui,
+        Layout::new(Absolute::default()).placed(placement(570.), Widget::from(pane).key("pane")),
+    );
+    let pane = tree.entity("pane").unwrap();
+    let window = Rect {
+        size: Size {
+            width: 1000.,
+            height: 400.,
+        },
+        ..Default::default()
+    };
+    let mut retained = None;
+    for (width, count, passes, title) in [
+        (570., 1, 1, "Wide"),
+        (570., 1, 0, "Wide"),
+        (550., 2, 1, "Compact"),
+        (560., 3, 1, "Wide"),
+    ] {
+        ui.world
+            .set(pane, Attached::<AbsolutePlacement>::VALUE, placement(width))
+            .unwrap();
+        let stats = ui
+            .update_frame_with_layout(window, Frame::new(Duration::ZERO, true), |ui| {
+                tree.after_layout(ui)
+            })
+            .unwrap();
+        assert_eq!(calls.get(), count);
+        assert_eq!(stats.component_passes, passes);
+        let label = tree.entity("title").unwrap();
+        assert_eq!(label, *retained.get_or_insert(label));
+        assert_eq!(
+            ui.world.resolve(label, syna::Label::TEXT).unwrap().value,
+            title
+        );
+        assert_eq!(
+            ui.layout.allocated_slot(label).unwrap().size,
+            Size { width, height: 90. }
+        );
+    }
+    let size = ui.observe_size(pane);
+    tree.unmount(&mut ui);
+    ui.update(window, Duration::ZERO).unwrap();
+    assert!(ui.world.signal_value(size).is_none());
+}
+
+#[test]
+fn nested_builder_defers_new_allocation_and_returns_to_idle() {
+    let mut ui = Ui::default();
+    let mut tree = Tree::new(ui.container(syna::Stack::default()));
+    tree.rebuild(
+        &mut ui,
+        LayoutBuilder::new(|_, _| {
+            LayoutBuilder::new(|_, bounds| {
+                assert_eq!(bounds.max().width, 400.);
+                Widget::label("Nested").key("nested")
+            })
+            .into()
+        }),
+    );
+    let bounds = Rect {
+        size: Size {
+            width: 400.,
+            height: 120.,
+        },
+        ..Default::default()
+    };
+    let update = |tree: &mut Tree, ui: &mut Ui| {
+        ui.update_frame_with_layout(
+            bounds,
+            syna::animation::Frame::new(Duration::ZERO, true),
+            |ui| tree.after_layout(ui),
+        )
+        .unwrap()
+    };
+    let first = update(&mut tree, &mut ui);
+    assert_eq!(first.component_passes, 1);
+    assert_eq!(first.next_deadline, Some(Duration::ZERO));
+    let second = update(&mut tree, &mut ui);
+    assert_eq!(second.component_passes, 1);
+    assert!(tree.entity("nested").is_some());
+    assert_eq!(second.next_deadline, None);
+    assert_eq!(update(&mut tree, &mut ui).component_passes, 0);
+}
+
+#[test]
+fn sizing_composition_matches_direct_ecs_at_both_text_scales() {
+    fn snapshot(adapter: bool, scale: f32) -> Vec<(Rect, Option<Rect>)> {
+        let mut ui = Ui::default();
+        ui.layout.set_text(
+            syna::text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
+            scale,
+        );
+        let root = ui.column();
+        let mut tree = Tree::new(root);
+        let fraction = FractionallySizedBox {
+            width: Some(0.75),
+            height: None,
+        };
+        let ratio = AspectRatio(16. / 9.);
+        let fit = FittedBox::new(BoxFit::Contain);
+        let text = "Natural caption";
+        let label = if adapter {
+            let caption = Layout::new(IntrinsicWidth).child(
+                Layout::new(IntrinsicHeight)
+                    .child(Widget::from(Text::new(text).size(14.)).key("caption")),
+            );
+            let preview = Layout::new(fraction)
+                .child(Layout::new(ratio).child(Layout::new(fit).child(caption)));
+            tree.rebuild(&mut ui, preview);
+            tree.entity("caption").unwrap()
+        } else {
+            root.child(&mut ui, fraction)
+                .child(&mut ui, ratio)
+                .child(&mut ui, fit)
+                .child(&mut ui, IntrinsicWidth)
+                .child(&mut ui, IntrinsicHeight)
+                .label(&mut ui, text)
+                .0
+        };
+        let mut snapshots = Vec::new();
+        for width in [320., 460.] {
+            update(&mut tree, &mut ui, width);
+            let mut current = Some(label);
+            while let Some(entity) = current {
+                snapshots.push((
+                    ui.layout.allocated_slot(entity).unwrap(),
+                    ui.accessible_bounds(entity),
+                ));
+                current = ui.world.parent(entity);
+            }
+        }
+        snapshots
+    }
+    for scale in [1., 1.5] {
+        assert_eq!(snapshot(true, scale), snapshot(false, scale));
+    }
+}
+
+#[test]
+fn pinned_and_padded_slots_match_native_geometry_at_both_scales() {
+    use syna::viewport::{Padding, Run, Section, Viewport};
+    for scale in [1., 1.5] {
+        let (mut ui, mut tree) = setup();
+        ui.layout.set_text(
+            syna::text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
+            scale,
+        );
+        let padding = Padding {
+            before: 8.,
+            after: 8.,
+            start: 12.,
+            end: 10.,
+        };
+        let mut viewport = Viewport::default();
+        viewport.layout(
+            400.,
+            vec![
+                (
+                    Section::Header {
+                        min: 40.,
+                        max: 100.,
+                    },
+                    Padding::default(),
+                ),
+                (
+                    Section::Items(Run {
+                        lanes: 1,
+                        extent: 60.,
+                        count: 100000,
+                    }),
+                    padding,
+                ),
+            ],
+        );
+        for delta in [0., 35., 88., 120000., -65.] {
+            viewport.scroll(delta);
+            tree.scroll_by("viewport", delta);
+            let widget = CustomScrollView::new(Size {
+                width: 320.,
+                height: 400.,
+            })
+            .sliver(SliverPersistentHeader::pinned(40., 100., |_| {
+                Widget::label("Header").key("header")
+            }))
+            .sliver(SliverPadding::wrap(
+                padding,
+                SliverList::builder(100000, 60., |index| {
+                    Widget::label(index.to_string()).key(format!("item-{index}"))
+                }),
+            ));
+            tree.rebuild(&mut ui, Widget::from(widget).key("viewport"));
+            update(&mut tree, &mut ui, 320.);
+            viewport.visit(320., 0., |section, index, geometry, side, width| {
+                let key = if section == 0 {
+                    "header".to_owned()
+                } else {
+                    format!("item-{index}")
+                };
+                let slot = ui
+                    .layout
+                    .allocated_slot(tree.entity(&key).unwrap())
+                    .unwrap();
+                assert_eq!(
+                    slot,
+                    Rect {
+                        x: side,
+                        y: geometry.position,
+                        size: Size {
+                            width,
+                            height: geometry.extent
+                        }
+                    }
+                );
+            });
+            assert!(tree.stats().entities <= 10);
+        }
+    }
+}
+
+#[cfg(feature = "riverpod")]
+#[test]
+fn weighted_carousel_recycles_providers_across_large_jumps() {
+    use riverpod::{ProviderRef, provider};
+    #[provider]
+    fn caption(_reference: &ProviderRef) -> usize {
+        1
+    }
+
+    struct Slide;
+
+    impl ConsumerWidget for Slide {
+        fn build(&self, _: &BuildContext, reference: &ProviderRef) -> Widget {
+            Widget::label(reference.watch(caption()).to_string())
+        }
+    }
+    let (mut ui, mut tree) = setup();
+    let size = Size {
+        width: 500.,
+        height: 400.,
+    };
+    for offset in [0., 330000., 3300000., -3300000.] {
+        tree.scroll_by("gallery", offset);
+        tree.rebuild(
+            &mut ui,
+            CarouselView::builder(
+                size,
+                syna::viewport::Carousel::weighted(size.width, 10., 100000, 1., 4.),
+                "Gallery",
+                |index| index.to_string(),
+                |index| Widget::consumer(Slide).key(format!("slide-{index}")),
+            )
+            .key("gallery"),
+        );
+        update(&mut tree, &mut ui, size.width);
+        assert!((2..=4).contains(&tree.stats().subscriptions));
+        assert!(tree.stats().entities <= 5);
+        assert!(ui.world.binding_stats().edges <= 8);
+    }
+    tree.rebuild(&mut ui, Widget::label("empty"));
+    assert_eq!(tree.stats().subscriptions, 0);
+}

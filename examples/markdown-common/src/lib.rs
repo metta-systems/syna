@@ -1,6 +1,9 @@
 //! Toolkit-independent Markdown fixtures and source operations.
 #![no_std]
 
+mod divider;
+pub use divider::Divider;
+
 pub const SAMPLE: &str = include_str!("../sample.md");
 pub const KEYBOARD: &str = include_str!("../keyboard.kdl");
 pub const COMPARISON: &str = include_str!("../comparison.kdl");
@@ -35,7 +38,7 @@ pub struct Checkpoint {
 
 pub fn checkpoint(file: &str) -> Option<Checkpoint> {
     let (source, selection, first_block) = match file {
-        "reader.png" => (SAMPLE, (0, 0), 0),
+        "reader.png" | "split.png" | "restored.png" => (SAMPLE, (0, 0), 0),
         "find.png" | "table.png" => {
             let query = "Exposure notes";
             let start = SAMPLE.find(query)?;

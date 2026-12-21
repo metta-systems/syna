@@ -26,6 +26,7 @@
     ("Package type", None, "msg-package-type-d12e31f5d743a7e2"),
     ("Productivity", None, "msg-productivity-6e455ad4a9124dc6"),
     ("Retry", None, "msg-retry-dec2e040f474f5b2"),
+    ("Screenshots", None, "msg-screenshots-a3223265c6872a7b"),
     ("Search apps", None, "msg-search-apps-ba008b463d294248"),
     ("Search installed apps", None, "msg-search-installed-apps-bec5cb8b31892f42"),
     ("Search results", None, "msg-search-results-97fbcb03ba0d3c74"),

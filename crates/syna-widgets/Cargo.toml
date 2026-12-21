@@ -12,6 +12,7 @@ syna-l10n.workspace = true
 syna-theme.workspace = true
 syna-layout.workspace = true
 syna-layout-flex.workspace = true
+syna-layout-viewport.workspace = true
 syna-core.workspace = true
 syna-edit.workspace = true
 syna-input.workspace = true

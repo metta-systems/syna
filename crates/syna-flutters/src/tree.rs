@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) mod navigation;
+pub mod responsive;
 pub mod scroll;
 
 use {
@@ -79,8 +80,12 @@ impl Element {
         }
 
         if let Some(entity) = self.owner {
+            store.builders.remove(&entity);
             store.taps.remove(&entity);
             store.scrolls.remove(&entity);
+            if store.drag.as_ref().is_some_and(|drag| drag.owner == entity) {
+                store.drag = None;
+            }
             store.positions.remove(&entity);
             store.targets.remove(&entity);
             if let Some(mounted) = store.components.remove(&entity) {
@@ -114,9 +119,11 @@ pub(super) struct Store {
     pub pointer: Option<[f32; 2]>,
     pub navigation: Option<navigation::Navigation>,
     return_focus: Option<Entity>,
+    drag: Option<scroll::Drag>,
     scrolls: HashMap<Entity, scroll::ScrollState>,
     positions: HashMap<Entity, (usize, usize)>,
     targets: HashSet<Entity>,
+    builders: HashMap<Entity, responsive::Responsive>,
 }
 
 pub struct Tree {
@@ -236,7 +243,11 @@ impl Tree {
                 .subtree(ui, Some(window))
             });
 
-        let providers = fields.chain(targets).chain(components).collect::<Vec<_>>();
+        let providers = fields
+            .chain(targets)
+            .chain(components)
+            .chain(self.carousel_subtrees(ui))
+            .collect::<Vec<_>>();
         ui.accessibility_from(window, title, [self.parent.0], providers);
     }
 
@@ -263,6 +274,10 @@ impl Tree {
         {
             self.store.return_focus = Some(previous);
         }
+        self.refresh_entity_count(ui);
+    }
+
+    fn refresh_entity_count(&mut self, ui: &Ui) {
         self.store.stats.entities = ui
             .world
             .traversal()
@@ -289,7 +304,9 @@ impl Tree {
         let mut frame = syna::animation::Frame::new(host.now, ui.reduced_motion);
         let resized = self.store.size != host.viewport.size;
         self.store.size = host.viewport.size;
-        if self.navigate(ui, &mut frame) || resized || rebuild || self.roots.is_empty() {
+        let scrolling = self.animate_scroll(&mut frame);
+        if self.navigate(ui, &mut frame) || scrolling || resized || rebuild || self.roots.is_empty()
+        {
             self.rebuild(ui, self.describe(build))
         }
 
@@ -298,14 +315,11 @@ impl Tree {
             ..Default::default()
         };
 
-        let targets = &self.store.targets;
-        let mut services =
-            Store::collect_services(&mut self.store.fields, &mut self.store.components);
-        services.cancel_unfocused(ui);
+        self.services().cancel_unfocused(ui);
         let stats = ui
             .update_frame_with_layout(bounds, frame, |ui| {
-                let changed = services.after_layout(ui)?;
-                for &owner in targets {
+                let changed = self.after_layout(ui)?;
+                for &owner in &self.store.targets {
                     let Some(slot) = ui.layout.allocated_slot(owner) else {
                         continue;
                     };
@@ -499,6 +513,16 @@ impl Store {
                 }
                 None
             }
+            Description::Responsive(builder) => {
+                let owner = *element
+                    .owner
+                    .get_or_insert_with(|| parent.child(ui, syna::Stack::default()).0);
+                self.builders.insert(
+                    owner,
+                    responsive::Responsive::new(ui, owner, context, builder),
+                );
+                None
+            }
             Description::Layout(layout, children) => {
                 let entity = *element
                     .owner
@@ -636,6 +660,7 @@ impl Store {
 
         if let Some(mut child) = child {
             child.placement = widget.placement.or(child.placement);
+            child.flow = widget.flow.or(child.flow);
             child.activation = widget.activation.or(child.activation);
             child.item = widget.item.or(child.item);
             child.background = widget.background.or(child.background);
@@ -654,6 +679,11 @@ impl Store {
             self.taps.insert(entity, action);
         }
 
+        if let Some(flow) = widget.flow {
+            ui.set_flow(entity, flow);
+        } else {
+            ui.clear_flow(entity);
+        }
         if widget.background == element.background {
             return;
         }

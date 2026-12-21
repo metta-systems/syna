@@ -1,0 +1,6 @@
+[package]
+name = "syna-layout-viewport"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+

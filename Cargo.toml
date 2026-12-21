@@ -40,6 +40,13 @@ members = [
     "crates/syna-layout-absolute",
     "crates/syna-layout-stack",
     "crates/syna-layout-grid",
+    "crates/syna-layout-common",
+    "crates/syna-layout-viewport",
+    "crates/syna-layout-sizing",
+    "crates/syna-layout-fit",
+    "crates/syna-layout-intrinsic",
+    "crates/syna-layout-wrap",
+    "crates/syna-layout-overflow",
     "crates/syna-layout-flex",
     "crates/syna-paint",
     "crates/syna-reactive",
@@ -129,6 +136,13 @@ syna-markdown = { path = "crates/syna-markdown" }
 syna-layout-absolute = { path = "crates/syna-layout-absolute" }
 syna-layout-stack = { path = "crates/syna-layout-stack" }
 syna-layout-grid = { path = "crates/syna-layout-grid" }
+syna-layout-common = { path = "crates/syna-layout-common" }
+syna-layout-viewport = { path = "crates/syna-layout-viewport" }
+syna-layout-sizing = { path = "crates/syna-layout-sizing" }
+syna-layout-fit = { path = "crates/syna-layout-fit" }
+syna-layout-intrinsic = { path = "crates/syna-layout-intrinsic" }
+syna-layout-wrap = { path = "crates/syna-layout-wrap" }
+syna-layout-overflow = { path = "crates/syna-layout-overflow" }
 syna-layout-flex = { path = "crates/syna-layout-flex" }
 syna-paint = { path = "crates/syna-paint" }
 syna-reactive = { path = "crates/syna-reactive" }

@@ -3291,6 +3291,7 @@ dependencies = [
 name = "syna"
 version = "0.1.0"
 dependencies = [
+ "dejavu",
  "syna-a11y",
  "syna-a11y-accesskit",
  "syna-animation",
@@ -3308,9 +3309,15 @@ dependencies = [
  "syna-l10n",
  "syna-layout",
  "syna-layout-absolute",
+ "syna-layout-fit",
  "syna-layout-flex",
  "syna-layout-grid",
+ "syna-layout-intrinsic",
+ "syna-layout-overflow",
+ "syna-layout-sizing",
  "syna-layout-stack",
+ "syna-layout-viewport",
+ "syna-layout-wrap",
  "syna-messaging",
  "syna-paint",
  "syna-patch",
@@ -3563,12 +3570,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-layout-common"
+version = "0.1.0"
+dependencies = [
+ "syna-layout",
+]
+
+[[package]]
+name = "syna-layout-fit"
+version = "0.1.0"
+dependencies = [
+ "syna-layout",
+ "syna-paint",
+]
+
+[[package]]
 name = "syna-layout-flex"
 version = "0.1.0"
 dependencies = [
  "syna-contracts",
  "syna-core",
  "syna-layout",
+ "syna-layout-common",
 ]
 
 [[package]]
@@ -3580,11 +3603,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-layout-intrinsic"
+version = "0.1.0"
+dependencies = [
+ "syna-layout",
+]
+
+[[package]]
+name = "syna-layout-overflow"
+version = "0.1.0"
+dependencies = [
+ "syna-layout",
+ "syna-layout-common",
+]
+
+[[package]]
+name = "syna-layout-sizing"
+version = "0.1.0"
+dependencies = [
+ "syna-layout",
+]
+
+[[package]]
 name = "syna-layout-stack"
 version = "0.1.0"
 dependencies = [
  "syna-contracts",
  "syna-layout",
+]
+
+[[package]]
+name = "syna-layout-viewport"
+version = "0.1.0"
+
+[[package]]
+name = "syna-layout-wrap"
+version = "0.1.0"
+dependencies = [
+ "syna-core",
+ "syna-layout",
+ "syna-layout-common",
+ "syna-layout-overflow",
 ]
 
 [[package]]
@@ -3784,6 +3843,7 @@ dependencies = [
  "syna-l10n",
  "syna-layout",
  "syna-layout-flex",
+ "syna-layout-viewport",
  "syna-style",
  "syna-theme",
 ]

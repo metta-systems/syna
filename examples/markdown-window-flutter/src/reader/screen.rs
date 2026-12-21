@@ -66,7 +66,8 @@ pub(super) struct Screen {
 
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Inputs {
-    pub size: Size,
+    pub outlined: bool,
+    pub compact: bool,
     pub headings: Vec<(usize, String)>,
     pub editing: bool,
     pub find: Option<bool>,
@@ -121,13 +122,9 @@ impl State<Screen> for ScreenState {
         )
         .key("document");
 
-        let grid = Layout::new(columns(if screen.inputs.size.width >= 740. {
-            224.
-        } else {
-            0.
-        }))
-        .child(Widget::from(outline).key("outline"))
-        .placed(GridPlacement::cell(0, 1), document);
+        let grid = Layout::new(columns(if screen.inputs.outlined { 224. } else { 0. }))
+            .child(Widget::from(outline).key("outline"))
+            .placed(GridPlacement::cell(0, 1), document);
 
         let mut controls = Layout::new(Absolute::default());
         let mode = if screen.inputs.editing {
@@ -175,7 +172,7 @@ impl State<Screen> for ScreenState {
             );
         }
 
-        let compact = screen.inputs.size.width < COMPACT_WIDTH;
+        let compact = screen.inputs.compact;
         let inset = if compact { 14. } else { 154. };
         let slot = AbsolutePlacement {
             left: Some(inset),
@@ -237,7 +234,7 @@ impl State<Screen> for ScreenState {
                 .placed(
                     AbsolutePlacement {
                         left: Some(90.),
-                        width: Some((screen.inputs.size.width - 2. * inset - 94.).max(1.)),
+                        right: Some(4.),
                         top: Some(8.),
                         height: Some(30.),
                         ..Default::default()

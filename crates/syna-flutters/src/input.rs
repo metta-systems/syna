@@ -61,6 +61,16 @@ impl Tree {
             }
             return changed;
         }
+        if let Event::Key {
+            key: HostKey::Named(key),
+            pressed: true,
+            ..
+        } = &event
+            && self.carousel_key(ui, *key, host.now)
+        {
+            host.request_redraw();
+            return true;
+        }
         let focus = ui.input().focus();
         let field = match &event {
             Event::Access(request) => Some(request.owner),
@@ -86,7 +96,7 @@ impl Tree {
                     Scroll::Pixels(delta) => delta,
                     Scroll::Lines(delta) => delta.map(|value| value * 44.),
                 };
-                let changed = self.wheel(ui, delta);
+                let changed = self.wheel(ui, delta, host.now);
                 if changed {
                     host.request_redraw()
                 }
@@ -95,6 +105,10 @@ impl Tree {
             Event::Access(request) => {
                 if !self.active(ui, request.owner) {
                     return false;
+                }
+                if self.carousel_access(ui, &request, host.now) {
+                    host.request_redraw();
+                    return true;
                 }
                 if field.is_some() || self.store.components.contains_key(&request.owner) {
                     self.services()
@@ -110,6 +124,10 @@ impl Tree {
                 modifiers,
             } => {
                 self.store.pointer = Some(position);
+                if self.carousel_pointer(ui, change, position, host.now) {
+                    host.request_redraw();
+                    return true;
+                }
                 let action = ui.dispatch(&InputEvent {
                     at: host.now,
                     modifiers,

@@ -1,13 +1,12 @@
 //! Single-selection, variable-height lists. Keys belong to the application.
 //! Keep keys unique and do not reuse them for unrelated items.
-mod heights;
-pub mod viewport;
+pub use syna_layout_viewport as viewport;
 
 use {
     super::{Container, Ui},
     core::time::Duration,
-    heights::Heights,
     syna_layout::ViewportRevisions,
+    viewport::Heights,
 };
 
 /// Scroll policy for a size change. Text components map a source position or

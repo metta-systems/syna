@@ -1,15 +1,18 @@
 use {
     super::*,
     syna::{
-        Absolute, AbsolutePlacement,
-        widgets::list::viewport::{Run, Viewport},
+        Absolute, AbsolutePlacement, PointerButton, PointerChange,
+        animation::{Frame, Timing, Transition},
+        host::NamedKey,
+        viewport::{Carousel, Geometry, Padding, Run, Section, Viewport},
     },
 };
 
 pub struct Sliver {
-    run: Run,
+    section: Section,
+    padding: Padding,
     key: Option<Box<dyn Fn(usize) -> String>>,
-    build: Box<dyn FnMut(usize) -> Widget>,
+    build: Box<dyn FnMut(usize, Geometry) -> Widget>,
 }
 
 impl Sliver {
@@ -39,16 +42,17 @@ impl SliverGrid {
         count: usize,
         lanes: usize,
         extent: f32,
-        build: impl FnMut(usize) -> Widget + 'static,
+        mut build: impl FnMut(usize) -> Widget + 'static,
     ) -> Sliver {
         Sliver {
             key: None,
-            run: Run {
+            padding: Padding::default(),
+            section: Section::Items(Run {
                 count,
                 lanes,
                 extent,
-            },
-            build: Box::new(build),
+            }),
+            build: Box::new(move |index, _| build(index)),
         }
     }
 }
@@ -68,7 +72,68 @@ impl From<SliverToBoxAdapter> for Sliver {
     }
 }
 
+pub struct SliverPersistentHeader;
+
+impl SliverPersistentHeader {
+    pub fn pinned(
+        min: f32,
+        max: f32,
+        mut build: impl FnMut(Geometry) -> Widget + 'static,
+    ) -> Sliver {
+        Sliver {
+            section: Section::Header { min, max },
+            padding: Padding::default(),
+            key: None,
+            build: Box::new(move |_, geometry| build(geometry)),
+        }
+    }
+}
+
+pub struct SliverFillRemaining;
+
+impl SliverFillRemaining {
+    pub fn builder(minimum: f32, mut build: impl FnMut(Geometry) -> Widget + 'static) -> Sliver {
+        Sliver {
+            section: Section::Fill { minimum },
+            padding: Padding::default(),
+            key: None,
+            build: Box::new(move |_, geometry| build(geometry)),
+        }
+    }
+}
+
+pub struct SliverPadding;
+
+impl SliverPadding {
+    pub fn wrap(padding: Padding, child: impl Into<Sliver>) -> Sliver {
+        Sliver {
+            padding,
+            ..child.into()
+        }
+    }
+}
+
+pub struct CarouselView;
+
+impl CarouselView {
+    pub fn builder(
+        size: Size,
+        geometry: Carousel,
+        name: impl Into<String>,
+        label: impl Fn(usize) -> String + 'static,
+        build: impl FnMut(usize) -> Widget + 'static,
+    ) -> Widget {
+        let mut view = CustomScrollView::new(size)
+            .horizontal()
+            .sliver(SliverList::builder(geometry.count(), 1., build));
+        view.carousel = Some((geometry, name.into(), Box::new(label)));
+        view.into()
+    }
+}
+
+type SlideLabels = Box<dyn Fn(usize) -> String>;
 pub struct CustomScrollView {
+    carousel: Option<(Carousel, String, SlideLabels)>,
     size: Size,
     axis: Axis,
     sections: Vec<Sliver>,
@@ -80,6 +145,7 @@ impl CustomScrollView {
         Self {
             size,
             axis: Axis::Column,
+            carousel: None,
             sections: vec![],
             gap: 0.,
         }
@@ -107,9 +173,20 @@ impl From<CustomScrollView> for Widget {
     }
 }
 
+pub(super) struct Drag {
+    pub(super) owner: Entity,
+    last: f32,
+    travel: f32,
+}
+
 #[derive(Default)]
 pub(super) struct ScrollState {
+    labels: Option<SlideLabels>,
     viewport: Viewport,
+    carousel: Option<Carousel>,
+    offset: f64,
+    snap: Option<Transition<f32>>,
+    clips: Vec<(Entity, f32)>,
     axis: Axis,
     anchor: Option<(usize, usize, String, f32)>,
 }
@@ -117,7 +194,37 @@ pub(super) struct ScrollState {
 impl ScrollState {
     fn scroll(&mut self, delta: f64) -> bool {
         self.anchor = None;
-        self.viewport.scroll(delta)
+        self.snap = None;
+        if let Some(carousel) = &self.carousel {
+            let previous = self.offset;
+            self.offset = (previous + delta).clamp(0., carousel.stop(usize::MAX));
+            self.offset != previous
+        } else {
+            self.viewport.scroll(delta)
+        }
+    }
+
+    fn settle(&mut self, now: core::time::Duration, step: isize) {
+        let Some(carousel) = &self.carousel else {
+            return;
+        };
+        let index = carousel
+            .nearest(
+                self.snap
+                    .as_ref()
+                    .map_or(self.offset, |motion| motion.target().into()),
+            )
+            .saturating_add_signed(step);
+        self.snap_to(now, index);
+    }
+
+    fn snap_to(&mut self, now: core::time::Duration, index: usize) {
+        let Some(carousel) = &self.carousel else {
+            return;
+        };
+        let mut track = Transition::settled(self.offset as f32);
+        track.retarget(now, carousel.stop(index) as f32, Timing::millis(180));
+        self.snap = Some(track);
     }
 }
 
@@ -140,15 +247,57 @@ impl Store {
         } else {
             (view.size.width, view.size.height)
         };
-        scroll.viewport.arrange(
+        scroll.viewport.layout(
             length,
-            view.sections.iter().map(|section| section.run).collect(),
+            view.sections
+                .iter()
+                .map(|section| (section.section, section.padding))
+                .collect(),
         );
+        if let Some((carousel, name, labels)) = view.carousel {
+            scroll.labels = Some(labels);
+            if let Some(old) = &scroll.carousel
+                && old != &carousel
+            {
+                scroll.offset = carousel.stop(old.nearest(scroll.offset));
+                scroll.snap = None;
+            }
+            scroll.carousel = Some(carousel);
+            if ui.world.get::<syna::input::Interactive>(entity).is_none() {
+                ui.world
+                    .insert(entity, syna::input::Interactive::default())
+                    .unwrap();
+            }
+            ui.world
+                .insert(
+                    entity,
+                    syna::Semantics {
+                        role: syna::Role::Group,
+                        name,
+                        enabled: true,
+                        focused: false,
+                        pressed: false,
+                        hovered: false,
+                        action: None,
+                    },
+                )
+                .unwrap();
+        } else {
+            if scroll.carousel.take().is_some() {
+                scroll.labels = None;
+                scroll.offset = 0.;
+                scroll.snap = None;
+                ui.world.remove::<syna::input::Interactive>(entity);
+                ui.world.remove::<syna::Semantics>(entity);
+            }
+        }
+        let old_clips = core::mem::take(&mut scroll.clips);
         if let Some((section, index, key, local)) = scroll.anchor.take()
             && let Some(sliver) = view.sections.get(section)
             && let Some(key_at) = &sliver.key
-            && (index >= sliver.run.count || key_at(index) != key)
-            && let Some(next) = (0..sliver.run.count).find(|&index| key_at(index) == key)
+            && (index >= scroll.viewport.run(section).count || key_at(index) != key)
+            && let Some(next) =
+                (0..scroll.viewport.run(section).count).find(|&index| key_at(index) == key)
         {
             let delta = scroll.viewport.position(section, next) - local;
             scroll.viewport.scroll(delta.into());
@@ -164,10 +313,11 @@ impl Store {
         {
             for (section, sliver) in view.sections.iter().enumerate() {
                 if let Some(key_at) = &sliver.key
-                    && let Some(index) = (0..sliver.run.count).find(|&index| key_at(index) == key)
+                    && let Some(index) =
+                        (0..scroll.viewport.run(section).count).find(|&index| key_at(index) == key)
                 {
                     let start = scroll.viewport.position(section, index);
-                    let end = start + sliver.run.extent - view.gap;
+                    let end = start + scroll.viewport.run(section).extent - view.gap;
                     if end <= 0. || start >= length {
                         scroll.viewport.scroll(start.into());
                     }
@@ -177,23 +327,22 @@ impl Store {
         }
         let mut placements = vec![];
         let mut widgets = vec![];
-        for (section, mut sliver) in view.sections.into_iter().enumerate() {
-            let run = sliver.run;
-            let breadth = (cross + view.gap) / run.lanes as f32;
-            for index in scroll.viewport.visible(section) {
-                let main = scroll.viewport.position(section, index);
-                let side = (index % run.lanes) as f32 * breadth;
-                let extent = (run.extent - view.gap).max(0.);
-                let width = (breadth - view.gap).max(0.);
+        let mut sections = view.sections;
+        let mut place =
+            |section: usize, index: usize, geometry: Geometry, side: f32, width: f32| {
+                let sliver = &mut sections[section];
+                let main = geometry.position;
+                let extent = geometry.extent;
+                let clip = geometry.constraints.overlap;
                 let (left, top, width, height) = if vertical {
                     (side, main, width, extent)
                 } else {
                     (main, side, extent, width)
                 };
-                let mut widget = (sliver.build)(index);
+                let mut widget = (sliver.build)(index, geometry);
                 if let Some(key_at) = &sliver.key {
                     let key = key_at(index);
-                    if main <= 0. && scroll.anchor.is_none() {
+                    if main <= clip && scroll.anchor.is_none() {
                         scroll.anchor = Some((section, index, key.clone(), main));
                     }
                     widget.key = Some(key);
@@ -211,16 +360,43 @@ impl Store {
                         ..Default::default()
                     },
                     index,
-                    run.count,
+                    scroll.viewport.run(section).count,
+                    clip,
                 ));
+            };
+        if let Some(carousel) = &scroll.carousel {
+            for index in carousel.visible(scroll.offset) {
+                let (position, extent) = carousel.tile(scroll.offset, index);
+                let geometry = Geometry {
+                    position,
+                    extent,
+                    constraints: syna::viewport::Constraints {
+                        offset: (-position).max(0.),
+                        remaining: (length - position.max(0.)).max(0.),
+                        cross,
+                        overlap: 0.,
+                    },
+                };
+                place(0, index, geometry, 0., cross);
             }
+        } else {
+            scroll.viewport.visit(cross, view.gap, place);
         }
         self.reconcile(ui, Container(entity), &mut element.children, widgets);
-        for (child, (slot, index, count)) in element.children.iter().zip(placements) {
+        let scroll = self.scrolls.get_mut(&entity).unwrap();
+        for (child, (slot, index, count, clip)) in element.children.iter().zip(placements) {
+            if clip > 0. {
+                scroll.clips.push((child.entity(), clip));
+            } else if old_clips
+                .iter()
+                .any(|&(entity, _)| entity == child.entity())
+            {
+                ui.world.clear(child.entity(), PaintStyle::CLIP).unwrap();
+            }
             ui.world
                 .set(child.entity(), Attached::<AbsolutePlacement>::VALUE, slot)
                 .unwrap();
-            if count > 1 {
+            if count > 1 || scroll.carousel.is_some() {
                 self.positions.insert(child.entity(), (index, count));
             } else {
                 self.positions.remove(&child.entity());
@@ -231,13 +407,12 @@ impl Store {
 
 impl Tree {
     pub fn offset(&self, key: &str) -> Option<f64> {
-        Some(
-            self.store
-                .scrolls
-                .get(&self.entity(key)?)?
-                .viewport
-                .offset(),
-        )
+        let state = self.store.scrolls.get(&self.entity(key)?)?;
+        Some(if state.carousel.is_some() {
+            state.offset
+        } else {
+            state.viewport.offset()
+        })
     }
 
     pub fn scroll_by(&mut self, key: &str, delta: f64) -> bool {
@@ -269,7 +444,7 @@ impl Tree {
             .scroll(f64::from(height) * if forward { 0.9 } else { -0.9 })
     }
 
-    pub(crate) fn wheel(&mut self, ui: &Ui, delta: [f32; 2]) -> bool {
+    pub(crate) fn wheel(&mut self, ui: &Ui, delta: [f32; 2], now: core::time::Duration) -> bool {
         let horizontal = delta[0].abs() > delta[1].abs();
         let axis = if horizontal { Axis::Row } else { Axis::Column };
         let distance = if horizontal { delta[0] } else { delta[1] };
@@ -297,10 +472,202 @@ impl Tree {
         } else {
             first
         };
+        let state = self.store.scrolls.get_mut(&target).unwrap();
+        let changed = state.scroll(-distance as f64);
+        if changed && state.carousel.is_some() {
+            state.settle(now + core::time::Duration::from_millis(100), 0);
+        }
+        changed
+    }
+}
+
+impl Tree {
+    pub(super) fn animate_scroll(&mut self, frame: &mut Frame) -> bool {
+        let mut changed = false;
+        for state in self.store.scrolls.values_mut() {
+            if let Some(track) = &mut state.snap {
+                let offset = f64::from(frame.sample(track));
+                changed |= state.offset != offset;
+                state.offset = offset;
+                if !track.is_active() {
+                    state.snap = None;
+                }
+            }
+        }
+        changed
+    }
+
+    pub(super) fn clip_sections(&self, ui: &mut Ui) {
+        for (&owner, state) in &self.store.scrolls {
+            if state.clips.is_empty() {
+                continue;
+            }
+            let Some(bounds) = ui.layout.allocated_slot(owner) else {
+                continue;
+            };
+            for &(child, amount) in &state.clips {
+                let mut clip = bounds;
+                if state.axis == Axis::Column {
+                    clip.y += amount;
+                    clip.size.height = (clip.size.height - amount).max(0.);
+                } else {
+                    clip.x += amount;
+                    clip.size.width = (clip.size.width - amount).max(0.);
+                }
+                ui.world.set(child, PaintStyle::CLIP, clip).unwrap();
+            }
+        }
+    }
+
+    pub(crate) fn carousel_key(
+        &mut self,
+        ui: &Ui,
+        key: NamedKey,
+        now: core::time::Duration,
+    ) -> bool {
+        let Some(owner) = ui.input().focus() else {
+            return false;
+        };
+        if !self.active(ui, owner) {
+            return false;
+        }
+        let Some(state) = self.store.scrolls.get_mut(&owner) else {
+            return false;
+        };
+        if state.carousel.is_none() {
+            return false;
+        }
+        let step = match key {
+            NamedKey::ArrowRight => 1,
+            NamedKey::ArrowLeft => -1,
+            NamedKey::Home => isize::MIN,
+            NamedKey::End => isize::MAX,
+            _ => return false,
+        };
+        state.settle(now, step);
+        true
+    }
+
+    pub(crate) fn carousel_pointer(
+        &mut self,
+        ui: &mut Ui,
+        change: PointerChange,
+        point: [f32; 2],
+        now: core::time::Duration,
+    ) -> bool {
+        if change == PointerChange::Down(PointerButton::Primary) {
+            self.store.drag = None;
+            let target = self
+                .store
+                .scrolls
+                .iter()
+                .find(|(owner, state)| {
+                    state.carousel.is_some()
+                        && self.active(ui, **owner)
+                        && ui.input().contains_point(**owner, point)
+                })
+                .map(|(&owner, _)| owner);
+            if let Some(owner) = target {
+                self.store.drag = Some(Drag {
+                    owner,
+                    last: point[0],
+                    travel: 0.,
+                });
+                self.store.scrolls.get_mut(&owner).unwrap().snap = None;
+                ui.change_focus(|input, world| input.focus_entity(world, owner));
+                return true;
+            }
+        }
+        let Some(drag) = self.store.drag.as_mut() else {
+            return false;
+        };
+        let owner = drag.owner;
+        let Some(state) = self.store.scrolls.get_mut(&owner) else {
+            return false;
+        };
+        match change {
+            PointerChange::Move => {
+                let delta = drag.last - point[0];
+                drag.travel += delta.abs();
+                drag.last = point[0];
+                state.scroll(f64::from(delta));
+            }
+            PointerChange::Cancel | PointerChange::Up(PointerButton::Primary) => {
+                let tap = change != PointerChange::Cancel && drag.travel < 4.;
+                self.store.drag = None;
+                if tap
+                    && let Some(index) = ui.world.children(owner).find_map(|slide| {
+                        let bounds = ui.accessible_bounds(slide)?;
+                        let inside = point[0] >= bounds.x
+                            && point[0] < bounds.x + bounds.size.width
+                            && point[1] >= bounds.y
+                            && point[1] < bounds.y + bounds.size.height;
+                        self.store
+                            .positions
+                            .get(&slide)
+                            .filter(|_| inside)
+                            .map(|&(index, _)| index)
+                    })
+                {
+                    state.snap_to(now, index);
+                } else {
+                    state.settle(now, 0);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl Tree {
+    pub(super) fn carousel_subtrees<'a>(
+        &'a self,
+        ui: &'a Ui,
+    ) -> impl Iterator<Item = syna::a11y::Subtree> + 'a {
         self.store
             .scrolls
-            .get_mut(&target)
-            .unwrap()
-            .scroll(-distance as f64)
+            .iter()
+            .filter_map(move |(&owner, state)| {
+                let carousel = state.carousel.as_ref()?;
+                if !self.active(ui, owner) {
+                    return None;
+                }
+                let labels = state.labels.as_ref()?;
+                let slides = ui.world.children(owner).filter_map(|child| {
+                    let &(position, _) = self.store.positions.get(&child)?;
+                    Some((position, child, labels(position)))
+                });
+                Some(ui.accessible_carousel(
+                    owner,
+                    &ui.semantics(owner)?.name,
+                    carousel.count(),
+                    carousel.nearest(state.offset),
+                    slides,
+                ))
+            })
+    }
+
+    pub(crate) fn carousel_access(
+        &mut self,
+        ui: &mut Ui,
+        request: &syna::a11y::Request,
+        now: core::time::Duration,
+    ) -> bool {
+        let Some(state) = self.store.scrolls.get_mut(&request.owner) else {
+            return false;
+        };
+        let Some(carousel) = &state.carousel else {
+            return false;
+        };
+        if request.target != syna::a11y::ROOT {
+            let index = (request.target.0 - 1) as usize;
+            if index >= carousel.count() {
+                return false;
+            }
+            state.snap_to(now, index);
+        }
+        ui.change_focus(|input, world| input.focus_entity(world, request.owner));
+        true
     }
 }

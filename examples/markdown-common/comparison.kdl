@@ -3,6 +3,14 @@ viewport 800 440
 expect-focus "Markdown document"
 screenshot "reader.png"
 dump-accessibility "reader.json"
+key F8
+expect-focus "Markdown document"
+screenshot "split.png"
+dump-accessibility "split.json"
+key F8
+expect-focus "Markdown document"
+screenshot "restored.png"
+dump-accessibility "restored.json"
 key "Ctrl+f"
 expect-focus "Find in document"
 text "Exposure notes"

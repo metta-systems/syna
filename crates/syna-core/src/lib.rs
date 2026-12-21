@@ -17,7 +17,9 @@ mod layout;
 #[cfg(feature = "inspect")]
 pub use layout::{LayoutEvent, LayoutTrace};
 pub use {
-    layout::{FrameStats, GeometryDelta, LabelOutput, Layout, UpdateError, VirtualList},
+    layout::{
+        FrameStats, GeometryDelta, LabelOutput, Layout, QueryStats, UpdateError, VirtualList,
+    },
     syna_layout::{Constraints, Measurement, Rect, Size, WindowSize},
     syna_text::ParagraphLocale,
     syna_world::schedule::{NonConvergent, Scheduler},
