@@ -8,10 +8,13 @@ use alloc::{
 };
 use core::{cell::RefCell, fmt::Write};
 use std::path::{Path, PathBuf};
+use syna_assets::decode_png;
 use syna_assets::{Font, Fonts, Image};
 #[cfg(test)]
+use syna_core::Bitmap;
+use syna_core::Entity;
+#[cfg(test)]
 use syna_core::PaintStyle;
-use syna_core::{Bitmap, Entity};
 use syna_l10n::{Catalog, Mapping};
 use syna_messaging::{Handler, Looper};
 use syna_reload::{Batch, Changed, HotPatched, Outcome, Patches, Session, Snapshot};
@@ -503,47 +506,6 @@ fn worker_wakes_the_owner_and_leaves_installation_to_dispatch() {
     }
     drop(development);
     fs::remove_file(path).unwrap();
-}
-
-fn decode_png(bytes: &[u8]) -> Result<Bitmap, String> {
-    use png::{ColorType, Transformations};
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
-    let mut reader = decoder.read_info().map_err(|error| error.to_string())?;
-    if reader.info().animation_control.is_some() {
-        return Err("animated PNGs are unsupported".into());
-    }
-    let (width, height) = reader.info().size();
-    let width = u16::try_from(width).map_err(|_| "PNG too wide")?;
-    let height = u16::try_from(height).map_err(|_| "PNG too tall")?;
-    let count = usize::from(width) * usize::from(height);
-    if count > 16 * 1024 * 1024 {
-        return Err("PNG exceeds 16 megapixels".into());
-    }
-    let mut data = alloc::vec![0; reader.output_buffer_size().ok_or("PNG too large")?];
-    let frame = reader
-        .next_frame(&mut data)
-        .map_err(|error| error.to_string())?;
-    reader.finish().map_err(|error| error.to_string())?;
-    let pixels = if frame.color_type == ColorType::Rgba {
-        data
-    } else {
-        let mut pixels = Vec::with_capacity(count * 4);
-        for pixel in data.chunks_exact(frame.color_type.samples()) {
-            pixels.extend_from_slice(&match *pixel {
-                [gray] => [gray, gray, gray, 255],
-                [gray, alpha] => [gray, gray, gray, alpha],
-                [red, green, blue] => [red, green, blue, 255],
-                _ => return Err("unsupported PNG".into()),
-            });
-        }
-        pixels
-    };
-    Ok(Bitmap {
-        width,
-        height,
-        pixels: pixels.into(),
-    })
 }
 
 #[test]

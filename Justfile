@@ -29,11 +29,14 @@ l10n:
     }
 
     # Stage all outputs before replacing any checked-in files.
-    sources=("$reader/src/reader.rs" "$reader/src/reader/find.rs" examples/markdown-window-syna/src/reader.syna crates/syna-markdown-view/src/accessibility.rs)
+    sources=("$reader/src/reader.rs" "$reader/src/reader/find.rs" examples/markdown-window-syna/src/reader.syna crates/syna-markdown-view/src/accessibility.rs
+             examples/markdown-window-flutter/src/reader.rs examples/markdown-window-flutter/src/reader/screen.rs)
     extract_messages ftl "${sources[@]}" > "$stage/source.ftl"
     extract_messages rust "${sources[@]}" > "$stage/keys.rs"
     extract_messages ftl examples/declarative/ui/*.syna > "$stage/toolbar.ftl"
     extract_messages rust examples/declarative/ui/*.syna > "$stage/toolbar.rs"
+    extract_messages ftl examples/app-center/src/screens.rs > "$stage/store.ftl"
+    extract_messages rust examples/app-center/src/screens.rs > "$stage/store.rs"
     chat_sources=("$chat/src/chat.rs" "$chat/src/chat/menu.rs" "$chat/src/accessibility.rs" crates/syna-widgets/src/accessibility.rs)
     extract_messages ftl "${chat_sources[@]}" > "$stage/chat.ftl"
     extract_messages rust "${chat_sources[@]}" > "$stage/chat.rs"
@@ -45,12 +48,14 @@ l10n:
 
     cp "$stage/toolbar.ftl" examples/declarative/locales/source.ftl
     cp "$stage/toolbar.rs" examples/declarative/locales/keys.rs
+    cp "$stage/store.ftl" examples/app-center/locales/source.ftl
+    cp "$stage/store.rs" examples/app-center/locales/keys.rs
     cp "$stage/chat.ftl" "$chat/locales/source.ftl"
     cp "$stage/chat.rs" "$chat/locales/keys.rs"
     cp "$stage"/{source.ftl,keys.rs} "examples/markdown-common/locales/"
     cp "$stage"/{ar,he}.{rs,mo} "examples/markdown-common/checks/catalogs/"
     cp "$stage"/es.{rs,mo} "$data/"
-    cargo test -p declarative -p syna-l10n -p syna-l10n-macros -p markdown-window-ecs -p markdown-window-syna -p list-window
+    cargo test -p app-center -p declarative -p syna-l10n -p syna-l10n-macros -p markdown-window-ecs -p markdown-window-flutter -p markdown-window-syna -p list-window
 
 # Check the portable application without any desktop adapter.
 host-headless:
@@ -92,12 +97,12 @@ profile-import:
 markdown-compare:
     #!/usr/bin/env bash
     set -euo pipefail
-    for mode in ecs runtime generated slint-runtime slint-generated; do
+    for mode in ecs flutter runtime generated slint-runtime slint-generated; do
         package=markdown-window-syna
         features=headless,${mode#slint-}
         if [[ $mode == slint-* ]]; then package=markdown-window-slint; fi
-        if [[ $mode == ecs ]]; then
-            package=markdown-window-ecs
+        if [[ $mode == ecs || $mode == flutter ]]; then
+            package=markdown-window-$mode
             features=headless
         fi
         flags=(--locked -p "$package" --no-default-features --features "$features")
@@ -114,7 +119,7 @@ markdown-compare:
         cargo run --release "${flags[@]}" -- --compare "$output"
         cargo run --release "${flags[@]}" -- --headless examples/markdown-common/keyboard.kdl "$output/keyboard"
     done
-    cargo run --release --locked -p markdown-common --example compare -- --keyboard target/markdown-comparison/ecs target/markdown-comparison/runtime target/markdown-comparison/generated target/markdown-comparison/slint-runtime target/markdown-comparison/slint-generated
+    cargo run --release --locked -p markdown-common --example compare -- --keyboard target/markdown-comparison/ecs target/markdown-comparison/flutter target/markdown-comparison/runtime target/markdown-comparison/generated target/markdown-comparison/slint-runtime target/markdown-comparison/slint-generated
 
 # Watch resources and trusted Rust, rebuilding and restoring drafts automatically.
 [positional-arguments]
@@ -125,11 +130,11 @@ dev package *args:
 check-shipping profile="release":
     #!/usr/bin/env bash
     set -euo pipefail
-    for package in markdown-window-syna markdown-window-slint markdown-window-ecs list-window; do
+    for package in markdown-window-syna markdown-window-slint markdown-window-ecs markdown-window-flutter list-window; do
         flags=(--locked -p "$package" --no-default-features)
         case "$package" in
             markdown-window-syna|markdown-window-slint) flags+=(--features desktop,generated) ;;
-            markdown-window-ecs) flags+=(--features desktop) ;;
+            markdown-window-ecs|markdown-window-flutter) flags+=(--features desktop) ;;
         esac
         graph=$(cargo tree "${flags[@]}" --edges normal,build --prefix none)
         if grep -E '^(syna-reload|syna-patch|syna-patch-macros|syna-live-inspector|notify|grass|subsecond|syna-style-css) v' <<< "$graph"; then
@@ -170,7 +175,7 @@ profile-packages profile="release": (check-shipping profile)
     for package in counter counter-window; do
         cargo build --locked --profile "$profile" --no-default-features -p "$package"
     done
-    for package in counter counter-window list-window markdown-window-ecs markdown-window-syna markdown-window-slint; do
+    for package in counter counter-window list-window markdown-window-ecs markdown-window-flutter markdown-window-syna markdown-window-slint; do
         strip -x -o "$output/$package.stripped" "target/$profile/$package"
         wc -c "target/$profile/$package" "$output/$package.stripped"
     done
@@ -208,3 +213,13 @@ display-modes:
         for mode in fast.sorted() { print("  available", mode) }
         if fast.isEmpty { print("  No high-refresh mode reported") }
     }
+
+# Compare construction, breakpoint changes and palette updates without presentation.
+profile-adapters:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for adapter in ecs flutter syna slint; do
+        features=headless
+        if [[ $adapter == syna || $adapter == slint ]]; then features+=,generated; fi
+        cargo test --release --locked -p "markdown-window-$adapter" --no-default-features --features "$features" phase37_reader_frames -- --ignored --nocapture
+    done

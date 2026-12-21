@@ -6,7 +6,6 @@ publish.workspace = true
 
 [dependencies]
 syna-patch = {workspace=true,optional=true}
-png = { version = "0.18.1", optional = true }
 syna-assets.workspace = true
 syna-reload = { workspace = true, optional = true }
 syna-style = { workspace = true, optional = true }
@@ -25,5 +24,8 @@ syna-inspect = { workspace = true, optional = true }
 
 [features]
 patch = ["reload","dep:syna-patch"]
-reload = ["dep:png","dep:syna-reload","dep:syna-style","dep:syna-style-css","dep:syna-l10n"]
+reload = ["syna-assets/png","dep:syna-reload","dep:syna-style","dep:syna-style-css","dep:syna-l10n"]
 inspect = ["dep:syna-inspect"]
+
+[dev-dependencies]
+png = "0.18.1"

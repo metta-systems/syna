@@ -310,6 +310,14 @@ fn checked_in_reader_catalog_matches_the_source() {
             "accessibility.rs",
             include_str!("../../syna-markdown-view/src/accessibility.rs"),
         ),
+        (
+            "flutter/reader.rs",
+            include_str!("../../../examples/markdown-window-flutter/src/reader.rs"),
+        ),
+        (
+            "flutter/screen.rs",
+            include_str!("../../../examples/markdown-window-flutter/src/reader/screen.rs"),
+        ),
     ] {
         extracted
             .scan(

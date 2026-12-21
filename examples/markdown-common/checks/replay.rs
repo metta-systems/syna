@@ -389,6 +389,9 @@ fn inspection_fixture(record: bool) -> Reader {
     frame(&mut reader);
     reader.edit(Command::Custom(Edit::Insert("W".into())));
     frame(&mut reader);
+    // A soft break retains the paragraph. A blank line splits it into two blocks.
+    reader.edit(Command::Custom(Edit::Newline));
+    frame(&mut reader);
     reader.edit(Command::Custom(Edit::Newline));
     frame(&mut reader);
     reader.switch_colors();
@@ -440,9 +443,13 @@ fn keystroke_wrap_replacement_and_paint_are_distinct_and_read_only() {
             .is_some()
     );
     assert!(!edit.visuals.is_empty());
-    assert!(frames[3].removed && frames[3].after.label != edit.after.label);
-    assert_eq!(frames[4].counts, (0, 0));
-    assert_eq!(frames[4].passes & passes::MEASURE, 0);
+    let soft_break = &frames[3];
+    assert!(!soft_break.removed);
+    assert_eq!(soft_break.after.label, edit.after.label);
+    let split = &frames[4];
+    assert!(split.removed && split.after.label != edit.after.label);
+    assert_eq!(frames[5].counts, (0, 0));
+    assert_eq!(frames[5].passes & passes::MEASURE, 0);
     assert_eq!(reader.view.selection(), baseline.view.selection());
     assert_eq!(reader.ui.input().focus(), baseline.ui.input().focus());
     assert_eq!(

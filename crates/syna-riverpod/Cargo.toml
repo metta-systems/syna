@@ -1,0 +1,9 @@
+[package]
+name = "syna-riverpod"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-world.workspace = true
+syna-riverpod-macros = { path = "macros" }

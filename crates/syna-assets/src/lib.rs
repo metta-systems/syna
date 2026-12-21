@@ -173,3 +173,48 @@ fn duplicate_names_reuse_the_handle_and_invalid_replacements_preserve_bytes() {
     assert_eq!(alias.revision(&world), 2);
     assert_eq!(image.bitmap(&world), &other);
 }
+
+#[cfg(feature = "png")]
+extern crate std;
+#[cfg(feature = "png")]
+pub fn decode_png(bytes: &[u8]) -> Result<Bitmap, String> {
+    use alloc::string::ToString;
+    use png::{ColorType, Transformations};
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
+    let mut reader = decoder.read_info().map_err(|error| error.to_string())?;
+    if reader.info().animation_control.is_some() {
+        return Err("animated PNGs are unsupported".into());
+    }
+    let (width, height) = reader.info().size();
+    let width = u16::try_from(width).map_err(|_| "PNG too wide")?;
+    let height = u16::try_from(height).map_err(|_| "PNG too tall")?;
+    let count = usize::from(width) * usize::from(height);
+    if count > 16 * 1024 * 1024 {
+        return Err("PNG exceeds 16 megapixels".into());
+    }
+    let mut data = alloc::vec![0; reader.output_buffer_size().ok_or("PNG too large")?];
+    let frame = reader
+        .next_frame(&mut data)
+        .map_err(|error| error.to_string())?;
+    reader.finish().map_err(|error| error.to_string())?;
+    let pixels = if frame.color_type == ColorType::Rgba {
+        data
+    } else {
+        let mut pixels = Vec::with_capacity(count * 4);
+        for pixel in data.chunks_exact(frame.color_type.samples()) {
+            pixels.extend_from_slice(&match *pixel {
+                [gray] => [gray, gray, gray, 255],
+                [gray, alpha] => [gray, gray, gray, alpha],
+                [red, green, blue] => [red, green, blue, 255],
+                _ => return Err("unsupported PNG".into()),
+            });
+        }
+        pixels
+    };
+    Ok(Bitmap {
+        width,
+        height,
+        pixels: pixels.into(),
+    })
+}

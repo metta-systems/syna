@@ -156,7 +156,9 @@ fn reading_mode_works_without_a_native_adapter() {
     syna::headless::verify(
         || {
             let mut reader = Reader::headless();
-            reader.window.app
+            reader
+                .window
+                .app
                 .ui
                 .set_screen_reader_override(Some(ScreenReader::Active));
             reader
@@ -165,4 +167,45 @@ fn reading_mode_works_without_a_native_adapter() {
         None,
     )
     .unwrap();
+}
+
+#[test]
+#[ignore = "release reader comparison"]
+fn phase37_reader_frames() {
+    use std::{hint::black_box, time::Instant};
+
+    let mut startup = Vec::new();
+    let mut resize = Vec::new();
+    let mut palette = Vec::new();
+    for _ in 0..31 {
+        let start = Instant::now();
+        let mut reader = Reader::with_gender(crate::SAMPLE.into(), markdown_common::EDITOR_GENDER);
+        reader.resize(Size {
+            width: 800.,
+            height: 440.,
+        });
+        black_box(reader.frame().unwrap());
+        startup.push(start.elapsed());
+
+        let start = Instant::now();
+        reader.resize(Size {
+            width: 520.,
+            height: 440.,
+        });
+        black_box(reader.frame().unwrap());
+        resize.push(start.elapsed());
+
+        let start = Instant::now();
+        reader.switch_colors();
+        black_box(reader.frame().unwrap());
+        palette.push(start.elapsed());
+    }
+    for (name, mut samples) in [
+        ("startup", startup),
+        ("resize", resize),
+        ("palette", palette),
+    ] {
+        samples.sort_unstable();
+        eprintln!("{name} p50 {:?} p95 {:?}", samples[15], samples[29]);
+    }
 }

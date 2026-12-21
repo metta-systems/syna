@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 33–35. The [follow-up sequence](../implementation-plan.md#follow-up-sequence) covers phases 37–44. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 33–35. The [follow-up sequence](../implementation-plan.md#follow-up-sequence) covers phases 37.4–44. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 
@@ -81,7 +81,8 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [34.2. Rust patches](34.2-rust-patches.md) | Experimental scalar patches and automatic rebuild with checkpoint recovery verified on macOS. |
 | [35. Resource optimization](35-resource-optimization.md) | Budgets accepted. Reader allocations, [lazy accessibility and teardown](35-resource-optimization.md#lazy-providers), [structural edits and mode switches](35-resource-optimization.md#structural-edits-and-mode-changes), [long-block resize and idle energy](35-resource-optimization.md#long-blocks-and-idle-refinement) and [global updates, recovery and packaging](35-resource-optimization.md#global-updates) measured. [Incremental publication](35-resource-optimization.md#incremental-publication) measured. Check [display paths](35-resource-optimization.md#windows-host) for 120 Hz validation. |
 | [36. Slint importer](36-slint-importer.md) | Toolbar and both Markdown paths match the reference. Upstream validation and keyed reload passed. |
-| [37. Flutter authoring and App Center](37-flutter-catalog.md) | 37.0 replaces width-only measurement. Flutter widgets and the Ubuntu port follow. |
+| [37. Flutter authoring and App Center](37-flutter-catalog.md) | Constraint API, Flutter widgets, mock App Center and Markdown replay complete. See [layout gaps](../../flutter-layouts.md). |
+| [37.4–37.6. Native layouts](37-native-layouts.md) | Responsive layout and sizing are planned. Specialized viewport and motion work is proposed. |
 
 ## Decisions
 

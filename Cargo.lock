@@ -167,6 +167,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-center"
+version = "0.1.0"
+dependencies = [
+ "argh",
+ "dejavu",
+ "syna",
+ "syna-flutters",
+ "syna-host-winit",
+ "syna-riverpod",
+ "syna-yaru",
+]
+
+[[package]]
 name = "arboard"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1851,6 +1864,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-window-flutter"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "argh",
+ "dejavu",
+ "epaint_default_fonts",
+ "fastrand",
+ "markdown-common",
+ "serde",
+ "serde_json",
+ "syna",
+ "syna-flutters",
+ "syna-host-winit",
+ "syna-markdown",
+ "syna-markdown-view",
+ "syna-text-field",
+]
+
+[[package]]
 name = "markdown-window-slint"
 version = "0.1.0"
 dependencies = [
@@ -3330,6 +3364,7 @@ version = "0.1.0"
 name = "syna-assets"
 version = "0.1.0"
 dependencies = [
+ "png",
  "syna-core",
  "syna-text",
 ]
@@ -3395,6 +3430,16 @@ dependencies = [
  "syna-render",
  "syna-scene",
  "syna-style",
+]
+
+[[package]]
+name = "syna-flutters"
+version = "0.1.0"
+dependencies = [
+ "dejavu",
+ "syna",
+ "syna-riverpod",
+ "syna-text-field",
 ]
 
 [[package]]
@@ -3633,6 +3678,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-riverpod"
+version = "0.1.0"
+dependencies = [
+ "syna-riverpod-macros",
+ "syna-world",
+]
+
+[[package]]
+name = "syna-riverpod-macros"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "syna-scene"
 version = "0.1.0"
 dependencies = [
@@ -3732,6 +3793,15 @@ name = "syna-world"
 version = "0.1.0"
 dependencies = [
  "syna-reactive",
+]
+
+[[package]]
+name = "syna-yaru"
+version = "0.1.0"
+dependencies = [
+ "syna",
+ "syna-assets",
+ "syna-flutters",
 ]
 
 [[package]]

@@ -2,6 +2,8 @@
 
 ## Toolkit and accessibility adapters
 
+- Run a separate [typed-message workshop (2B)](adr/0080-flutter-authoring.md). Implement the same App Center interaction using an application intent enum and compare routing, replay, boilerplate and borrowing with invocation-context callbacks.
+
 - Let toolkit adapters offer layout helpers and extension traits over [typed placement properties](adr/0029-independent-layouts.md). Keep each algorithm usable directly through the ECS.
 - Follow [ADR 0078](adr/0078-flutter-crates.md) for the Flutter adapter, Yaru controls and independent providers. Keep adapter-specific widget traits outside the ECS core.
 - During Linux host integration, replace the [App Center mock providers](plan/37-flutter-catalog.md) with Linux package services. Keep mock overrides available for tests.

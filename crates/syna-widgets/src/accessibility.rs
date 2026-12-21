@@ -77,11 +77,22 @@ impl Ui {
         title: &str,
         providers: impl IntoIterator<Item = Subtree>,
     ) {
+        self.accessibility_from(window, title, self.world.roots(), providers);
+    }
+    /// Project only the active roots of a retained surface.
+    pub fn accessibility_from(
+        &self,
+        window: &mut Window,
+        title: &str,
+        roots: impl IntoIterator<Item = Entity>,
+        providers: impl IntoIterator<Item = Subtree>,
+    ) {
         let mut custom: BTreeMap<_, _> = providers
             .into_iter()
             .map(|tree| (tree.owner, tree))
             .collect();
-        let mut pending: Vec<_> = self.world.roots().rev().collect();
+        let mut pending: Vec<_> = roots.into_iter().collect();
+        pending.reverse();
         let mut trees = Vec::new();
         while let Some(owner) = pending.pop() {
             if let Some(tree) = custom.remove(&owner) {

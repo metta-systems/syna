@@ -1,5 +1,10 @@
 [workspace]
 members = [
+    "examples/app-center",
+    "crates/syna-yaru",
+    "crates/syna-flutters",
+    "crates/syna-riverpod/macros",
+    "crates/syna-riverpod",
     "crates/syna-patch",
     "crates/syna-patch/macros",
     "crates/syna-assets",
@@ -51,6 +56,7 @@ members = [
     "examples/counter-window",
     "examples/list-window",
     "examples/markdown-window-ecs",
+    "examples/markdown-window-flutter",
     "examples/markdown-window-syna",
     "examples/markdown-window-slint",
     "examples/markdown-common",
@@ -87,6 +93,9 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+syna-yaru = { path = "crates/syna-yaru" }
+syna-flutters = { path = "crates/syna-flutters" }
+syna-riverpod = { path = "crates/syna-riverpod" }
 syna-patch = { path = "crates/syna-patch" }
 syna-assets = { path = "crates/syna-assets" }
 argh = { version = "0.1.19", default-features = false, features = ["help"] }

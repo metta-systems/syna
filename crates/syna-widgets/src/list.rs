@@ -1,6 +1,7 @@
 //! Single-selection, variable-height lists. Keys belong to the application.
 //! Keep keys unique and do not reuse them for unrelated items.
 mod heights;
+pub mod viewport;
 use super::{Container, Ui};
 use core::time::Duration;
 use heights::Heights;

@@ -7,3 +7,4 @@ publish.workspace = true
 [dependencies]
 syna-core.workspace = true
 syna-text.workspace = true
+png = { version = "0.18.1", optional = true }

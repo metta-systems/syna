@@ -81,6 +81,9 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0077 — Flutter as the Rust adapter target](0077-flutter-target.md) — Accepted.
 - [0078 — Flutter adapter crates and provider sequencing](0078-flutter-crates.md) — Accepted.
 - [0079 — Two-axis child measurement](0079-layout-constraints.md) — Accepted.
+- [0080 — Widget and provider authoring](0080-flutter-authoring.md) — Accepted.
+- [0081 — Scrolling, navigation and Ubuntu resources](0081-flutter-viewport.md) — Accepted.
+- [0082 — Native components in the Flutter adapter](0082-flutter-native-components.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 
