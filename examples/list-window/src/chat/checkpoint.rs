@@ -1,5 +1,7 @@
-use super::*;
-use syna::edit::{Caret, Edit};
+use {
+    super::*,
+    syna::edit::{Caret, Edit},
+};
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct State {
@@ -11,6 +13,7 @@ struct State {
     offset: f64,
     draft: Option<Draft>,
 }
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Draft {
     key: u64,
@@ -41,6 +44,7 @@ pub(super) fn save(chat: &Chat) -> Result<Vec<u8>, String> {
     })
     .map_err(|error| error.to_string())
 }
+
 pub(super) fn restore(chat: &mut Chat, data: &[u8]) -> Result<(), String> {
     let state: State = serde_json::from_slice(data).map_err(|error| error.to_string())?;
     if state.version != 1
@@ -85,6 +89,7 @@ pub(super) fn restore(chat: &mut Chat, data: &[u8]) -> Result<(), String> {
     chat.action(ListAction::Scroll(state.offset - chat.list.offset()));
     Ok(())
 }
+
 #[test]
 fn restores_chat_draft_and_selection() {
     let mut chat = Chat::new(30);

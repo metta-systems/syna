@@ -1,13 +1,18 @@
 #[cfg(test)]
 use alloc::sync::Arc;
-use core::time::Duration;
-use syna::core::{Background, PaintStyle, Rect, Size};
-use syna::core::{Entity, Label, Layout, Signal, TextStyle, World};
-use syna::extract::Extractor;
-use syna::input::{Dispatcher, Interactive};
-use syna::scene::Transaction;
 #[cfg(test)]
 use syna::text::Text;
+use {
+    core::time::Duration,
+    syna::{
+        core::{
+            Background, Entity, Label, Layout, PaintStyle, Rect, Signal, Size, TextStyle, World,
+        },
+        extract::Extractor,
+        input::{Dispatcher, Interactive},
+        scene::Transaction,
+    },
+};
 
 fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
     Rect {
@@ -16,6 +21,7 @@ fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
         size: Size { width, height },
     }
 }
+
 pub struct Counter {
     world: World,
     layout: Layout,
@@ -31,6 +37,7 @@ pub struct Counter {
     viewports: [Entity; 3],
     pub extractor: Extractor,
 }
+
 impl Default for Counter {
     fn default() -> Self {
         let mut world = World::new();
@@ -90,6 +97,7 @@ impl Default for Counter {
         }
     }
 }
+
 impl Counter {
     #[cfg(test)]
     pub fn interactive() -> Self {
@@ -104,6 +112,7 @@ impl Counter {
             .unwrap();
         counter
     }
+
     #[cfg(test)]
     pub fn input(&mut self, event: &syna::input::Event) -> (bool, bool) {
         let before = self.dispatcher.focus();
@@ -135,6 +144,7 @@ impl Counter {
             .set(self.heading, Label::TEXT, "Count שלום مرحبا".into())
             .unwrap();
     }
+
     /// Emit only scene changes. The host can separately request a redraw.
     pub fn update(&mut self, count: u64, width: u32, height: u32) -> Option<Transaction> {
         let (width, height) = (width as f32, height as f32);
@@ -219,6 +229,7 @@ impl Counter {
         transaction
     }
 }
+
 #[test]
 fn paint_reuses_runs_and_font_revision_replaces_them() {
     let mut counter = Counter::default();
@@ -394,8 +405,7 @@ fn wrapped_runs_match_paragraph_box_pixels_at_fractional_scale() {
 
 #[test]
 fn removing_accents_and_switching_fonts_preserves_the_count() {
-    use syna::extract::VisualRole;
-    use syna::scene::Op;
+    use syna::{extract::VisualRole, scene::Op};
     let mut counter = Counter::default();
     let first = counter.update(0, 640, 360).unwrap();
     assert_eq!(
@@ -412,7 +422,7 @@ fn removing_accents_and_switching_fonts_preserves_the_count() {
     };
     let count = counter.extractor.id(counter.label, role).unwrap();
     let increment = counter.update(1, 640, 360).unwrap();
-    assert!(matches!(increment.ops.as_slice(),[Op::Set(id, _)] if *id==count));
+    assert!(matches!(increment.ops.as_slice(), [Op::Set(id, _)] if *id == count));
     assert!(counter.update(1, 640, 360).is_none());
     let narrow = counter.update(1, 188, 360).unwrap();
     assert_eq!(

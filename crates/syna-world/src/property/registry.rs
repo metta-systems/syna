@@ -1,13 +1,19 @@
-use super::*;
-use core::any::{Any, TypeId};
-use core::marker::PhantomData;
-use std::collections::HashMap;
+use {
+    super::*,
+    core::{
+        any::{Any, TypeId},
+        marker::PhantomData,
+    },
+    std::collections::HashMap,
+};
 
 pub(super) trait Registered: Any {
     #[cfg(feature = "inspect")]
     fn inspect(&self, world: &World, entity: Entity, visit: &mut dyn FnMut(FieldView<'_>));
+
     fn id(&self) -> PropertyId;
     fn valid(&self, component: &dyn Any) -> bool;
+
     fn edited(
         &self,
         world: &World,
@@ -15,6 +21,7 @@ pub(super) trait Registered: Any {
         previous: Option<&dyn Any>,
         changes: &mut Changes,
     );
+
     fn moved(
         &self,
         world: &World,
@@ -144,6 +151,7 @@ pub struct FieldView<'a> {
     pub bound: bool,
     pub affects: u32,
 }
+
 #[cfg(feature = "inspect")]
 impl World {
     pub fn component_names(&self, entity: Entity) -> impl Iterator<Item = &'static str> {
@@ -152,6 +160,7 @@ impl World {
             .filter(move |_| self.contains(entity))
             .filter_map(move |store| store.attached_type(entity))
     }
+
     pub fn inspect_fields(&self, entity: Entity, mut visit: impl FnMut(FieldView<'_>)) {
         if self.contains(entity) {
             for field in self.properties.fields.values().flatten() {

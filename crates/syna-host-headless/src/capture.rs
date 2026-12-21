@@ -1,7 +1,9 @@
-use super::{HeadlessApp, Runner};
-use serde_json::{Value, json};
-use syna_core::Rect;
-use syna_inspect::{Formats, identity};
+use {
+    super::{HeadlessApp, Runner},
+    serde_json::{Value, json},
+    syna_core::Rect,
+    syna_inspect::{Formats, identity},
+};
 
 pub struct Capture {
     pub image: vello_cpu::Pixmap,
@@ -32,39 +34,87 @@ impl<A: HeadlessApp> Runner<A> {
                 .iter()
                 .map(|field| {
                     json!({
-                        "component":field.component,"name":field.property.name,
-                        "value":field.value,"local":field.local,"bound":field.bound,
-                        "source":field.source.map(|source|format!("{source:?}"))
+                        "component": field.component,
+                        "name": field.property.name,
+                        "value": field.value,
+                        "local": field.local,
+                        "bound": field.bound,
+                        "source": field.source.map(|source| format!("{source:?}"))
                     })
                 })
                 .collect::<Vec<_>>();
+
             entities.push(json!({
-                "id":identity(item.entity),"parent":ui.world.parent(item.entity).map(identity),
-                "components":item.components,"properties":fields,
-                "bounds":item.geometry.map(|(area,_)|bounds(area)),
-                "clip":item.geometry.map(|(_,clip)|bounds(clip))
+                "id": identity(item.entity),
+                "parent": ui.world.parent(item.entity).map(identity),
+                "components": item.components,
+                "properties": fields,
+                "bounds": item.geometry.map(|(area, _)| bounds(area)),
+                "clip": item.geometry.map(|(_, clip)| bounds(clip))
             }));
         }
-        let world = json!({"keyboard_focus":ui.input().focus().map(identity),"entities":entities,
-            "epoch":self.scene.epoch, "scale":self.scale,"viewport":[self.size.width,self.size.height],
-            "time_ns":self.now.as_nanos().to_string(), "deadline_ns":self.deadline.map(|value|value.as_nanos().to_string())});
-        let nodes=self.window.expanded_nodes().map(|(id,node)|{
-            let actions=node.actions.iter().map(|action|format!("{action:?}")).collect::<Vec<_>>();
-            json!({
-                "id":id.0,"role":format!("{:?}",node.role),"label":node.label,"value":node.value,
-                "bounds":node.bounds.map(bounds),"actions":actions,"url":node.url,
-                "children":node.children.iter().map(|child|child.0).collect::<Vec<_>>(),
-                "disabled":node.disabled,"pressed":node.pressed,"read_only":node.read_only,
-                "selected":node.selected,"level":node.level,"position":node.position,"total":node.total,
-                "item_name":node.item_name,"position_description":node.position_description,"scroll":node.scroll,
-                "row":node.row_index,"column":node.column_index,"column_span":node.column_span,
-                "rows":node.row_count,"columns":node.column_count,
-                "selection":node.selection.map(|selection|[selection.anchor,selection.focus].map(|point|
-                    json!({"node":point.node.0,"character":point.character_index})))
+
+        let world = json!({
+            "keyboard_focus": ui.input().focus().map(identity),
+            "entities": entities,
+            "epoch": self.scene.epoch,
+            "scale": self.scale,
+            "viewport": [self.size.width, self.size.height],
+            "time_ns": self.now.as_nanos().to_string(),
+            "deadline_ns": self.deadline.map(|value| value.as_nanos().to_string())
+        });
+
+        let nodes = self
+            .window
+            .expanded_nodes()
+            .map(|(id, node)| {
+                let actions = node
+                    .actions
+                    .iter()
+                    .map(|action| format!("{action:?}"))
+                    .collect::<Vec<_>>();
+                json!({
+                    "id": id.0,
+                    "role": format!("{:?}", node.role),
+                    "label": node.label,
+                    "value": node.value,
+                    "bounds": node.bounds.map(bounds),
+                    "actions": actions,
+                    "url": node.url,
+                    "children": node.children.iter().map(|child| child.0).collect::<Vec<_>>(),
+                    "disabled": node.disabled,
+                    "pressed": node.pressed,
+                    "read_only": node.read_only,
+                    "selected": node.selected,
+                    "level": node.level,
+                    "position": node.position,
+                    "total": node.total,
+                    "item_name": node.item_name,
+                    "position_description": node.position_description,
+                    "scroll": node.scroll,
+                    "row": node.row_index,
+                    "column": node.column_index,
+                    "column_span": node.column_span,
+                    "rows": node.row_count,
+                    "columns": node.column_count,
+                    "selection": node.selection.map(|selection| {
+                        [selection.anchor, selection.focus].map(|point| {
+                            json!({
+                                "node": point.node.0,
+                                "character": point.character_index
+                            })
+                        })
+                    })
+                })
             })
-        }).collect::<Vec<_>>();
-        let accessibility =
-            json!({"root":syna_a11y::ROOT.0,"focus":self.window.focus().0,"nodes":nodes});
+            .collect::<Vec<_>>();
+
+        let accessibility = json!({
+            "root": syna_a11y::ROOT.0,
+            "focus": self.window.focus().0,
+            "nodes": nodes
+        });
+
         let sampled = self.scene.sample(self.now);
         let scene = sampled.as_ref().map_or(&self.scene, |(scene, _)| scene);
         let image = syna_render::cpu_frame_scaled(scene, width, height, self.scale);

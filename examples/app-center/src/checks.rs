@@ -1,10 +1,14 @@
-use super::*;
-use syna::host::{MemoryClipboard, Viewport, Window};
+use {
+    super::*,
+    syna::host::{MemoryClipboard, Viewport, Window},
+};
+
 struct Replay {
     window: Window<AppCenter>,
     now: Duration,
     size: Size,
 }
+
 impl Replay {
     fn new(width: f32, height: f32) -> Self {
         let mut replay = Self {
@@ -15,6 +19,7 @@ impl Replay {
         replay.resize(width, height);
         replay
     }
+
     fn resize(&mut self, width: f32, height: f32) {
         self.size = Size { width, height };
         self.window.event(
@@ -27,10 +32,12 @@ impl Replay {
         );
         self.advance(1)
     }
+
     fn advance(&mut self, millis: u64) {
         self.now += Duration::from_millis(millis);
         self.window.frame(self.now, &mut MemoryClipboard::default());
     }
+
     fn click(&mut self, key: &str) {
         let app = &mut self.window.app;
         let entity = app
@@ -41,6 +48,7 @@ impl Replay {
         app.rebuild = true;
         self.advance(1)
     }
+
     fn capture(&self, page: &str) {
         let app = &self.window.app;
         let mut access = syna::a11y::Window::default();
@@ -60,6 +68,7 @@ impl Replay {
         }
     }
 }
+
 #[test]
 fn screens() {
     for (width, height) in [(1330., 850.), (500., 620.)] {
@@ -83,6 +92,7 @@ impl Replay {
             .entity(key)
             .unwrap_or_else(|| panic!("missing {key}"))
     }
+
     fn focus(&mut self, key: &str) {
         let target = self.entity(key);
         assert!(
@@ -92,21 +102,25 @@ impl Replay {
                 .change_focus(|input, world| input.focus_entity(world, target))
         );
     }
+
     fn event(&mut self, event: Event) {
         self.window
             .event(event, self.now, &mut MemoryClipboard::default());
         self.advance(1);
     }
+
     fn state<T: Clone + 'static>(&mut self, provider: syna_riverpod::Provider<T>) -> T {
         let app = &mut self.window.app;
         app.tree.providers().read(&mut app.ui.world, provider)
     }
+
     fn scroll(&mut self, key: &str, distance: f64) {
         assert!(self.window.app.tree.scroll_by(key, distance));
         self.window.app.rebuild = true;
         self.advance(1);
     }
 }
+
 #[test]
 fn retained_routes_exclude_hidden_actions_and_restore_scrolled_focus() {
     use syna::{a11y, host::Scroll};
@@ -158,6 +172,7 @@ fn retained_routes_exclude_hidden_actions_and_restore_scrolled_focus() {
     println!("live ECS owners before {before} with Details {retained} after {after}");
     assert_eq!(before, after);
 }
+
 #[test]
 fn manage_filters_and_mutations_follow_package_identity() {
     let mut replay = Replay::new(1240., 820.);

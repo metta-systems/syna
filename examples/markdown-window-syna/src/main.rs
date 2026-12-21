@@ -1,4 +1,5 @@
 extern crate alloc;
+
 #[cfg(feature = "runtime")]
 mod frontend;
 #[path = "../../common/keys.rs"]
@@ -9,10 +10,11 @@ mod reader;
 #[path = "../../markdown-common/checks/replay.rs"]
 mod replay;
 
-use markdown_common::SAMPLE;
-use reader::Reader;
+use {markdown_common::SAMPLE, reader::Reader};
+
 #[path = "../../markdown-common/checks/cli.rs"]
 mod cli;
+
 fn main() -> Result<(), String> {
     let options: cli::Options = argh::from_env();
     options.validate()?;
@@ -30,6 +32,7 @@ fn main() -> Result<(), String> {
     #[cfg(feature = "desktop")]
     desktop(options)
 }
+
 #[cfg(feature = "desktop")]
 fn desktop(args: cli::Options) -> Result<(), String> {
     #[cfg(feature = "inspect")]

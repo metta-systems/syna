@@ -1,15 +1,19 @@
-use super::*;
-use syna::{
-    host::{Application, Event, Frame, HostContext, Key, NamedKey, Scroll},
-    input::{Button as PointerButton, PointerChange},
-    messaging::Handler,
+use {
+    super::*,
+    syna::{
+        host::{Application, Event, Frame, HostContext, Key, NamedKey, Scroll},
+        input::{Button as PointerButton, PointerChange},
+        messaging::Handler,
+    },
 };
 
 impl Handler<(), HostContext<'_>> for Reader {
     fn handle(&mut self, (): (), _: &mut HostContext<'_>) {}
 }
+
 impl Application for Reader {
     type Message = ();
+
     #[cfg(feature = "reload")]
     fn development(&self) -> Option<syna::host::Development<Self>> {
         let mut dev =
@@ -17,15 +21,19 @@ impl Application for Reader {
         resources::register(&mut dev, self);
         Some(dev)
     }
+
     fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
         (&mut self.ui, &mut self.extractor)
     }
+
     fn ui(&self) -> &Ui {
         &self.ui
     }
+
     fn presentation(&self) -> Option<&Presentation> {
         Some(&self.presentation)
     }
+
     #[cfg(feature = "inspect")]
     fn inspection(&self) -> (&'static str, syna::inspect::Subject) {
         (
@@ -33,10 +41,12 @@ impl Application for Reader {
             Self::inspection_subject(&self.view, &self.ui.world),
         )
     }
+
     fn semantics(&self, window: &mut syna::a11y::Window) {
         let (title, providers) = self.providers(window);
         self.ui.accessibility(window, &title, providers);
     }
+
     fn event(&mut self, event: Event, host: &mut HostContext<'_>) {
         match event {
             Event::Viewport(viewport) => self.resize(viewport.size),
@@ -114,6 +124,7 @@ impl Application for Reader {
         }
         host.request_redraw();
     }
+
     fn frame(&mut self, host: &mut HostContext<'_>) -> Frame {
         let (transaction, stats) = self.frame_at(host.now, self.reduced);
         if transaction.is_some() {

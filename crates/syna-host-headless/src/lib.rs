@@ -1,20 +1,27 @@
 //! Deterministic host-side execution without a native window or GPU.
 mod capture;
 mod hosted;
+
 pub use hosted::{Hosted, replay_key};
+
 mod script;
 
-use core::time::Duration;
-use syna_a11y::{Action, NodeId, Request, Role, Window};
-use syna_core::Size;
-use syna_extract::Extractor;
-use syna_scene::{Scene, Transaction};
-use syna_widgets::Ui;
+use {
+    core::time::Duration,
+    syna_a11y::{Action, NodeId, Request, Role, Window},
+    syna_core::Size,
+    syna_extract::Extractor,
+    syna_scene::{Scene, Transaction},
+    syna_widgets::Ui,
+};
 
-pub use capture::Capture;
-pub use script::{cli, parse, run_script, verify};
+pub use {
+    capture::Capture,
+    script::{cli, parse, run_script, verify},
+};
 
 pub use syna_host::MemoryClipboard;
+
 /// Keep key mapping and command policy in the application.
 pub trait HeadlessApp {
     fn publish(&self, _scene: &Scene) {}
@@ -23,6 +30,7 @@ pub trait HeadlessApp {
     fn ui(&self) -> &Ui;
     fn input(&mut self, event: Event<'_>, at: Duration) -> Result<(), String>;
     fn frame(&mut self, size: Size, at: Duration) -> Frame<'_>;
+
     fn semantics(&self, window: &mut Window) {
         self.ui().accessibility(window, "Application", []);
     }
@@ -100,9 +108,11 @@ impl<A: HeadlessApp> Runner<A> {
     pub fn app(&self) -> &A {
         &self.app
     }
+
     pub fn window(&self) -> &Window {
         &self.window
     }
+
     pub fn now(&self) -> Duration {
         self.now
     }

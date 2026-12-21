@@ -1,14 +1,20 @@
 //! Translate a Syna window snapshot and submit changes to AccessKit.
-use accesskit::{
-    Action, ActionData, Node, NodeId, Role, TextPosition, TextSelection, Tree, TreeUpdate,
-};
 pub use accesskit_winit::Event;
-use accesskit_winit::WindowEvent;
+use {
+    accesskit::{
+        Action, ActionData, Node, NodeId, Role, TextPosition, TextSelection, Tree, TreeUpdate,
+    },
+    accesskit_winit::WindowEvent,
+};
+
 extern crate alloc;
-use alloc::collections::BTreeMap;
-use syna_a11y as model;
-use syna_core::{Entity, World};
-use syna_edit::UnicodeSegmentation;
+
+use {
+    alloc::collections::BTreeMap,
+    syna_a11y as model,
+    syna_core::{Entity, World},
+    syna_edit::UnicodeSegmentation,
+};
 
 pub fn screen(rect: syna_core::Rect, scale: f64) -> accesskit::Rect {
     accesskit::Rect {
@@ -20,11 +26,22 @@ pub fn screen(rect: syna_core::Rect, scale: f64) -> accesskit::Rect {
 }
 
 macro_rules! actions {
-    ($($name:ident),*)=>{
-        fn action(value:model::Action)->Action { match value { $(model::Action::$name=>Action::$name,)* } }
-        fn portable(value:Action)->Option<model::Action> {Some(match value { $(Action::$name=>model::Action::$name,)* _=>return None })}
+    ($($name:ident),*) => {
+        fn action(value: model::Action) -> Action {
+            match value {
+                $(model::Action::$name => Action::$name,)*
+            }
+        }
+
+        fn portable(value: Action) -> Option<model::Action> {
+            Some(match value {
+                $(Action::$name => model::Action::$name,)*
+                _ => return None
+            })
+        }
     }
 }
+
 actions!(
     Focus,
     Click,
@@ -87,6 +104,7 @@ fn lengths(text: &str) -> Vec<u8> {
     }
     result
 }
+
 fn segment(node: &mut Node, text: &str) {
     let characters = lengths(text);
     let mut words = Vec::new();
@@ -257,6 +275,7 @@ pub struct Bridge {
     scale: f64,
     sequence: u64,
 }
+
 impl Bridge {
     pub fn snapshot(&self) -> TreeUpdate {
         let mut nodes = Vec::new();
@@ -281,6 +300,7 @@ impl Bridge {
             focus: NodeId(self.window.focus().0 as u64),
         }
     }
+
     pub fn update(&mut self, scale: f64) -> TreeUpdate {
         let initial = self.projected.is_empty();
         let incremental =
@@ -331,15 +351,18 @@ impl Bridge {
             focus: NodeId(self.window.focus().0 as u64),
         }
     }
+
     /// Release cached content while preserving the window identity counter.
     pub fn clear(&mut self) {
         self.window.clear();
         self.reset();
     }
+
     /// Force a full platform snapshot at the next update.
     pub fn reset(&mut self) {
         self.projected.clear();
     }
+
     pub fn geometry(
         &mut self,
         changes: impl IntoIterator<Item = (Entity, syna_core::Rect)>,
@@ -369,6 +392,7 @@ impl Bridge {
             focus: NodeId(self.window.focus().0 as u64),
         }
     }
+
     pub fn request(
         &self,
         world: &World,
@@ -462,11 +486,13 @@ pub struct Adapter {
     native: accesskit_winit::Adapter,
     active: bool,
 }
+
 pub enum Response {
     Refresh,
     Request(model::Request),
     Ignore,
 }
+
 impl Adapter {
     pub fn attach<T: From<Event> + Send + 'static>(
         events: &ActiveEventLoop,
@@ -481,6 +507,7 @@ impl Adapter {
             active: false,
         }
     }
+
     pub fn process_event(
         &mut self,
         window: &Window,
@@ -498,15 +525,18 @@ impl Adapter {
             self.native.process_event(window, event);
         }
     }
+
     pub fn active(&self) -> bool {
         self.active
     }
+
     pub fn update_if_active(&mut self, build: impl FnOnce() -> Update) {
         self.native.update_if_active(|| {
             self.active = true;
             build()
         });
     }
+
     pub fn event(&mut self, event: Event, bridge: &mut Bridge, world: &World) -> Response {
         if event.window_id != self.id {
             return Response::Ignore;

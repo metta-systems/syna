@@ -1,10 +1,13 @@
-use super::MarkdownView;
-use syna::{
-    a11y::*,
-    edit::{Caret, Clipboard, Movement},
-    prelude::{Command, Rect, Size, Ui},
+use {
+    super::MarkdownView,
+    syna::{
+        a11y::*,
+        edit::{Caret, Clipboard, Movement},
+        prelude::{Command, Rect, Size, Ui},
+    },
+    syna_markdown::{InlineKind, Kind},
 };
-use syna_markdown::{InlineKind, Kind};
+
 fn union(left: Rect, right: Rect) -> Rect {
     let x = left.x.min(right.x);
     let y = left.y.min(right.y);
@@ -17,6 +20,7 @@ fn union(left: Rect, right: Rect) -> Rect {
         },
     }
 }
+
 const DOCUMENT: NodeId = NodeId(1);
 const EDITOR: NodeId = NodeId(6);
 const TABLE_PART: u128 = 1 << 122;
@@ -42,10 +46,12 @@ fn cell_position(id: NodeId) -> Option<(u64, usize)> {
         (id.0 & CELL_MASK) as usize,
     ))
 }
+
 const STATIC: u128 = 1 << 124;
 const LINE: u128 = 1 << 123;
 const RUN: u128 = 1 << 125;
 const LINK: u128 = 1 << 126;
+
 fn link_id(key: u64, index: usize) -> NodeId {
     NodeId(LINK | (u128::from(key) << CELL_BITS) | index as u128)
 }
@@ -67,6 +73,7 @@ impl MarkdownView {
     pub fn reading_focused(&self) -> bool {
         self.reading_focus.is_some()
     }
+
     pub fn focus_heading(&mut self, index: usize) {
         let Some(&block) = self.heading_blocks().get(index) else {
             return;
@@ -74,6 +81,7 @@ impl MarkdownView {
         self.jump(index);
         self.reading_focus = Some(NodeId(STATIC | u128::from(self.key(block))));
     }
+
     pub fn focus_visible_text(&mut self) {
         self.reading_focus = self
             .list()
@@ -208,13 +216,16 @@ impl MarkdownView {
             }
         }
     }
+
     pub fn accessibility(&self, ui: &Ui) -> Subtree {
         self.build_accessibility(ui, None)
     }
+
     /// Supply visible reading geometry or changed source lines to this window.
     pub fn accessibility_update(&self, ui: &Ui, window: &Window) -> Subtree {
         self.build_accessibility(ui, Some(window))
     }
+
     fn build_accessibility(&self, ui: &Ui, window: Option<&Window>) -> Subtree {
         let editing = self.editing();
         let list = self.list().semantics(|_| String::new());
@@ -301,6 +312,7 @@ impl MarkdownView {
             focus: (ui.input().focus() == Some(self.root())).then_some(focus),
         }
     }
+
     fn editor_text(
         &self,
         document: &mut Node,
@@ -529,6 +541,7 @@ impl MarkdownView {
     fn document_id(&self) -> NodeId {
         if self.editing() { EDITOR } else { DOCUMENT }
     }
+
     fn accessible_caret(&self, position: TextPosition) -> Option<Caret> {
         let byte = |text: &str| byte_offset(text, position.character_index);
         let document = self.document();
@@ -548,6 +561,7 @@ impl MarkdownView {
             None
         }
     }
+
     /// Handle a request routed to this mount. Return an activated URL for host policy.
     pub fn accessible_request(
         &mut self,
@@ -560,6 +574,7 @@ impl MarkdownView {
             _ => None,
         }
     }
+
     pub(super) fn route_access(
         &mut self,
         ui: &mut Ui,

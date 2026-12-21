@@ -1,12 +1,14 @@
-use super::*;
-use crate::composition::heading;
-use syna::input::{Button as PointerButton, Event, Input, PointerChange};
-use syna_declarative::{
-    Collection, Screen, Type,
-    syntax::Expr,
-    template::{Fields, Model, Schema},
+use {
+    super::*,
+    crate::composition::heading,
+    syna::input::{Button as PointerButton, Event, Input, PointerChange},
+    syna_declarative::{
+        Collection, Screen, Type,
+        syntax::Expr,
+        template::{Fields, Model, Schema},
+    },
+    syna_markdown_view::MarkdownView,
 };
-use syna_markdown_view::MarkdownView;
 
 fn install(ui: &mut Ui, width: f32, rows: Vec<Fields>) -> (Registry<()>, Signal<f32>, Collection) {
     let mut registry = Registry::default();
@@ -51,6 +53,7 @@ fn reference() -> Schema {
     schema.component("label", &[("text", Message), ("absolute.left", Number)]);
     schema
 }
+
 fn model(width: f32, rows: Vec<Fields>, words: f32, editing: bool) -> Model {
     Model {
         values: [
@@ -62,10 +65,12 @@ fn model(width: f32, rows: Vec<Fields>, words: f32, editing: bool) -> Model {
         collections: [("outline.visible".into(), rows)].into(),
     }
 }
+
 fn document_mut(screen: &mut Screen<()>) -> &mut MarkdownView {
     let handle = screen.export::<MarkdownView>("document").unwrap();
     screen.instance_mut(handle).unwrap()
 }
+
 fn exercise(document: Document) {
     let (mut ui, _, _, _) = setup();
     let parent = ui.container(Stack::default());
@@ -247,11 +252,13 @@ fn exercise(document: Document) {
     visible.remove(&mut ui);
     assert_eq!(ui.world.binding_stats().nodes, baseline - 3);
 }
+
 #[cfg(feature = "runtime")]
 #[test]
 fn runtime_reactive_reader() {
     exercise(parse(include_str!("../../ui/responsive.syna")));
 }
+
 #[cfg(feature = "generated")]
 #[test]
 fn generated_reactive_reader() {
@@ -401,18 +408,22 @@ fn ecs_outputs_publish_after_exactly_one_tick_and_release_inactive_reads() {
             Descriptor::new("status").port(TITLE)
         }
     }
+
     impl syna_declarative::Component for Status {
         fn mount(ui: &mut Ui, parent: Container, _: &Properties) -> Self {
             Self(parent.label(ui, ""))
         }
     }
+
     impl Instance for Status {
         fn root(&self) -> Entity {
             self.0.0
         }
+
         fn outputs(&self, outputs: &mut Outputs) {
             outputs.property(TITLE, self.root(), Label::TEXT)
         }
+
         fn update(&mut self, ui: &mut Ui, _: &Properties, _: &mut Frame) {
             let mut title = ui.world.resolve(self.root(), Label::TEXT).unwrap().value;
             title.push('!');

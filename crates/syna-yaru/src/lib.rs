@@ -1,9 +1,13 @@
 //! Ubuntu controls used by Flutter-style screens.
-use syna::{Colors, Insets, World};
-use syna_flutters::{BuildContext, StatelessWidget, Widget, column};
+use {
+    syna::{Colors, Insets, World},
+    syna_flutters::{BuildContext, StatelessWidget, Widget, column},
+};
 
 mod resources;
+
 pub use resources::*;
+
 pub const LIGHT: Colors = Colors {
     surface: 0xf7f7f7ff,
     panel: 0xffffffff,
@@ -15,22 +19,27 @@ pub const LIGHT: Colors = Colors {
     accent: 0xe95420ff,
     ..Colors::LIGHT
 };
+
 pub fn light(world: &mut World) {
     LIGHT.apply(world).unwrap();
 }
 
 pub struct YaruCard<W>(pub W);
+
 impl<W: Clone + Into<Widget> + 'static> StatelessWidget for YaruCard<W> {
     fn build(&self, _: &BuildContext) -> Widget {
         Widget::from(column![self.0.clone()].padding(Insets::all(18.))).background(0xffffffff)
     }
 }
 
-use syna::{
-    Align, Size,
-    paint::{Brush, Layer, Rect, Shape},
+use {
+    syna::{
+        Align, Size,
+        paint::{Brush, Layer, Rect, Shape},
+    },
+    syna_flutters::{EventContext, Expanded, Image, Text, row},
 };
-use syna_flutters::{EventContext, Expanded, Image, Text, row};
+
 pub fn panel(child: impl Into<Widget>, size: Size, fill: Brush, border: u32) -> Widget {
     let shape = Shape::Rounded {
         rect: Rect::new(
@@ -53,6 +62,7 @@ pub fn panel(child: impl Into<Widget>, size: Size, fill: Brush, border: u32) -> 
         },
     ])
 }
+
 pub fn navigation_tile(
     icons: &Icons,
     icon: &str,
@@ -73,6 +83,7 @@ pub fn navigation_tile(
         .on_tap(label, action)
         .fixed(44.)
 }
+
 pub fn action(
     label: String,
     primary: bool,

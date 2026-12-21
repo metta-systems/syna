@@ -1,39 +1,43 @@
 //! Optional development resources for portable windows and custom event loops.
-use alloc::{
-    boxed::Box,
-    format,
-    string::{String, ToString},
-    sync::Arc,
-    vec::Vec,
-};
-use core::{cell::RefCell, fmt::Write};
-use std::path::{Path, PathBuf};
-use syna_assets::decode_png;
-use syna_assets::{Font, Fonts, Image};
 #[cfg(test)]
 use syna_core::Bitmap;
-use syna_core::Entity;
 #[cfg(test)]
 use syna_core::PaintStyle;
-use syna_l10n::{Catalog, Mapping};
-use syna_messaging::{Handler, Looper};
-use syna_reload::{Batch, Changed, HotPatched, Outcome, Patches, Session, Snapshot};
-use syna_style::Style;
-use syna_widgets::{Container, Ui};
+use {
+    alloc::{
+        boxed::Box,
+        format,
+        string::{String, ToString},
+        sync::Arc,
+        vec::Vec,
+    },
+    core::{cell::RefCell, fmt::Write},
+    std::path::{Path, PathBuf},
+    syna_assets::{Font, Fonts, Image, decode_png},
+    syna_core::Entity,
+    syna_l10n::{Catalog, Mapping},
+    syna_messaging::{Handler, Looper},
+    syna_reload::{Batch, Changed, HotPatched, Outcome, Patches, Session, Snapshot},
+    syna_style::Style,
+    syna_widgets::{Container, Ui},
+};
 
 type LayoutResult = Result<(Outcome, String), String>;
 type Install<A> = Box<dyn FnOnce(&mut A, &mut String) + Send>;
 type Reconcile<A> = Box<dyn Fn(&mut A, bool) -> LayoutResult + Send>;
 type Loader<T> = Box<dyn Fn(&Snapshot) -> Result<T, String> + Send + Sync>;
+
 struct Prepared<A> {
     layout: Option<Reconcile<A>>,
     installs: RefCell<Vec<Install<A>>>,
 }
+
 struct Sources<A> {
     paths: Vec<PathBuf>,
     layout: Option<Loader<Reconcile<A>>>,
     loaders: Vec<Loader<Install<A>>>,
 }
+
 impl<A> Sources<A> {
     fn prepare(&self, snapshot: &Snapshot) -> Result<Prepared<A>, String> {
         if snapshot.files.len() != self.paths.len() {
@@ -54,6 +58,7 @@ impl<A> Sources<A> {
         })
     }
 }
+
 fn source(snapshot: &Snapshot, index: usize) -> Result<(&Path, &str), String> {
     let (path, bytes) = binary(snapshot, index)?;
     Ok((
@@ -61,6 +66,7 @@ fn source(snapshot: &Snapshot, index: usize) -> Result<(&Path, &str), String> {
         core::str::from_utf8(bytes).map_err(|error| format!("{}: {error}", path.display()))?,
     ))
 }
+
 fn binary(snapshot: &Snapshot, index: usize) -> Result<(&Path, &[u8]), String> {
     let (path, text) = &snapshot.files[index];
     Ok((
@@ -78,7 +84,9 @@ struct Rust<A> {
     restore: fn(&mut A, &[u8]) -> Result<(), String>,
     session: Option<syna_patch::Session>,
 }
+
 type Delivery<A> = Changed<Batch<Prepared<A>, String>>;
+
 /// Configure before starting the watcher. Each batch has at most one fallible
 /// layout commit followed by infallible resource installations.
 pub struct Development<A> {
@@ -94,6 +102,7 @@ pub struct Development<A> {
     notice: Option<Entity>,
     diagnostics: Option<fn(&mut A, Option<&str>)>,
 }
+
 impl<A: 'static> Development<A> {
     pub fn new(root: Entity, ui: fn(&mut A) -> &mut Ui) -> Self {
         Self {
@@ -113,6 +122,7 @@ impl<A: 'static> Development<A> {
             diagnostics: None,
         }
     }
+
     /// Register the binary's independent Rust module and its restart checkpoint.
     #[cfg(feature = "patch")]
     pub fn rust(
@@ -131,15 +141,19 @@ impl<A: 'static> Development<A> {
             session: None,
         });
     }
+
     fn configure(&mut self) -> &mut Sources<A> {
         Arc::get_mut(&mut self.sources).expect("register development resources before starting")
     }
+
     pub fn paths(&self) -> &[PathBuf] {
         &self.sources.paths
     }
+
     pub fn diagnostics(&mut self, report: fn(&mut A, Option<&str>)) {
         self.diagnostics = Some(report);
     }
+
     /// Prepare a text resource on the worker. Installation runs on the window owner.
     pub fn resource<T: Send + 'static>(
         &mut self,
@@ -158,6 +172,7 @@ impl<A: 'static> Development<A> {
             Ok(Box::new(move |app, _| install(app, &value)))
         }));
     }
+
     /// Bind one PNG override to all current and future users of the image.
     pub fn image(&mut self, path: impl Into<PathBuf>, image: Image) {
         let ui = self.ui;
@@ -181,6 +196,7 @@ impl<A: 'static> Development<A> {
             }))
         }));
     }
+
     /// Validate every watched face together with the embedded fallback faces.
     pub fn fonts<const N: usize>(
         &mut self,
@@ -220,9 +236,11 @@ impl<A: 'static> Development<A> {
             }))
         }));
     }
+
     pub fn styles(&mut self, path: impl Into<PathBuf>) {
         self.styles_with(path, |_| {});
     }
+
     /// Refresh custom ECS paint properties after installing the style sheet.
     pub fn styles_with(&mut self, path: impl Into<PathBuf>, refresh: fn(&mut A)) {
         let (ui, root) = (self.ui, self.root);
@@ -245,6 +263,7 @@ impl<A: 'static> Development<A> {
             },
         );
     }
+
     pub fn catalogs<const N: usize>(
         &mut self,
         files: [(&'static str, PathBuf); N],
@@ -267,6 +286,7 @@ impl<A: 'static> Development<A> {
             Ok(Box::new(move |app, _| install(app, catalogs)))
         }));
     }
+
     /// The adapter must leave live state untouched on rejection or protection.
     pub fn layout<T: Send + 'static>(
         &mut self,
@@ -284,6 +304,7 @@ impl<A: 'static> Development<A> {
             Ok(Box::new(move |app, accept| apply(app, &document, accept)))
         }));
     }
+
     fn watch(&mut self, app: &mut A, wake: Arc<dyn Fn() + Send + Sync>) {
         #[cfg(feature = "patch")]
         if let Some(rust) = &mut self.rust
@@ -314,17 +335,21 @@ impl<A: 'static> Development<A> {
         }
     }
 }
+
 impl<A> Development<A> {
     pub fn enabled() -> bool {
         std::env::var_os("SYNA_DEV").as_deref() == Some(std::ffi::OsStr::new("1"))
     }
+
     pub(crate) fn start(&mut self, app: &mut A, wake: Arc<dyn Fn() + Send + Sync>) {
         (self.launch)(self, app, wake)
     }
+
     #[cfg(feature = "patch")]
     pub(crate) fn scope(&self) -> Option<syna_patch::Scope> {
         Some(self.rust.as_ref()?.session.as_ref()?.enter())
     }
+
     #[cfg(feature = "patch")]
     fn rust_status(&mut self, app: &mut A, result: Result<bool, String>) {
         let (outcome, details) = match result {
@@ -342,6 +367,7 @@ impl<A> Development<A> {
             },
         );
     }
+
     #[cfg(feature = "patch")]
     pub(crate) fn restored_viewport(&mut self, app: &mut A) {
         if let Some(rust) = &mut self.rust
@@ -351,6 +377,7 @@ impl<A> Development<A> {
             self.rust_status(app, result);
         }
     }
+
     #[cfg(feature = "patch")]
     pub(crate) fn presented(&mut self) {
         if let Some(rust) = &mut self.rust
@@ -359,6 +386,7 @@ impl<A> Development<A> {
             session.presented();
         }
     }
+
     #[cfg(feature = "patch")]
     pub(crate) fn patch(&mut self, app: &mut A) -> Option<bool> {
         let rust = self.rust.as_mut()?;
@@ -366,6 +394,7 @@ impl<A> Development<A> {
         self.publish(app, update.event);
         Some(update.restart)
     }
+
     pub fn pending(&self) -> bool {
         #[cfg(feature = "patch")]
         if self
@@ -378,6 +407,7 @@ impl<A> Development<A> {
         }
         self.inbox.as_ref().is_some_and(Looper::pending)
     }
+
     pub fn dispatch(&mut self, app: &mut A) -> bool {
         let mut next = Next(None);
         if let Some(inbox) = &mut self.inbox {
@@ -385,6 +415,7 @@ impl<A> Development<A> {
         }
         next.0.is_some_and(|batch| self.process(app, Some(batch)))
     }
+
     /// Deterministic owner-thread path for tests and hosts that provide their own files.
     pub fn apply_snapshot(&mut self, app: &mut A, snapshot: Snapshot) -> bool {
         let result = self.sources.prepare(&snapshot);
@@ -397,15 +428,18 @@ impl<A> Development<A> {
             }),
         )
     }
+
     pub fn accept(&mut self, app: &mut A) -> bool {
         if self.inbox.as_ref().is_some_and(Looper::pending) {
             return self.dispatch(app);
         }
         self.process(app, None)
     }
+
     pub fn protected(&self) -> bool {
         self.session.pending()
     }
+
     fn process(&mut self, app: &mut A, batch: Option<Batch<Prepared<A>, String>>) -> bool {
         let Some((event, _)) = self.session.apply(batch, |ready, accept| {
             let mut result = match &ready.layout {
@@ -427,6 +461,7 @@ impl<A> Development<A> {
         self.publish(app, event);
         true
     }
+
     fn publish(&mut self, app: &mut A, event: HotPatched) {
         let message = (event.outcome != Outcome::Applied).then_some(event.details.as_str());
         if let Some(report) = self.diagnostics {
@@ -449,7 +484,9 @@ impl<A> Development<A> {
         Patches::publish(&mut (self.ui)(app).world, self.root, event);
     }
 }
+
 struct Next<T>(Option<T>);
+
 impl<T> Handler<Changed<T>, ()> for Next<T> {
     fn handle(&mut self, change: Changed<T>, _: &mut ()) {
         self.0 = change.take();

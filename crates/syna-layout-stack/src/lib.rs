@@ -7,16 +7,19 @@ use syna_layout::{
 pub struct Stack {
     pub padding: Insets,
 }
+
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct StackPlacement {
     pub horizontal: Align,
     pub vertical: Align,
 }
+
 impl Placement for StackPlacement {
     fn valid(&self) -> bool {
         self.horizontal != Align::Baseline && self.vertical != Align::Baseline
     }
 }
+
 fn align(mode: Align, span: f32, natural: f32) -> (f32, f32) {
     let length = natural.min(span);
     match mode {
@@ -26,12 +29,15 @@ fn align(mode: Align, span: f32, natural: f32) -> (f32, f32) {
         _ => (0., length),
     }
 }
+
 impl LayoutAlgorithm for Stack {
     const LOGICAL_HORIZONTAL: bool = true;
     type Item = StackPlacement;
+
     fn padding(&self) -> Insets {
         self.padding
     }
+
     fn arrange(
         &self,
         constraints: Constraints,

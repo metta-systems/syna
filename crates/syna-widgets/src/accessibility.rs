@@ -1,15 +1,17 @@
 //! Automatic ECS extraction with optional replacement subtrees for virtual content.
-use crate::{
-    EditorView, Ui,
-    list::{KeyedList, ListAction, ListSemantics},
+use {
+    crate::{
+        EditorView, Ui,
+        list::{KeyedList, ListAction, ListSemantics},
+    },
+    alloc::collections::BTreeMap,
+    syna_a11y::{
+        AccessibilityPreferences, Action, Node, NodeId, ROOT, Request, Role, ScreenReader, Subtree,
+        TextPosition, TextSelection, Window, byte_offset, character_count,
+    },
+    syna_core::{Entity, PaintGeometry, Rect},
+    syna_edit::{Caret, Edit, Editor, Lines},
 };
-use alloc::collections::BTreeMap;
-use syna_a11y::{
-    AccessibilityPreferences, Action, Node, NodeId, ROOT, Request, Role, ScreenReader, Subtree,
-    TextPosition, TextSelection, Window, byte_offset, character_count,
-};
-use syna_core::{Entity, PaintGeometry, Rect};
-use syna_edit::{Caret, Edit, Editor, Lines};
 
 impl Ui {
     /// Resolve application or test overrides against the latest host snapshot.
@@ -79,6 +81,7 @@ impl Ui {
     ) {
         self.accessibility_from(window, title, self.world.roots(), providers);
     }
+
     /// Project only the active roots of a retained surface.
     pub fn accessibility_from(
         &self,
@@ -232,10 +235,12 @@ pub struct ListEditor<'a> {
     pub local: Rect,
     pub name: String,
 }
+
 impl ListEditor<'_> {
     fn id(&self) -> NodeId {
         NodeId((1 << 127) | (u128::from(self.serial) << 56))
     }
+
     fn semantics(&self) -> EditorSemantics<'_> {
         EditorSemantics {
             editor: self.editor,
@@ -270,6 +275,7 @@ impl EditorSemantics<'_> {
             focus: focused.then_some(ROOT),
         }
     }
+
     fn append(&self, id: NodeId, nodes: &mut Vec<(NodeId, Node)>) -> NodeId {
         let mut field = Node::new(if self.editor.lines() == Lines::Single {
             Role::TextInput
@@ -328,6 +334,7 @@ impl EditorSemantics<'_> {
         nodes.push((id, field));
         id
     }
+
     /// The provider validates owner and target before decoding an edit.
     pub fn edit(&self, request: Request) -> Option<Edit> {
         let first_run = request.target.0.checked_add(1)?;
@@ -342,11 +349,13 @@ impl EditorSemantics<'_> {
         })
     }
 }
+
 pub enum ListRequest {
     List(ListAction),
     Edit(Edit),
     Context(u64),
 }
+
 impl KeyedList {
     pub fn accessibility(
         &self,

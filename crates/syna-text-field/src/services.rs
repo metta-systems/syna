@@ -1,7 +1,11 @@
-use super::*;
-use syna::{
-    components::{AccessResult, Accessible, CommandTarget, Editable, Focusable, ImeTarget, Owner},
-    edit::{Caret, Status},
+use {
+    super::*,
+    syna::{
+        components::{
+            AccessResult, Accessible, CommandTarget, Editable, Focusable, ImeTarget, Owner,
+        },
+        edit::{Caret, Status},
+    },
 };
 
 impl Owner for MountedField {
@@ -9,10 +13,12 @@ impl Owner for MountedField {
         self.root()
     }
 }
+
 impl Accessible for MountedField {
     fn subtree(&self, ui: &Ui, _: Option<&a11y::Window>) -> Option<Subtree> {
         self.accessibility(ui)
     }
+
     fn request(
         &mut self,
         ui: &mut Ui,
@@ -26,15 +32,18 @@ impl Accessible for MountedField {
         }
     }
 }
+
 impl Focusable for MountedField {
     fn focus(&self, ui: &mut Ui) -> bool {
         self.focus(ui)
     }
 }
+
 impl Editable for MountedField {
     fn selection(&self) -> (Caret, Caret) {
         self.editor().selection()
     }
+
     fn point(
         &mut self,
         ui: &mut Ui,
@@ -45,26 +54,32 @@ impl Editable for MountedField {
         self.point(ui, position, extend, clipboard)
     }
 }
+
 impl ImeTarget for MountedField {
     fn accepts_ime(&self) -> bool {
         true
     }
+
     fn preedit(&mut self, ui: &mut Ui, text: &str, cursor: Option<(usize, usize)>) {
         self.preedit(ui, text, cursor)
     }
+
     fn commit_ime(&mut self, ui: &mut Ui, text: &str) {
         self.commit_ime(ui, text)
     }
+
     fn cancel_ime(&mut self, ui: &mut Ui) {
         if self.editor().composition().is_some() {
             self.field.preedit(ui, "", None);
             self.reveal = true;
         }
     }
+
     fn caret(&self, ui: &Ui) -> Option<Rect> {
         self.caret(ui)
     }
 }
+
 impl CommandTarget for MountedField {
     fn status(&self, ui: &Ui, command: &Operation) -> Status {
         if self.focused(ui) {
@@ -73,6 +88,7 @@ impl CommandTarget for MountedField {
             Status::Unhandled
         }
     }
+
     fn execute(
         &mut self,
         ui: &mut Ui,

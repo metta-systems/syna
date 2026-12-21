@@ -1,6 +1,9 @@
-use std::{hint::black_box, time::Instant};
-use syna_theme::{Colors, Theme};
-use syna_world::{Property, World};
+use {
+    std::{hint::black_box, time::Instant},
+    syna_theme::{Colors, Theme},
+    syna_world::{Property, World},
+};
+
 fn measure<T: Copy + 'static>(
     name: &str,
     property: &'static Property<Theme, T>,
@@ -50,6 +53,7 @@ fn measure<T: Copy + 'static>(
         start.elapsed() / 1000
     );
 }
+
 fn preset(count: usize) {
     let mut world = World::new();
     let root = world.spawn();

@@ -1,8 +1,10 @@
 #[cfg(feature = "generated")]
 #[path = "src/frontend.rs"]
 mod frontend;
+
 #[cfg(feature = "generated")]
 use {syna_slint as slint, syna_syntax as syntax};
+
 fn main() {
     #[cfg(feature = "generated")]
     {

@@ -1,9 +1,11 @@
 //! Compile source messages while keeping the expansion independent of crate aliases.
 mod syntax;
 
-use proc_macro::TokenStream;
-use quote::quote;
-use syn::{Path, Token, parse::ParseStream, parse_macro_input};
+use {
+    proc_macro::TokenStream,
+    quote::quote,
+    syn::{Path, Token, parse::ParseStream, parse_macro_input},
+};
 
 #[proc_macro]
 pub fn expand_message(input: TokenStream) -> TokenStream {

@@ -1,5 +1,7 @@
-use core::time::Duration;
-use syna::{core::LabelOutput, prelude::*, world::Storage};
+use {
+    core::time::Duration,
+    syna::{core::LabelOutput, prelude::*, world::Storage},
+};
 
 #[derive(Debug)]
 struct Visible;

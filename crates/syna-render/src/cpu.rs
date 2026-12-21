@@ -1,9 +1,11 @@
-use alloc::sync::Arc;
-use syna_scene::{Paint, Rect, Scene};
-use vello_cpu::{
-    Pixmap, RenderContext, Resources,
-    kurbo::Shape,
-    peniko::{Blob, FontData},
+use {
+    alloc::sync::Arc,
+    syna_scene::{Paint, Rect, Scene},
+    vello_cpu::{
+        Pixmap, RenderContext, Resources,
+        kurbo::Shape,
+        peniko::{Blob, FontData},
+    },
 };
 
 /// Shared mapping from source pixels to snapped, unclipped physical bounds.
@@ -22,6 +24,7 @@ pub fn image_brush(
         bounds,
     )
 }
+
 /// Preserve a backend's blob identity when drawing multiple instances of one image.
 pub fn image_brush_from_blob(
     width: u16,
@@ -49,12 +52,15 @@ pub fn image_brush_from_blob(
         );
     (image, transform)
 }
+
 pub fn font_data(bytes: &Arc<[u8]>) -> FontData {
     FontData::new(Blob::new(Arc::new(bytes.clone())), 0)
 }
+
 pub fn rectangle(rect: Rect) -> vello_cpu::kurbo::Rect {
     raster_rect(rect, 1.)
 }
+
 /// Round absolute edges together. Never round the origin and width independently.
 pub fn raster_rect(rect: Rect, scale: f32) -> vello_cpu::kurbo::Rect {
     let edge = |value: f32| f64::from((value * scale).round());
@@ -65,6 +71,7 @@ pub fn raster_rect(rect: Rect, scale: f32) -> vello_cpu::kurbo::Rect {
         edge(rect.y + rect.size.height),
     )
 }
+
 /// Preserve partial coverage on thin vector strokes while snapping hard clip edges.
 pub fn raster_clip(item: &syna_scene::Item<'_>, scale: f32) -> Option<vello_cpu::kurbo::Rect> {
     if matches!(item.visual.paint, Paint::Clip(_) | Paint::Group(_)) {
@@ -84,14 +91,17 @@ pub fn raster_clip(item: &syna_scene::Item<'_>, scale: f32) -> Option<vello_cpu:
     };
     (!pixels.is_zero_area()).then_some(pixels)
 }
+
 pub fn color(value: u32) -> vello_cpu::peniko::Color {
     let [red, green, blue, alpha] = value.to_be_bytes();
     vello_cpu::peniko::Color::from_rgba8(red, green, blue, alpha)
 }
+
 /// Premultiplied RGBA8. Clips also constrain ink to declared damage bounds.
 pub fn cpu_frame(scene: &Scene, width: u16, height: u16) -> Pixmap {
     cpu_frame_scaled(scene, width, height, 1.)
 }
+
 /// Width and height describe the physical output in pixels.
 pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> Pixmap {
     assert!(scale.is_finite() && scale > 0.);
@@ -218,15 +228,20 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
     image
 }
 
-use syna_scene::{Layer, PositionedClip};
-use vello_cpu::kurbo::{Affine, Cap, Join, Stroke};
-use vello_cpu::peniko::{Brush, Gradient};
+use {
+    syna_scene::{Layer, PositionedClip},
+    vello_cpu::{
+        kurbo::{Affine, Cap, Join, Stroke},
+        peniko::{Brush, Gradient},
+    },
+};
 
 use syna_scene::{Item, VisualId};
 
 /// Maintain a common prefix of isolated groups across adjacent visible draws.
 #[derive(Default)]
 pub struct GroupStack(Vec<(VisualId, f32)>);
+
 impl GroupStack {
     pub fn transition<'a>(
         &mut self,
@@ -243,13 +258,16 @@ impl GroupStack {
         self.0.extend_from_slice(&next[common..]);
         (close, &next[common..])
     }
+
     pub fn depth(&self) -> usize {
         self.0.len()
     }
 }
+
 pub fn transformed(item: &Item<'_>) -> bool {
     item.mapping.as_coeffs()[..4] != [1., 0., 0., 1.]
 }
+
 pub fn image_bounds(item: &Item<'_>, scale: f32) -> vello_cpu::kurbo::Rect {
     if transformed(item) {
         item.visual.bounds.outline()
@@ -257,15 +275,19 @@ pub fn image_bounds(item: &Item<'_>, scale: f32) -> vello_cpu::kurbo::Rect {
         raster_rect(item.bounds, scale)
     }
 }
+
 pub fn pixel_mapping(item: &Item<'_>, scale: f32) -> Affine {
     Affine::scale(scale.into()) * item.mapping
 }
+
 pub fn layer_transform(item: &Item<'_>, scale: f32) -> Affine {
     pixel_mapping(item, scale) * transform(item.origin, 1.)
 }
+
 pub fn transform(origin: [f32; 2], scale: f32) -> Affine {
     Affine::scale(scale.into()) * Affine::translate((origin[0] as f64, origin[1] as f64))
 }
+
 pub fn clip_path(region: &PositionedClip, scale: f32) -> vello_cpu::kurbo::BezPath {
     Affine::scale(scale.into()) * region.mapping * region.shape.path()
 }
@@ -275,9 +297,11 @@ pub fn stroke(width: f64) -> Stroke {
         .with_join(Join::Round)
         .with_caps(Cap::Round)
 }
+
 pub fn tinted(value: u32, tint: u32) -> vello_cpu::peniko::Color {
     color((value & 0xffffff00) | (((value & 255) * (tint & 255) + 127) / 255))
 }
+
 pub fn layer_brush(brush: syna_scene::Brush, tint: u32) -> Brush {
     let stops = |colors: [u32; 2]| colors.map(|value| tinted(value, tint));
     match brush {

@@ -1,7 +1,10 @@
-use core::time::Duration;
-use syna_core::{Background, Entity, Layout, PaintStyle, Rect, Size, World};
-use syna_input::{
-    Button, Control, Dispatcher, Event, Input, Interactive, Key, Outcome, Phase, PointerChange::*,
+use {
+    core::time::Duration,
+    syna_core::{Background, Entity, Layout, PaintStyle, Rect, Size, World},
+    syna_input::{
+        Button, Control, Dispatcher, Event, Input, Interactive, Key, Outcome, Phase,
+        PointerChange::*,
+    },
 };
 
 fn pointer(id: u64, x: f32, change: syna_input::PointerChange) -> Input {
@@ -11,6 +14,7 @@ fn pointer(id: u64, x: f32, change: syna_input::PointerChange) -> Input {
         change,
     }
 }
+
 fn key(key: Key, pressed: bool) -> Input {
     Input::Key {
         key,
@@ -18,33 +22,39 @@ fn key(key: Key, pressed: bool) -> Input {
         repeat: false,
     }
 }
+
 fn rect(width: f32) -> Rect {
     Rect {
         size: Size { width, height: 50. },
         ..Rect::default()
     }
 }
+
 #[derive(Default)]
 struct Fixture {
     world: World,
     layout: Layout,
     input: Dispatcher,
 }
+
 impl Fixture {
     fn control(&mut self) -> Entity {
         let entity = self.world.spawn();
         self.world.insert(entity, Interactive::default()).unwrap();
         entity
     }
+
     fn commit(&mut self) {
         self.layout
             .update(&mut self.world, rect(100.), Duration::ZERO)
             .unwrap();
         self.input.commit(&self.world, &self.layout);
     }
+
     fn send(&mut self, input: Input) -> Outcome {
         self.route(input, false, |_, _, _| {})
     }
+
     fn route(
         &mut self,
         input: Input,
@@ -65,6 +75,7 @@ impl Fixture {
         )
     }
 }
+
 #[test]
 fn clipped_scrolled_overlap_and_logical_phases() {
     let mut fixture = Fixture::default();
@@ -122,6 +133,7 @@ fn clipped_scrolled_overlap_and_logical_phases() {
     fixture.commit();
     assert_eq!(fixture.send(pointer(1, 28., Move)).target, Some(behind));
 }
+
 #[test]
 fn stopping_propagation_is_independent_of_preventing_activation() {
     let mut fixture = Fixture::default();
@@ -157,6 +169,7 @@ fn stopping_propagation_is_independent_of_preventing_activation() {
     assert_eq!(release.activated, None);
     assert_eq!(fixture.input.capture(1), None);
 }
+
 #[test]
 fn capture_is_per_pointer_and_released_even_when_cancelled() {
     let mut fixture = Fixture::default();
@@ -187,6 +200,7 @@ fn capture_is_per_pointer_and_released_even_when_cancelled() {
         None
     );
 }
+
 #[test]
 fn removal_is_deferred_until_bubbling_finishes_and_reuse_stays_unarmed() {
     let mut fixture = Fixture::default();
@@ -223,6 +237,7 @@ fn removal_is_deferred_until_bubbling_finishes_and_reuse_stays_unarmed() {
         None
     );
 }
+
 #[test]
 fn keyboard_traversal_skips_disabled_and_unfocusable_controls() {
     let mut fixture = Fixture::default();

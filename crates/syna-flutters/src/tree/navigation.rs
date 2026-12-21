@@ -1,31 +1,40 @@
-use super::*;
-use syna::{
-    Stack,
-    animation::{Frame, Timing, Transition},
+use {
+    super::*,
+    syna::{
+        Stack,
+        animation::{Frame, Timing, Transition},
+    },
 };
+
 type Builder = Box<dyn Fn() -> Widget>;
+
 pub(crate) enum Navigation {
     Push(Builder),
     Pop,
 }
+
 impl EventContext<'_> {
     pub fn push(&mut self, build: impl Fn() -> Widget + 'static) {
         *self.navigation = Some(Navigation::Push(Box::new(build)))
     }
+
     pub fn pop(&mut self) {
         *self.navigation = Some(Navigation::Pop)
     }
 }
+
 struct Page {
     parent: Container,
     roots: Vec<Element>,
     build: Option<Builder>,
     focus: Option<Entity>,
 }
+
 struct Motion {
     progress: Transition<f32>,
     departing: Option<Page>,
 }
+
 #[derive(Default)]
 pub(super) struct Navigator {
     host: Option<Container>,
@@ -33,6 +42,7 @@ pub(super) struct Navigator {
     build: Option<Builder>,
     motion: Option<Motion>,
 }
+
 impl Tree {
     /// The stack covers its host. Inactive pages retain their owners and watches.
     pub fn navigator(ui: &mut Ui, host: Container) -> Self {
@@ -44,12 +54,15 @@ impl Tree {
         ui.change_focus(|input, world| input.push_scope(world, tree.parent.0));
         tree
     }
+
     pub fn depth(&self) -> usize {
         self.navigator.history.len() + 1
     }
+
     pub fn transitioning(&self) -> bool {
         self.navigator.motion.is_some()
     }
+
     fn swap_page(&mut self, page: Page, focus: Option<Entity>) -> Page {
         Page {
             parent: core::mem::replace(&mut self.parent, page.parent),
@@ -58,12 +71,14 @@ impl Tree {
             focus,
         }
     }
+
     fn release(&mut self, ui: &mut Ui, page: Page) {
         for element in page.roots {
             element.dispose(ui, &mut self.store)
         }
         ui.world.despawn(page.parent.0);
     }
+
     fn finish(&mut self, ui: &mut Ui) {
         let Some(motion) = self.navigator.motion.take() else {
             return;
@@ -80,6 +95,7 @@ impl Tree {
                 .unwrap();
         }
     }
+
     pub(super) fn navigate(&mut self, ui: &mut Ui, frame: &mut Frame) -> bool {
         let mut changed = false;
         if let Some(action) = self.store.navigation.take() {
@@ -138,6 +154,7 @@ impl Tree {
         }
         changed
     }
+
     pub(super) fn clear_pages(&mut self, ui: &mut Ui) {
         self.finish(ui);
         while let Some(page) = self.navigator.history.pop() {
@@ -153,6 +170,7 @@ impl Tree {
             ui.world.despawn(self.parent.0);
         }
     }
+
     pub(super) fn describe(&self, build: impl FnOnce() -> Widget) -> Widget {
         self.navigator
             .build

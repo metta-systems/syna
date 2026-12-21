@@ -1,12 +1,16 @@
 use super::*;
+
 pub(crate) mod navigation;
 pub mod scroll;
-use std::collections::{HashMap, HashSet};
-use syna::{
-    Attached, Background, Container, Label, LayoutStyle, PaintStyle, Services, Size, TextStyle,
-    edit::Lines,
+
+use {
+    std::collections::{HashMap, HashSet},
+    syna::{
+        Attached, Background, Container, Label, LayoutStyle, PaintStyle, Services, Size, TextStyle,
+        edit::Lines,
+    },
+    syna_text_field::MountedField,
 };
-use syna_text_field::MountedField;
 
 pub(super) struct Element {
     kind: TypeId,
@@ -20,10 +24,12 @@ pub(super) struct Element {
     #[cfg(feature = "riverpod")]
     subscription: Option<riverpod::Subscription>,
 }
+
 impl Element {
     fn entity(&self) -> Entity {
         self.owner.unwrap_or_else(|| self.children[0].entity())
     }
+
     fn find(&self, key: &str) -> Option<Entity> {
         if self.key.as_deref() == Some(key) {
             Some(self.entity())
@@ -31,6 +37,7 @@ impl Element {
             self.children.iter().find_map(|child| child.find(key))
         }
     }
+
     pub(super) fn path<'a>(
         &'a mut self,
         target: Entity,
@@ -39,10 +46,12 @@ impl Element {
         if self.owner == Some(target) {
             return true;
         }
+
         let depth = states.len();
         if let Some(state) = self.state.as_deref_mut() {
             states.push(state)
         }
+
         for child in &mut self.children {
             if child.path(target, states) {
                 return true;
@@ -51,6 +60,7 @@ impl Element {
         states.truncate(depth);
         false
     }
+
     #[cfg(feature = "riverpod")]
     fn changed(&self, world: &World) -> bool {
         self.subscription
@@ -58,6 +68,7 @@ impl Element {
             .is_some_and(|watch| watch.changed(world))
             || self.children.iter().any(|child| child.changed(world))
     }
+
     fn dispose(self, ui: &mut Ui, store: &mut Store) {
         for child in self.children {
             child.dispose(ui, store)
@@ -66,6 +77,7 @@ impl Element {
         if let Some(watch) = self.subscription {
             watch.dispose(&mut ui.world)
         }
+
         if let Some(entity) = self.owner {
             store.taps.remove(&entity);
             store.scrolls.remove(&entity);
@@ -88,6 +100,7 @@ pub struct Stats {
     pub subscriptions: usize,
     pub entities: usize,
 }
+
 #[derive(Default)]
 pub(super) struct Store {
     pub(super) components: HashMap<Entity, native::Mounted>,
@@ -105,12 +118,14 @@ pub(super) struct Store {
     positions: HashMap<Entity, (usize, usize)>,
     targets: HashSet<Entity>,
 }
+
 pub struct Tree {
     navigator: navigation::Navigator,
     pub(super) parent: Container,
     pub(super) store: Store,
     pub(super) roots: Vec<Element>,
 }
+
 impl Tree {
     pub fn new(parent: Container) -> Self {
         Self {
@@ -120,12 +135,15 @@ impl Tree {
             roots: Vec::new(),
         }
     }
+
     pub fn stats(&self) -> Stats {
         self.store.stats
     }
+
     pub fn entity(&self, key: &str) -> Option<Entity> {
         self.roots.iter().find_map(|root| root.find(key))
     }
+
     pub fn root_state<W: StatefulWidget>(&self) -> Option<&W::State> {
         Some(
             &self
@@ -137,6 +155,7 @@ impl Tree {
                 .0,
         )
     }
+
     pub fn root_state_mut<W: StatefulWidget>(&mut self) -> Option<&mut W::State> {
         Some(
             &mut self
@@ -148,6 +167,7 @@ impl Tree {
                 .0,
         )
     }
+
     pub fn component<T: syna::components::Owner>(&self, key: &str) -> Option<&T> {
         self.store
             .components
@@ -155,6 +175,7 @@ impl Tree {
             .instance
             .downcast_ref()
     }
+
     pub fn component_mut<T: syna::components::Owner>(&mut self, key: &str) -> Option<&mut T> {
         let owner = self.entity(key)?;
         self.store
@@ -163,16 +184,20 @@ impl Tree {
             .instance
             .downcast_mut()
     }
+
     pub fn field(&self, key: &str) -> Option<&MountedField> {
         Some(&self.store.fields.get(&self.entity(key)?)?.0)
     }
+
     pub fn services(&mut self) -> Services<'_> {
         Store::collect_services(&mut self.store.fields, &mut self.store.components)
     }
+
     pub(crate) fn active(&self, ui: &Ui, owner: Entity) -> bool {
         core::iter::successors(Some(owner), |current| ui.world.parent(*current))
             .any(|entity| entity == self.parent.0)
     }
+
     pub fn semantics(&self, ui: &Ui, window: &mut syna::a11y::Window, title: &str) {
         let fields = self
             .store
@@ -180,6 +205,7 @@ impl Tree {
             .iter()
             .filter(|(owner, _)| self.active(ui, **owner))
             .filter_map(|(_, (field, _))| field.accessibility(ui));
+
         let targets = self
             .store
             .targets
@@ -193,6 +219,7 @@ impl Tree {
                 }
                 Some(subtree)
             });
+
         let components = self
             .store
             .components
@@ -208,23 +235,28 @@ impl Tree {
                 )?
                 .subtree(ui, Some(window))
             });
+
         let providers = fields.chain(targets).chain(components).collect::<Vec<_>>();
         ui.accessibility_from(window, title, [self.parent.0], providers);
     }
+
     #[cfg(feature = "riverpod")]
     pub fn providers(&mut self) -> &mut riverpod::ProviderScope {
         &mut self.store.providers
     }
+
     /// Check after committing World signals.
     #[cfg(feature = "riverpod")]
     pub fn changed(&self, world: &World) -> bool {
         self.roots.iter().any(|root| root.changed(world))
     }
+
     pub fn rebuild(&mut self, ui: &mut Ui, widget: impl Into<Widget>) {
         let focused = ui.input().focus();
         self.store.stats = Stats::default();
         self.store
             .reconcile(ui, self.parent, &mut self.roots, vec![widget.into()]);
+
         if let Some(previous) = focused
             && !ui.world.contains(previous)
             && self.store.focus.is_none()
@@ -238,6 +270,7 @@ impl Tree {
             .unwrap()
             .len();
     }
+
     /// Commit provider changes before building, then publish geometry before restoring focus.
     pub fn frame(
         &mut self,
@@ -252,12 +285,14 @@ impl Tree {
             ui.world.commit().unwrap();
             rebuild || self.changed(&ui.world)
         };
+
         let mut frame = syna::animation::Frame::new(host.now, ui.reduced_motion);
         let resized = self.store.size != host.viewport.size;
         self.store.size = host.viewport.size;
         if self.navigate(ui, &mut frame) || resized || rebuild || self.roots.is_empty() {
             self.rebuild(ui, self.describe(build))
         }
+
         let bounds = syna::Rect {
             size: host.viewport.size,
             ..Default::default()
@@ -306,6 +341,7 @@ impl Tree {
                 Ok(changed)
             })
             .unwrap();
+
         if self.restore_focus(ui) {
             host.request_redraw()
         }
@@ -318,6 +354,7 @@ impl Tree {
         let transaction = extractor.extract(&ui.world, &ui.layout, &stats).unwrap();
         syna::host::Frame { transaction, stats }
     }
+
     pub fn restore_focus(&mut self, ui: &mut Ui) -> bool {
         let target = self
             .store
@@ -335,12 +372,14 @@ impl Tree {
         }
         focused
     }
+
     pub fn unmount(mut self, ui: &mut Ui) {
         self.clear_pages(ui);
         #[cfg(feature = "riverpod")]
         self.store.providers.dispose(&mut ui.world);
     }
 }
+
 impl Store {
     fn collect_services<'a>(
         fields: &'a mut HashMap<Entity, (MountedField, Change)>,
@@ -355,6 +394,7 @@ impl Store {
         }
         services
     }
+
     fn reconcile(
         &mut self,
         ui: &mut Ui,
@@ -368,12 +408,14 @@ impl Store {
                 assert!(keys.insert(key), "duplicate sibling key {key}")
             }
         }
+
         let mut previous: Vec<_> = children.drain(..).map(Some).collect();
         let indices: HashMap<_, _> = previous
             .iter()
             .enumerate()
             .filter_map(|(index, child)| Some((child.as_ref()?.key.clone()?, index)))
             .collect();
+
         for (index, widget) in widgets.into_iter().enumerate() {
             let slot = widget
                 .key
@@ -404,9 +446,11 @@ impl Store {
             self.update(ui, parent, &mut element, widget);
             children.push(element);
         }
+
         for element in previous.into_iter().flatten() {
             element.dispose(ui, self)
         }
+
         if children.len() > 1 {
             let mut before = None;
             for child in children.iter().rev() {
@@ -417,6 +461,7 @@ impl Store {
             }
         }
     }
+
     fn update(&mut self, ui: &mut Ui, parent: Container, element: &mut Element, widget: Widget) {
         self.stats.descriptions += 1;
         let context = BuildContext {
@@ -430,6 +475,7 @@ impl Store {
         if let Some(owner) = element.owner {
             self.taps.remove(&owner);
         }
+
         let child = match widget.description {
             Description::Build(build) => Some(build(&context, &mut element.state)),
             #[cfg(feature = "riverpod")]
@@ -587,6 +633,7 @@ impl Store {
                 None
             }
         };
+
         if let Some(mut child) = child {
             child.placement = widget.placement.or(child.placement);
             child.activation = widget.activation.or(child.activation);
@@ -595,6 +642,7 @@ impl Store {
             self.reconcile(ui, parent, &mut element.children, vec![child]);
             return;
         }
+
         let entity = element.entity();
         ui.world
             .set(entity, Attached::<FlexItem>::VALUE, item)
@@ -605,6 +653,7 @@ impl Store {
         if let Some(action) = widget.activation {
             self.taps.insert(entity, action);
         }
+
         if widget.background == element.background {
             return;
         }

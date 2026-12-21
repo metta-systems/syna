@@ -1,17 +1,21 @@
-use std::{sync::Arc, time::Duration};
-use syna::{
-    a11y::{Action, ActionData, Role, TextPosition, TextSelection, Window},
-    edit::{Clipboard, Movement},
-    prelude::{Rect, ScreenReader, Size, Ui},
-    text::Text,
+use {
+    std::{sync::Arc, time::Duration},
+    syna::{
+        a11y::{Action, ActionData, Role, TextPosition, TextSelection, Window},
+        edit::{Clipboard, Movement},
+        prelude::{Rect, ScreenReader, Size, Ui},
+        text::Text,
+    },
+    syna_markdown_view::MarkdownView,
 };
-use syna_markdown_view::MarkdownView;
 
 struct NoClipboard;
+
 impl Clipboard for NoClipboard {
     fn read(&mut self) -> Option<String> {
         None
     }
+
     fn write(&mut self, _: &str) -> bool {
         false
     }

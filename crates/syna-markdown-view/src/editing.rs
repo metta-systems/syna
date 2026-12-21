@@ -1,7 +1,9 @@
-use super::*;
-use projection::Overlay;
-use ropey::Rope;
-use syna::edit::{Clipboard, Edit, Movement, Operation, UnicodeSegmentation};
+use {
+    super::*,
+    projection::Overlay,
+    ropey::Rope,
+    syna::edit::{Clipboard, Edit, Movement, Operation, UnicodeSegmentation},
+};
 
 #[derive(Clone)]
 pub(super) struct Snapshot {
@@ -9,6 +11,7 @@ pub(super) struct Snapshot {
     words: usize,
     selection: Selection,
 }
+
 impl Snapshot {
     pub(super) fn new(source: &str) -> Self {
         Self {
@@ -24,19 +27,24 @@ impl MarkdownView {
     pub fn source(&self) -> &Rope {
         &self.state.rope
     }
+
     /// Unicode words in committed Markdown source, excluding IME preedit.
     pub fn word_count(&self) -> usize {
         self.state.words
     }
+
     pub fn editing(&self) -> bool {
         self.editing
     }
+
     pub fn composing(&self) -> bool {
         self.composition.is_some()
     }
+
     pub fn selection(&self) -> (Caret, Caret) {
         (self.state.selection.anchor, self.state.selection.focus)
     }
+
     pub fn display_selection(&self) -> (Caret, Caret) {
         if let Some(composition) = &self.composition {
             let caret = composition
@@ -47,9 +55,11 @@ impl MarkdownView {
             self.selection()
         }
     }
+
     pub fn focus(&self, ui: &mut Ui) -> bool {
         ui.change_focus(|input, world| input.focus_entity(world, self.root()))
     }
+
     pub fn set_editing(&mut self, ui: &mut Ui, editing: bool) {
         if editing == self.editing {
             return;
@@ -147,6 +157,7 @@ impl MarkdownView {
             self.reveal_caret(ui);
         }
     }
+
     /// Reveal the saved insertion point when keyboard focus returns to the editor.
     pub fn reveal_caret(&mut self, ui: &mut Ui) {
         let index = projection::active(&self.document, self.display_selection().1.byte);
@@ -155,6 +166,7 @@ impl MarkdownView {
         }
         self.reveal_position(ui, index, self.selection_in(index).1);
     }
+
     fn reveal_position(&mut self, ui: &mut Ui, index: usize, position: Caret) {
         let block = &self.document.blocks[index];
         let shaped = self.style.shape(ui, block, self.viewport);
@@ -169,6 +181,7 @@ impl MarkdownView {
         self.list
             .reveal_region(self.keys[index], padding.top + caret.y, caret.size.height);
     }
+
     fn splice(&mut self, ui: &mut Ui, range: Range<usize>, text: &str) {
         if self.document.source()[range.clone()] == *text {
             if !range.is_empty() {
@@ -222,6 +235,7 @@ impl MarkdownView {
             self.refresh(ui, true);
         }
     }
+
     pub fn preedit(&mut self, ui: &mut Ui, text: String, cursor: Option<(usize, usize)>) {
         if !self.editing || ui.input().focus() != Some(self.root()) {
             return;
@@ -229,6 +243,7 @@ impl MarkdownView {
         self.composition = Composition::new(self.state.selection, &text, cursor, None);
         self.refresh(ui, true);
     }
+
     pub fn commit_ime(&mut self, ui: &mut Ui, text: &str) {
         if !self.editing || ui.input().focus() != Some(self.root()) {
             return;
@@ -242,6 +257,7 @@ impl MarkdownView {
             self.splice(ui, self.state.selection.range(), text);
         }
     }
+
     fn moved(&self, ui: &mut Ui, direction: Movement, extend: bool) -> Caret {
         let byte = self.state.selection.focus.byte;
         let index = projection::active(&self.document, byte);
@@ -295,6 +311,7 @@ impl MarkdownView {
         }
         self.state.selection.focus
     }
+
     fn copied(&self) -> String {
         let range = self.state.selection.range();
         self.document
@@ -312,6 +329,7 @@ impl MarkdownView {
             .collect::<Vec<_>>()
             .join("\n")
     }
+
     /// Route an editor operation only to the focused mount. Failed clipboard
     /// writes leave both the selected source and history untouched.
     pub fn command(
@@ -322,6 +340,7 @@ impl MarkdownView {
     ) -> bool {
         self.command_outcome(ui, command, clipboard) == syna::edit::Outcome::Changed
     }
+
     pub(super) fn command_outcome(
         &mut self,
         ui: &mut Ui,
@@ -401,6 +420,7 @@ impl MarkdownView {
         }
         Outcome::Changed
     }
+
     pub fn position(&self, index: usize, byte: usize) -> Option<Caret> {
         let block = self.document.blocks.get(index)?;
         block
@@ -408,6 +428,7 @@ impl MarkdownView {
             .is_char_boundary(byte)
             .then(|| Caret::at(projection::source(block, byte, false)))
     }
+
     /// Pointer coordinates are relative to the document viewport.
     pub fn point(&mut self, ui: &mut Ui, point: [f32; 2], extend: bool) {
         if self.composing() {
@@ -461,6 +482,7 @@ impl MarkdownView {
                 .map(|inline| inline.source.clone());
         }
     }
+
     pub fn focus_link(&mut self, ui: &mut Ui, reverse: bool) -> bool {
         self.move_link(ui, reverse, true)
     }
@@ -513,6 +535,7 @@ impl MarkdownView {
         self.reveal_position(ui, index, Caret::at(inline.display.start));
         true
     }
+
     pub fn select_link(&mut self, index: usize, inline: usize) -> bool {
         if self.editing {
             return false;
@@ -532,9 +555,11 @@ impl MarkdownView {
         self.link = Some(link.source.clone());
         true
     }
+
     pub fn focused_link(&self) -> Option<&Range<usize>> {
         self.link.as_ref()
     }
+
     pub fn destination(&self) -> Option<&str> {
         let range = self.link.as_ref()?;
         self.document.blocks[projection::active(&self.document, range.start)]

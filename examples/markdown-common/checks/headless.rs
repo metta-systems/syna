@@ -6,8 +6,10 @@ fn keyboard_replay() {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use syna::headless::{Runner, Step, Target};
+    use {
+        super::*,
+        syna::headless::{Runner, Step, Target},
+    };
 
     fn run(runner: &mut Runner<Hosted<Reader>>, commands: &str) {
         for step in syna::headless::parse(commands).unwrap() {

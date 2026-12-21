@@ -1,15 +1,18 @@
 mod publication;
-use crate::{
-    Algorithm, Constraints, Entity, Label, LayoutStyle, Measurement, NonConvergent, Rect,
-    Scheduler, Size, TextStyle, World, passes::*,
-};
-use alloc::sync::Arc;
-use core::time::Duration;
+
 pub use publication::GeometryDelta;
-use std::collections::{HashMap, HashSet};
-use syna_layout::{Intrinsic, MeasureCache, WindowSize, take_column, visible_rows};
-use syna_text::{Paragraph, Text};
-use syna_world::{TreeEdit, schedule::Worklists};
+use {
+    crate::{
+        Algorithm, Constraints, Entity, Label, LayoutStyle, Measurement, NonConvergent, Rect,
+        Scheduler, Size, TextStyle, World, passes::*,
+    },
+    alloc::sync::Arc,
+    core::time::Duration,
+    std::collections::{HashMap, HashSet},
+    syna_layout::{Intrinsic, MeasureCache, WindowSize, take_column, visible_rows},
+    syna_text::{Paragraph, Text},
+    syna_world::{TreeEdit, schedule::Worklists},
+};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LabelOutput {
@@ -124,12 +127,14 @@ pub enum LayoutEvent {
     },
     RootResized(Entity, Option<Size>, Size),
 }
+
 #[cfg(feature = "inspect")]
 #[derive(Default)]
 pub struct LayoutTrace {
     pub events: Vec<LayoutEvent>,
     pub dropped: usize,
 }
+
 #[cfg(feature = "inspect")]
 fn record(trace: &mut Option<LayoutTrace>, event: LayoutEvent) {
     if let Some(trace) = trace {
@@ -140,6 +145,7 @@ fn record(trace: &mut Option<LayoutTrace>, event: LayoutEvent) {
         }
     }
 }
+
 #[cfg(feature = "inspect")]
 impl Layout {
     /// Start one observation across both layout and widget presentation passes.
@@ -148,13 +154,16 @@ impl Layout {
         trace.events.clear();
         trace.dropped = 0;
     }
+
     pub fn trace(&self) -> Option<&LayoutTrace> {
         self.state.inspection.as_ref()
     }
+
     pub fn stop_trace(&mut self) {
         self.state.inspection = None;
     }
 }
+
 impl Layout {
     /// A pending presentation edit can move a control before the next layout pass.
     /// In that interval, consumers must read live placements without caching them.
@@ -216,6 +225,7 @@ impl Layout {
     pub fn font_revision(&self) -> u64 {
         self.font_revision
     }
+
     pub fn text_stats(&self) -> Option<syna_text::Stats> {
         self.state.text.as_ref().map(|(engine, _)| engine.stats())
     }
@@ -223,17 +233,21 @@ impl Layout {
     pub fn font(&self, index: usize) -> Option<&Arc<[u8]>> {
         self.state.text.as_ref()?.0.font(index)
     }
+
     pub(crate) fn overlay_root(&self, entity: Entity) -> Option<Entity> {
         self.state.nodes.get(&entity)?.overlay_root
     }
+
     pub fn geometry(&self, entity: Entity) -> Option<(Rect, Rect)> {
         self.state.geometry(entity)
     }
+
     /// Last slot allocated by the parent, before measuring or clipping the child.
     /// A fixed viewport can start with zero content and still have space to fill.
     pub fn allocated_slot(&self, entity: Entity) -> Option<Rect> {
         self.state.nodes.get(&entity).map(|node| node.slot)
     }
+
     pub fn label(&self, entity: Entity) -> Option<&LabelOutput> {
         self.state.labels.get(&entity)
     }
@@ -543,6 +557,7 @@ impl State {
             node.clip,
         ))
     }
+
     fn invalidate_path(&mut self, world: &World, entity: Entity) {
         let mut current = entity;
         loop {

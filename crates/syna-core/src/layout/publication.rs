@@ -1,5 +1,7 @@
-use super::{Entity, Layout, World};
-use core::ops::Range;
+use {
+    super::{Entity, Layout, World},
+    core::ops::Range,
+};
 
 /// Ordered, disjoint spans of the current preorder and retired handles.
 /// Shared by scene extraction and hit testing.

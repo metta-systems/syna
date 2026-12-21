@@ -1,8 +1,10 @@
 //! One virtual row for the whole grid. Reuse Grid's slots for hit testing
 //! before the visible subtree has been mounted or laid out.
-use super::*;
-use syna::{edit::Movement, layout::Measurement};
-use syna_markdown::Alignment;
+use {
+    super::*,
+    syna::{edit::Movement, layout::Measurement},
+    syna_markdown::Alignment,
+};
 
 pub(super) enum Shape {
     Text(Shaped),
@@ -17,6 +19,7 @@ struct Cell {
     origin: [f32; 2],
     text: Shaped,
 }
+
 impl Cell {
     fn local(&self, caret: Caret) -> Caret {
         Caret {
@@ -24,11 +27,13 @@ impl Cell {
             ..caret
         }
     }
+
     fn hit(&self, x: f32, y: f32) -> Caret {
         let mut hit = self.text.hit(x - self.origin[0], y - self.origin[1]);
         hit.byte += self.range.start;
         hit
     }
+
     fn translate(&self, mut rect: Rect) -> Rect {
         rect.x += self.origin[0];
         rect.y += self.origin[1];
@@ -231,6 +236,7 @@ impl Shape {
             Self::Table(table) => table.height,
         }
     }
+
     pub fn caret(&self, focus: Caret) -> Rect {
         match self {
             Self::Text(text) => text.caret(focus),
@@ -240,6 +246,7 @@ impl Shape {
             }
         }
     }
+
     pub fn hit(&self, x: f32, y: f32) -> Caret {
         match self {
             Self::Text(text) => text.hit(x, y),
@@ -255,6 +262,7 @@ impl Shape {
             }
         }
     }
+
     pub fn selection(&self, anchor: Caret, focus: Caret) -> Vec<Rect> {
         match self {
             Self::Text(text) => text.selection(anchor, focus),
@@ -275,6 +283,7 @@ impl Shape {
             }
         }
     }
+
     pub fn navigate(&self, anchor: Caret, focus: Caret, movement: Movement, extend: bool) -> Caret {
         let table = match self {
             Self::Text(text) => return text.navigate(anchor, focus, movement, extend),

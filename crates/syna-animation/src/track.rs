@@ -1,5 +1,7 @@
-use super::{Duration, Frame, Interpolate, Timing, Transition};
-use alloc::vec::Vec;
+use {
+    super::{Duration, Frame, Interpolate, Timing, Transition},
+    alloc::vec::Vec,
+};
 
 /// A sequence on an absolute monotonic clock. Reversing keeps the original
 /// segment boundaries and easing curves, including holds between segments.
@@ -24,6 +26,7 @@ impl<T: Interpolate> Track<T> {
             backwards: false,
         }
     }
+
     pub fn then(mut self, target: T, timing: Timing) -> Self {
         self.length = self
             .length
@@ -36,17 +39,21 @@ impl<T: Interpolate> Track<T> {
         self.segments.push((timing, target));
         self
     }
+
     pub fn bytes(&self) -> usize {
         self.segments.capacity() * size_of::<(Timing, T)>()
     }
+
     pub fn values(&self) -> impl Iterator<Item = T> + '_ {
         core::iter::once(self.initial).chain(self.segments.iter().map(|&(_, value)| value))
     }
+
     fn end(&self) -> T {
         self.segments
             .last()
             .map_or(self.initial, |&(_, value)| value)
     }
+
     pub fn target(&self) -> T {
         if self.backwards {
             self.initial
@@ -54,6 +61,7 @@ impl<T: Interpolate> Track<T> {
             self.end()
         }
     }
+
     fn cursor(&self, now: Duration) -> Duration {
         let elapsed = now.saturating_sub(self.origin);
         if self.backwards {
@@ -62,6 +70,7 @@ impl<T: Interpolate> Track<T> {
             self.position.saturating_add(elapsed).min(self.length)
         }
     }
+
     pub fn finished(&self, now: Duration) -> bool {
         let remaining = if self.backwards {
             self.position
@@ -70,11 +79,13 @@ impl<T: Interpolate> Track<T> {
         };
         now >= self.origin.saturating_add(remaining)
     }
+
     pub fn reverse(&mut self, now: Duration) {
         self.position = self.cursor(now);
         self.origin = now;
         self.backwards = !self.backwards;
     }
+
     /// A directional rule with a different timing starts at the current sample.
     /// Matching timings retain the ordinary playhead reversal behavior.
     pub fn retarget_timed(&mut self, now: Duration, target: T, timing: Timing) {
@@ -84,6 +95,7 @@ impl<T: Interpolate> Track<T> {
             self.retarget(now, target, timing);
         }
     }
+
     pub fn retarget(&mut self, now: Duration, target: T, timing: Timing) {
         if self.target() == target {
             return;
@@ -99,14 +111,17 @@ impl<T: Interpolate> Track<T> {
             *self = Self::new(now, self.value(now)).then(target, timing);
         }
     }
+
     pub fn cancel(&mut self, now: Duration) -> T {
         let value = self.value(now);
         *self = Self::new(now, value);
         value
     }
+
     pub fn value(&self, now: Duration) -> T {
         self.sample(now, Duration::ZERO).0
     }
+
     fn sample(&self, now: Duration, tick: Duration) -> (T, Option<Duration>) {
         if self.finished(now) {
             return (self.target(), None);
@@ -169,8 +184,8 @@ impl Frame {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::Easing;
+    use {super::*, crate::Easing};
+
     fn ms(time: u64) -> Duration {
         Duration::from_millis(time)
     }

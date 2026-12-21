@@ -1,9 +1,11 @@
 //! Full recomputation for the phase 4 fixture. Read only the logical tree,
 //! current components and supplied dimensions, independent of dirty flags.
 
-use core::time::Duration;
-use syna_core::{
-    Entity, FrameStats, Label, Layout, Rect, Size, TextStyle, VirtualList, World, passes,
+use {
+    core::time::Duration,
+    syna_core::{
+        Entity, FrameStats, Label, Layout, Rect, Size, TextStyle, VirtualList, World, passes,
+    },
 };
 
 #[derive(Debug, PartialEq)]

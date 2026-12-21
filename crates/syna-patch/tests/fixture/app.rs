@@ -1,7 +1,10 @@
 extern crate self as syna;
+
 pub use syna_patch::{self as patch, patchable};
+
 mod policy;
 mod version;
+
 use policy::behavior;
 use std::{
     fs,
@@ -11,6 +14,7 @@ use std::{
 
 #[derive(Debug)]
 struct Draft(&'static str);
+
 impl syna_world::Component for Draft {}
 
 fn main() {

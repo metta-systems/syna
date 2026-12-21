@@ -1,7 +1,9 @@
-use core::time::Duration;
-use syna_core::{PaintStyle, Rect, Size};
-use syna_input::{Button, Event, Input, PointerChange};
-use syna_widgets::{ButtonStyle, Palette, Ui};
+use {
+    core::time::Duration,
+    syna_core::{PaintStyle, Rect, Size},
+    syna_input::{Button, Event, Input, PointerChange},
+    syna_widgets::{ButtonStyle, Palette, Ui},
+};
 
 #[test]
 fn palette_precedence_and_focus_follow_the_current_geometry() {
@@ -131,8 +133,10 @@ fn motion_retargets_without_moving_layout_and_despawn_cancels_deadlines() {
 
 #[test]
 fn numeric_transition_remeasures_only_when_the_layout_property_changes() {
-    use syna_animation::{Frame, Timing, Transition};
-    use syna_widgets::{Flex, LayoutStyle};
+    use {
+        syna_animation::{Frame, Timing, Transition},
+        syna_widgets::{Flex, LayoutStyle},
+    };
     let mut ui = Ui::default();
     let column = ui.column();
     column.label(&mut ui, "First");
@@ -316,8 +320,10 @@ fn keyboard_focus_updates_both_buttons_without_rebuilding_hit_geometry() {
 
 #[test]
 fn button_tokens_yield_to_palette_and_bound_text_and_restore_inherited_size() {
-    use syna_core::TextStyle;
-    use syna_theme::{Colors, Theme};
+    use {
+        syna_core::TextStyle,
+        syna_theme::{Colors, Theme},
+    };
     let mut ui = Ui::default();
     ui.reduced_motion = true;
     let column = ui.column();

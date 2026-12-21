@@ -1,12 +1,16 @@
-use super::*;
-use syna::commands::{self, Status};
+use {
+    super::*,
+    syna::commands::{self, Status},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageCommand {
     RemoveSaved,
     Edit,
 }
+
 pub type Operation = Command<MessageCommand>;
+
 pub const ITEMS: [(Operation, fn() -> syna::l10n::Message); 4] = [
     (Command::Save, || tr!("Save")),
     (Command::Custom(MessageCommand::RemoveSaved), || {
@@ -168,6 +172,7 @@ impl Chat {
         self.ui
             .change_focus(|input, world| input.traverse_focus(world, reverse));
     }
+
     pub fn menu_activate(&mut self) {
         if let Some(menu) = self.menu
             && let Some(index) = menu
@@ -184,6 +189,7 @@ impl Responder<MessageCommand> for Chat {
     fn world(&self) -> &World {
         &self.ui.world
     }
+
     fn status(&self, at: Entity, command: &Operation) -> Status {
         let Some(key) = self.command_key(at) else {
             return Status::Unhandled;
@@ -201,6 +207,7 @@ impl Responder<MessageCommand> for Chat {
             Status::Disabled
         }
     }
+
     fn execute(&mut self, at: Entity, command: Operation) {
         let Some(key) = self.command_key(at) else {
             return;

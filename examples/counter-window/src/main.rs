@@ -3,23 +3,30 @@ extern crate alloc;
 mod counter;
 mod damage;
 mod widgets;
+
 use widgets::WidgetCounter;
+
 mod input;
-use alloc::sync::Arc;
-use core::sync::atomic::{AtomicU64, Ordering};
-use counter::Counter;
-use input::HostInput;
-use std::time::Instant;
-use syna::input::{Input, Key};
-use syna::render::{Event, OfferError, Worker, cpu_frame};
-use syna::scene::Scene;
-use syna::wgpu::Gpu;
-use winit::{
-    application::ApplicationHandler,
-    dpi::LogicalSize,
-    event::WindowEvent,
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    window::{Window, WindowId},
+
+use {
+    alloc::sync::Arc,
+    core::sync::atomic::{AtomicU64, Ordering},
+    counter::Counter,
+    input::HostInput,
+    std::time::Instant,
+    syna::{
+        input::{Input, Key},
+        render::{Event, OfferError, Worker, cpu_frame},
+        scene::Scene,
+        wgpu::Gpu,
+    },
+    winit::{
+        application::ApplicationHandler,
+        dpi::LogicalSize,
+        event::WindowEvent,
+        event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
+        window::{Window, WindowId},
+    },
 };
 
 const WIDTH: u32 = 640;
@@ -51,6 +58,7 @@ fn check_pixels(pixels: &[u8]) {
         "missing glyphs"
     );
 }
+
 fn replay(gpu: bool, record: bool) -> Result<(), String> {
     let mut counter = Counter::default();
     let mut scene = Scene::default();
@@ -150,11 +158,13 @@ enum Action {
     Finish,
     Stopped,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ClientBounds {
     min: LogicalSize<f64>,
     max: Option<LogicalSize<f64>>,
 }
+
 impl ClientBounds {
     fn new(size: syna::core::WindowSize) -> Self {
         let min = LogicalSize::new(
@@ -172,6 +182,7 @@ impl ClientBounds {
         });
         Self { min, max }
     }
+
     fn attributes(self, preferred: syna::core::Size) -> winit::window::WindowAttributes {
         let mut attributes = Window::default_attributes()
             .with_min_inner_size(self.min)
@@ -181,6 +192,7 @@ impl ClientBounds {
         }
         attributes
     }
+
     fn apply(self, window: &Window, previous: Option<Self>) {
         if previous == Some(self) {
             return;
@@ -218,6 +230,7 @@ struct App {
     input: HostInput,
     physical: Arc<AtomicU64>,
 }
+
 impl App {
     // Window-backed resources can require main-thread callbacks during drop.
     fn shutdown(&mut self) {
@@ -303,6 +316,7 @@ impl App {
         }
     }
 }
+
 impl ApplicationHandler<Action> for App {
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
         if self.worker.is_none() || self.hidden {
@@ -329,11 +343,13 @@ impl ApplicationHandler<Action> for App {
                 .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
         );
     }
+
     fn suspended(&mut self, events: &ActiveEventLoop) {
         self.hidden = true;
         self.next_frame = None;
         events.set_control_flow(ControlFlow::Wait);
     }
+
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.window.is_some() {
             self.hidden = false;
@@ -430,6 +446,7 @@ impl ApplicationHandler<Action> for App {
         self.worker = Some(worker);
         self.send(true);
     }
+
     fn user_event(&mut self, events: &ActiveEventLoop, action: Action) {
         if matches!(action, Action::Stopped) {
             events.exit();
@@ -525,6 +542,7 @@ impl ApplicationHandler<Action> for App {
             self.submit(self.commands.snapshot(self.counter.extractor.scene()));
         }
     }
+
     fn window_event(&mut self, _events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         if self.worker.is_none() {
             return;
@@ -551,6 +569,7 @@ impl ApplicationHandler<Action> for App {
         }
     }
 }
+
 /// Run the counter window.
 #[derive(argh::FromArgs)]
 struct Options {
@@ -582,6 +601,7 @@ struct Options {
     #[argh(positional)]
     output: Option<std::path::PathBuf>,
 }
+
 fn main() -> Result<(), String> {
     let options: Options = argh::from_env();
     if [
@@ -657,6 +677,7 @@ fn main() -> Result<(), String> {
     };
     events.run_app(&mut app).map_err(|error| error.to_string())
 }
+
 #[test]
 fn cpu_replay() {
     replay(false, false).unwrap()
@@ -664,8 +685,10 @@ fn cpu_replay() {
 
 #[test]
 fn recorded_frames_survive_a_rejected_delta() {
-    use std::io::Cursor;
-    use syna::scene::{Error, Op};
+    use {
+        std::io::Cursor,
+        syna::scene::{Error, Op},
+    };
     let mut counter = Counter::default();
     let mut consumer = Scene::default();
     let frames = [

@@ -1,8 +1,10 @@
-use super::*;
-use syna::{
-    Action, Input, InputEvent, Key, PointerButton, PointerChange,
-    edit::Edit,
-    host::{Event, HostContext, Key as HostKey, NamedKey, editor_key},
+use {
+    super::*,
+    syna::{
+        Action, Input, InputEvent, Key, PointerButton, PointerChange,
+        edit::Edit,
+        host::{Event, HostContext, Key as HostKey, NamedKey, editor_key},
+    },
 };
 
 impl Tree {
@@ -40,9 +42,11 @@ impl Tree {
         }
         true
     }
+
     pub fn activate(&mut self, ui: &mut Ui, entity: Entity) -> bool {
         self.invoke(ui, entity, None)
     }
+
     /// Returns true if a callback ran and the application should rebuild.
     pub fn event(&mut self, ui: &mut Ui, event: Event, host: &mut HostContext) -> bool {
         if let Event::Key {

@@ -1,7 +1,9 @@
-use std::collections::BTreeSet;
-use syn::{
-    Error, Expr, Ident, LitInt, LitStr, Result, Token,
-    parse::{Parse, ParseStream},
+use {
+    std::collections::BTreeSet,
+    syn::{
+        Error, Expr, Ident, LitInt, LitStr, Result, Token,
+        parse::{Parse, ParseStream},
+    },
 };
 
 pub struct Message {

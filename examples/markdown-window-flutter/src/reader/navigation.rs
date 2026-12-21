@@ -1,6 +1,10 @@
-use super::*;
-use syna::edit::{Edit, Movement};
-use syna::host::{Key, Modifiers, NamedKey};
+use {
+    super::*,
+    syna::{
+        edit::{Edit, Movement},
+        host::{Key, Modifiers, NamedKey},
+    },
+};
 
 impl Reader {
     pub fn editor_focused(&self) -> bool {

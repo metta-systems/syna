@@ -2,12 +2,17 @@
 #[path = "../../common/avatar.rs"]
 mod avatar;
 mod composition;
-use avatar::Avatar;
-use core::time::Duration;
-use std::sync::Arc;
-use syna::{animation::Frame, prelude::*, text::Text};
-use syna_declarative::{ComponentContract, Descriptor, Instance, Properties, Value};
-use syna_declarative::{Input as Binding, Registry, syntax::Document};
+
+use {
+    avatar::Avatar,
+    core::time::Duration,
+    std::sync::Arc,
+    syna::{animation::Frame, prelude::*, text::Text},
+    syna_declarative::{
+        ComponentContract, Descriptor, Input as Binding, Instance, Properties, Registry, Value,
+        syntax::Document,
+    },
+};
 
 #[cfg(not(any(feature = "generated", feature = "runtime")))]
 compile_error!("choose runtime, generated or both");
@@ -27,6 +32,7 @@ struct Options {
     #[argh(positional)]
     path: Option<String>,
 }
+
 fn description(options: Options) -> Result<Document, Box<dyn std::error::Error>> {
     if options.composition && options.path.is_some() {
         return Err("choose --composition or a file".into());
@@ -78,11 +84,13 @@ fn registry(title: Signal<String>, dirty: Signal<bool>) -> Registry<Command<()>>
     registry.component::<Avatar>();
     registry
 }
+
 impl ComponentContract for Avatar {
     fn describe() -> Descriptor {
         Descriptor::new("avatar").input::<String>("name")
     }
 }
+
 impl syna_declarative::Component for Avatar {
     fn mount(ui: &mut Ui, parent: Container, properties: &Properties) -> Self {
         let name = avatar_name(ui, properties);
@@ -96,8 +104,10 @@ impl syna_declarative::Component for Avatar {
         )
     }
 }
+
 #[cfg(feature = "generated")]
 include!(concat!(env!("OUT_DIR"), "/toolbar_exports.rs"));
+
 fn bounds() -> Rect {
     Rect {
         size: Size {
@@ -107,6 +117,7 @@ fn bounds() -> Rect {
         ..Default::default()
     }
 }
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let document = description(argh::from_env())?;
     let (mut ui, parent, title, dirty) = setup();
@@ -141,6 +152,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     screen.unmount(&mut ui);
     Ok(())
 }
+
 #[cfg(test)]
 mod tests;
 
@@ -153,10 +165,12 @@ fn avatar_name(ui: &Ui, properties: &Properties) -> String {
         _ => unreachable!("validated avatar name"),
     }
 }
+
 impl Instance for Avatar {
     fn root(&self) -> Entity {
         self.root
     }
+
     fn update(&mut self, ui: &mut Ui, properties: &Properties, frame: &mut Frame) {
         let name = avatar_name(ui, properties);
         self.set_name(ui, &name, frame.now);

@@ -83,10 +83,11 @@ impl Options {
         Ok(())
     }
 }
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use argh::FromArgs;
+    use {super::*, argh::FromArgs};
+
     #[test]
     fn reader_arguments_distinguish_replay_outputs_from_documents() {
         let parse = |args: &[&str]| Options::from_args(&["reader"], args);

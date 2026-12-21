@@ -1,8 +1,10 @@
-use core::{
-    alloc::{GlobalAlloc, Layout},
-    sync::atomic::{AtomicUsize, Ordering::Relaxed},
+use {
+    core::{
+        alloc::{GlobalAlloc, Layout},
+        sync::atomic::{AtomicUsize, Ordering::Relaxed},
+    },
+    std::alloc::System,
 };
-use std::alloc::System;
 // Count process-wide Rust heap requests, including renderer threads.
 struct Heap;
 
@@ -35,6 +37,7 @@ pub fn reset() {
     ALLOCATIONS.store(0, Relaxed);
     PEAK.store(live(), Relaxed);
 }
+
 pub fn counters() -> (usize, usize) {
     (ALLOCATIONS.load(Relaxed), PEAK.load(Relaxed))
 }

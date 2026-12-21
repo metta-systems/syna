@@ -7,6 +7,7 @@ pub enum Axis {
     #[default]
     Column,
 }
+
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Justify {
     #[default]
@@ -23,6 +24,7 @@ pub struct Flex {
     pub align: Align,
     pub justify: Justify,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlexItem {
     /// None uses the child's measured main-axis size.
@@ -32,6 +34,7 @@ pub struct FlexItem {
     pub grow: f32,
     pub shrink: f32,
 }
+
 impl Default for FlexItem {
     fn default() -> Self {
         Self {
@@ -46,6 +49,7 @@ impl Default for FlexItem {
         }
     }
 }
+
 impl FlexItem {
     pub fn fixed(length: f32) -> Self {
         Self {
@@ -54,6 +58,7 @@ impl FlexItem {
             ..Default::default()
         }
     }
+
     pub fn weighted(weight: f32) -> Self {
         Self {
             basis: Some(0.),
@@ -61,6 +66,7 @@ impl FlexItem {
             ..Default::default()
         }
     }
+
     pub fn valid(&self) -> bool {
         [
             self.min.width,
@@ -75,6 +81,7 @@ impl FlexItem {
             && self.max.height >= self.min.height
     }
 }
+
 impl Axis {
     fn main(self, size: Size) -> f32 {
         match self {
@@ -82,12 +89,14 @@ impl Axis {
             Self::Column => size.height,
         }
     }
+
     fn cross(self, size: Size) -> f32 {
         match self {
             Self::Column => size.width,
             Self::Row => size.height,
         }
     }
+
     fn size(self, main: f32, cross: f32) -> Size {
         match self {
             Self::Row => Size {
@@ -101,6 +110,7 @@ impl Axis {
         }
     }
 }
+
 impl Flex {
     pub fn valid(&self) -> bool {
         let padding = self.padding;
@@ -333,15 +343,19 @@ impl Placement for FlexItem {
         FlexItem::valid(self)
     }
 }
+
 impl LayoutAlgorithm for Flex {
     const LOGICAL_HORIZONTAL: bool = true;
     type Item = FlexItem;
+
     fn padding(&self) -> Insets {
         self.padding
     }
+
     fn valid(&self) -> bool {
         Flex::valid(self)
     }
+
     fn arrange(
         &self,
         constraints: Constraints,
@@ -350,6 +364,7 @@ impl LayoutAlgorithm for Flex {
     ) -> (Measurement, Vec<Rect>) {
         self.solve(constraints, items, measure)
     }
+
     fn intrinsic(&self, items: &[FlexItem], children: &[Intrinsic]) -> Intrinsic {
         self.intrinsic(
             &items

@@ -1,16 +1,19 @@
 //! Development-only file snapshots and typed patch notifications.
 mod session;
-use core::time::Duration;
-use notify::{RecursiveMode, Watcher};
+
 pub use session::{Batch, Session};
-use std::{
-    collections::{BTreeSet, VecDeque},
-    path::PathBuf,
-    sync::{Arc, Mutex, mpsc},
-    thread,
+use {
+    core::time::Duration,
+    notify::{RecursiveMode, Watcher},
+    std::{
+        collections::{BTreeSet, VecDeque},
+        path::PathBuf,
+        sync::{Arc, Mutex, mpsc},
+        thread,
+    },
+    syna_messaging::{Messenger, SendError},
+    syna_world::{Component, Entity, Local, Property, PropertyRegistry, World},
 };
-use syna_messaging::{Messenger, SendError};
-use syna_world::{Component, Entity, Local, Property, PropertyRegistry, World};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -18,6 +21,7 @@ pub enum Outcome {
     Rejected,
     Protected,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HotPatched {
     pub revision: u64,
@@ -25,17 +29,20 @@ pub struct HotPatched {
     pub outcome: Outcome,
     pub details: String,
 }
+
 /// Retain a bounded history for late inspector connections and ECS readers.
 #[derive(Clone, Default)]
 pub struct Patches {
     latest: Local<HotPatched>,
     events: VecDeque<HotPatched>,
 }
+
 impl Component for Patches {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
         registry.register(Self::LATEST);
     }
 }
+
 impl Patches {
     /// Reactive event for the owning window. The inspector can also read older events.
     pub const LATEST: &'static Property<Self, HotPatched> = &Property {
@@ -48,9 +55,11 @@ impl Patches {
         validate: |_| true,
         affects: 0,
     };
+
     pub fn events(&self) -> impl DoubleEndedIterator<Item = &HotPatched> {
         self.events.iter()
     }
+
     pub fn publish(world: &mut World, owner: Entity, event: HotPatched) {
         let mut history = world.get::<Self>(owner).cloned().unwrap_or_default();
         if history.events.len() == 32 {
@@ -68,6 +77,7 @@ pub struct Snapshot {
     pub revision: u64,
     pub files: Vec<(PathBuf, Result<Vec<u8>, String>)>,
 }
+
 impl Snapshot {
     pub fn read(revision: u64, paths: &[PathBuf]) -> Self {
         Self {
@@ -85,19 +95,23 @@ impl Snapshot {
         }
     }
 }
+
 /// Only a wakeup occupies the window queue. Newer saves replace pending bytes.
 #[derive(Debug)]
 pub struct Changed<T = Snapshot>(Arc<Mutex<Option<T>>>);
+
 impl<T> Changed<T> {
     pub fn take(self) -> Option<T> {
         self.0.lock().unwrap().take()
     }
 }
+
 pub struct Watch {
     polling: Option<mpsc::SyncSender<()>>,
     watcher: Option<notify::RecommendedWatcher>,
     worker: Option<thread::JoinHandle<()>>,
 }
+
 impl Drop for Watch {
     fn drop(&mut self) {
         self.polling.take();
@@ -107,6 +121,7 @@ impl Drop for Watch {
         }
     }
 }
+
 impl Watch {
     pub fn start<M: From<Changed<T>> + Send + 'static, T: Send + 'static>(
         paths: Vec<PathBuf>,
@@ -238,18 +253,24 @@ pub enum Policy {
     Preserve,
     Protect,
 }
+
 impl Component for Policy {}
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use syna_messaging::{Handler, Looper};
+    use {
+        super::*,
+        syna_messaging::{Handler, Looper},
+    };
+
     struct Sink(Option<Snapshot>);
+
     impl Handler<Changed, ()> for Sink {
         fn handle(&mut self, change: Changed, _: &mut ()) {
             self.0 = change.take();
         }
     }
+
     #[test]
     fn full_window_queue_delivers_latest_snapshot_and_closes() {
         let folder = std::env::temp_dir().join(format!("syna-queue-{}", std::process::id()));
@@ -289,6 +310,7 @@ mod tests {
         std::fs::remove_file(file).unwrap();
         std::fs::remove_dir(folder).unwrap();
     }
+
     #[test]
     fn watches_rename_and_recovers_after_deletion() {
         let folder = std::env::temp_dir().join(format!("syna-watch-{}", std::process::id()));

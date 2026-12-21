@@ -1,17 +1,20 @@
-use super::*;
-use syna::{
-    a11y::{self, ActionData, TextPosition, TextSelection},
-    components::{AccessResult, Accessible, Capability, Editable, Focusable, ImeTarget, Owner},
-    edit::{Clipboard, Edit, Outcome, Status},
-    headless::MemoryClipboard,
-    inspect::Graph,
+use {
+    super::*,
+    syna::{
+        a11y::{self, ActionData, TextPosition, TextSelection},
+        components::{AccessResult, Accessible, Capability, Editable, Focusable, ImeTarget, Owner},
+        edit::{Clipboard, Edit, Outcome, Status},
+        headless::MemoryClipboard,
+        inspect::Graph,
+    },
+    syna_declarative::Screen,
+    syna_markdown_view::MarkdownView,
 };
-use syna_declarative::Screen;
-use syna_markdown_view::MarkdownView;
 
 fn frame() -> Frame {
     Frame::new(Duration::ZERO, true)
 }
+
 fn mount_registry(ui: &mut Ui) -> (Registry<()>, Signal<bool>) {
     let mut registry = Registry::default();
     let show = ui.world.signal(true);
@@ -19,10 +22,12 @@ fn mount_registry(ui: &mut Ui) -> (Registry<()>, Signal<bool>) {
     registry.component::<MarkdownView>();
     (registry, show)
 }
+
 fn compose(screen: &Screen<()>, ui: &Ui, window: &mut Window) {
     let providers = screen.providers_for(ui, Some(window));
     ui.accessibility(window, "Reader", providers);
 }
+
 fn check(document: Document) {
     let (mut ui, _, _, _) = setup();
     let parent = ui.container(Stack::default());
@@ -209,11 +214,13 @@ fn check(document: Document) {
         assert!(Graph::capture(&ui.world).stale(&ui.world).is_empty());
     }
 }
+
 #[cfg(feature = "runtime")]
 #[test]
 fn runtime_services() {
     check(parse(include_str!("../../ui/services.syna")))
 }
+
 #[cfg(feature = "generated")]
 #[test]
 fn generated_services() {
@@ -281,6 +288,7 @@ fn optional_capabilities_need_no_base_trait_changes() {
             self.0.0
         }
     }
+
     impl Accessible for Readout {
         fn subtree(&self, ui: &Ui, _: Option<&Window>) -> Option<a11y::Subtree> {
             let mut node = a11y::Node::new(a11y::Role::Label);
@@ -299,15 +307,18 @@ fn optional_capabilities_need_no_base_trait_changes() {
     trait Meter {
         fn value(&self) -> u32;
     }
+
     impl Meter for Readout {
         fn value(&self) -> u32 {
             42
         }
     }
+
     impl syna::components::Expose<dyn Meter> for Readout {
         fn read(&self) -> &(dyn Meter + 'static) {
             self
         }
+
         fn write(&mut self) -> &mut (dyn Meter + 'static) {
             self
         }
@@ -338,7 +349,13 @@ fn layout_pass_cost() {
     #[cfg(not(feature = "generated"))]
     let document = parse(include_str!("../../ui/services.syna"));
     for paragraphs in [16, 128, 1024] {
-        let text=(0..paragraphs).map(|index|format!("Paragraph {index}. A long line of text measures wrapping and the cost of resizing a document in its allocated grid cell.\n\n")).collect::<String>();
+        let text = (0..paragraphs)
+        .map(|index| {
+            format!(
+                "Paragraph {index}. A long line of text measures wrapping and the cost of resizing a document in its allocated grid cell.\n\n"
+            )
+        })
+        .collect::<String>();
         for case in ["idle", "height", "width"] {
             for mode in ["known", "automatic", "isolated"] {
                 let preallocated = mode == "known";
@@ -469,16 +486,19 @@ fn allocation_pass_never_advances_component_time_twice() {
         ticks: usize,
         slot: Option<Rect>,
     }
+
     impl Owner for Probe {
         fn owner(&self) -> Entity {
             self.root
         }
     }
+
     impl ComponentContract for Probe {
         fn describe() -> Descriptor {
             Descriptor::new("probe")
         }
     }
+
     impl syna_declarative::Component for Probe {
         fn mount(ui: &mut Ui, parent: Container, _: &Properties) -> Self {
             let probe = Self {
@@ -490,14 +510,17 @@ fn allocation_pass_never_advances_component_time_twice() {
             probe
         }
     }
+
     impl Instance for Probe {
         fn root(&self) -> Entity {
             self.root
         }
+
         fn update(&mut self, _: &mut Ui, _: &Properties, _: &mut Frame) {
             self.ticks += 1;
         }
     }
+
     impl AfterLayout for Probe {
         fn after_layout(
             &mut self,

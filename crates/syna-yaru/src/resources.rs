@@ -1,11 +1,14 @@
 //! XDG data directories may point at content snaps. Keep host paths out of screens.
-use std::{collections::HashMap, env, fs, path::PathBuf, sync::Arc};
-use syna::{Colors, Ui, assets::decode_png, core::Bitmap, text::Text};
+use {
+    std::{collections::HashMap, env, fs, path::PathBuf, sync::Arc},
+    syna::{Colors, Ui, assets::decode_png, core::Bitmap, text::Text},
+};
 
 #[derive(Default)]
 pub struct Resources {
     roots: Vec<PathBuf>,
 }
+
 impl Resources {
     pub fn installed() -> Self {
         let mut roots = Vec::new();
@@ -24,6 +27,7 @@ impl Resources {
         roots.extend(["/usr/local/share".into(), "/usr/share".into()]);
         Self { roots }
     }
+
     fn read<T>(&self, names: &[&str], parse: impl Fn(&[u8]) -> Option<T>) -> Option<T> {
         self.roots.iter().find_map(|root| {
             names.iter().find_map(|name| {
@@ -35,6 +39,7 @@ impl Resources {
             })
         })
     }
+
     pub fn colors(&self) -> Colors {
         let mut colors = super::LIGHT;
         if let Some(css) = self.read(
@@ -69,6 +74,7 @@ impl Resources {
         }
         colors
     }
+
     pub fn install(&self, ui: &mut Ui, fallback: Arc<[u8]>) -> Icons {
         self.colors().apply(&mut ui.world).unwrap();
         let fonts =
@@ -129,16 +135,20 @@ impl Resources {
         Icons(Arc::new(icons))
     }
 }
+
 #[derive(Clone)]
 pub struct Icons(Arc<HashMap<&'static str, Bitmap>>);
+
 impl Icons {
     pub fn get(&self, name: &str) -> Bitmap {
         self.0.get(name).unwrap_or(&self.0["app-center"]).clone()
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn data_roots_override_individual_theme_colors_and_fallback_per_asset() {
         let root = env::temp_dir().join(format!("syna-yaru-{}", std::process::id()));

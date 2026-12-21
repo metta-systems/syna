@@ -1,11 +1,15 @@
-use super::*;
-use syna_declarative::{
-    Component, ComponentContract, Descriptor, Input, Instance, Output, Outputs, Properties, Value,
+use {
+    super::*,
+    syna_declarative::{
+        Component, ComponentContract, Descriptor, Input, Instance, Output, Outputs, Properties,
+        Value,
+    },
 };
 
 impl MarkdownView {
     pub const WORDS: Output<f32> = Output::new("words");
     pub const EDITING: Output<bool> = Output::new("editing");
+
     pub(super) fn publish(&self, ui: &mut Ui) {
         if let Some((words, editing)) = self.outputs {
             ui.world
@@ -15,6 +19,7 @@ impl MarkdownView {
         }
     }
 }
+
 impl ComponentContract for MarkdownView {
     fn describe() -> Descriptor {
         Descriptor::new("markdown-view")
@@ -23,6 +28,7 @@ impl ComponentContract for MarkdownView {
             .port(Self::EDITING)
     }
 }
+
 impl Component for MarkdownView {
     fn mount(ui: &mut Ui, parent: Container, properties: &Properties) -> Self {
         // Source seeds the edit session. Later edits belong to the document.
@@ -39,19 +45,23 @@ impl Component for MarkdownView {
         view
     }
 }
+
 impl Instance for MarkdownView {
     fn root(&self) -> Entity {
         self.root()
     }
+
     fn outputs(&self, outputs: &mut Outputs) {
         if let Some((words, editing)) = self.outputs {
             outputs.signal(Self::WORDS, words);
             outputs.signal(Self::EDITING, editing);
         }
     }
+
     fn update(&mut self, ui: &mut Ui, _: &Properties, frame: &mut syna::animation::Frame) {
         self.update_at(ui, frame.now).expect("document bindings");
     }
+
     fn unmount(self: Box<Self>, ui: &mut Ui) {
         Self::unmount(*self, ui)
     }

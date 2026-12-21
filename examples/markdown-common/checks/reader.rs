@@ -1,13 +1,14 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::SAMPLE;
+    use {super::*, crate::SAMPLE};
+
     fn size(width: f32) -> Size {
         Size {
             width,
             height: 420.,
         }
     }
+
     fn status_catalogs(
         locale: &str,
         entries: &[(&str, &str)],
@@ -187,6 +188,7 @@ mod tests {
                 .is_none()
         );
     }
+
     fn first(reader: &Reader) -> (u64, f32) {
         let item = reader
             .view
@@ -197,6 +199,7 @@ mod tests {
         let row = reader.view.list().mounted(item.key).unwrap();
         (item.key, reader.ui.layout.geometry(row).unwrap().0.y)
     }
+
     #[cfg(feature = "reload")]
     #[test]
     fn font_reload_preserves_anchor_selection_and_fresh_pixels() {
@@ -288,6 +291,7 @@ mod tests {
         reader.edit(Command::Undo);
         assert_eq!(reader.view.source().to_string(), SAMPLE);
     }
+
     #[cfg(all(feature = "reload", feature = "desktop"))]
     #[test]
     #[ignore = "requires a GPU"]
@@ -349,6 +353,7 @@ mod tests {
         }
         assert!(references[0] != references[1]);
     }
+
     #[test]
     fn color_skips_layout_and_type_preserves_anchor_and_matches_fresh_pixels() {
         let mut reader = Reader::new(SAMPLE.into());
@@ -489,6 +494,7 @@ mod tests {
         }
         assert!(frames >= 125);
     }
+
     #[test]
     fn tall_paragraph_keeps_its_text_position_through_a_drag() {
         let mut reader = Reader::new("word ".repeat(1200));
@@ -510,6 +516,7 @@ mod tests {
             reader.offset()
         );
     }
+
     #[test]
     fn anchor_survives_reflow_and_prepend_and_matches_fresh_pixels() {
         let mut reader = Reader::new(SAMPLE.into());
@@ -539,6 +546,7 @@ mod tests {
             image(&fresh).data_as_u8_slice()
         );
     }
+
     #[test]
     fn outline_and_floating_control_share_pointer_and_accessible_targets() {
         let mut reader = Reader::new(SAMPLE.into());
@@ -574,6 +582,7 @@ mod tests {
         reader.control("Back to top");
         assert_eq!(reader.offset(), 0.);
     }
+
     #[test]
     fn long_tokens_wrap_in_paragraphs_and_fences() {
         let token = "abcdef012345".repeat(40);
@@ -593,6 +602,7 @@ mod tests {
 #[cfg(test)]
 mod editing_tests {
     use super::*;
+
     fn setup(source: &str) -> Reader {
         let mut reader = Reader::new(source.into());
         reader.resize(Size {
@@ -602,12 +612,14 @@ mod editing_tests {
         reader.frame();
         reader
     }
+
     fn select(reader: &mut Reader, start: usize, end: usize) {
         assert!(reader.edit(Command::Custom(Edit::Select {
             anchor: Caret::at(start),
             focus: Caret::at(end)
         })));
     }
+
     #[test]
     fn inline_edits_restore_rendered_rows_when_focus_moves_and_editing_ends() {
         let source = "First **bold**.\n\nSecond *word*.";
@@ -841,6 +853,7 @@ mod editing_tests {
                 .any(|(id, node)| *id == current.focus && node.role() == Role::Document)
         );
     }
+
     #[test]
     fn table_hit_testing_and_edits_preserve_cell_source() {
         let source = "| Name | Place |\n|:---|---:|\n| **Vega** | East |\n| Deneb | West |";
@@ -867,6 +880,7 @@ mod editing_tests {
         reader.frame();
         assert_eq!(reader.view.source().to_string(), source);
     }
+
     #[test]
     fn table_navigation_copy_links_and_empty_cell_insertion() {
         let source = "| Star | Place |\n|:---|:---:|\n| [Vega](local) | East |\n| Deneb |  |";
@@ -905,6 +919,7 @@ mod editing_tests {
             "Star\tPlace\nVega\tEast\nDeneb\tWest"
         );
     }
+
     #[test]
     fn mirrored_reader_preserves_link_hits_and_visual_caret_motion() {
         let source = "[Guide](https://example.org) שלום 123";
@@ -1201,6 +1216,7 @@ mod editing_tests {
             syna_markdown::Document::parse(reader.view.source().to_string())
         );
     }
+
     #[test]
     fn empty_document_composition_and_grapheme_history() {
         let mut reader = setup("");
@@ -1224,6 +1240,7 @@ mod editing_tests {
         reader.frame();
         assert_eq!(reader.view.source().len_bytes(), 0);
     }
+
     #[test]
     fn destination_change_recycles_stale_link_and_tab_reaches_new_target() {
         let mut reader = setup("[one][id]\n\n[id]: https://first");
@@ -1243,6 +1260,7 @@ mod editing_tests {
         reader.activate();
         assert_eq!(reader.external.as_deref(), Some("https://second"));
     }
+
     #[test]
     fn styled_fonts_and_caret_survive_recycling_and_structural_edits() {
         let source = format!(
@@ -1296,6 +1314,7 @@ mod editing_tests {
         let image = |reader: &Reader| syna::render::cpu_frame(reader.extractor.scene(), 580, 320);
         assert!(image(&reader).data_as_u8_slice() == image(&fresh).data_as_u8_slice());
     }
+
     #[test]
     fn mac_filter_keeps_rendered_text_beyond_the_viewport() {
         use accesskit_consumer::common_filter;
@@ -1583,6 +1602,7 @@ mod editing_tests {
         reader.frame();
         assert_eq!(reader.view.source().to_string(), "aλ **word**\n\nNext");
     }
+
     #[test]
     fn editing_enter_splits_a_visual_line_and_clipboard_failure_is_atomic() {
         struct Unavailable;
@@ -1590,6 +1610,7 @@ mod editing_tests {
             fn read(&mut self) -> Option<String> {
                 None
             }
+
             fn write(&mut self, _: &str) -> bool {
                 false
             }
@@ -1620,16 +1641,20 @@ mod editing_tests {
         reader.toggle();
         assert_eq!(reader.view.document().blocks[0].text, "one two");
     }
+
     struct Memory(String);
+
     impl Clipboard for Memory {
         fn read(&mut self) -> Option<String> {
             Some(self.0.clone())
         }
+
         fn write(&mut self, text: &str) -> bool {
             self.0 = text.into();
             true
         }
     }
+
     #[test]
     fn two_views_route_focus_copy_rendered_text_and_release_bindings() {
         let mut ui = Ui::default();
@@ -1763,7 +1788,13 @@ fn phase27_profile() {
 #[test]
 #[ignore = "release resize trace"]
 fn phase35_resize_drag() {
-    let source=(0..100_000).map(|index|format!("Paragraph {index}. A long line of text measures wrapping and the cost of resizing a document in its allocated grid cell.\n\n")).collect::<String>();
+    let source = (0..100_000)
+        .map(|index| {
+            format!(
+                "Paragraph {index}. A long line of text measures wrapping and the cost of resizing a document in its allocated grid cell.\n\n"
+            )
+        })
+        .collect::<String>();
     let mut reader = Reader::new(source);
     let mut size = Size {
         width: 720.,
@@ -1886,7 +1917,13 @@ fn phase35_resize_long_block() {
 #[test]
 #[ignore = "release idle resize trace"]
 fn phase35_resize_idle() {
-    let source = (0..10000).map(|index| format!("Paragraph {index}. Text wraps differently after resizing the window and takes time to shape.\n\n")).collect();
+    let source = (0..10000)
+        .map(|index| {
+            format!(
+                "Paragraph {index}. Text wraps differently after resizing the window and takes time to shape.\n\n"
+            )
+        })
+        .collect();
     let mut reader = Reader::new(source);
     reader.resize(Size {
         width: 720.,

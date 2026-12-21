@@ -1,6 +1,8 @@
-use core::time::Duration;
-use syna_core::{Label, Layout, Node, Rect, Source, TextStyle, World};
-use syna_inspect::{Formats, Graph};
+use {
+    core::time::Duration,
+    syna_core::{Label, Layout, Node, Rect, Source, TextStyle, World},
+    syna_inspect::{Formats, Graph},
+};
 
 #[test]
 fn inspecting_effective_values_does_not_consume_or_commit() {
@@ -107,9 +109,11 @@ fn conditional_edges_survive_failure_and_disappear_on_unmount() {
 
 #[test]
 fn bounded_history_correlates_late_damage_and_counts_overflow() {
-    use syna_extract::Extractor;
-    use syna_inspect::{Damage, History, Subject};
-    use syna_scene::Transaction;
+    use {
+        syna_extract::Extractor,
+        syna_inspect::{Damage, History, Subject},
+        syna_scene::Transaction,
+    };
     let mut history = History::new(2);
     let mut layout = Layout::default();
     let mut world = World::new();
@@ -151,8 +155,10 @@ fn bounded_history_correlates_late_damage_and_counts_overflow() {
 
 #[test]
 fn selected_paragraph_links_inherited_binding_and_width_to_actual_reflow() {
-    use std::sync::Arc;
-    use syna_inspect::{Diagnostics, identity, node_name};
+    use {
+        std::sync::Arc,
+        syna_inspect::{Diagnostics, identity, node_name},
+    };
     let mut world = World::new();
     let mut layout = Layout::default();
     layout.set_text(

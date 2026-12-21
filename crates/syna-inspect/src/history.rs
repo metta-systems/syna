@@ -1,8 +1,10 @@
-use alloc::{collections::VecDeque, format, string::String, vec::Vec};
-use syna_core::{Constraints, Entity, FrameStats, Layout, LayoutEvent, Rect, passes};
-use syna_extract::Extractor;
-use syna_scene::{Transaction, VisualId};
-use syna_world::TreeEdit;
+use {
+    alloc::{collections::VecDeque, format, string::String, vec::Vec},
+    syna_core::{Constraints, Entity, FrameStats, Layout, LayoutEvent, Rect, passes},
+    syna_extract::Extractor,
+    syna_scene::{Transaction, VisualId},
+    syna_world::TreeEdit,
+};
 
 /// Application-supplied correlation. Never retain the key text or document bytes.
 #[derive(Clone, Copy, Debug, Default)]
@@ -30,6 +32,7 @@ pub struct Record {
     pub damage: Option<Damage>,
     pub redraws: usize,
 }
+
 #[derive(Debug, Clone, Copy)]
 pub struct Damage {
     pub epoch: u64,
@@ -37,6 +40,7 @@ pub struct Damage {
     pub count: usize,
     pub region: Option<Rect>,
 }
+
 impl Damage {
     pub fn new(epoch: u64, redraw: bool, areas: &[Rect]) -> Self {
         let region = areas.iter().copied().reduce(|left, right| {
@@ -59,6 +63,7 @@ impl Damage {
         }
     }
 }
+
 pub fn pass_names(mask: u32) -> String {
     if mask == 0 {
         return "metadata".into();
@@ -77,16 +82,19 @@ pub fn pass_names(mask: u32) -> String {
     .collect::<Vec<_>>()
     .join(" ")
 }
+
 pub fn identity(entity: Entity) -> String {
     let (index, generation) = entity.identity();
     format!("{index}.{generation}")
 }
+
 pub fn rect(rect: Rect) -> String {
     format!(
         "{:.1},{:.1}  {:.1} x {:.1}",
         rect.x, rect.y, rect.size.width, rect.size.height
     )
 }
+
 pub(crate) fn constraint_range(bounds: Constraints) -> String {
     let min = bounds.min();
     let max = bounds.max();
@@ -95,6 +103,7 @@ pub(crate) fn constraint_range(bounds: Constraints) -> String {
         min.width, max.width, min.height, max.height
     )
 }
+
 impl Record {
     pub fn lines(&self) -> Vec<String> {
         let mut lines = vec![
@@ -166,6 +175,7 @@ pub struct History {
     previous: Subject,
     pub action: &'static str,
 }
+
 impl History {
     pub fn new(capacity: usize) -> Self {
         assert!(capacity > 0);
@@ -178,14 +188,17 @@ impl History {
             action: "mount",
         }
     }
+
     /// Seed the previous selection when attaching to an already rendered view.
     pub fn attach(&mut self, subject: Subject) {
         self.previous = subject;
         self.action = "update";
     }
+
     pub fn frames(&self) -> &VecDeque<Record> {
         &self.frames
     }
+
     /// Record every affected entity and optionally correlate a subject with scene damage.
     pub fn capture_frame(
         &mut self,
@@ -289,6 +302,7 @@ impl History {
         }
         self.frames.push_back(record);
     }
+
     pub fn rendered(&mut self, damage: Damage) {
         if let Some(frame) = self
             .frames

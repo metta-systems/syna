@@ -1,6 +1,8 @@
-use core::hint::black_box;
-use std::time::Instant;
-use syna_core::{TextStyle, World};
+use {
+    core::hint::black_box,
+    std::time::Instant,
+    syna_core::{TextStyle, World},
+};
 
 fn measure(count: usize, percent: usize) {
     let mut world = World::new();

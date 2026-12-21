@@ -8,6 +8,7 @@ use syna::{
     messaging::{Handler, Messenger},
     text::Text,
 };
+
 pub fn fonts() -> Text {
     Text::new([dejavu::sans::regular().into()], 2 * 1024 * 1024).unwrap()
 }
@@ -16,6 +17,7 @@ pub fn fonts() -> Text {
 pub enum Message {
     Increment,
 }
+
 pub struct Counter {
     ui: Ui,
     extractor: Extractor,
@@ -25,6 +27,7 @@ pub struct Counter {
     presented: u64,
     smoke: bool,
 }
+
 impl Counter {
     pub fn new(smoke: bool) -> Self {
         let mut ui = Ui::default();
@@ -56,6 +59,7 @@ impl Counter {
         }
     }
 }
+
 impl Handler<Message, HostContext<'_>> for Counter {
     fn handle(&mut self, Message::Increment: Message, host: &mut HostContext<'_>) {
         self.count += 1;
@@ -68,17 +72,22 @@ impl Handler<Message, HostContext<'_>> for Counter {
         host.request_redraw();
     }
 }
+
 impl Application for Counter {
     type Message = Message;
+
     fn started(&mut self, address: Messenger<Message>, _: &mut HostContext<'_>) {
         self.address = Some(address);
     }
+
     fn ui(&self) -> &Ui {
         &self.ui
     }
+
     fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
         (&mut self.ui, &mut self.extractor)
     }
+
     fn event(&mut self, event: Event, host: &mut HostContext<'_>) {
         match event {
             Event::Pointer {
@@ -116,6 +125,7 @@ impl Application for Counter {
             _ => {}
         }
     }
+
     fn frame(&mut self, host: &mut HostContext<'_>) -> Frame {
         let stats = self
             .ui

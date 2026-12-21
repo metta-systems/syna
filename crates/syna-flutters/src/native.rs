@@ -1,6 +1,8 @@
 //! Reuse native layout algorithms and retained component owners without a wrapper entity.
-use super::*;
-use syna::{Attached, Container, components::Owner, core::LayoutAlgorithm};
+use {
+    super::*,
+    syna::{Attached, Container, components::Owner, core::LayoutAlgorithm},
+};
 
 pub(crate) type Placement = Box<dyn FnOnce(&mut Ui, Entity)>;
 
@@ -9,6 +11,7 @@ pub struct Layout<L: LayoutAlgorithm> {
     algorithm: L,
     children: Vec<Widget>,
 }
+
 impl<L: LayoutAlgorithm> Layout<L> {
     pub fn new(algorithm: L) -> Self {
         Self {
@@ -16,6 +19,7 @@ impl<L: LayoutAlgorithm> Layout<L> {
             children: Vec::new(),
         }
     }
+
     pub fn child(self, child: impl Into<Widget>) -> Self {
         let child = child.into();
         if TypeId::of::<L::Item>() == TypeId::of::<FlexItem>() {
@@ -25,6 +29,7 @@ impl<L: LayoutAlgorithm> Layout<L> {
         }
         self.placed(Default::default(), child)
     }
+
     pub fn placed(mut self, placement: L::Item, child: impl Into<Widget>) -> Self {
         let mut child = child.into();
         child.placement = Some(Box::new(move |ui, owner| {
@@ -36,6 +41,7 @@ impl<L: LayoutAlgorithm> Layout<L> {
         self
     }
 }
+
 impl<L: LayoutAlgorithm> From<Layout<L>> for Widget {
     fn from(layout: Layout<L>) -> Self {
         Widget::new::<Layout<L>>(Description::Layout(
@@ -47,10 +53,12 @@ impl<L: LayoutAlgorithm> From<Layout<L>> for Widget {
 
 type Unmount = Box<dyn FnOnce(Box<dyn Any>, &mut Ui)>;
 type Factory<T> = Box<dyn FnOnce(&mut Ui, Container) -> T>;
+
 pub(crate) struct Mounted {
     pub instance: Box<dyn Any>,
     pub unmount: Unmount,
 }
+
 pub(crate) type Mount = Box<dyn FnOnce(&mut Ui, Container) -> (Entity, Mounted)>;
 
 /// Mount once per retained key and concrete owner type. A new description
@@ -59,6 +67,7 @@ pub struct Component<T: Owner> {
     mount: Factory<T>,
     unmount: fn(T, &mut Ui),
 }
+
 impl<T: Owner> Component<T> {
     pub fn new(
         mount: impl FnOnce(&mut Ui, Container) -> T + 'static,
@@ -69,10 +78,12 @@ impl<T: Owner> Component<T> {
             unmount,
         }
     }
+
     pub fn key(self, key: impl Into<String>) -> Widget {
         Widget::from(self).key(key)
     }
 }
+
 impl<T: Owner> From<Component<T>> for Widget {
     fn from(component: Component<T>) -> Widget {
         Widget::new::<Component<T>>(Description::Component(Box::new(move |ui, parent| {

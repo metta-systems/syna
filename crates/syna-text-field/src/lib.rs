@@ -1,5 +1,6 @@
 #![doc = include_str!("../../../doc/component-authoring.md")]
 mod services;
+
 use syna::{
     a11y::{self, Request, Subtree},
     edit::{Clipboard, Edit, Editor, Lines, Operation, Outcome},
@@ -32,9 +33,11 @@ impl TextField {
             width,
         })
     }
+
     pub fn editor(&self) -> &Editor {
         &self.editor
     }
+
     pub fn view(&self) -> &EditorView {
         &self.view
     }
@@ -157,24 +160,30 @@ impl MountedField {
     pub fn root(&self) -> Entity {
         self.root.0
     }
+
     pub fn editor(&self) -> &Editor {
         self.field.editor()
     }
+
     pub fn scroll_offset(&self) -> [f32; 2] {
         [self.field.view.decorations.scroll, self.scroll]
     }
+
     pub fn focused(&self, ui: &Ui) -> bool {
         ui.input().focus() == Some(self.root()) && ui.world.contains(self.root())
     }
+
     pub fn focus(&self, ui: &mut Ui) -> bool {
         ui.change_focus(|input, world| input.focus_entity(world, self.root()))
     }
+
     fn max_scroll(&self) -> f32 {
         if self.editor().lines() == Lines::Single {
             return 0.;
         }
         (self.field.view.shape.paragraph.size.height - self.size.height).max(0.)
     }
+
     pub fn scroll(&mut self, delta: f32) {
         if delta.is_finite() {
             self.scroll = (self.scroll + delta).clamp(0., self.max_scroll());
@@ -182,6 +191,7 @@ impl MountedField {
             self.scroll_changed = true;
         }
     }
+
     pub fn caret(&self, ui: &Ui) -> Option<Rect> {
         if !self.focused(ui) {
             return None;
@@ -191,6 +201,7 @@ impl MountedField {
         let placement = ui.input().placement(self.root())?;
         placement.project(caret).intersect(placement.clip)
     }
+
     pub fn update(&mut self, ui: &mut Ui, size: Size) {
         let font = 16. * ui.world.resolve(self.root(), Theme::SCALE).unwrap().value;
         let focused = self.focused(ui);
@@ -241,6 +252,7 @@ impl MountedField {
             ui.world.set(label, TextStyle::DECORATIONS, marks).unwrap();
         }
     }
+
     pub fn command(
         &mut self,
         ui: &mut Ui,
@@ -254,18 +266,21 @@ impl MountedField {
         self.reveal |= result == Outcome::Changed;
         result
     }
+
     pub fn preedit(&mut self, ui: &mut Ui, text: &str, cursor: Option<(usize, usize)>) {
         if self.focused(ui) {
             self.field.preedit(ui, text, cursor);
             self.reveal = true;
         }
     }
+
     pub fn commit_ime(&mut self, ui: &mut Ui, text: &str) {
         if self.focused(ui) {
             self.field.commit_ime(ui, text);
             self.reveal = true;
         }
     }
+
     pub fn point(
         &mut self,
         ui: &mut Ui,
@@ -289,6 +304,7 @@ impl MountedField {
         self.command(ui, self.field.point(x, y + self.scroll, extend), clipboard);
         true
     }
+
     fn semantics<'a>(&'a self, ui: &Ui, name: &'a str) -> Option<EditorSemantics<'a>> {
         Some(EditorSemantics {
             editor: self.editor(),
@@ -302,6 +318,7 @@ impl MountedField {
             name,
         })
     }
+
     pub fn accessibility(&self, ui: &Ui) -> Option<Subtree> {
         let name = ui
             .translate(self.root(), &self.name)
@@ -318,6 +335,7 @@ impl MountedField {
         }
         Some(tree)
     }
+
     pub fn accessible_request(
         &mut self,
         ui: &mut Ui,
@@ -348,6 +366,7 @@ impl MountedField {
         }
         true
     }
+
     pub fn unmount(self, ui: &mut Ui) {
         ui.world.despawn(self.root());
     }

@@ -1,9 +1,12 @@
-use core::{cell::Cell, time::Duration};
-use std::rc::Rc;
-use syna::{
-    Align, Command, FlexItem, Insets, Rect, Size, Ui, edit::Edit, host::MemoryClipboard, tr,
+use {
+    core::{cell::Cell, time::Duration},
+    std::rc::Rc,
+    syna::{
+        Align, Command, FlexItem, Insets, Rect, Size, Ui, edit::Edit, host::MemoryClipboard, tr,
+    },
+    syna_flutters::{column, *},
 };
-use syna_flutters::{column, *};
+
 fn setup() -> (Ui, Tree) {
     let mut ui = Ui::default();
     ui.layout.set_text(
@@ -13,6 +16,7 @@ fn setup() -> (Ui, Tree) {
     let tree = Tree::new(ui.column());
     (ui, tree)
 }
+
 fn update(tree: &mut Tree, ui: &mut Ui, width: f32) {
     let bounds = Rect {
         size: Size {
@@ -29,13 +33,17 @@ fn update(tree: &mut Tree, ui: &mut Ui, width: f32) {
         )
         .unwrap();
 }
+
 struct Counter(Rc<Cell<usize>>);
+
 struct Count {
     count: usize,
     disposed: Rc<Cell<usize>>,
 }
+
 impl StatefulWidget for Counter {
     type State = Count;
+
     fn create_state(&self) -> Count {
         Count {
             count: 0,
@@ -43,15 +51,18 @@ impl StatefulWidget for Counter {
         }
     }
 }
+
 impl State<Counter> for Count {
     fn build(&mut self, _: &Counter, _: &BuildContext) -> Widget {
         Button::new(self.count.to_string())
             .on_tap(|context| context.set_state::<Counter>(|state| state.count += 1))
     }
+
     fn dispose(&mut self) {
         self.disposed.set(self.disposed.get() + 1)
     }
 }
+
 #[test]
 fn reorder_retains_field_and_state_then_replacement_disposes_once() {
     let (mut ui, mut tree) = setup();
@@ -113,6 +124,7 @@ fn watched_subtree_releases_graph_edges() {
     fn count(_reference: &ProviderRef) -> usize {
         0
     }
+
     struct Badge;
     impl ConsumerWidget for Badge {
         fn build(&self, _: &BuildContext, reference: &ProviderRef) -> Widget {
@@ -265,6 +277,7 @@ fn mixed_sections_build_only_the_viewport_and_release_old_watches() {
     fn selected(_reference: &ProviderRef) -> usize {
         0
     }
+
     struct CellLabel(usize);
     impl ConsumerWidget for CellLabel {
         fn build(&self, _: &BuildContext, reference: &ProviderRef) -> Widget {
@@ -322,8 +335,10 @@ fn mixed_sections_build_only_the_viewport_and_release_old_watches() {
 
 #[test]
 fn native_field_retains_its_draft_and_services_when_grid_placement_changes() {
-    use syna::{Grid, GridPlacement, Track, edit::Lines};
-    use syna_text_field::MountedField;
+    use {
+        syna::{Grid, GridPlacement, Track, edit::Lines},
+        syna_text_field::MountedField,
+    };
     let (mut ui, mut tree) = setup();
     let build = |column, seed: &'static str| {
         let field = Component::new(

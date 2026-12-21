@@ -1,7 +1,9 @@
-use super::*;
-use syna::{
-    commands::{self, Status},
-    edit::{Edit, Lines, Operation, Outcome},
+use {
+    super::*,
+    syna::{
+        commands::{self, Status},
+        edit::{Edit, Lines, Operation, Outcome},
+    },
 };
 
 use syna_text_field::TextField;
@@ -126,6 +128,7 @@ impl Chat {
     pub fn editor_placement(&self) -> Option<syna::core::PaintGeometry> {
         self.ui.input().placement(self.session.as_ref()?.label?)
     }
+
     pub fn editor_local_bounds(&self) -> Option<Rect> {
         let mut size = self.editor_placement()?.source.size;
         size.width = (self.size.width - 90.).max(1.);
@@ -134,6 +137,7 @@ impl Chat {
             ..Default::default()
         })
     }
+
     #[cfg(test)]
     pub fn editor_bounds(&self) -> Option<Rect> {
         Some(
@@ -175,6 +179,7 @@ impl Responder<Edit> for Chat {
     fn world(&self) -> &World {
         &self.ui.world
     }
+
     fn status(&self, at: Entity, command: &Operation) -> Status {
         if at != self.list.root.0 {
             return Status::Unhandled;
@@ -187,6 +192,7 @@ impl Responder<Edit> for Chat {
         }
         session.field.editor().status(command)
     }
+
     fn execute(&mut self, _: Entity, command: Operation) {
         let Some(session) = &mut self.session else {
             return;

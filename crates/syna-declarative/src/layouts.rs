@@ -1,21 +1,23 @@
-use super::*;
-use syntax::Expr;
-use template::Fields;
+use {super::*, syntax::Expr, template::Fields};
 
 /// Conversion happens during validation, before any entity is modified.
 pub trait LayoutComponent: ComponentContract + LayoutAlgorithm + Clone {
     fn algorithm(name: &str, properties: &Fields) -> Result<Self, String>;
+
     fn placement(&self, _properties: &Fields) -> Result<Self::Item, String> {
         Ok(Default::default())
     }
 }
+
 pub(crate) type ApplyPlacement = std::rc::Rc<dyn Fn(&mut Ui, Entity)>;
+
 #[derive(Clone)]
 pub(crate) struct Layout {
     pub algorithm: Algorithm,
     pub mount: fn(&mut Ui, Container, &Algorithm) -> Entity,
     pub placement: fn(&Algorithm, &Fields) -> Result<Option<ApplyPlacement>, String>,
 }
+
 pub(crate) fn build<T: LayoutComponent>(name: &str, properties: &Fields) -> Result<Layout, String> {
     let layout = T::algorithm(name, properties)?;
     if !layout.valid() {
@@ -37,6 +39,7 @@ pub(crate) fn build<T: LayoutComponent>(name: &str, properties: &Fields) -> Resu
         },
     })
 }
+
 fn number(fields: &Fields, name: &str) -> Option<f32> {
     if let Some(Expr::Number(value)) = fields.get(name) {
         Some(*value)
@@ -44,11 +47,13 @@ fn number(fields: &Fields, name: &str) -> Option<f32> {
         None
     }
 }
+
 impl LayoutComponent for Stack {
     fn algorithm(_: &str, _: &Fields) -> Result<Self, String> {
         Ok(Self::default())
     }
 }
+
 impl LayoutComponent for Flex {
     fn algorithm(name: &str, fields: &Fields) -> Result<Self, String> {
         Ok(Self {
@@ -77,10 +82,12 @@ impl LayoutComponent for Flex {
         })
     }
 }
+
 impl LayoutComponent for Absolute {
     fn algorithm(_: &str, _: &Fields) -> Result<Self, String> {
         Ok(Self::default())
     }
+
     fn placement(&self, fields: &Fields) -> Result<AbsolutePlacement, String> {
         Ok(AbsolutePlacement {
             left: number(fields, "absolute.left"),
@@ -92,6 +99,7 @@ impl LayoutComponent for Absolute {
         })
     }
 }
+
 pub(crate) fn tracks(value: &Expr) -> Result<Vec<Track>, String> {
     match value {
         Expr::Number(count) if (1.0..=1024.).contains(count) && count.fract() == 0. => {
@@ -110,12 +118,14 @@ pub(crate) fn tracks(value: &Expr) -> Result<Vec<Track>, String> {
         _ => Err("expected 1..=1024 tracks or a positive integer count".into()),
     }
 }
+
 impl LayoutComponent for Grid {
     fn algorithm(_: &str, fields: &Fields) -> Result<Self, String> {
         let mut grid = Grid::new(tracks(&fields["columns"])?, tracks(&fields["rows"])?);
         grid.gap = number(fields, "gap").unwrap_or_default();
         Ok(grid)
     }
+
     fn placement(&self, fields: &Fields) -> Result<GridPlacement, String> {
         let index = |name: &str, count: usize| {
             let value = number(fields, name).unwrap_or_default();

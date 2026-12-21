@@ -1,24 +1,28 @@
 #[cfg(feature = "reload")]
 mod reload;
-use super::*;
-use compile::{Key, Kind, Plan};
+
 #[cfg(feature = "reload")]
 pub use reload::ReloadReport;
-use std::sync::Arc;
-use syna::{
-    a11y::{Subtree, Window},
-    components::{self, Accessible},
-    core::{FrameStats, UpdateError},
+use {
+    super::*,
+    compile::{Key, Kind, Plan},
+    std::sync::Arc,
+    syna::{
+        a11y::{Subtree, Window},
+        components::{self, Accessible},
+        core::{FrameStats, UpdateError},
+    },
+    syna_text_field::{MountedField, TextField},
+    syntax::{Diagnostic, Document, Expr},
+    template::{Model, message},
 };
-use syna_text_field::{MountedField, TextField};
-use syntax::{Diagnostic, Document, Expr};
-use template::{Model, message};
 
 #[derive(Debug)]
 pub enum FrameError {
     Binding(Diagnostic),
     Layout(UpdateError),
 }
+
 impl ::core::fmt::Display for FrameError {
     fn fmt(&self, formatter: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
@@ -27,6 +31,7 @@ impl ::core::fmt::Display for FrameError {
         }
     }
 }
+
 impl ::core::error::Error for FrameError {}
 
 pub struct Screen<C> {
@@ -39,11 +44,13 @@ pub struct Screen<C> {
     rejected_reload: bool,
     program: reactive::Program,
 }
+
 enum Control {
     Plain,
     Field(Box<MountedField>, Size),
     Custom(Box<dyn Instance>, Properties),
 }
+
 struct Mounted {
     root: Entity,
     version: std::rc::Rc<()>,
@@ -56,6 +63,7 @@ struct Mounted {
     control: Control,
     children: Vec<Mounted>,
 }
+
 impl Mounted {
     fn sources<C>(
         &self,
@@ -79,6 +87,7 @@ impl Mounted {
         }
         Ok(())
     }
+
     fn compatible(&self, plan: &Plan) -> bool {
         if self.name != plan.name || self.key != plan.key {
             return false;
@@ -102,6 +111,7 @@ impl Mounted {
             }
         }
     }
+
     fn update(&mut self, ui: &mut Ui, frame: &mut Frame) {
         if ui.input().focus() != Some(self.root) {
             let instance: Option<&mut dyn ::core::any::Any> = match &mut self.control {
@@ -131,6 +141,7 @@ impl Mounted {
             child.update(ui, frame);
         }
     }
+
     fn services<'a>(&'a mut self, services: &mut Services<'a>) {
         match &mut self.control {
             Control::Field(field, _) => services.add(field.as_mut()),
@@ -141,6 +152,7 @@ impl Mounted {
             child.services(services)
         }
     }
+
     fn providers(&self, ui: &Ui, previous: Option<&Window>, output: &mut Vec<Subtree>) {
         let instance: Option<&dyn ::core::any::Any> = match &self.control {
             Control::Field(field, _) => Some(field.as_ref()),
@@ -157,6 +169,7 @@ impl Mounted {
             child.providers(ui, previous, output);
         }
     }
+
     fn route(&self, target: Entity, event: &str) -> Option<&(String, Vec<Expr>)> {
         if self.root == target {
             return self.events.get(event);
@@ -165,10 +178,12 @@ impl Mounted {
             .iter()
             .find_map(|child| child.route(target, event))
     }
+
     fn named(&self, name: &str) -> bool {
-        matches!(&self.key,Key::Named(key) if key==name)
+        matches!(&self.key, Key::Named(key) if key == name)
     }
 }
+
 impl<C> Registry<C> {
     pub fn mount(
         self: &Arc<Self>,
@@ -178,6 +193,7 @@ impl<C> Registry<C> {
     ) -> Result<Screen<C>, Diagnostic> {
         self.mount_with(ui, parent, document, &Model::default())
     }
+
     pub fn mount_with(
         self: &Arc<Self>,
         ui: &mut Ui,
@@ -192,6 +208,7 @@ impl<C> Registry<C> {
         }
         Ok(screen)
     }
+
     /// Empty production screen. A rejected first load leaves it empty.
     pub fn screen(self: &Arc<Self>, parent: Container) -> Screen<C> {
         Screen {
@@ -205,6 +222,7 @@ impl<C> Registry<C> {
             program: Default::default(),
         }
     }
+
     /// Supply a separate diagnostic area so errors cannot reflow a live editor.
     pub fn development(self: &Arc<Self>, parent: Container, diagnostics: Container) -> Screen<C> {
         Screen {
@@ -212,6 +230,7 @@ impl<C> Registry<C> {
             ..self.screen(parent)
         }
     }
+
     fn apply(
         &self,
         ui: &mut Ui,
@@ -410,6 +429,7 @@ impl<C> Registry<C> {
         }
         mounted
     }
+
     fn caption(&self, ui: &mut Ui, label: LabelHandle, text: &Expr) {
         ui.world.clear(label.0, Label::LOCALE).unwrap();
         match text {
@@ -427,6 +447,7 @@ impl<C> Registry<C> {
         }
     }
 }
+
 impl<C> Screen<C> {
     /// Empty path selects the root. Keys are local to the containing node.
     pub fn entity(&self, path: &[&str]) -> Option<Entity> {
@@ -436,6 +457,7 @@ impl<C> Screen<C> {
         }
         Some(node.root)
     }
+
     /// Borrow the live instance behind a typed export for a component-specific command.
     pub fn instance<T: Component>(&self, handle: Handle<T>) -> Option<&T> {
         fn find(node: &Mounted, entity: Entity) -> Option<&dyn Instance> {
@@ -449,6 +471,7 @@ impl<C> Screen<C> {
         let instance = find(self.root.as_ref()?, handle.entity)?;
         (instance as &dyn core::any::Any).downcast_ref()
     }
+
     pub fn instance_mut<T: Component>(&mut self, handle: Handle<T>) -> Option<&mut T> {
         fn find(node: &mut Mounted, entity: Entity) -> Option<&mut dyn Instance> {
             if node.root == entity
@@ -463,6 +486,7 @@ impl<C> Screen<C> {
         let instance = find(self.root.as_mut()?, handle.entity)?;
         (instance as &mut dyn core::any::Any).downcast_mut()
     }
+
     /// Resolve a field by generation, independent of its container path.
     pub fn field_ref(&self, owner: Entity) -> Option<&MountedField> {
         fn find(node: &Mounted, owner: Entity) -> Option<&MountedField> {
@@ -475,6 +499,7 @@ impl<C> Screen<C> {
         }
         find(self.root.as_ref()?, owner)
     }
+
     pub fn field(&mut self, path: &[&str]) -> Option<&mut MountedField> {
         let mut node = self.root.as_mut()?;
         for key in path {
@@ -486,15 +511,18 @@ impl<C> Screen<C> {
             None
         }
     }
+
     /// Run before Ui::update_frame, using the same frame clock.
     pub fn update(&mut self, ui: &mut Ui, frame: &mut Frame) -> Result<(), Diagnostic> {
         self.flush(ui)?;
         self.update_components(ui, frame);
         self.flush(ui)
     }
+
     pub fn flush_stats(&self) -> FlushStats {
         self.program.stats
     }
+
     /// Resolve pending bindings without advancing animations or dispatching handlers.
     pub fn flush(&mut self, ui: &mut Ui) -> Result<(), Diagnostic> {
         if self.root.is_none() {
@@ -518,6 +546,7 @@ impl<C> Screen<C> {
             .program
             .error("unstable component output dependencies".into()))
     }
+
     fn resolve_pending(&mut self, ui: &mut Ui) -> Result<bool, Diagnostic> {
         let changed = self.program.refresh(ui)?;
         if !changed {
@@ -570,11 +599,13 @@ impl<C> Screen<C> {
         self.program.stats.evaluations += ui.world.binding_stats().evaluations;
         Ok(false)
     }
+
     pub fn update_components(&mut self, ui: &mut Ui, frame: &mut Frame) {
         if let Some(root) = &mut self.root {
             root.update(ui, frame)
         }
     }
+
     /// Borrow live services for the duration of a request or layout pass.
     pub fn services(&mut self) -> Services<'_> {
         let mut services = Services::default();
@@ -583,10 +614,12 @@ impl<C> Screen<C> {
         }
         services
     }
+
     /// For explicit scheduling, pass this to Ui::update_frame_with_layout.
     pub fn after_layout(&mut self, ui: &mut Ui) -> Result<bool, UpdateError> {
         self.services().after_layout(ui)
     }
+
     /// Run one component tick, then publish the final geometry for this frame.
     pub fn update_frame(
         &mut self,
@@ -598,9 +631,11 @@ impl<C> Screen<C> {
         ui.update_frame_with_layout(bounds, frame, |ui| self.after_layout(ui))
             .map_err(FrameError::Layout)
     }
+
     pub fn providers(&self, ui: &Ui) -> Vec<Subtree> {
         self.providers_for(ui, None)
     }
+
     pub fn providers_for(&self, ui: &Ui, previous: Option<&Window>) -> Vec<Subtree> {
         let mut providers = Vec::new();
         if let Some(root) = &self.root {
@@ -608,6 +643,7 @@ impl<C> Screen<C> {
         }
         providers
     }
+
     /// Only a live enabled button can produce a command. The host executes it.
     pub fn command(&self, ui: &Ui, Action::Activate(button): Action) -> Option<&C> {
         if !ui.world.contains(button.0) || !ui.semantics(button.0)?.enabled {
@@ -616,6 +652,7 @@ impl<C> Screen<C> {
         let (command, args) = self.event(ui, button.0, "click")?;
         args.is_empty().then_some(command)
     }
+
     /// Return the registered command and its resolved, typed arguments.
     pub fn event(&self, ui: &Ui, owner: Entity, event: &str) -> Option<(&C, &[Expr])> {
         if !ui.world.contains(owner) || ui.semantics(owner).is_some_and(|control| !control.enabled)
@@ -625,9 +662,11 @@ impl<C> Screen<C> {
         let (name, args) = self.root.as_ref()?.route(owner, event)?;
         Some((self.registry.commands.get(name)?, args))
     }
+
     pub fn reconcile(&mut self, ui: &mut Ui, document: &Document) -> Result<(), Diagnostic> {
         self.reconcile_with(ui, document, &Model::default())
     }
+
     pub fn reconcile_with(
         &mut self,
         ui: &mut Ui,
@@ -677,6 +716,7 @@ impl<C> Screen<C> {
         self.program = program;
         self.flush(ui)
     }
+
     #[cfg(feature = "runtime")]
     pub fn load(
         &mut self,
@@ -693,14 +733,17 @@ impl<C> Screen<C> {
             }
         }
     }
+
     pub fn diagnostic_entity(&self) -> Option<Entity> {
         self.notice.map(|label| label.0)
     }
+
     #[cfg(feature = "reload")]
     pub fn report_reload(&mut self, ui: &mut Ui, error: &Diagnostic) {
         self.report(ui, error);
         self.rejected_reload = true;
     }
+
     fn dismiss(&mut self, ui: &mut Ui) {
         #[cfg(feature = "reload")]
         {
@@ -710,6 +753,7 @@ impl<C> Screen<C> {
             ui.world.despawn(label.0);
         }
     }
+
     /// Show an application validation error in the development diagnostics area.
     pub fn report(&mut self, ui: &mut Ui, error: &Diagnostic) {
         let Some(area) = self.diagnostics else { return };
@@ -730,6 +774,7 @@ impl<C> Screen<C> {
             self.notice = Some(parent.label(ui, text));
         }
     }
+
     pub fn unmount(mut self, ui: &mut Ui) {
         self.program.dispose(ui);
         self.dismiss(ui);
@@ -746,6 +791,7 @@ impl<C> Screen<C> {
     ) -> Result<Handle<T>, LookupError> {
         self.typed_export(key, T::describe().name)
     }
+
     #[doc(hidden)]
     pub fn typed_export<T: 'static>(
         &self,
@@ -754,6 +800,7 @@ impl<C> Screen<C> {
     ) -> Result<Handle<T>, LookupError> {
         self.lookup(self.root.as_ref(), key, name)
     }
+
     /// Disambiguate repeated local keys by searching a specific mounted subtree.
     pub fn export_under<T: ComponentContract + 'static>(
         &self,
@@ -772,6 +819,7 @@ impl<C> Screen<C> {
             T::describe().name,
         )
     }
+
     fn lookup<T: 'static>(
         &self,
         root: Option<&Mounted>,

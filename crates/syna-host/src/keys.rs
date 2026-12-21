@@ -1,6 +1,8 @@
 //! Window keyboard policy. The editor itself never sees a virtual key.
-use crate::{Key, Modifiers, NamedKey};
-use syna_edit::{Command, Edit, Movement, Operation};
+use {
+    crate::{Key, Modifiers, NamedKey},
+    syna_edit::{Command, Edit, Movement, Operation},
+};
 
 pub fn editor_key(
     key: &Key,

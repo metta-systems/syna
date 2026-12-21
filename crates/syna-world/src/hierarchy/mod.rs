@@ -1,9 +1,8 @@
 mod forest;
 mod traversal;
 
-pub(crate) use forest::Forest;
-pub(crate) use traversal::TraversalCache;
 pub use traversal::{Traversal, Visit};
+pub(crate) use {forest::Forest, traversal::TraversalCache};
 
 use crate::{Entity, World};
 

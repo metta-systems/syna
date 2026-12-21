@@ -1,5 +1,7 @@
-use super::{Arc, Layout, Paragraph, Rect, Size};
-use parley::{Affinity, Cursor, Selection};
+use {
+    super::{Arc, Layout, Paragraph, Rect, Size},
+    parley::{Affinity, Cursor, Selection},
+};
 
 /// A UTF-8 byte position. At a wrap the same offset can end one line or start another.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -7,6 +9,7 @@ pub struct Caret {
     pub byte: usize,
     pub upstream: bool,
 }
+
 impl Caret {
     pub fn at(byte: usize) -> Self {
         Self {
@@ -15,6 +18,7 @@ impl Caret {
         }
     }
 }
+
 impl From<Cursor> for Caret {
     fn from(cursor: Cursor) -> Self {
         Self {
@@ -23,6 +27,7 @@ impl From<Cursor> for Caret {
         }
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Movement {
     Left,
@@ -40,6 +45,7 @@ pub struct Shaped {
     pub paragraph: Arc<Paragraph>,
     pub(super) layout: Arc<Layout<()>>,
 }
+
 fn rectangle(bounds: parley::BoundingBox) -> Rect {
     Rect {
         x: bounds.x0 as f32,
@@ -50,6 +56,7 @@ fn rectangle(bounds: parley::BoundingBox) -> Rect {
         },
     }
 }
+
 impl Shaped {
     fn cursor(&self, caret: Caret) -> Cursor {
         Cursor::from_byte_index(
@@ -62,12 +69,15 @@ impl Shaped {
             },
         )
     }
+
     pub fn hit(&self, x: f32, y: f32) -> Caret {
         Cursor::from_point(&self.layout, x, y).into()
     }
+
     pub fn caret(&self, caret: Caret) -> Rect {
         rectangle(self.cursor(caret).geometry(&self.layout, 1.5))
     }
+
     pub fn selection(&self, anchor: Caret, focus: Caret) -> Vec<Rect> {
         Selection::new(self.cursor(anchor), self.cursor(focus))
             .geometry(&self.layout)
@@ -75,6 +85,7 @@ impl Shaped {
             .map(|(bounds, _)| rectangle(bounds))
             .collect()
     }
+
     pub fn navigate(&self, anchor: Caret, focus: Caret, movement: Movement, extend: bool) -> Caret {
         let selection = Selection::new(self.cursor(anchor), self.cursor(focus));
         let layout = &self.layout;

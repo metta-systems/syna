@@ -6,6 +6,7 @@ pub struct ViewportRevisions {
     pub width: u64,
     pub height: u64,
 }
+
 impl ViewportRevisions {
     pub fn update(&mut self, previous: Size, next: Size) {
         if previous.width != next.width {
@@ -24,6 +25,7 @@ pub struct WindowSize {
     pub preferred: Size,
     pub maximum: Size,
 }
+
 impl WindowSize {
     pub fn with_preferred(mut self, size: Size) -> Self {
         self.preferred = crate::Constraints::new(self.minimum, self.maximum).constrain(size);
@@ -37,6 +39,7 @@ pub struct Intrinsic {
     pub minimum: Measurement,
     pub preferred: Measurement,
 }
+
 impl Intrinsic {
     pub fn leaf(metric: Measurement) -> Self {
         Self {
@@ -44,6 +47,7 @@ impl Intrinsic {
             preferred: metric,
         }
     }
+
     pub fn window_size(self, limits: Constraints) -> WindowSize {
         WindowSize {
             minimum: limits.constrain(self.minimum.size),
@@ -63,6 +67,7 @@ pub enum Align {
     Stretch,
     Baseline,
 }
+
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct Insets {
     pub left: f32,
@@ -70,6 +75,7 @@ pub struct Insets {
     pub right: f32,
     pub bottom: f32,
 }
+
 impl Insets {
     pub fn all(value: f32) -> Self {
         Self {
@@ -180,15 +186,19 @@ impl Constraints {
     pub fn min(self) -> Size {
         self.min
     }
+
     pub fn max(self) -> Size {
         self.max
     }
+
     pub fn has_bounded_width(self) -> bool {
         self.max.width.is_finite()
     }
+
     pub fn has_bounded_height(self) -> bool {
         self.max.height.is_finite()
     }
+
     pub fn is_tight(self) -> bool {
         self.min == self.max
     }
@@ -303,6 +313,7 @@ impl Default for Constraints {
         )
     }
 }
+
 impl Constraints {
     pub fn valid(&self) -> bool {
         self.min.width.is_finite()
@@ -313,18 +324,21 @@ impl Constraints {
             && self.max.height >= self.min.height
     }
 }
+
 impl Insets {
     pub fn valid(&self) -> bool {
         [self.top, self.bottom, self.left, self.right]
             .into_iter()
             .all(|value| value.is_finite() && value >= 0.)
     }
+
     pub fn inner(self, size: Size) -> Size {
         Size {
             width: (size.width - self.left - self.right).max(0.),
             height: (size.height - self.top - self.bottom).max(0.),
         }
     }
+
     pub fn outer(self, size: Size) -> Size {
         Size {
             width: size.width + self.left + self.right,
@@ -339,6 +353,7 @@ pub trait Placement: Clone + Default + PartialEq + 'static {
         true
     }
 }
+
 impl Placement for () {}
 
 /// Measure children with independent bounds on each axis. Return a constrained
@@ -346,21 +361,26 @@ impl Placement for () {}
 /// Unbounded axes request natural size. The driver owns recursion and caching.
 pub trait LayoutAlgorithm: PartialEq + 'static {
     type Item: Placement;
+
     /// Opt in when horizontal slots follow logical start/end. Physical coordinates
     /// (for example absolute positioning) stay fixed across direction changes.
     const LOGICAL_HORIZONTAL: bool = false;
+
     fn padding(&self) -> Insets {
         Insets::default()
     }
+
     fn valid(&self) -> bool {
         self.padding().valid()
     }
+
     fn arrange(
         &self,
         constraints: Constraints,
         items: &[Self::Item],
         measure: &mut dyn FnMut(usize, Constraints) -> Measurement,
     ) -> (Measurement, Vec<Rect>);
+
     fn intrinsic(&self, items: &[Self::Item], children: &[Intrinsic]) -> Intrinsic {
         let natural = Constraints::default();
         let minimum = self

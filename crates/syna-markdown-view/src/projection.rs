@@ -1,6 +1,8 @@
 //! Map between the original UTF-8 bytes and one rendered paragraph.
-use core::ops::Range;
-use syna_markdown::{Block, Document, Kind, Span};
+use {
+    core::ops::Range,
+    syna_markdown::{Block, Document, Kind, Span},
+};
 
 fn map(offset: usize, from: &Range<usize>, to: &Range<usize>) -> usize {
     if offset <= from.start {
@@ -261,6 +263,7 @@ pub(super) fn reveal(document: &mut Document, byte: usize) -> Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn only_active_inline_and_its_block_prefix_are_revealed() {
         let text = "# A **strong** and [link](https://local) with *other*";
@@ -277,6 +280,7 @@ mod tests {
             assert_eq!(source(block, display(block, caret), false), caret);
         }
     }
+
     #[test]
     fn nested_and_generated_spans_stay_on_character_boundaries() {
         for text in [

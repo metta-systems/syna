@@ -1,17 +1,22 @@
 //! Typed expansion for applications that mount their own component types.
 //! Resolve a complete snapshot before touching the world. Component outputs
 //! and action arguments are owned, so event delivery needs no model borrows.
-use super::syntax::{self, Diagnostic, Document, Expr, Node, Span};
-use std::collections::{BTreeMap, BTreeSet};
-use syna::{l10n::Message, prelude::*};
+use {
+    super::syntax::{self, Diagnostic, Document, Expr, Node, Span},
+    std::collections::{BTreeMap, BTreeSet},
+    syna::{l10n::Message, prelude::*},
+};
 
 pub use syna_contracts::Kind;
+
 pub type Fields = BTreeMap<String, Expr>;
+
 #[derive(Default, Clone)]
 pub struct Model {
     pub values: Fields,
     pub collections: BTreeMap<String, Vec<Fields>>,
 }
+
 #[derive(Default, Clone)]
 pub struct Schema {
     components: BTreeMap<String, BTreeMap<String, Kind>>,
@@ -20,31 +25,38 @@ pub struct Schema {
     collections: BTreeMap<String, BTreeMap<String, Kind>>,
     inputs: BTreeMap<String, Kind>,
 }
+
 fn fields(items: &[(&str, Kind)]) -> BTreeMap<String, Kind> {
     items
         .iter()
         .map(|&(name, kind)| (name.to_owned(), kind))
         .collect()
 }
+
 impl Schema {
     pub fn component(&mut self, name: &str, properties: &[(&str, Kind)]) {
         self.components.insert(name.into(), fields(properties));
     }
+
     /// Optional properties may be absent, but are still type checked when supplied.
     pub fn optional(&mut self, component: &str, properties: &[(&str, Kind)]) {
         self.optional.insert(component.into(), fields(properties));
     }
+
     pub fn outputs(&mut self, port: &str, properties: &[(&str, Kind)]) {
         for (field, kind) in fields(properties) {
             self.inputs.insert(format!("{port}.{field}"), kind);
         }
     }
+
     pub fn command(&mut self, name: &str, args: &[Kind]) {
         self.commands.insert(name.into(), args.to_vec());
     }
+
     pub fn collection(&mut self, name: &str, row: &[(&str, Kind)]) {
         self.collections.insert(name.into(), fields(row));
     }
+
     pub(crate) fn scope(&self, resolver: &Resolver<'_>, span: &Span) -> Result<Fields> {
         let mut scope = Fields::new();
         for (name, expected) in &self.inputs {
@@ -58,6 +70,7 @@ impl Schema {
         }
         Ok(scope)
     }
+
     pub fn resolve(&self, doc: &Document, model: &Model) -> Result<Element> {
         let resolver = Resolver {
             active_only: false,
@@ -73,6 +86,7 @@ impl Schema {
         Ok(roots.remove(0))
     }
 }
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Element {
     pub name: String,
@@ -80,16 +94,19 @@ pub struct Element {
     pub properties: Fields,
     pub children: Vec<Element>,
 }
+
 impl Element {
     pub fn child(&self, key: &str) -> Option<&Self> {
         self.children.iter().find(|child| child.key == key)
     }
+
     pub fn number(&self, key: &str) -> f32 {
         let Expr::Number(value) = self.properties[key] else {
             panic!("expected number")
         };
         value
     }
+
     pub fn tracks(&self, key: &str) -> Vec<Track> {
         let Expr::Tracks(values) = &self.properties[key] else {
             panic!("expected tracks")
@@ -103,10 +120,12 @@ impl Element {
             })
             .collect()
     }
+
     pub fn message(&self, key: &str) -> Message<String> {
         message(&self.properties[key])
     }
 }
+
 pub fn message(value: &Expr) -> Message<String> {
     match value {
         Expr::Text(text) => Message::plain(text.clone(), None),
@@ -126,7 +145,9 @@ pub fn message(value: &Expr) -> Message<String> {
         _ => panic!("expected message"),
     }
 }
+
 type Result<T> = core::result::Result<T, Diagnostic>;
+
 pub(crate) fn kind(value: &Expr) -> Option<Kind> {
     Some(match value {
         Expr::Text(_) => Kind::Text,
@@ -139,19 +160,23 @@ pub(crate) fn kind(value: &Expr) -> Option<Kind> {
         _ => return None,
     })
 }
+
 pub(crate) struct Resolver<'a> {
     pub active_only: bool,
     pub schema: &'a Schema,
     pub model: &'a Model,
     pub file: &'a str,
 }
+
 impl Resolver<'_> {
     pub(crate) fn error(&self, span: &Span, message: impl Into<String>) -> Diagnostic {
         Diagnostic::new(self.file, span.clone(), message)
     }
+
     pub(crate) fn eval(&self, value: &Expr, scope: &Fields, span: &Span) -> Result<Expr> {
         self.evaluate(value, span, &mut |name| Ok(scope.get(name).cloned()))
     }
+
     pub(crate) fn evaluate(
         &self,
         value: &Expr,
@@ -258,6 +283,7 @@ impl Resolver<'_> {
             _ => Err(invalid()),
         }
     }
+
     fn children(&self, nodes: &[Node], scope: Fields) -> Result<Vec<Element>> {
         let result = self.expand(nodes, scope, &|_| Ok(()), &mut |node, scope, key| {
             self.element(node, scope, key)
@@ -270,6 +296,7 @@ impl Resolver<'_> {
         }
         Ok(result)
     }
+
     pub(crate) fn expand<T>(
         &self,
         nodes: &[Node],
@@ -375,6 +402,7 @@ impl Resolver<'_> {
         validate(&result)?;
         Ok(result)
     }
+
     fn element(&self, node: &Node, scope: Fields, mut key: Option<String>) -> Result<Element> {
         let schema =
             self.schema.components.get(&node.name).ok_or_else(|| {
@@ -424,6 +452,7 @@ impl Resolver<'_> {
 #[cfg(all(test, feature = "runtime"))]
 mod tests {
     use super::*;
+
     fn row(id: u64) -> Fields {
         [
             ("id".into(), Expr::Id(id)),
@@ -431,6 +460,7 @@ mod tests {
         ]
         .into()
     }
+
     #[test]
     fn keyed_rows_survive_reordering_and_reject_stale_clicks() {
         let doc = syntax::parse(
@@ -468,6 +498,7 @@ mod tests {
             &[Expr::Id(u64::MAX)]
         );
     }
+
     #[test]
     fn rejects_invalid_inactive_bindings_and_empty_row_handlers() {
         let mut schema = Schema::default();

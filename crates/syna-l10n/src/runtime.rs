@@ -8,9 +8,11 @@
 //! assert_eq!(spanish.format(&greeting)?, "¡Hola, \u{2068}Mira\u{2069}!");
 //! # Ok::<(), String>(())
 //! ```
-use crate::{Mapping, Table, numbers};
-use alloc::{collections::BTreeMap, string::String};
-use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
+use {
+    crate::{Mapping, Table, numbers},
+    alloc::{collections::BTreeMap, string::String},
+    fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle},
+};
 
 #[doc(hidden)]
 pub use syna_l10n_macros::expand_message;
@@ -36,7 +38,9 @@ pub use syna_l10n_macros::expand_message;
 /// ```
 #[macro_export]
 macro_rules! tr {
-    ($($tokens:tt)*) => { $crate::expand_message!($crate::Message::new, $($tokens)*) };
+    ($($tokens:tt)*) => {
+        $crate::expand_message!($crate::Message::new, $($tokens)*)
+    };
 }
 
 /// A deferred message. Values are owned so callers can retain it across locale changes.
@@ -76,6 +80,7 @@ impl From<Message> for Message<String> {
         }
     }
 }
+
 impl Message<String> {
     /// Add a runtime-defined parameter without leaking the parameter name.
     pub fn with_argument<'a>(mut self, name: String, value: impl Into<FluentValue<'a>>) -> Self {
@@ -93,6 +98,7 @@ impl Message<String> {
         }
     }
 }
+
 impl<S: AsRef<str>> Message<S> {
     /// Resolve the inline fallback without an installed English catalog.
     pub fn english(&self) -> Result<String, String> {

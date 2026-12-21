@@ -1,7 +1,5 @@
 //! Candidate validation and identity matching are separate from live mutation.
-use super::*;
-use std::collections::BTreeSet;
-use syna_reload::Policy;
+use {super::*, std::collections::BTreeSet, syna_reload::Policy};
 
 #[derive(Default, Debug)]
 pub struct ReloadReport {
@@ -18,6 +16,7 @@ struct Matches<'a> {
     kept: BTreeSet<Entity>,
     moves: BTreeSet<Entity>,
 }
+
 impl<'a> Matches<'a> {
     fn index(&mut self, old: &'a Mounted) {
         if matches!(old.key, Key::Named(_)) {
@@ -30,12 +29,14 @@ impl<'a> Matches<'a> {
             self.index(child);
         }
     }
+
     fn count(&mut self, plan: &Plan) {
         *self.counts.entry(plan.key.clone()).or_default() += 1;
         for child in plan.children.iter() {
             self.count(child);
         }
     }
+
     fn pair(&mut self, plan: &Plan, local: Option<&'a Mounted>) {
         let candidate = local
             .or_else(|| {
@@ -57,6 +58,7 @@ impl<'a> Matches<'a> {
             self.pair(child, sibling);
         }
     }
+
     fn describe(&self, old: &Mounted, world: &World, report: &mut ReloadReport) {
         let name = match &old.key {
             Key::Named(key) => key.clone(),
@@ -99,6 +101,7 @@ fn detach(
     }
     node.children = retained;
 }
+
 impl<C> Screen<C> {
     /// Reload a mounted screen. A protected report leaves it untouched unless
     /// the caller explicitly accepts the current candidate's destructive changes.

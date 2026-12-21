@@ -1,6 +1,8 @@
 //! Deterministic transitions. The caller supplies one monotonic time per frame.
 extern crate alloc;
+
 mod track;
+
 use core::time::Duration;
 pub use track::Track;
 
@@ -28,12 +30,14 @@ pub enum Easing {
     #[default]
     CubicOut,
 }
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Timing {
     pub delay: Duration,
     pub duration: Duration,
     pub easing: Easing,
 }
+
 impl Timing {
     pub fn millis(duration: u64) -> Self {
         Self {
@@ -46,19 +50,23 @@ impl Timing {
 pub trait Interpolate: Copy + PartialEq {
     fn interpolate(self, end: Self, progress: f32) -> Self;
 }
+
 impl Interpolate for f32 {
     fn interpolate(self, end: Self, progress: f32) -> Self {
         self + (end - self) * progress
     }
 }
+
 impl Interpolate for [f32; 2] {
     fn interpolate(self, end: Self, progress: f32) -> Self {
         core::array::from_fn(|index| self[index].interpolate(end[index], progress))
     }
 }
+
 /// Packed, straight RGBA with alpha in the low byte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgba(pub u32);
+
 impl Interpolate for Rgba {
     fn interpolate(self, end: Self, progress: f32) -> Self {
         let start = self.0.to_be_bytes();
@@ -78,6 +86,7 @@ pub struct Transition<T> {
     start: Duration,
     timing: Timing,
 }
+
 impl<T: Interpolate> Transition<T> {
     pub fn settled(value: T) -> Self {
         Self {
@@ -87,6 +96,7 @@ impl<T: Interpolate> Transition<T> {
             timing: Timing::default(),
         }
     }
+
     /// After sampling, a live transition needs another frame even if the
     /// interpolated value has already rounded to its target.
     pub fn is_active(&self) -> bool {
@@ -96,6 +106,7 @@ impl<T: Interpolate> Transition<T> {
     pub fn target(&self) -> T {
         self.target
     }
+
     pub fn retarget(&mut self, now: Duration, target: T, timing: Timing) {
         if target == self.target {
             return;
@@ -107,9 +118,11 @@ impl<T: Interpolate> Transition<T> {
             timing,
         };
     }
+
     pub fn cancel(&mut self, now: Duration) {
         *self = Self::settled(self.value(now));
     }
+
     pub fn value(&self, now: Duration) -> T {
         if now < self.start {
             return self.from;
@@ -136,6 +149,7 @@ pub struct Frame {
     next: Option<Duration>,
     tick: Duration,
 }
+
 impl Frame {
     pub fn new(now: Duration, reduced: bool) -> Self {
         // Align to the shared clock so late timer wakes do not accumulate drift.
@@ -149,9 +163,11 @@ impl Frame {
             next: None,
         }
     }
+
     pub fn deadline(&self) -> Option<Duration> {
         self.next
     }
+
     pub fn sample<T: Interpolate>(&mut self, track: &mut Transition<T>) -> T {
         let end = track.start.saturating_add(track.timing.duration);
         if self.reduced || self.now >= end || track.from == track.target {
@@ -176,11 +192,12 @@ impl Frame {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use Duration as Time;
+    use {super::*, Duration as Time};
+
     fn ms(value: u64) -> Time {
         Time::from_millis(value)
     }
+
     #[test]
     fn live_motion_requests_120_hz_and_stops_at_the_end() {
         let mut track = Transition::settled(0f32);
@@ -230,6 +247,7 @@ mod tests {
         assert_eq!(late.sample(&mut track), 0.);
         assert_eq!(late.deadline(), None);
     }
+
     #[test]
     fn cancellation_and_reduced_motion_leave_no_deadline() {
         let mut offset = Transition::settled([0., 0.]);

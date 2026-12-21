@@ -8,19 +8,25 @@ mod registry;
 pub mod schedule;
 mod storage;
 
-use core::any::{Any, TypeId};
-use std::collections::HashMap;
-
-pub use entity::Entity;
-use hierarchy::{Forest, TraversalCache};
-pub use hierarchy::{HierarchyChange, HierarchyError, Traversal, Visit};
-pub use property::{BindingError, ReadContext, Target};
-pub use property::{
-    Local, Property, PropertyChange, PropertyError, PropertyId, PropertyRegistry, Resolved, Source,
+use {
+    core::any::{Any, TypeId},
+    std::collections::HashMap,
 };
-use registry::Registry;
-use storage::{ErasedStore, Store};
-pub use syna_reactive::{Links, Node, Signal, Stats as BindingStats};
+
+pub use {
+    entity::Entity,
+    hierarchy::{HierarchyChange, HierarchyError, Traversal, Visit},
+    property::{
+        BindingError, Local, Property, PropertyChange, PropertyError, PropertyId, PropertyRegistry,
+        ReadContext, Resolved, Source, Target,
+    },
+    syna_reactive::{Links, Node, Signal, Stats as BindingStats},
+};
+use {
+    hierarchy::{Forest, TraversalCache},
+    registry::Registry,
+    storage::{ErasedStore, Store},
+};
 
 /// Storage chosen once per component type.
 pub enum Storage {
@@ -35,6 +41,7 @@ pub enum Storage {
 /// Opt a type into world storage. The first insertion creates its store.
 pub trait Component: 'static {
     const STORAGE: Storage = Storage::Sparse;
+
     fn register_properties(_registry: &mut PropertyRegistry<Self>)
     where
         Self: Sized,

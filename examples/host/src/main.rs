@@ -1,4 +1,5 @@
 use host_demo::Counter;
+
 /// Run the portable counter.
 #[derive(argh::FromArgs)]
 struct Options {
@@ -9,6 +10,7 @@ struct Options {
     #[argh(switch)]
     headless: bool,
 }
+
 fn main() -> Result<(), String> {
     let options: Options = argh::from_env();
     if options.smoke && (options.headless || !cfg!(feature = "desktop")) {

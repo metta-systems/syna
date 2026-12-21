@@ -1,6 +1,8 @@
-use super::*;
-use syna_a11y::{Node, Subtree};
-use syna_core::Entity;
+use {
+    super::*,
+    syna_a11y::{Node, Subtree},
+    syna_core::Entity,
+};
 
 struct Fixture {
     ui: Ui,
@@ -23,16 +25,19 @@ impl Fixture {
         }
     }
 }
+
 impl HeadlessApp for Fixture {
     fn ui(&self) -> &Ui {
         &self.ui
     }
+
     fn input(&mut self, event: Event<'_>, _: Duration) -> Result<(), String> {
         if matches!(event, Event::Key("Enter")) {
             self.changed = true
         }
         Ok(())
     }
+
     fn frame(&mut self, _: Size, _: Duration) -> Frame<'_> {
         Frame {
             extractor: &mut self.extractor,
@@ -40,6 +45,7 @@ impl HeadlessApp for Fixture {
             next_deadline: None,
         }
     }
+
     fn semantics(&self, window: &mut Window) {
         let key = NodeId(if self.changed { 2 } else { 1 });
         let mut node = Node::new(Role::Button);

@@ -1,6 +1,10 @@
-use super::*;
-use syna::edit::Edit;
-use syna::host::{Key, Modifiers, NamedKey};
+use {
+    super::*,
+    syna::{
+        edit::Edit,
+        host::{Key, Modifiers, NamedKey},
+    },
+};
 
 pub(super) struct Find {
     pending_focus: bool,
@@ -14,9 +18,11 @@ impl Reader {
             .component::<MountedField>("find")
             .is_some_and(|field| field.focused(&self.ui))
     }
+
     pub fn text_input_focused(&self) -> bool {
         self.find_focused() || self.editor_focused()
     }
+
     pub fn input_caret(&self) -> Option<Rect> {
         if self.find_focused() {
             self.view
@@ -27,6 +33,7 @@ impl Reader {
             self.view.caret()
         }
     }
+
     pub fn preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
         if let Some(field) = self.view.tree.component_mut::<MountedField>("find")
             && field.focused(&self.ui)
@@ -36,6 +43,7 @@ impl Reader {
             self.view.preedit(&mut self.ui, text, cursor);
         }
     }
+
     pub fn commit_ime(&mut self, text: &str) {
         if let Some(field) = self.view.tree.component_mut::<MountedField>("find")
             && field.focused(&self.ui)
@@ -45,6 +53,7 @@ impl Reader {
             self.view.commit_ime(&mut self.ui, text);
         }
     }
+
     fn open_find(&mut self) {
         if let Some(field) = self.view.tree.component_mut::<MountedField>("find") {
             field.focus(&mut self.ui);
@@ -56,6 +65,7 @@ impl Reader {
             missed: false,
         });
     }
+
     pub(super) fn layout_find(&mut self, colors: Colors) {
         let Some(find) = &self.find else { return };
         fill(
@@ -92,6 +102,7 @@ impl Reader {
                 },
             );
     }
+
     pub(super) fn focus_new_find(&mut self) {
         if let Some(find) = &mut self.find
             && find.pending_focus
@@ -104,6 +115,7 @@ impl Reader {
                 .focus(&mut self.ui);
         }
     }
+
     fn next_match(&mut self) {
         let query = self
             .view
@@ -134,6 +146,7 @@ impl Reader {
                 .focus(&mut self.ui);
         }
     }
+
     pub(super) fn find_key(
         &mut self,
         key: &Key,
@@ -150,7 +163,7 @@ impl Reader {
             return true;
         }
         if (modifiers.meta || modifiers.control)
-            && matches!(key,Key::Character(letter) if letter.eq_ignore_ascii_case("f"))
+            && matches!(key, Key::Character(letter) if letter.eq_ignore_ascii_case("f"))
         {
             if !repeat {
                 self.open_find();

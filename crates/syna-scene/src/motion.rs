@@ -1,7 +1,9 @@
-use super::{Error, Paint, Rect, Scene, Visual, VisualId};
-use alloc::sync::Arc;
-use core::time::Duration;
-use syna_animation::{Frame, Interpolate, Rgba, Timing, Track};
+use {
+    super::{Error, Paint, Rect, Scene, Visual, VisualId},
+    alloc::sync::Arc,
+    core::time::Duration,
+    syna_animation::{Frame, Interpolate, Rgba, Timing, Track},
+};
 
 /// Property declarations are observed on target changes, after style and binding resolution.
 #[derive(Clone, Copy, Default, Debug)]
@@ -53,6 +55,7 @@ impl Motion {
             + self.color.as_ref().map_or(0, Track::bytes)
             + self.opacity.as_ref().map_or(0, Track::bytes)
     }
+
     pub(super) fn valid(&self, visual: &Visual) -> bool {
         self.offset.as_ref().is_none_or(|track| {
             track.target() == visual.translation && track.values().flatten().all(f32::is_finite)
@@ -65,6 +68,7 @@ impl Motion {
                     && track.values().all(|value| (0.0..=1.0).contains(&value))
             })
     }
+
     fn active(&self, now: Duration) -> bool {
         self.offset
             .as_ref()
@@ -78,6 +82,7 @@ impl Motion {
                 .as_ref()
                 .is_some_and(|track| !track.finished(now))
     }
+
     fn sample(&self, frame: &mut Frame, visual: &mut Visual) {
         if let Some(track) = &self.offset {
             visual.translation = frame.play(track);
@@ -95,6 +100,7 @@ impl Scene {
     pub fn motions(&self) -> impl Iterator<Item = VisualId> + '_ {
         self.motions.keys().copied()
     }
+
     pub fn transition(
         &self,
         id: VisualId,
@@ -153,6 +159,7 @@ impl Scene {
         let item = self.resolve(id, self.visual(id)?).ok()?;
         item.bounds.intersect(item.clip)
     }
+
     pub fn damage_since(&self, previous: &Scene) -> Result<Vec<Rect>, Error> {
         let after = self.flatten()?;
         let before = previous.flatten()?;

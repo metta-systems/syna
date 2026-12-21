@@ -9,8 +9,10 @@
 //! ```
 #![no_std]
 
-use core::convert::Infallible;
-use syna_world::{Entity, World};
+use {
+    core::convert::Infallible,
+    syna_world::{Entity, World},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command<Custom = Infallible> {
@@ -82,16 +84,19 @@ pub fn dispatch<Custom>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     struct App {
         world: World,
         child: Entity,
         blocked: bool,
         result: Option<(Entity, Command<u32>)>,
     }
+
     impl Responder<u32> for App {
         fn world(&self) -> &World {
             &self.world
         }
+
         fn status(&self, at: Entity, _: &Command<u32>) -> Status {
             if at != self.child {
                 Status::Enabled
@@ -101,10 +106,12 @@ mod tests {
                 Status::Unhandled
             }
         }
+
         fn execute(&mut self, at: Entity, command: Command<u32>) {
             self.result = Some((at, command));
         }
     }
+
     #[test]
     fn rechecks_disabled_and_stale_targets_before_fallback() {
         let mut world = World::default();

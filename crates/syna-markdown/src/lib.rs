@@ -1,8 +1,11 @@
 //! Markdown source and derived reading blocks. All offsets are UTF-8 bytes.
 extern crate alloc;
-use alloc::{format, string::String, vec::Vec};
-use core::ops::Range;
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+
+use {
+    alloc::{format, string::String, vec::Vec},
+    core::ops::Range,
+    pulldown_cmark::{Event, Options, Parser, Tag, TagEnd},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Alignment {
@@ -28,11 +31,13 @@ pub enum Kind {
     Footnote,
     Rule,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
     pub display: Range<usize>,
     pub source: Range<usize>,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InlineKind {
     Strong,
@@ -41,12 +46,14 @@ pub enum InlineKind {
     Code,
     Link(String),
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inline {
     pub kind: InlineKind,
     pub source: Range<usize>,
     pub display: Range<usize>,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     pub inline: Vec<Inline>,
@@ -55,6 +62,7 @@ pub struct Block {
     pub text: String,
     pub spans: Vec<Span>,
 }
+
 impl Block {
     fn new(kind: Kind, source: Range<usize>) -> Self {
         Self {
@@ -65,6 +73,7 @@ impl Block {
             inline: Vec::new(),
         }
     }
+
     fn push_inline(&mut self, inline: Inline) {
         // A single formatted range is common. Avoid allocating space for
         // four ranges in every such paragraph. Grow normally after that.
@@ -73,6 +82,7 @@ impl Block {
         }
         self.inline.push(inline);
     }
+
     fn push(&mut self, text: &str, source: Range<usize>) {
         let start = self.text.len();
         self.text.push_str(text);
@@ -82,15 +92,18 @@ impl Block {
         });
     }
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
     source: String,
     pub blocks: Vec<Block>,
 }
+
 impl Document {
     pub fn source(&self) -> &str {
         &self.source
     }
+
     /// Keep the parser's complete tag ranges available for inline editing and link targets.
     pub fn events(&self) -> impl Iterator<Item = (Event<'_>, Range<usize>)> {
         let options = Options::ENABLE_TABLES
@@ -99,6 +112,7 @@ impl Document {
             | Options::ENABLE_FOOTNOTES;
         Parser::new_ext(&self.source, options).into_offset_iter()
     }
+
     pub fn parse(source: impl Into<String>) -> Self {
         let mut document = Self {
             source: source.into(),
@@ -295,6 +309,7 @@ impl Document {
         document.blocks = blocks;
         document
     }
+
     /// Update a plain paragraph's leading prose without touching Markdown grammar.
     /// Require an alphabetic first character before and after the edit, no syntax before it
     /// and a following space or letter. Otherwise the caller must reparse.
@@ -412,6 +427,7 @@ impl Document {
         );
         true
     }
+
     pub fn headings(&self) -> impl Iterator<Item = (usize, &Block)> {
         self.blocks
             .iter()
@@ -443,9 +459,11 @@ fn shift_blocks(rest: &mut [Block], removed: usize, inserted: usize) {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn isolated_edits_match_complete_parse_and_preserve_distant_cells() {
         for paragraph in ["Alpha **word**.", "Alpha [link](#section).", "Alpha தமிழில்"]
@@ -495,6 +513,7 @@ mod tests {
             assert!(!document.edit_prose(0, 1..1, text));
         }
     }
+
     #[test]
     fn paragraph_start_edits_preserve_syntax_and_later_offsets() {
         let prefix = "# Intro\n\n";
@@ -520,6 +539,7 @@ mod tests {
             }
         }
     }
+
     #[test]
     fn tables_keep_cell_ranges_and_alignment_across_prose_edits() {
         let mut document = Document::parse(
@@ -540,6 +560,7 @@ mod tests {
         assert!(document.edit_prose(0, 3..3, "more"));
         assert_eq!(document, Document::parse(document.source()));
     }
+
     #[test]
     fn tight_item_range_includes_link_destination_and_closing_emphasis() {
         let document = Document::parse("- [one](local) **two**\n  - three");
@@ -548,6 +569,7 @@ mod tests {
             "- [one](local) **two**"
         );
     }
+
     #[test]
     fn source_is_lossless_across_extensions_and_incomplete_input() {
         let source = "# ✅\r\n\r\n# ✅\r\n\r\n- [x] ~~done~~ &amp; \\*\n  - nested\n\n| key | value |\n|---|---|\n| a | b |\n\n[x](https://example.org)[^1]\n\n[^1]: note\n\n```rs\nfn main()";

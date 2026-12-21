@@ -1,6 +1,4 @@
-use core::hint::black_box;
-use std::time::Instant;
-use syna_text::Text;
+use {core::hint::black_box, std::time::Instant, syna_text::Text};
 
 fn main() {
     let mut engine = Text::new(

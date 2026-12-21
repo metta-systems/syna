@@ -1,18 +1,23 @@
 //! Fixed document fixture. Pass --gpu for incremental Metal/wgpu checks.
-use core::time::Duration;
-use std::time::Instant;
-use syna::{
-    core::{Background, Entity, Label, Layout, PaintStyle, Rect as Bounds, Size, TextStyle, World},
-    extract::Extractor,
-    paint::{Affine, Brush, Layer, PathEl::*, Rect, Shape},
-    scene::Scene,
-    text::Text,
-    wgpu::Gpu,
+use {
+    core::time::Duration,
+    std::time::Instant,
+    syna::{
+        core::{
+            Background, Entity, Label, Layout, PaintStyle, Rect as Bounds, Size, TextStyle, World,
+        },
+        extract::Extractor,
+        paint::{Affine, Brush, Layer, PathEl::*, Rect, Shape},
+        scene::Scene,
+        text::Text,
+        wgpu::Gpu,
+    },
 };
 
 fn rounded(rect: Rect, radius: f64) -> Shape {
     Shape::Rounded { rect, radius }
 }
+
 fn panel(offset: f64) -> Vec<Layer> {
     let rect = Rect::new(44., 335., 556., 421.);
     vec![
@@ -41,6 +46,7 @@ fn panel(offset: f64) -> Vec<Layer> {
         },
     ]
 }
+
 fn landscape(offset: f64) -> Vec<Layer> {
     use kurbo::{CubicBez, ParamCurve};
     // Keep the exact cubic, but limit flattening differences along the
@@ -462,6 +468,7 @@ fn replay(scale: f32, use_gpu: bool) {
         );
     }
 }
+
 /// Exercise painting and damage tracking.
 #[derive(argh::FromArgs)]
 struct Options {
@@ -469,6 +476,7 @@ struct Options {
     #[argh(switch)]
     gpu: bool,
 }
+
 fn main() {
     let Options { gpu } = argh::from_env();
     for scale in [1., 1.5] {

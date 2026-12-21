@@ -1,8 +1,11 @@
 pub mod animation;
 #[cfg(feature = "headless")]
 mod headless;
-use core::time::Duration;
-use syna::{core::FrameStats, extract::Extractor, prelude::*, scene::Transaction};
+
+use {
+    core::time::Duration,
+    syna::{core::FrameStats, extract::Extractor, prelude::*, scene::Transaction},
+};
 
 pub struct WidgetCounter {
     ui: Ui,
@@ -14,6 +17,7 @@ pub struct WidgetCounter {
     count: Signal<u64>,
     pub extractor: Extractor,
 }
+
 impl Default for WidgetCounter {
     fn default() -> Self {
         let mut ui = Ui::default();
@@ -96,12 +100,14 @@ impl Default for WidgetCounter {
         }
     }
 }
+
 impl WidgetCounter {
     pub fn live(reduced_motion: bool) -> Self {
         let mut counter = Self::default();
         counter.ui.reduced_motion = reduced_motion;
         counter
     }
+
     pub fn window_size(&mut self) -> WindowSize {
         self.ui
             .layout
@@ -116,10 +122,12 @@ impl WidgetCounter {
     pub fn count(&self) -> u64 {
         *self.ui.world.signal_value(self.count).unwrap()
     }
+
     pub fn input(&mut self, event: &InputEvent) {
         let action = self.ui.dispatch(event);
         self.apply_action(action);
     }
+
     fn apply_action(&mut self, action: Option<Action>) {
         if let Some(Action::Activate(button)) = action {
             let next = if button == self.increment {
@@ -132,9 +140,11 @@ impl WidgetCounter {
             self.ui.world.set_signal(self.count, next).unwrap();
         }
     }
+
     pub fn update(&mut self, width: f32, height: f32) -> (FrameStats, Option<Transaction>) {
         self.update_at(width, height, Duration::ZERO)
     }
+
     pub fn update_at(
         &mut self,
         width: f32,
@@ -283,9 +293,11 @@ fn widget_cpu_trace() {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::{HEIGHT, WIDTH, input};
-    use syna::extract::VisualRole;
+    use {
+        super::*,
+        crate::{HEIGHT, WIDTH, input},
+        syna::extract::VisualRole,
+    };
 
     #[test]
     fn focus_and_identity_survive_increment_and_reset_clears_disabled_focus() {
@@ -514,6 +526,7 @@ pub fn resize_trace() {
         });
     }
 }
+
 #[test]
 fn incremental_layout_matches_fresh() {
     resize_trace();
@@ -562,6 +575,7 @@ pub fn scaled_frames(gpu: bool) -> Result<(), String> {
     }
     Ok(())
 }
+
 #[test]
 fn physical_frames_match_fractional_layout() {
     scaled_frames(false).unwrap();

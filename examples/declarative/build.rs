@@ -1,5 +1,6 @@
 #[cfg(feature = "generated")]
 include!("toolbar_import.rs");
+
 fn main() {
     #[cfg(feature = "generated")]
     {

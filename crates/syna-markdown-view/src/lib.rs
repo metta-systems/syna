@@ -1,5 +1,6 @@
 //! A document view mounted into a caller-owned UI. Supply fonts before resizing.
 extern crate alloc;
+
 mod accessibility;
 #[cfg(feature = "declarative")]
 mod declarative;
@@ -7,20 +8,27 @@ mod editing;
 mod projection;
 mod services;
 mod table;
-use alloc::collections::BTreeMap;
-use core::ops::Range;
-use table::{Shape, TableLayout};
 
-use editing::Snapshot;
-use syna::{
-    core::Decorations,
-    edit::{
-        Caret, Change, Composition, History, Selection, Shaped, next_boundary, previous_boundary,
-    },
-    prelude::*,
-    text::{FaceStyle, StyledRange},
+use {
+    alloc::collections::BTreeMap,
+    core::ops::Range,
+    table::{Shape, TableLayout},
 };
-use syna_markdown::{Block, Document, InlineKind, Kind};
+
+use {
+    editing::Snapshot,
+    syna::{
+        core::Decorations,
+        edit::{
+            Caret, Change, Composition, History, Selection, Shaped, next_boundary,
+            previous_boundary,
+        },
+        prelude::*,
+        text::{FaceStyle, StyledRange},
+    },
+    syna_markdown::{Block, Document, InlineKind, Kind},
+};
+
 fn fill(ui: &mut Ui, entity: Entity, color: u32) {
     ui.world
         .set_style(
@@ -33,11 +41,13 @@ fn fill(ui: &mut Ui, entity: Entity, color: u32) {
         )
         .unwrap();
 }
+
 #[derive(Clone, Copy)]
 struct DocumentStyle {
     colors: Colors,
     scale: f32,
 }
+
 impl DocumentStyle {
     fn resolve(ui: &Ui, root: Entity) -> Self {
         Self {
@@ -45,6 +55,7 @@ impl DocumentStyle {
             scale: ui.world.resolve(root, Theme::SCALE).unwrap().value,
         }
     }
+
     fn block(self, kind: &Kind, width: f32) -> (Flex, f32, u32, u32) {
         let colors = self.colors;
         let (size, top, bottom, color, background) = match kind {
@@ -106,6 +117,7 @@ impl DocumentStyle {
         self.shape(ui, block, viewport).height().ceil() + padding.top + padding.bottom
     }
 }
+
 fn styles(block: &Block) -> Vec<StyledRange> {
     if block.kind == Kind::Code {
         return vec![StyledRange {
@@ -129,6 +141,7 @@ fn styles(block: &Block) -> Vec<StyledRange> {
         })
         .collect()
 }
+
 /// Owns one virtualized subtree and its source, history and selection.
 /// Call [Self::resize] with the assigned content size, then [Self::update]
 /// before committing the host UI frame. Remove the subtree with [Self::unmount].
@@ -163,6 +176,7 @@ pub struct MarkdownView {
     caret: Option<Rect>,
     caret_origin: [f32; 2],
 }
+
 impl MarkdownView {
     pub fn mount(ui: &mut Ui, parent: Container, source: String) -> Self {
         let list = KeyedList::new(ui);
@@ -209,26 +223,32 @@ impl MarkdownView {
         view.reconcile(ui, Document::parse(source));
         view
     }
+
     pub fn root(&self) -> Entity {
         self.list.root.0
     }
+
     pub fn list(&self) -> &KeyedList {
         &self.list
     }
+
     /// Current presentation, including transient IME text and revealed syntax.
     /// Use [Self::source] for committed Markdown.
     pub fn document(&self) -> &Document {
         &self.document
     }
+
     pub fn heading_blocks(&self) -> &[usize] {
         &self.heading_indices
     }
+
     /// Index in the outline, or zero before the first heading.
     pub fn active_heading(&self) -> usize {
         self.heading_indices
             .partition_point(|&index| self.list.row_offset(index) <= self.offset() + 0.5)
             .saturating_sub(1)
     }
+
     /// Snapshot of outline positions, including estimated offscreen offsets.
     pub fn headings(&self) -> &[(usize, f64)] {
         self.headings.get_or_init(|| {
@@ -238,9 +258,11 @@ impl MarkdownView {
                 .collect()
         })
     }
+
     pub fn key(&self, index: usize) -> u64 {
         self.keys[index]
     }
+
     pub fn unmount(self, ui: &mut Ui) {
         #[cfg(feature = "declarative")]
         if let Some((words, editing)) = self.outputs {
@@ -249,6 +271,7 @@ impl MarkdownView {
         }
         ui.world.despawn(self.root());
     }
+
     pub fn replace(&mut self, ui: &mut Ui, source: String) {
         self.state = Snapshot::new(&source);
         self.reading_focus = None;
@@ -257,6 +280,7 @@ impl MarkdownView {
         self.composition = None;
         self.refresh(ui, false);
     }
+
     fn reconcile(&mut self, ui: &mut Ui, document: Document) {
         let old = &self.document.blocks;
         let new = &document.blocks;
@@ -459,6 +483,7 @@ impl MarkdownView {
                 .unwrap();
         }
     }
+
     pub fn scroll(&mut self, delta: f32) {
         // Layout-driven hosts can receive input before the first allocated slot.
         if self.viewport.width == 0. {
@@ -467,18 +492,22 @@ impl MarkdownView {
         }
         self.list.apply(ListAction::Scroll(delta.into()));
     }
+
     pub fn page(&mut self, direction: f32) {
         self.scroll(direction * self.viewport.height * 0.87);
     }
+
     pub fn offset(&self) -> f64 {
         self.list.offset()
     }
+
     pub fn jump(&mut self, index: usize) {
         if let Some(&block) = self.heading_indices.get(index) {
             let top = self.list.row_offset(block);
             self.list.apply(ListAction::Scroll(top - self.offset()));
         }
     }
+
     pub fn section(&mut self, forward: bool) {
         let offset = self.offset();
         let index = if forward {
@@ -491,9 +520,11 @@ impl MarkdownView {
         };
         self.jump(index)
     }
+
     pub fn caret(&self) -> Option<Rect> {
         self.caret
     }
+
     pub fn selection_in(&self, index: usize) -> (Caret, Caret) {
         let block = &self.document.blocks[index];
         let local = |position: Caret| Caret {
@@ -503,6 +534,7 @@ impl MarkdownView {
         let (anchor, focus) = self.display_selection();
         (local(anchor), local(focus))
     }
+
     /// Use the host clock to pace deferred offscreen measurements.
     pub fn update_at(
         &mut self,

@@ -1,11 +1,13 @@
 //! Change one cell in a 100-column grid. All cells are on screen.
-use super::{heap, report};
-use core::hint::black_box;
-use std::time::Instant;
-use syna::{
-    render::cpu_frame,
-    scene::{Ids, Op, Paint, Rect, Scene, Size, Transaction, Visual},
-    wgpu::Gpu,
+use {
+    super::{heap, report},
+    core::hint::black_box,
+    std::time::Instant,
+    syna::{
+        render::cpu_frame,
+        scene::{Ids, Op, Paint, Rect, Scene, Size, Transaction, Visual},
+        wgpu::Gpu,
+    },
 };
 
 pub(super) fn run(samples: u32, gpu: bool) {

@@ -1,17 +1,23 @@
-use accesskit_consumer::{Node, Tree, TreeChangeHandler};
-use std::{sync::Arc, time::Duration};
-use syna::{
-    prelude::{Rect, Size, Ui},
-    text::Text,
+use {
+    accesskit_consumer::{Node, Tree, TreeChangeHandler},
+    std::{sync::Arc, time::Duration},
+    syna::{
+        prelude::{Rect, Size, Ui},
+        text::Text,
+    },
+    syna_a11y_accesskit::Bridge,
+    syna_markdown_view::MarkdownView,
 };
-use syna_a11y_accesskit::Bridge;
-use syna_markdown_view::MarkdownView;
 
 struct Changes;
+
 impl TreeChangeHandler for Changes {
     fn node_added(&mut self, _: &Node) {}
+
     fn node_updated(&mut self, _: &Node, _: &Node) {}
+
     fn focus_moved(&mut self, _: Option<&Node>, _: Option<&Node>) {}
+
     fn node_removed(&mut self, _: &Node) {}
 }
 
@@ -20,6 +26,7 @@ fn incremental_matches_full_after_recycling_resize_mode_and_composition() {
     check_document(25);
     check_document(125);
 }
+
 fn check_document(repetitions: usize) {
     let mut ui = Ui::default();
     ui.layout.set_text(
@@ -92,7 +99,9 @@ fn check_document(repetitions: usize) {
             .map(|lines| lines.count())
             .sum::<usize>();
         assert_eq!(snapshot.nodes.len(), bridge.window.nodes.len() + logical);
-        assert!(snapshot.nodes.iter().any(|(_,node)|node.role()==accesskit::Role::TextRun && node.bounds().is_none()));
+        assert!(snapshot.nodes.iter().any(|(_, node)| {
+            node.role() == accesskit::Role::TextRun && node.bounds().is_none()
+        }));
         for (id, node) in snapshot.nodes {
             assert_eq!(state.node_by_id(id).unwrap().data(), &node);
         }
@@ -207,8 +216,10 @@ fn recycled_virtual_rows_keep_totals_and_retire_old_requests() {
 
 #[test]
 fn transport_splits_oversized_clusters_but_rejects_partial_selection() {
-    use accesskit::{Action, ActionData, TextPosition, TextSelection};
-    use syna_a11y::{Node, NodeId, Role, Subtree};
+    use {
+        accesskit::{Action, ActionData, TextPosition, TextSelection},
+        syna_a11y::{Node, NodeId, Role, Subtree},
+    };
     let mut world = syna_core::World::new();
     let owner = world.spawn();
     let mut bridge = Bridge::default();
@@ -272,8 +283,10 @@ fn transport_splits_oversized_clusters_but_rejects_partial_selection() {
 
 #[test]
 fn lazy_editor_streams_lines_and_rejects_retired_selection_targets() {
-    use accesskit::{Action, ActionData, TextPosition, TextSelection};
-    use syna_a11y::{LazyLines, Node, NodeId, Role, Subtree};
+    use {
+        accesskit::{Action, ActionData, TextPosition, TextSelection},
+        syna_a11y::{LazyLines, Node, NodeId, Role, Subtree},
+    };
     let mut world = syna_core::World::new();
     let owner = world.spawn();
     let mut bridge = Bridge::default();

@@ -1,21 +1,26 @@
 //! Read-only developer tools. No window, renderer or event loop is required.
 extern crate alloc;
+
 mod diagnostics;
 mod history;
-use alloc::{
-    boxed::Box,
-    collections::BTreeMap,
-    format,
-    string::{String, ToString},
-    vec::Vec,
+
+use {
+    alloc::{
+        boxed::Box,
+        collections::BTreeMap,
+        format,
+        string::{String, ToString},
+        vec::Vec,
+    },
+    core::any::{Any, TypeId},
+    syna_core::{Entity, Layout, Node, PropertyId, Rect, Source, Target, World},
 };
-use core::any::{Any, TypeId};
-pub use diagnostics::*;
-pub use history::*;
-use syna_core::{Entity, Layout, Node, PropertyId, Rect, Source, Target, World};
+pub use {diagnostics::*, history::*};
 
 type Formatter = Box<dyn Fn(&dyn Any) -> String>;
+
 pub struct Formats(BTreeMap<TypeId, Formatter>);
+
 impl Default for Formats {
     fn default() -> Self {
         let mut formats = Self(BTreeMap::new());
@@ -34,6 +39,7 @@ impl Default for Formats {
         formats
     }
 }
+
 impl Formats {
     pub fn register<T: 'static>(&mut self, format: impl Fn(&T) -> String + 'static) {
         self.0.insert(
@@ -41,6 +47,7 @@ impl Formats {
             Box::new(move |value| format(value.downcast_ref().unwrap())),
         );
     }
+
     pub fn inspect(&self, world: &World, layout: &Layout, entity: Entity) -> Option<Snapshot> {
         if !world.contains(entity) {
             return None;
@@ -79,6 +86,7 @@ impl Formats {
         })
     }
 }
+
 #[derive(Debug)]
 pub struct Snapshot {
     pub entity: Entity,
@@ -87,6 +95,7 @@ pub struct Snapshot {
     pub fields: Vec<Field>,
     pub geometry: Option<(Rect, Rect)>,
 }
+
 #[derive(Debug)]
 pub struct Field {
     pub component: &'static str,
@@ -99,10 +108,12 @@ pub struct Field {
 }
 
 pub type Key = Node<Target>;
+
 #[derive(Debug, Default)]
 pub struct Graph {
     pub nodes: BTreeMap<Key, Edges>,
 }
+
 #[derive(Debug)]
 pub struct Edges {
     pub inputs: Vec<Key>,
@@ -110,6 +121,7 @@ pub struct Edges {
     pub revision: u64,
     pub dirty: bool,
 }
+
 impl Graph {
     pub fn capture(world: &World) -> Self {
         let nodes = world
@@ -128,12 +140,13 @@ impl Graph {
             .collect();
         Self { nodes }
     }
+
     /// Check both directions. An unused signal with no edges is valid.
     pub fn stale(&self, world: &World) -> Vec<Key> {
         self.nodes
             .iter()
             .filter_map(|(&key, edges)| {
-                let stale = matches!(key,Node::External((entity,_)) if !world.contains(entity))
+                let stale = matches!(key, Node::External((entity, _)) if !world.contains(entity))
                     || edges.inputs.iter().any(|input| {
                         self.nodes
                             .get(input)
@@ -156,6 +169,7 @@ pub fn node_name(key: Key) -> String {
         Node::External((entity, property)) => format!("{}  {}", identity(entity), property.name),
     }
 }
+
 pub fn origin(source: Option<Source>) -> String {
     match source {
         None => "unset".into(),

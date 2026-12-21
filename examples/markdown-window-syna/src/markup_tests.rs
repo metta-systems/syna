@@ -13,7 +13,10 @@ fn changed_reader_preserves_editor_and_rejects_bad_replacements() {
         .layout
         .allocated_slot(reader.theme_button.0)
         .unwrap();
-    let variant=include_str!("reader.syna").replace("wide ? 224","wide ? 180").replace("absolute.left=14 ","absolute.left=24 ").replace("absolute key=\"controls\" {",r#"absolute key="controls" {
+    let variant = include_str!("reader.syna")
+        .replace("wide ? 224", "wide ? 180")
+        .replace("absolute.left=14 ", "absolute.left=24 ")
+        .replace("absolute key=\"controls\" {", r#"absolute key="controls" {
             toolbar-button key="extra" size=14 text="Extra" absolute.left=2 absolute.top=2 absolute.width=90 absolute.height=32 {
                 on click => toggle()
             }"#);

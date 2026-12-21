@@ -1,7 +1,9 @@
-use crate::keyboard;
-use syna_host::{Event, Modifiers, Scroll};
-use syna_input::{Button, PointerChange};
-use winit::event::{Ime, MouseButton, MouseScrollDelta, WindowEvent};
+use {
+    crate::keyboard,
+    syna_host::{Event, Modifiers, Scroll},
+    syna_input::{Button, PointerChange},
+    winit::event::{Ime, MouseButton, MouseScrollDelta, WindowEvent},
+};
 
 #[derive(Default)]
 pub(super) struct Input {

@@ -1,12 +1,17 @@
 //! Extract literal tr! invocations, including qualified paths and nested macros.
 mod syntax;
 
-use proc_macro2::{TokenStream, TokenTree};
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write;
-use syntax::Message;
+use {
+    proc_macro2::{TokenStream, TokenTree},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        fmt::Write,
+    },
+    syntax::Message,
+};
 
 type Key = (String, Option<String>);
+
 #[derive(PartialEq)]
 struct Entry {
     pattern: String,
@@ -26,6 +31,7 @@ fn translator_comment(lines: &[&str], line: usize) -> String {
         .trim()
         .into()
 }
+
 impl Extractor {
     fn insert(&mut self, key: Key, entry: Entry) -> Result<(), String> {
         if let Some(previous) = self.0.get(&key) {
@@ -78,7 +84,10 @@ impl Extractor {
                 TokenTree::Group(group) => self.scan(group.stream(), file, lines)?,
                 TokenTree::Ident(name)
                     if name == "tr"
-                        && matches!(tokens.peek(),Some(TokenTree::Punct(mark)) if mark.as_char()=='!') =>
+                        && matches!(
+                            tokens.peek(),
+                            Some(TokenTree::Punct(mark)) if mark.as_char() == '!'
+                        ) =>
                 {
                     tokens.next();
                     let Some(TokenTree::Group(group)) = tokens.next() else {
@@ -212,6 +221,7 @@ struct Options {
     #[argh(subcommand)]
     command: Command,
 }
+
 #[derive(argh::FromArgs)]
 #[argh(subcommand)]
 enum Command {
@@ -220,6 +230,7 @@ enum Command {
     Po(Po),
     Table(Table),
 }
+
 /// Extract Rust lookup keys.
 #[derive(argh::FromArgs)]
 #[argh(subcommand, name = "rust")]
@@ -227,6 +238,7 @@ struct Rust {
     #[argh(positional)]
     files: Vec<String>,
 }
+
 /// Extract a Fluent template.
 #[derive(argh::FromArgs)]
 #[argh(subcommand, name = "ftl")]
@@ -234,6 +246,7 @@ struct Ftl {
     #[argh(positional)]
     files: Vec<String>,
 }
+
 /// Convert one Fluent catalog to PO.
 #[derive(argh::FromArgs)]
 #[argh(subcommand, name = "po")]
@@ -241,6 +254,7 @@ struct Po {
     #[argh(positional)]
     file: String,
 }
+
 /// Compile one Fluent catalog to a Rust table.
 #[derive(argh::FromArgs)]
 #[argh(subcommand, name = "table")]

@@ -1,9 +1,11 @@
 //! Single-threaded dependency tracking. Handles belong to their issuing graph.
 extern crate alloc;
 
-use alloc::collections::BTreeSet;
-use core::{any::Any, hash::Hash, marker::PhantomData};
-use std::collections::{HashMap, HashSet};
+use {
+    alloc::collections::BTreeSet,
+    core::{any::Any, hash::Hash, marker::PhantomData},
+    std::collections::{HashMap, HashSet},
+};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]
 pub enum Node<K> {
@@ -13,12 +15,15 @@ pub enum Node<K> {
 
 #[derive(Debug)]
 pub struct Signal<T>(u64, PhantomData<fn() -> T>);
+
 impl<T> Copy for Signal<T> {}
+
 impl<T> Clone for Signal<T> {
     fn clone(&self) -> Self {
         *self
     }
 }
+
 impl<T> Signal<T> {
     pub fn node<K>(self) -> Node<K> {
         Node::Signal(self.0)
@@ -58,6 +63,7 @@ struct Entry<K, H> {
     evaluate: Option<Box<Evaluate<K, H>>>,
     equal: Option<Box<Equal>>,
 }
+
 impl<K, H> Default for Entry<K, H> {
     fn default() -> Self {
         Self {
@@ -81,6 +87,7 @@ pub struct Graph<K = (), H = ()> {
     failure: Option<Error<K>>,
     stats: Stats,
 }
+
 impl<K, H> Default for Graph<K, H> {
     fn default() -> Self {
         Self {
@@ -99,6 +106,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
         self.next = self.next.checked_add(1).expect("signal IDs exhausted");
         Signal(self.next, PhantomData)
     }
+
     pub fn signal<T: 'static>(&mut self, value: T) -> Signal<T> {
         let signal = self.handle();
         self.entries.insert(
@@ -110,6 +118,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
         );
         signal
     }
+
     pub fn set<T: PartialEq + 'static>(
         &mut self,
         signal: Signal<T>,
@@ -134,6 +143,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
         }
         Ok(())
     }
+
     pub fn computed<T: PartialEq + 'static>(
         &mut self,
         evaluate: impl Fn(&mut Context<K, H>) -> Result<T, Error<K>> + 'static,
@@ -142,6 +152,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
         self.install(signal.node(), evaluate, PartialEq::eq);
         signal
     }
+
     pub fn bind<T: 'static>(
         &mut self,
         key: K,
@@ -150,6 +161,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
     ) {
         self.install(Node::External(key), evaluate, equal);
     }
+
     fn install<T: 'static>(
         &mut self,
         key: Node<K>,
@@ -166,12 +178,15 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
         self.dirty.insert(key);
         self.failure = None;
     }
+
     pub fn value<T: 'static>(&self, key: Node<K>) -> Option<&T> {
         self.entries.get(&key)?.value.as_ref()?.downcast_ref()
     }
+
     pub fn links(&self, key: Node<K>) -> Option<&Links<K>> {
         self.entries.get(&key).map(|entry| &entry.links)
     }
+
     #[cfg(feature = "inspect")]
     pub fn nodes(&self) -> impl Iterator<Item = (Node<K>, &Links<K>, bool)> {
         self.entries.iter().map(|(&key, entry)| {
@@ -182,6 +197,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
             )
         })
     }
+
     pub fn stats(&self) -> Stats {
         Stats {
             nodes: self.entries.len(),
@@ -197,6 +213,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
             self.sources.insert(key);
         }
     }
+
     fn unlink(&mut self, input: Node<K>, reader: Node<K>) {
         let entry = self.entries.get_mut(&input).unwrap();
         entry.links.subscribers.remove(&reader);
@@ -208,6 +225,7 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
             self.entries.remove(&input);
         }
     }
+
     pub fn remove(&mut self, key: Node<K>) {
         let Some(entry) = self.entries.remove(&key) else {
             return;
@@ -314,6 +332,7 @@ struct Staged<K> {
     inputs: BTreeSet<Node<K>>,
     value: Option<Value>,
 }
+
 struct Batch<'graph, K, H> {
     graph: &'graph Graph<K, H>,
     host: &'graph H,
@@ -323,6 +342,7 @@ struct Batch<'graph, K, H> {
     staged: HashMap<Node<K>, Staged<K>>,
     order: Vec<Node<K>>,
 }
+
 impl<K: Copy + Ord + Hash, H> Batch<'_, K, H> {
     fn resolve(&mut self, key: Node<K>) -> Result<(), Error<K>> {
         if !self.stale.contains(&key) {
@@ -389,13 +409,16 @@ pub struct Context<'read, 'graph, K = (), H = ()> {
     batch: &'read mut Batch<'graph, K, H>,
     inputs: BTreeSet<Node<K>>,
 }
+
 impl<K: Copy + Ord + Hash, H> Context<'_, '_, K, H> {
     pub fn host(&self) -> &H {
         self.batch.host
     }
+
     pub fn fail(&self, message: impl Into<String>) -> Error<K> {
         Error::Failed(self.batch.stack.clone(), message.into())
     }
+
     pub fn missing(&mut self, key: Node<K>) -> Error<K> {
         let mut path = self.batch.stack.clone();
         path.push(key);
@@ -403,17 +426,21 @@ impl<K: Copy + Ord + Hash, H> Context<'_, '_, K, H> {
         self.batch.read_error = Some(error.clone());
         error
     }
+
     pub fn invalid(&self) -> Error<K> {
         Error::Invalid(self.batch.stack.clone())
     }
+
     pub fn read<T: Clone + 'static>(&mut self, signal: Signal<T>) -> Result<T, Error<K>> {
         self.lookup(signal.node())?
             .ok_or_else(|| self.missing(signal.node()))
     }
+
     /// Track a host field. None means the host supplies its literal value.
     pub fn external<T: Clone + 'static>(&mut self, key: K) -> Result<Option<T>, Error<K>> {
         self.lookup(Node::External(key))
     }
+
     fn lookup<T: Clone + 'static>(&mut self, key: Node<K>) -> Result<Option<T>, Error<K>> {
         self.inputs.insert(key);
         // A closure can catch a Result. Never commit a partial evaluation

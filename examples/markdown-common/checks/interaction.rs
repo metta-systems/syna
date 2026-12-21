@@ -1,19 +1,21 @@
-use crate::{
-    metal::{self, WARMUP},
-    reader::Reader,
+use {
+    crate::{
+        metal::{self, WARMUP},
+        reader::Reader,
+    },
+    objc2_quartz_core::CACurrentMediaTime,
+    std::{
+        sync::{Arc, Mutex, mpsc},
+        time::{Duration, Instant},
+    },
+    syna::{
+        Size,
+        host::{Event, MemoryClipboard, Scroll, Viewport, Window},
+        render::{Event as Feedback, Worker},
+        wgpu::Gpu,
+    },
+    winit::{dpi::PhysicalSize, window::Window as Native},
 };
-use objc2_quartz_core::CACurrentMediaTime;
-use std::{
-    sync::{Arc, Mutex, mpsc},
-    time::{Duration, Instant},
-};
-use syna::{
-    Size,
-    host::{Event, MemoryClipboard, Scroll, Viewport, Window},
-    render::{Event as Feedback, Worker},
-    wgpu::Gpu,
-};
-use winit::{dpi::PhysicalSize, window::Window as Native};
 
 pub fn run(
     mut gpu: Gpu,
@@ -30,7 +32,13 @@ pub fn run(
     let source = if long {
         "word ".repeat(13108)
     } else {
-        (0..100_000).map(|index|format!("Paragraph {index}. A long line of text measures wrapping and the cost of resizing a document in its allocated grid cell.\n\n")).collect()
+        (0..100_000)
+        .map(|index| {
+            format!(
+                "Paragraph {index}. A long line of text measures wrapping and the cost of resizing a document in its allocated grid cell.\n\n"
+            )
+        })
+        .collect()
     };
     let mut reader = Reader::new(source);
     reader.reduced = true;

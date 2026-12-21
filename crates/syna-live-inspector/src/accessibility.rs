@@ -1,7 +1,9 @@
 //! Inspect the same filtered hierarchy used by AccessKit's macOS adapter.
-use super::{Browser, INK, LEFT, MINT, MUTED, Pick, ROW, SELECT, Size, Surface, TOP, area};
-use accesskit::{Action, Role};
-use accesskit_consumer::{FilterResult, Node, common_filter};
+use {
+    super::{Browser, INK, LEFT, MINT, MUTED, Pick, ROW, SELECT, Size, Surface, TOP, area},
+    accesskit::{Action, Role},
+    accesskit_consumer::{FilterResult, Node, common_filter},
+};
 
 fn collect<'a>(node: Node<'a>, depth: usize, rows: &mut Vec<(usize, Node<'a>)>) {
     rows.push((depth, node));

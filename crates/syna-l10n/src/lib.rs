@@ -3,12 +3,15 @@
 
 #[cfg(feature = "fluent")]
 extern crate alloc;
+
 #[cfg(feature = "fluent")]
 mod numbers;
 #[cfg(feature = "fluent")]
 mod runtime;
+
 #[cfg(feature = "fluent")]
 pub use runtime::{Catalog, Message, expand_message};
+
 #[cfg(feature = "mo")]
 mod mo;
 

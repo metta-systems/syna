@@ -1,5 +1,4 @@
-use super::Gpu;
-use core::time::Duration;
+use {super::Gpu, core::time::Duration};
 
 const STEP: u32 = 128;
 const BASE_STEPS: u32 = 2;

@@ -1,8 +1,12 @@
 //! Import a checked subset of Slint into Syna's shared source description.
 //! Imports resolve only through explicit mappings. No file access or Slint runtime.
 mod lexer;
-use std::collections::{BTreeMap, BTreeSet};
-use syna_syntax::{Diagnostic, Document, Expr, Node, Property, Span};
+
+use {
+    std::collections::{BTreeMap, BTreeSet},
+    syna_syntax::{Diagnostic, Document, Expr, Node, Property, Span},
+};
+
 type Result<T> = core::result::Result<T, Diagnostic>;
 
 #[derive(Clone)]
@@ -16,21 +20,25 @@ pub struct Importer {
     imports: BTreeMap<(String, String), Import>,
     inputs: BTreeMap<String, (String, Expr)>,
 }
+
 impl Importer {
     /// Map an exported Slint name to a registered Syna component or layout.
     pub fn component(&mut self, file: &str, name: &str, target: &str) {
         self.imports
             .insert((file.into(), name.into()), Import::Component(target.into()));
     }
+
     /// Allow a record type in a repeated model. Its fields come from the collection contract.
     pub fn record(&mut self, file: &str, name: &str) {
         self.imports
             .insert((file.into(), name.into()), Import::Record);
     }
+
     /// Bind an input to a port, collection or localized expression.
     pub fn input(&mut self, name: &str, slint_type: &str, value: Expr) {
         self.inputs.insert(name.into(), (slint_type.into(), value));
     }
+
     pub fn parse(&self, file: &str, source: &str) -> Result<Document> {
         Parser {
             file,
@@ -46,6 +54,7 @@ impl Importer {
         .document()
     }
 }
+
 struct Parser<'a> {
     file: &'a str,
     importer: &'a Importer,
@@ -57,6 +66,7 @@ struct Parser<'a> {
     ids: BTreeSet<String>,
     rows: Vec<String>,
 }
+
 fn node(name: &str, span: Span) -> Node {
     Node {
         name: name.into(),
@@ -65,6 +75,7 @@ fn node(name: &str, span: Span) -> Node {
         children: vec![],
     }
 }
+
 fn property(name: &str, span: &Span, value: Expr) -> Property {
     Property {
         name: name.into(),
@@ -73,16 +84,20 @@ fn property(name: &str, span: &Span, value: Expr) -> Property {
         value,
     }
 }
+
 impl<'a> Parser<'a> {
     fn peek(&self) -> &'a str {
         self.tokens[self.index].text
     }
+
     fn span(&self) -> Span {
         self.tokens[self.index].span.clone()
     }
+
     fn error(&self, message: impl Into<String>) -> Diagnostic {
         Diagnostic::new(self.file, self.span(), message)
     }
+
     fn take(&mut self, text: &str) -> bool {
         if self.peek() != text {
             return false;
@@ -90,6 +105,7 @@ impl<'a> Parser<'a> {
         self.index += 1;
         true
     }
+
     fn expect(&mut self, text: &str) -> Result<()> {
         if self.take(text) {
             Ok(())
@@ -97,6 +113,7 @@ impl<'a> Parser<'a> {
             Err(self.error(format!("expected {text}, found '{}'", self.peek())))
         }
     }
+
     fn name(&mut self) -> Result<String> {
         let text = self.peek();
         if !text.starts_with(|letter: char| letter.is_ascii_alphabetic() || letter == '_') {
@@ -105,6 +122,7 @@ impl<'a> Parser<'a> {
         self.index += 1;
         Ok(text.replace('_', "-"))
     }
+
     fn string(&mut self) -> Result<String> {
         let Some(text) = self
             .peek()
@@ -130,6 +148,7 @@ impl<'a> Parser<'a> {
         self.index += 1;
         Ok(value)
     }
+
     fn import(&mut self) -> Result<()> {
         self.expect("{")?;
         let mut names = vec![];
@@ -169,6 +188,7 @@ impl<'a> Parser<'a> {
         }
         Ok(())
     }
+
     fn document(mut self) -> Result<Document> {
         while self.take("import") {
             self.import()?
@@ -254,6 +274,7 @@ impl<'a> Parser<'a> {
             root,
         })
     }
+
     fn binding(&mut self, name: &str, span: Span) -> Result<Property> {
         let mut value_span = self.span();
         let value = self.expression(0)?;
@@ -265,6 +286,7 @@ impl<'a> Parser<'a> {
             value_span,
         })
     }
+
     fn expression(&mut self, depth: usize) -> Result<Expr> {
         if depth > 64 {
             return Err(self.error("expression nesting limit"));
@@ -290,6 +312,7 @@ impl<'a> Parser<'a> {
         }
         Ok(value)
     }
+
     fn atom(&mut self, depth: usize) -> Result<Expr> {
         let span = self.span();
         if self.take("(") {
@@ -363,6 +386,7 @@ impl<'a> Parser<'a> {
             "expected root or a repeated item",
         ))
     }
+
     fn handler(&mut self, span: Span) -> Result<Property> {
         self.expect("=>")?;
         self.expect("{")?;
@@ -398,6 +422,7 @@ impl<'a> Parser<'a> {
             value_span,
         })
     }
+
     fn element(&mut self, depth: usize, absolute: bool) -> Result<Node> {
         if depth >= 96 {
             return Err(self.error("element nesting limit"));
@@ -532,9 +557,11 @@ impl<'a> Parser<'a> {
         Ok(element)
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn typed_inputs_and_normalized_ids_survive_import() {
         let source = r#"export component App inherits Window {

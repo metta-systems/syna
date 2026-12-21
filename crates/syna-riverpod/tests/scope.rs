@@ -1,10 +1,10 @@
-use syna_riverpod::*;
-use syna_world::World;
+use {syna_riverpod::*, syna_world::World};
 
 #[provider]
 fn result(_reference: &ProviderRef, id: u32) -> AsyncValue<u32> {
     AsyncValue::Data(id)
 }
+
 #[provider]
 fn ready(reference: &ProviderRef, id: u32) -> bool {
     matches!(reference.watch(result(id)), AsyncValue::Data(_))

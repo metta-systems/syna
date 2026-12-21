@@ -1,8 +1,11 @@
 //! Window-local routing over the latest committed UI geometry.
 extern crate alloc;
-use core::time::Duration;
-use std::collections::HashMap;
-use syna_core::{Component, Entity, Layout, PaintGeometry, Rect, World};
+
+use {
+    core::time::Duration,
+    std::collections::HashMap,
+    syna_core::{Component, Entity, Layout, PaintGeometry, Rect, World},
+};
 
 /// Attach to opt into hit testing. Disabled controls cannot hold focus or capture.
 #[derive(Clone, Copy, Debug)]
@@ -10,6 +13,7 @@ pub struct Interactive {
     pub enabled: bool,
     pub focusable: bool,
 }
+
 impl Default for Interactive {
     fn default() -> Self {
         Self {
@@ -18,6 +22,7 @@ impl Default for Interactive {
         }
     }
 }
+
 impl Component for Interactive {}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,6 +32,7 @@ pub struct Modifiers {
     pub alt: bool,
     pub meta: bool,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
     Primary,
@@ -34,6 +40,7 @@ pub enum Button {
     Middle,
     Other(u16),
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerChange {
     Down(Button),
@@ -41,6 +48,7 @@ pub enum PointerChange {
     Up(Button),
     Cancel,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
     Tab,
@@ -50,6 +58,7 @@ pub enum Key {
     Character(String),
     Other,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
     Pointer {
@@ -65,18 +74,21 @@ pub enum Input {
     Focus(bool),
     Modifiers,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub at: Duration,
     pub modifiers: Modifiers,
     pub input: Input,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Capture,
     Target,
     Bubble,
 }
+
 #[derive(Debug)]
 pub struct Delivery<'a> {
     pub event: &'a Event,
@@ -85,20 +97,25 @@ pub struct Delivery<'a> {
     pub current: Entity,
     pub local: Option<[f32; 2]>,
 }
+
 type Mutation = Box<dyn FnOnce(&mut World)>;
+
 #[derive(Default)]
 pub struct Control {
     stopped: bool,
     prevented: bool,
     deferred: Vec<Mutation>,
 }
+
 impl Control {
     pub fn stop_propagation(&mut self) {
         self.stopped = true;
     }
+
     pub fn prevent_default(&mut self) {
         self.prevented = true;
     }
+
     pub fn defer(&mut self, change: impl FnOnce(&mut World) + 'static) {
         self.deferred.push(Box::new(change));
     }
@@ -113,6 +130,7 @@ pub struct Outcome {
     pub depth: usize,
     pub mutated: bool,
 }
+
 struct Node {
     shape: Option<alloc::sync::Arc<syna_core::painting::Shape>>,
     clip_parent: Option<Entity>,
@@ -163,11 +181,13 @@ pub struct Dispatcher {
     commit_visits: usize,
     refresh_after_capture: bool,
 }
+
 fn within(world: &World, root: Option<Entity>, entity: Entity) -> bool {
     root.is_none_or(|root| {
         core::iter::successors(Some(entity), |&node| world.parent(node)).any(|node| node == root)
     })
 }
+
 impl Dispatcher {
     pub fn scope(&self) -> Option<Entity> {
         self.scopes.last().map(|entry| entry.0)
@@ -197,6 +217,7 @@ impl Dispatcher {
         self.refresh_hover(world);
         Some(root)
     }
+
     pub fn focus_entity(&mut self, world: &World, entity: Entity) -> bool {
         if self.inactive
             || !focusable(world, entity)
@@ -208,6 +229,7 @@ impl Dispatcher {
         self.set_focus(Some(entity));
         true
     }
+
     pub fn traverse_focus(&mut self, world: &World, reverse: bool) {
         if !self.inactive {
             self.traverse(world, reverse)
@@ -217,6 +239,7 @@ impl Dispatcher {
     pub fn focus(&self) -> Option<Entity> {
         self.focus
     }
+
     pub fn capture(&self, id: u64) -> Option<Entity> {
         self.captured.get(&id).copied()
     }
@@ -397,12 +420,14 @@ impl Dispatcher {
             self.traverse(world, false);
         }
     }
+
     fn set_focus(&mut self, next: Option<Entity>) {
         if self.focus != next {
             self.armed = None;
             self.focus = next;
         }
     }
+
     fn traverse(&mut self, world: &World, reverse: bool) {
         let mut order = self
             .targets
@@ -422,6 +447,7 @@ impl Dispatcher {
             .copied();
         self.set_focus(next);
     }
+
     /// Last committed window placement. Collapsed subtrees have no placement.
     pub fn placement(&self, entity: Entity) -> Option<PaintGeometry> {
         let node = self.nodes.get(&entity)?;
@@ -431,6 +457,7 @@ impl Dispatcher {
             .is_finite()
             .then_some(node.placement)
     }
+
     pub fn contains_point(&self, entity: Entity, point: [f32; 2]) -> bool {
         self.nodes.get(&entity).is_some_and(|node| {
             let placement = node.placement;
@@ -442,6 +469,7 @@ impl Dispatcher {
             }) && self.inside_clips(entity, point)
         })
     }
+
     /// Test the clip chain independently of the entity's intrinsic size.
     pub fn inside_clips(&self, entity: Entity, point: [f32; 2]) -> bool {
         if !self
@@ -471,6 +499,7 @@ impl Dispatcher {
         }
         true
     }
+
     fn hit(&self, world: &World, point: [f32; 2], visits: &mut usize) -> Option<Entity> {
         self.targets.iter().rev().find_map(|layer| {
             layer
@@ -639,17 +668,20 @@ impl Dispatcher {
         result
     }
 }
+
 fn contains(region: Rect, point: [f32; 2]) -> bool {
     point[0] >= region.x
         && point[0] < region.x + region.size.width
         && point[1] >= region.y
         && point[1] < region.y + region.size.height
 }
+
 fn enabled(world: &World, id: Entity) -> bool {
     world
         .get::<Interactive>(id)
         .is_some_and(|control| control.enabled)
 }
+
 fn focusable(world: &World, id: Entity) -> bool {
     world
         .get::<Interactive>(id)

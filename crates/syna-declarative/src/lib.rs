@@ -4,15 +4,20 @@ mod compile;
 mod layouts;
 mod mount;
 mod styles;
-pub use layouts::LayoutComponent;
+
 #[cfg(feature = "reload")]
 pub use mount::ReloadReport;
-pub use mount::{FrameError, Screen};
-pub use syna_contracts::{ComponentContract, Descriptor, Kind as Type};
-pub use syna_syntax as syntax;
+pub use {
+    layouts::LayoutComponent,
+    mount::{FrameError, Screen},
+    syna_contracts::{ComponentContract, Descriptor, Kind as Type},
+    syna_syntax as syntax,
+};
 
-use std::collections::BTreeMap;
-use syna::{animation::Frame, prelude::*};
+use {
+    std::collections::BTreeMap,
+    syna::{animation::Frame, prelude::*},
+};
 
 /// Host-owned inputs. Register signals from the same UI that mounts the screen.
 #[derive(Clone, Copy, Debug)]
@@ -32,6 +37,7 @@ pub enum Value {
     Message(syntax::Expr),
     Tracks(Vec<Track>),
 }
+
 pub type Properties = BTreeMap<String, Value>;
 
 /// Application-owned subtree. The caller places the root. The implementation
@@ -40,14 +46,18 @@ pub trait Instance: core::any::Any {
     fn root(&self) -> Entity;
     fn outputs(&self, _outputs: &mut Outputs) {}
     fn update(&mut self, ui: &mut Ui, properties: &Properties, frame: &mut Frame);
+
     fn unmount(self: Box<Self>, ui: &mut Ui) {
         ui.world.despawn(self.root());
     }
 }
+
 pub trait Component: ComponentContract + Instance + Sized + 'static {
     fn mount(ui: &mut Ui, parent: Container, properties: &Properties) -> Self;
 }
+
 type Factory = fn(&mut Ui, Container, &Properties) -> Box<dyn Instance>;
+
 enum Renderer {
     Label,
     Button,
@@ -55,6 +65,7 @@ enum Renderer {
     Layout(fn(&str, &template::Fields) -> Result<layouts::Layout, String>),
     Custom(Factory),
 }
+
 struct Registration {
     descriptor: Descriptor,
     renderer: Renderer,
@@ -68,6 +79,7 @@ pub struct Registry<C> {
     schema: template::Schema,
     collections: BTreeMap<String, Collection>,
 }
+
 impl<C> Default for Registry<C> {
     fn default() -> Self {
         let mut registry = Self::empty();
@@ -87,6 +99,7 @@ impl<C> Default for Registry<C> {
         registry
     }
 }
+
 impl<C> Registry<C> {
     pub fn empty() -> Self {
         Self {
@@ -97,6 +110,7 @@ impl<C> Registry<C> {
             collections: BTreeMap::new(),
         }
     }
+
     fn add<T: 'static>(&mut self, descriptor: Descriptor, renderer: Renderer) {
         let name = descriptor.name;
         assert!(
@@ -112,31 +126,39 @@ impl<C> Registry<C> {
             },
         );
     }
+
     pub fn component<T: Component>(&mut self) {
         self.add::<T>(
             T::describe().keyed(),
             Renderer::Custom(|ui, parent, properties| Box::new(T::mount(ui, parent, properties))),
         );
     }
+
     pub fn layout<T: LayoutComponent>(&mut self) {
         self.add::<T>(T::describe(), Renderer::Layout(layouts::build::<T>));
     }
+
     pub fn input(&mut self, name: &str, input: Input) {
         self.inputs.insert(name.into(), input);
     }
+
     pub fn outputs(&mut self, port: &str, fields: &[(&str, Type)]) {
         self.schema.outputs(port, fields);
     }
+
     pub fn collection(&mut self, name: &str, fields: &[(&str, Type)]) {
         self.schema.collection(name, fields);
     }
+
     pub fn command(&mut self, name: &str, command: C) {
         self.typed_command(name, &[], command)
     }
+
     pub fn typed_command(&mut self, name: &str, arguments: &[Type], command: C) {
         self.schema.command(name, arguments);
         self.commands.insert(name.into(), command);
     }
+
     /// Compatibility shorthand for a leaf with required inputs.
     pub fn register(
         &mut self,
@@ -151,19 +173,24 @@ impl<C> Registry<C> {
         self.add::<()>(descriptor, Renderer::Custom(mount));
     }
 }
+
 pub mod template;
 
 /// Component types referenced from generated extension traits.
 pub mod exports {
-    pub use syna::prelude::{Absolute, Button, Flex, Grid, LabelHandle, Stack};
-    pub use syna_text_field::TextField;
+    pub use {
+        syna::prelude::{Absolute, Button, Flex, Grid, LabelHandle, Stack},
+        syna_text_field::TextField,
+    };
 }
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum LookupError {
     Missing,
     Ambiguous,
     WrongType,
 }
+
 /// A typed reference to a particular mounted entity. Look it up again after replacement.
 #[derive(Debug)]
 pub struct Handle<T> {
@@ -172,5 +199,8 @@ pub struct Handle<T> {
 }
 
 mod reactive;
-pub use reactive::{Collection, FlushStats, Outputs, Scalar};
-pub use syna_contracts::Output;
+
+pub use {
+    reactive::{Collection, FlushStats, Outputs, Scalar},
+    syna_contracts::Output,
+};

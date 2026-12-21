@@ -1,5 +1,7 @@
-use super::*;
-use syna::style::{NamedState, StateTransition};
+use {
+    super::*,
+    syna::style::{NamedState, StateTransition},
+};
 
 fn panel(editing: bool) -> Sheet {
     let state = |name: &str, active, translate_y, opacity| NamedState {
@@ -128,11 +130,13 @@ fn run(document: Option<Document>) {
 fn directional_states_in_rust() {
     run(None)
 }
+
 #[cfg(feature = "runtime")]
 #[test]
 fn directional_states_at_runtime() {
     run(Some(parse(include_str!("../../../ui/states.syna"))))
 }
+
 #[cfg(feature = "generated")]
 #[test]
 fn directional_states_generated() {

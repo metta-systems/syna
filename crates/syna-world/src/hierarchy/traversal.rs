@@ -1,7 +1,6 @@
 use core::{cell::OnceCell, ops::Range};
 
-use super::Forest;
-use crate::Entity;
+use {super::Forest, crate::Entity};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Visit {

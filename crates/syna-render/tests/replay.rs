@@ -1,7 +1,9 @@
-use core::time::Duration;
-use std::{sync::mpsc, time::Instant};
-use syna_render::{Event, OfferError, Retirement, Worker, cpu_frame};
-use syna_scene::{Error, Ids, Op, Paint, Rect, Scene, Size, Transaction, Visual};
+use {
+    core::time::Duration,
+    std::{sync::mpsc, time::Instant},
+    syna_render::{Event, OfferError, Retirement, Worker, cpu_frame},
+    syna_scene::{Error, Ids, Op, Paint, Rect, Scene, Size, Transaction, Visual},
+};
 
 fn panel(color: u32) -> Visual {
     let bounds = Rect {
@@ -22,6 +24,7 @@ fn panel(color: u32) -> Visual {
         color,
     }
 }
+
 fn delta(epoch: u64, ops: Vec<Op>) -> Transaction {
     Transaction {
         base: Some(epoch - 1),
@@ -216,8 +219,10 @@ fn stalled_consumer_returns_credits_and_preserves_commands() {
 
 #[test]
 fn shared_edges_snap_once_at_fractional_scales() {
-    use syna_render::raster_rect;
-    use syna_scene::{Rect, Size};
+    use {
+        syna_render::raster_rect,
+        syna_scene::{Rect, Size},
+    };
     for scale in [1., 1.25, 1.5, 2.] {
         let left = Rect {
             x: 0.,
@@ -466,8 +471,10 @@ fn a_new_generation_cannot_alias_a_live_slot_in_a_transaction() {
 
 #[test]
 fn worker_animates_a_single_epoch_while_ui_is_stalled_then_sleeps() {
-    use syna_animation::{Timing, Track};
-    use syna_scene::Motion;
+    use {
+        syna_animation::{Timing, Track},
+        syna_scene::Motion,
+    };
     let id = Ids::default().allocate();
     let (sender, receiver) = mpsc::channel();
     let mut worker = Worker::spawn(
@@ -532,8 +539,10 @@ fn worker_animates_a_single_epoch_while_ui_is_stalled_then_sleeps() {
 
 #[test]
 fn motion_recovery_and_removal_are_atomic_and_generation_safe() {
-    use syna_animation::{Rgba, Timing, Track};
-    use syna_scene::Motion;
+    use {
+        syna_animation::{Rgba, Timing, Track},
+        syna_scene::Motion,
+    };
     let mut ids = Ids::default();
     let id = ids.allocate();
     let mut model = Scene::default();
@@ -574,8 +583,10 @@ fn motion_recovery_and_removal_are_atomic_and_generation_safe() {
 
 #[test]
 fn timeline_respects_queue_budget_and_occlusion_catches_up_on_expose() {
-    use syna_animation::{Rgba, Timing, Track};
-    use syna_scene::Motion;
+    use {
+        syna_animation::{Rgba, Timing, Track},
+        syna_scene::Motion,
+    };
     let id = Ids::default().allocate();
     let (sender, receiver) = mpsc::channel();
     let mut worker = Worker::spawn(
@@ -607,9 +618,10 @@ fn timeline_respects_queue_budget_and_occlusion_catches_up_on_expose() {
     let journal = build(Duration::ZERO);
     let minimum = size_of::<Transaction>() + journal.ops[1].bytes();
     let mut small = Worker::spawn(1, minimum - 1, || {}, |_, _, _| Ok(()));
-    assert!(
-        matches!(small.offer(journal),Err(OfferError::BudgetTooSmall{minimum:actual,..}) if actual==minimum)
-    );
+    assert!(matches!(
+        small.offer(journal),
+        Err(OfferError::BudgetTooSmall { minimum: actual, .. }) if actual == minimum
+    ));
     worker.set_occluded(true);
     worker.offer(build(worker.elapsed())).unwrap();
     receiver.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -627,8 +639,10 @@ fn timeline_respects_queue_budget_and_occlusion_catches_up_on_expose() {
 
 #[test]
 fn unchanged_timer_samples_skip_draws_but_an_explicit_expose_still_presents() {
-    use syna_animation::{Rgba, Timing, Track};
-    use syna_scene::Motion;
+    use {
+        syna_animation::{Rgba, Timing, Track},
+        syna_scene::Motion,
+    };
     let id = Ids::default().allocate();
     let (sender, receiver) = mpsc::channel();
     let mut worker = Worker::spawn(

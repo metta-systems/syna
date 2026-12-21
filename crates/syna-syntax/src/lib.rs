@@ -1,7 +1,9 @@
 //! Source descriptions shared by the build tool, runtime and catalog extractor.
 use core::{fmt, ops::Range};
+
 #[cfg(feature = "parser")]
 mod parser;
+
 #[cfg(feature = "parser")]
 pub use parser::{generate_rust, parse};
 
@@ -11,6 +13,7 @@ pub struct Span {
     pub line: usize,
     pub column: usize,
 }
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Diagnostic {
     pub file: String,
@@ -18,11 +21,13 @@ pub struct Diagnostic {
     pub message: String,
     pub repair: Box<Repair>,
 }
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Repair {
     pub expected: String,
     pub suggestion: String,
 }
+
 impl Diagnostic {
     pub fn new(file: &str, span: Span, message: impl Into<String>) -> Self {
         let message = message.into();
@@ -37,6 +42,7 @@ impl Diagnostic {
             }),
         }
     }
+
     pub fn with_repair(
         mut self,
         expected: impl Into<String>,
@@ -49,6 +55,7 @@ impl Diagnostic {
         self
     }
 }
+
 impl fmt::Display for Diagnostic {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -58,6 +65,7 @@ impl fmt::Display for Diagnostic {
         )
     }
 }
+
 impl core::error::Error for Diagnostic {}
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +73,7 @@ pub struct Document {
     pub file: String,
     pub root: Node,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub name: String,
@@ -72,6 +81,7 @@ pub struct Node {
     pub properties: Vec<Property>,
     pub children: Vec<Node>,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Property {
     pub name: String,
@@ -79,6 +89,7 @@ pub struct Property {
     pub value: Expr,
     pub value_span: Span,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expr {
     Text(String),
@@ -95,10 +106,12 @@ pub enum Expr {
     Fraction(f32),
     Id(u64),
 }
+
 impl Node {
     pub fn visit_messages(&self, visit: &mut impl FnMut(&str, Option<&str>, &Span)) {
         self.visit_translations(&mut |source, context, _, span| visit(source, context, span))
     }
+
     pub fn visit_translations(
         &self,
         visit: &mut impl FnMut(&str, Option<&str>, &[(String, Expr)], &Span),
@@ -154,5 +167,6 @@ pub fn pattern(source: &str, args: &[(String, Expr)]) -> Result<String, String> 
 
 #[cfg(feature = "parser")]
 mod accessors;
+
 #[cfg(feature = "parser")]
 pub use accessors::generate_accessors;

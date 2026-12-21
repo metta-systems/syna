@@ -2,14 +2,18 @@
 //! Font IDs are zero-based indices into the host-supplied stack.
 extern crate alloc;
 
-use alloc::{collections::VecDeque, sync::Arc};
-use core::ops::Range;
-use parley::{
-    FontContext, FontFamilyName, Layout, LayoutContext, OverflowWrap, PositionedLayoutItem,
-    StyleProperty, fontique::Blob,
+use {
+    alloc::{collections::VecDeque, sync::Arc},
+    core::ops::Range,
+    parley::{
+        FontContext, FontFamilyName, Layout, LayoutContext, OverflowWrap, PositionedLayoutItem,
+        StyleProperty, fontique::Blob,
+    },
+    syna_layout::{Rect, Size},
 };
-use syna_layout::{Rect, Size};
+
 mod editing;
+
 pub use editing::*;
 use ttf_parser::{Face, GlyphId};
 
@@ -20,6 +24,7 @@ pub struct Glyph {
     pub y: f32,
     pub advance: f32,
 }
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Run {
     /// Union of glyph outlines in paragraph coordinates, before clipping.
@@ -29,6 +34,7 @@ pub struct Run {
     pub rtl: bool,
     pub glyphs: Vec<Glyph>,
 }
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
     /// UTF-8 bytes in logical order.
@@ -39,6 +45,7 @@ pub struct Line {
     /// Visual order within this line.
     pub runs: Vec<Run>,
 }
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Paragraph {
     pub size: Size,
@@ -56,18 +63,21 @@ pub struct Stats {
     /// Estimated cache cost, excluding the font database and caller-owned results.
     pub bytes: usize,
 }
+
 /// Byte ranges within a paragraph. Other decoration is applied after shaping.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StyledRange {
     pub range: Range<usize>,
     pub style: FaceStyle,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaceStyle {
     Strong,
     Emphasis,
     Monospace,
 }
+
 /// Explicit language and paragraph direction for translated UI. Ordinary
 /// document text defaults to first-strong direction, independent of the UI.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -155,9 +165,11 @@ impl Text {
             stats: Stats::default(),
         })
     }
+
     pub fn font(&self, index: usize) -> Option<&Arc<[u8]>> {
         self.bytes.get(index)
     }
+
     pub fn stats(&self) -> Stats {
         self.stats
     }
@@ -411,6 +423,7 @@ fn include_ink(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     fn engine(budget: usize) -> Text {
         Text::new(
             [
@@ -421,6 +434,7 @@ mod tests {
         )
         .unwrap()
     }
+
     #[test]
     fn fallback_bidi_combining_and_missing() {
         let mut text = engine(32768);
@@ -441,6 +455,7 @@ mod tests {
         assert_eq!(empty.size.width, 0.);
         assert!(empty.ink.is_none());
     }
+
     #[test]
     fn wrapped_fallback_ink_matches_individual_glyph_outlines() {
         let mut engine = engine(0);

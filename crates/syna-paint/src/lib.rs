@@ -2,9 +2,12 @@
 //! Colors are straight-alpha sRGB, packed as 0xRRGGBBAA.
 #![no_std]
 extern crate alloc;
-use alloc::sync::Arc;
+
 pub use kurbo::{Affine, PathEl, Point, Rect};
-use kurbo::{RoundedRect, Shape as _};
+use {
+    alloc::sync::Arc,
+    kurbo::{RoundedRect, Shape as _},
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
@@ -83,6 +86,7 @@ impl Shape {
         }
         drawn && (!closed || !open)
     }
+
     pub fn contains(&self, point: Point) -> bool {
         match self {
             Self::Rounded { rect, radius } => {
@@ -91,12 +95,14 @@ impl Shape {
             Self::Path(elements) => elements.as_ref().winding(point) != 0,
         }
     }
+
     pub fn bounds(&self) -> Rect {
         match self {
             Self::Rounded { rect, .. } => *rect,
             Self::Path(elements) => elements.as_ref().bounding_box(),
         }
     }
+
     pub fn path(&self) -> kurbo::BezPath {
         match self {
             Self::Rounded { rect, radius } => RoundedRect::from_rect(*rect, *radius).to_path(0.01),
@@ -116,6 +122,7 @@ impl Brush {
         }
     }
 }
+
 impl Layer {
     pub fn valid(&self) -> bool {
         match self {
@@ -133,6 +140,7 @@ impl Layer {
             } => rounded_valid(*rect, *radius) && sigma.is_finite() && *sigma > 0.,
         }
     }
+
     pub fn ink(&self) -> Rect {
         match self {
             Self::Fill { shape, .. } => shape.bounds(),
@@ -145,8 +153,8 @@ impl Layer {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use PathEl::*;
+    use {super::*, PathEl::*};
+
     #[test]
     fn only_strokes_accept_open_paths() {
         let line = Shape::Path([MoveTo((3., 4.).into()), LineTo((9., 7.).into())].into());
@@ -164,6 +172,7 @@ mod tests {
                 .valid(false)
         );
     }
+
     #[test]
     fn degenerate_gradients_and_blurs_are_rejected() {
         let origin = Point::ORIGIN;

@@ -1,15 +1,18 @@
-use super::*;
-use std::collections::BTreeSet;
-use syna::edit::Lines;
-use syna_contracts::Literal;
-use syntax::{Diagnostic, Document, Expr, Node, Span};
-use template::{Fields, Resolver};
+use {
+    super::*,
+    std::collections::BTreeSet,
+    syna::edit::Lines,
+    syna_contracts::Literal,
+    syntax::{Diagnostic, Document, Expr, Node, Span},
+    template::{Fields, Resolver},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Key {
     Named(String),
     Slot(usize),
 }
+
 #[derive(Clone)]
 pub(super) enum Kind {
     Layout(layouts::Layout),
@@ -22,7 +25,9 @@ pub(super) enum Kind {
     },
     Custom(Properties),
 }
+
 use std::rc::Rc;
+
 #[derive(Clone)]
 pub(super) struct Plan {
     pub mounted_rows: usize,
@@ -45,13 +50,16 @@ pub(super) struct Plan {
     slot: String,
     span: Span,
 }
+
 struct Check<'a, C> {
     registry: &'a Registry<C>,
     resolver: Resolver<'a>,
     ui: &'a Ui,
     changed: &'a BTreeSet<String>,
 }
+
 type Result<T> = core::result::Result<T, Diagnostic>;
+
 impl<C> Registry<C> {
     pub(super) fn compile(
         &self,
@@ -106,6 +114,7 @@ impl<C> Registry<C> {
         .node(&document.root, scope, None, None, previous, None)
     }
 }
+
 fn literal(value: &Literal) -> Expr {
     match value {
         Literal::Text(text) => Expr::Text(text.clone()),
@@ -114,6 +123,7 @@ fn literal(value: &Literal) -> Expr {
         Literal::Id(id) => Expr::Id(*id),
     }
 }
+
 impl<C> Check<'_, C> {
     fn node(
         &self,
@@ -273,7 +283,7 @@ impl<C> Check<'_, C> {
                 };
                 events.insert(event.to_string(), (command, args));
             } else if field == "opacity" {
-                if !matches!(value,Expr::Number(number) if (0.0..=1.).contains(&number)) {
+                if !matches!(value, Expr::Number(number) if (0.0..=1.).contains(&number)) {
                     return Err(invalid("opacity in 0..=1"));
                 }
                 opacity = Some(if direct {

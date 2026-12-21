@@ -1,8 +1,10 @@
-use super::*;
-use alloc::collections::BTreeSet;
-use core::{any::TypeId, cell::RefCell};
-use std::collections::HashMap;
-use syna_reactive::{Context, Graph, Links, Node, Signal, Stats};
+use {
+    super::*,
+    alloc::collections::BTreeSet,
+    core::{any::TypeId, cell::RefCell},
+    std::collections::HashMap,
+    syna_reactive::{Context, Graph, Links, Node, Signal, Stats},
+};
 
 pub type Target = (Entity, PropertyId);
 pub type BindingError = syna_reactive::Error<Target>;
@@ -58,10 +60,12 @@ impl Bindings {
 }
 
 pub struct ReadContext<'read, 'batch, 'graph>(&'read mut Context<'batch, 'graph, Target, World>);
+
 impl ReadContext<'_, '_, '_> {
     pub fn read<T: Clone + 'static>(&mut self, signal: Signal<T>) -> Result<T, BindingError> {
         self.0.read(signal)
     }
+
     pub fn fail(&self, message: impl Into<String>) -> BindingError {
         self.0.fail(message)
     }
@@ -109,10 +113,12 @@ impl World {
     pub fn signal<T: 'static>(&mut self, value: T) -> Signal<T> {
         self.bindings.graph.signal(value)
     }
+
     /// Read a signal outside a binding without registering a dependency.
     pub fn signal_value<T: 'static>(&self, signal: Signal<T>) -> Option<&T> {
         self.bindings.graph.value(signal.node())
     }
+
     pub fn set_signal<T: PartialEq + 'static>(
         &mut self,
         signal: Signal<T>,
@@ -120,9 +126,11 @@ impl World {
     ) -> Result<(), BindingError> {
         self.bindings.graph.set(signal, value)
     }
+
     pub fn remove_signal<T>(&mut self, signal: Signal<T>) {
         self.bindings.graph.remove(signal.node())
     }
+
     pub fn computed<T: PartialEq + 'static>(
         &mut self,
         evaluate: impl Fn(&mut ReadContext) -> Result<T, BindingError> + 'static,
@@ -131,6 +139,7 @@ impl World {
             .graph
             .computed(move |context| evaluate(&mut ReadContext(context)))
     }
+
     pub fn bind<C: Component + Clone + Default, T: Clone + 'static>(
         &mut self,
         entity: Entity,
@@ -204,9 +213,11 @@ impl World {
     pub fn binding_nodes(&self) -> impl Iterator<Item = (Node<Target>, &Links<Target>, bool)> {
         self.bindings.graph.nodes()
     }
+
     pub fn binding_stats(&self) -> Stats {
         self.bindings.graph.stats()
     }
+
     pub fn binding_links(&self, node: Node<Target>) -> Option<&Links<Target>> {
         self.bindings.graph.links(node)
     }

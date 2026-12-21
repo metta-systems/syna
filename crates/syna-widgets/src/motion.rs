@@ -1,13 +1,17 @@
-use crate::{LabelHandle, Ui};
-use syna_animation::{Frame, Rgba, Timing, Transition};
-use syna_core::{Component, Entity, PaintStyle, World};
+use {
+    crate::{LabelHandle, Ui},
+    syna_animation::{Frame, Rgba, Timing, Transition},
+    syna_core::{Component, Entity, PaintStyle, World},
+};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ButtonMotion {
     fill: Transition<Rgba>,
     offset: Transition<[f32; 2]>,
 }
+
 impl Component for ButtonMotion {}
+
 impl ButtonMotion {
     pub fn active(&self) -> bool {
         self.fill.is_active() || self.offset.is_active()
@@ -40,6 +44,7 @@ impl ButtonMotion {
         }
         world.insert(entity, motion).unwrap();
     }
+
     pub fn color(
         world: &mut World,
         entity: Entity,
@@ -71,7 +76,9 @@ struct Reveal {
     initialized: bool,
     progress: Transition<f32>,
 }
+
 impl Component for Reveal {}
+
 impl LabelHandle {
     /// Fade in changed text and move it up to its resting baseline.
     pub fn reveal_on_change(self, ui: &mut Ui) {
@@ -87,6 +94,7 @@ impl LabelHandle {
             .unwrap();
     }
 }
+
 impl Ui {
     pub(crate) fn sample_label(&mut self, entity: Entity, frame: &mut Frame) -> bool {
         let Some(mut reveal) = self.world.get::<Reveal>(entity).copied() else {

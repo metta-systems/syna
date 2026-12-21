@@ -1,8 +1,10 @@
 //! Storage-independent operations for application-defined editors.
-use super::{Caret, Clipboard, Command, Edit, Lines, Operation, Outcome, normalized};
-use alloc::{borrow::Cow, collections::VecDeque, string::String, vec::Vec};
-use core::ops::Range;
-use unicode_segmentation::GraphemeCursor;
+use {
+    super::{Caret, Clipboard, Command, Edit, Lines, Operation, Outcome, normalized},
+    alloc::{borrow::Cow, collections::VecDeque, string::String, vec::Vec},
+    core::ops::Range,
+    unicode_segmentation::GraphemeCursor,
+};
 
 /// Directional source selection. Offsets are UTF-8 bytes.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -28,9 +30,11 @@ impl Selection {
             focus: caret,
         }
     }
+
     pub fn range(self) -> Range<usize> {
         self.anchor.byte.min(self.focus.byte)..self.anchor.byte.max(self.focus.byte)
     }
+
     /// Snap a projected caret to a whole grapheme in the direction of travel.
     pub fn point(&mut self, source: &str, mut caret: Caret, extend: bool) {
         if !source.is_char_boundary(caret.byte) {
@@ -48,6 +52,7 @@ impl Selection {
         }
         self.focus = caret;
     }
+
     pub fn valid(self, source: &str) -> bool {
         boundary(source, self.anchor.byte)
             && (self.anchor.byte == self.focus.byte || boundary(source, self.focus.byte))
@@ -135,6 +140,7 @@ fn boundary(source: &str, byte: usize) -> bool {
     source.is_char_boundary(byte)
         && GraphemeCursor::new(byte, source.len(), true).is_boundary(source, 0) == Ok(true)
 }
+
 /// Move by one extended grapheme from a UTF-8 character boundary.
 pub fn previous_boundary(source: &str, byte: usize) -> usize {
     if !source.is_char_boundary(byte) {
@@ -146,6 +152,7 @@ pub fn previous_boundary(source: &str, byte: usize) -> usize {
         .flatten()
         .unwrap_or(0)
 }
+
 pub fn next_boundary(source: &str, byte: usize) -> usize {
     if !source.is_char_boundary(byte) {
         return source.len();
@@ -162,6 +169,7 @@ pub struct History<T> {
     undo: VecDeque<T>,
     redo: Vec<T>,
 }
+
 impl<T> Default for History<T> {
     fn default() -> Self {
         Self {
@@ -170,13 +178,16 @@ impl<T> Default for History<T> {
         }
     }
 }
+
 impl<T> History<T> {
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
+
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
+
     pub fn record(&mut self, snapshot: T) {
         if self.undo.len() == 100 {
             self.undo.pop_front();
@@ -184,6 +195,7 @@ impl<T> History<T> {
         self.undo.push_back(snapshot);
         self.redo.clear();
     }
+
     pub fn undo(&mut self, current: &mut T) -> bool {
         let Some(previous) = self.undo.pop_back() else {
             return false;
@@ -191,6 +203,7 @@ impl<T> History<T> {
         self.redo.push(core::mem::replace(current, previous));
         true
     }
+
     pub fn redo(&mut self, current: &mut T) -> bool {
         let Some(next) = self.redo.pop() else {
             return false;
@@ -206,6 +219,7 @@ pub struct Composition {
     pub cursor: Option<Selection>,
     pub range: Range<usize>,
 }
+
 impl Composition {
     /// Pass None for verbatim document input or a field's line policy.
     pub fn new(

@@ -1,13 +1,15 @@
 // Enable synchronized provider payloads for Fluent’s concurrent memoizer.
-use fluent_bundle::FluentValue;
-use icu_decimal::{
-    DecimalFormatter,
-    input::Decimal,
-    options::{DecimalFormatterOptions, GroupingStrategy},
+use {
+    fluent_bundle::FluentValue,
+    icu_decimal::{
+        DecimalFormatter,
+        input::Decimal,
+        options::{DecimalFormatterOptions, GroupingStrategy},
+    },
+    icu_provider as _,
+    intl_memoizer::{Memoizable, concurrent::IntlLangMemoizer},
+    unic_langid::LanguageIdentifier,
 };
-use icu_provider as _;
-use intl_memoizer::{Memoizable, concurrent::IntlLangMemoizer};
-use unic_langid::LanguageIdentifier;
 
 struct Numbers(DecimalFormatter);
 

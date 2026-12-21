@@ -1,6 +1,8 @@
 //! Comparison-only recording. Real documents and interactive input are never logged.
-use super::*;
-use syna::headless::{Runner, Step};
+use {
+    super::*,
+    syna::headless::{Runner, Step},
+};
 
 pub fn compare(directory: &std::path::Path) -> Result<(), String> {
     let steps = syna::headless::parse(markdown_common::COMPARISON)?;

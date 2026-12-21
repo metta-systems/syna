@@ -1,10 +1,13 @@
 extern crate alloc;
-use core::time::Duration;
-use std::sync::mpsc;
-use syna_core::{Background, Entity, Layout, PaintStyle, Rect, Size, World};
-use syna_extract::{Extractor, VisualRole};
-use syna_render::{Event, Worker, cpu_frame};
-use syna_scene::{Error, Op, Scene, Transaction};
+
+use {
+    core::time::Duration,
+    std::sync::mpsc,
+    syna_core::{Background, Entity, Layout, PaintStyle, Rect, Size, World},
+    syna_extract::{Extractor, VisualRole},
+    syna_render::{Event, Worker, cpu_frame},
+    syna_scene::{Error, Op, Scene, Transaction},
+};
 
 fn region(x: f32, width: f32) -> Rect {
     Rect {
@@ -13,6 +16,7 @@ fn region(x: f32, width: f32) -> Rect {
         size: Size { width, height: 16. },
     }
 }
+
 fn fill(world: &mut World, entity: Entity, color: u32) {
     world
         .set(
@@ -25,6 +29,7 @@ fn fill(world: &mut World, entity: Entity, color: u32) {
         )
         .unwrap();
 }
+
 fn extract(
     world: &mut World,
     layout: &mut Layout,

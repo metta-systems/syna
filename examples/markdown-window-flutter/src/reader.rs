@@ -1,38 +1,52 @@
 #[path = "../../markdown-common/src/behavior.rs"]
 mod policy;
+
 use policy::behavior;
+
 mod application;
 #[cfg(feature = "headless")]
 #[path = "../../markdown-common/checks/commands.rs"]
 pub mod commands;
 mod find;
 mod screen;
-use screen::{DocumentTree, Screen};
-use syna_flutters::{Tree, Widget};
-use syna_text_field::MountedField;
+
+use {
+    screen::{DocumentTree, Screen},
+    syna_flutters::{Tree, Widget},
+    syna_text_field::MountedField,
+};
+
 #[cfg(feature = "headless")]
 mod headless;
 mod navigation;
 #[cfg(feature = "reload")]
 #[path = "../../markdown-common/checks/development.rs"]
 mod resources;
+
 #[cfg(test)]
 use accesskit::{Action, ActionData, NodeId, Role, TextPosition, TextSelection, TreeUpdate};
-use alloc::sync::Arc;
-use core::time::Duration;
-use syna::a11y::Request;
 #[cfg(test)]
 use syna::accesskit::{Bridge, Update};
 #[cfg(any(test, feature = "inspect"))]
 use syna::edit::Edit;
 #[cfg(test)]
 use syna::edit::Movement;
-use syna::edit::{Caret, Clipboard, Operation};
-use syna::{animation::Timing, extract::VisualRole, host::Presentation};
-use syna::{extract::Extractor, prelude::*, scene::Transaction};
 #[cfg(test)]
 use syna_markdown::Kind;
-use syna_markdown_view::MarkdownView;
+use {
+    alloc::sync::Arc,
+    core::time::Duration,
+    syna::{
+        a11y::Request,
+        animation::Timing,
+        edit::{Caret, Clipboard, Operation},
+        extract::{Extractor, VisualRole},
+        host::Presentation,
+        prelude::*,
+        scene::Transaction,
+    },
+    syna_markdown_view::MarkdownView,
+};
 
 const FOOTER: f32 = 64.;
 const STATUS_HEIGHT: f32 = 46.;
@@ -58,6 +72,7 @@ fn editor_message(gender: &str) -> syna::l10n::Message {
 
 #[path = "../../markdown-common/src/fonts.rs"]
 mod reader_fonts;
+
 #[cfg(any(test, feature = "live-inspector"))]
 pub(crate) use reader_fonts::fonts;
 
@@ -73,6 +88,7 @@ fn fill(ui: &mut Ui, entity: Entity, color: u32) {
         )
         .unwrap();
 }
+
 fn short_title(title: &str) -> String {
     let mut short = title.chars().take(23).collect::<String>();
     if short.len() < title.len() {
@@ -80,10 +96,12 @@ fn short_title(title: &str) -> String {
     }
     short
 }
+
 fn columns(side: f32) -> Grid {
     let tracks = [Track::Fixed(side), Track::Fraction(1.)];
     Grid::new(tracks, [Track::Fraction(1.)])
 }
+
 fn animate(ui: &mut Ui, entity: Entity) {
     let timing = Some(Timing::millis(240));
     ui.world
@@ -97,6 +115,7 @@ fn animate(ui: &mut Ui, entity: Entity) {
         )
         .unwrap();
 }
+
 use markdown_common::LANGUAGES;
 
 pub struct Reader {
@@ -113,20 +132,16 @@ pub struct Reader {
     root: Container,
     theme_button: Container,
     type_button: Container,
-
     sidebar: Container,
     button: Container,
     pub view: DocumentTree,
     toggle: Container,
-
     #[cfg(test)]
     status: Container,
     previous: Option<screen::Inputs>,
-
     find: Option<find::Find>,
 
     gender: String,
-
     language: usize,
     catalogs: [Option<Arc<syna::l10n::Catalog>>; LANGUAGES.len()],
 
@@ -147,6 +162,7 @@ pub struct Reader {
     #[cfg(test)]
     pub bridge: Bridge,
 }
+
 impl Reader {
     #[cfg(any(test, feature = "desktop"))]
     pub fn new(source: String) -> Self {
@@ -154,6 +170,7 @@ impl Reader {
             std::sync::LazyLock::new(|| if fastrand::bool() { "female" } else { "male" });
         Self::with_gender(source, &GENDER)
     }
+
     fn with_gender(source: String, gender: &str) -> Self {
         let mut ui = Ui::default();
         reader_fonts::install(&mut ui);
@@ -168,6 +185,7 @@ impl Reader {
                 ..Default::default()
             }),
         );
+
         let part = |key| Container(tree.entity(key).unwrap());
         let sidebar = part("outline");
         let status = part("status");
@@ -175,6 +193,7 @@ impl Reader {
         let type_button = part("type");
         let toggle = part("mode");
         let button = part("top");
+
         for (part, size) in [
             (theme_button, 15.),
             (type_button, 16.),
@@ -194,7 +213,9 @@ impl Reader {
             })
             .unwrap();
         animate(&mut ui, toggle.0);
+
         let view = DocumentTree { tree };
+
         let mut reader = Self {
             trace: None,
             #[cfg(feature = "inspect")]
@@ -239,6 +260,7 @@ impl Reader {
         reader.set_language(0);
         reader
     }
+
     pub fn switch_colors(&mut self) {
         let dark = !self.dark;
         if let Some(trace) = &mut self.trace {
@@ -256,6 +278,7 @@ impl Reader {
         };
         preset.apply(&mut self.ui.world).unwrap();
     }
+
     fn rtl(&self) -> bool {
         self.catalogs[self.language]
             .as_ref()
@@ -279,6 +302,7 @@ impl Reader {
     pub fn switch_language(&mut self) -> &'static str {
         self.set_language(behavior::next_language(self.language, LANGUAGES.len()) % LANGUAGES.len())
     }
+
     fn set_language(&mut self, language: usize) -> &'static str {
         if let Some(trace) = &mut self.trace {
             trace.push(format!("reader language => {}", LANGUAGES[language].0));
@@ -314,6 +338,7 @@ impl Reader {
             .unwrap();
         locale
     }
+
     pub fn switch_type(&mut self) {
         #[cfg(feature = "inspect")]
         {
@@ -325,6 +350,7 @@ impl Reader {
             .set_theme(Theme::SCALE, Some(if self.large { 1.25 } else { 1. }))
             .unwrap();
     }
+
     fn style_chrome(&mut self, colors: Colors) {
         fill(&mut self.ui, self.root.0, colors.surface);
         fill(&mut self.ui, self.sidebar.0, behavior::panel(colors.panel));
@@ -374,6 +400,7 @@ impl Reader {
                 .unwrap();
         }
     }
+
     pub fn edit(&mut self, operation: Operation) -> bool {
         #[cfg(feature = "inspect")]
         {
@@ -398,6 +425,7 @@ impl Reader {
         }
         outcome == syna::edit::Outcome::Changed
     }
+
     pub fn toggle(&mut self) {
         if let Some(trace) = &mut self.trace {
             trace.push(format!(
@@ -414,6 +442,7 @@ impl Reader {
         let editing = !self.view.editing();
         self.view.set_editing(&mut self.ui, editing);
     }
+
     pub fn activate(&mut self) {
         if self.find_focused() || self.view.reading_focused() {
             return;
@@ -438,9 +467,11 @@ impl Reader {
             self.external = Some(url.to_owned());
         }
     }
+
     fn document_left(&self) -> f32 {
         if self.rtl() { 0. } else { self.side }
     }
+
     pub fn drag(&mut self, point: [f32; 2], extend: bool) {
         if extend
             && let Some(field) = self.view.tree.component_mut::<MountedField>("find")
@@ -461,11 +492,13 @@ impl Reader {
         ];
         self.view.point(&mut self.ui, local, extend);
     }
+
     #[cfg(test)]
     pub fn focus_link(&mut self, reverse: bool) {
         self.view.focus(&mut self.ui);
         self.view.focus_link(&mut self.ui, reverse);
     }
+
     fn focus_heading(&mut self, index: usize) {
         if let Some(trace) = &mut self.trace {
             trace.push(format!("outline navigate({index}) => document"));
@@ -473,9 +506,11 @@ impl Reader {
         self.view.focus(&mut self.ui);
         self.view.focus_heading(index);
     }
+
     pub fn focus_visible_text(&mut self) {
         self.view.focus_visible_text();
     }
+
     pub fn scroll(&mut self, delta: f32) {
         self.view.scroll(delta);
         if let Some(trace) = &mut self.trace {
@@ -485,18 +520,23 @@ impl Reader {
             ));
         }
     }
+
     pub fn page(&mut self, delta: f32) {
         self.view.page(delta);
     }
+
     pub fn section(&mut self, forward: bool) {
         self.view.section(forward);
     }
+
     fn offset(&self) -> f64 {
         self.view.offset()
     }
+
     fn footer(&self) -> f32 {
         footer_height(self.size.width)
     }
+
     pub fn resize(&mut self, size: Size) {
         if self.size == size {
             return;
@@ -512,6 +552,7 @@ impl Reader {
             },
         );
     }
+
     fn rebuild_screen(&mut self, colors: Colors) {
         let active = self.view.active_heading();
         let count = if self.side > 0. {
@@ -554,6 +595,7 @@ impl Reader {
             .saturating_sub(count / 2)
             .min(self.view.heading_blocks().len().saturating_sub(count));
         let range = start..(start + count).min(self.view.heading_blocks().len());
+
         let inputs = screen::Inputs {
             size: self.size,
             words: self.view.word_count(),
@@ -567,6 +609,7 @@ impl Reader {
                 })
                 .collect(),
         };
+
         if self.previous.as_ref() != Some(&inputs) {
             let screen = Screen {
                 inputs: inputs.clone(),
@@ -586,6 +629,7 @@ impl Reader {
                 })
                 .collect();
         }
+
         for &(index, entity) in &self.outline {
             if self.ui.world.get::<Transitions>(entity).is_none() {
                 self.ui
@@ -635,6 +679,7 @@ impl Reader {
                 .unwrap();
         }
     }
+
     fn displayed(&self, entity: Entity) -> Option<Rect> {
         let id = self.extractor.id(entity, VisualRole::Group)?;
         if self.live {
@@ -643,6 +688,7 @@ impl Reader {
             self.extractor.scene().visible_bounds(id)
         }
     }
+
     fn hit(&self, entity: Entity, [x, y]: [f32; 2]) -> bool {
         self.displayed(entity).is_some_and(|rect| {
             x >= rect.x
@@ -651,6 +697,7 @@ impl Reader {
                 && y < rect.y + rect.size.height
         })
     }
+
     pub fn click(&mut self, point: [f32; 2]) -> bool {
         if let Some(field) = self.view.tree.component_mut::<MountedField>("find")
             && field.point(&mut self.ui, point, false, self.clipboard.as_mut())
@@ -679,6 +726,7 @@ impl Reader {
         }
         false
     }
+
     #[cfg(any(test, feature = "desktop"))]
     pub fn frame(&mut self) -> Option<Transaction> {
         self.frame_stats().0
@@ -688,6 +736,7 @@ impl Reader {
     fn frame_stats(&mut self) -> (Option<Transaction>, syna::core::FrameStats) {
         self.frame_at(Duration::ZERO, true)
     }
+
     pub fn frame_at(
         &mut self,
         now: Duration,
@@ -758,6 +807,7 @@ impl Reader {
         }
         (transaction, stats)
     }
+
     #[cfg(feature = "inspect")]
     pub fn inspection_subject(view: &MarkdownView, world: &World) -> syna::inspect::Subject {
         let byte = view.display_selection().1.byte;
@@ -775,6 +825,7 @@ impl Reader {
             bytes: view.source().len_bytes(),
         }
     }
+
     pub fn watch_controls(&mut self) {
         self.live = true;
         self.presentation.watch(
@@ -783,6 +834,7 @@ impl Reader {
                 .filter_map(|entity| self.extractor.id(entity, VisualRole::Group)),
         );
     }
+
     fn providers(
         &self,
         window: &syna::a11y::Window,
@@ -849,6 +901,7 @@ impl Reader {
             ),
         )
     }
+
     #[cfg(test)]
     pub fn accessibility(&mut self, scale: f64) -> Update {
         let (title, providers) = self.providers(&self.bridge.window);
@@ -895,16 +948,19 @@ impl Reader {
         self.accessibility(scale);
         self.bridge.snapshot()
     }
+
     #[cfg(test)]
     fn request(&mut self, id: NodeId, action: Action, data: Option<ActionData>) {
         if let Some(request) = self.bridge.request(&self.ui.world, id, action, data) {
             self.dispatch_access(request);
         }
     }
+
     #[cfg(test)]
     fn access(&mut self, id: NodeId, action: Action) {
         self.request(id, action, None)
     }
+
     #[cfg(test)]
     fn control(&mut self, name: &str) {
         let id = self
@@ -920,11 +976,13 @@ impl Reader {
 
 #[cfg(test)]
 include!("../../markdown-common/checks/reader.rs");
+
 #[cfg(test)]
 impl Reader {
     fn mode_label(&self) -> Entity {
         self.ui.world.children(self.toggle.0).next().unwrap()
     }
+
     fn count_label(&self) -> Entity {
         self.view.tree.entity("words").unwrap()
     }

@@ -1,11 +1,14 @@
-use super::*;
-use std::rc::Rc;
-use syna::world::{BindingError, Property, ReadContext};
-use syntax::{Diagnostic, Document, Expr, Node};
-use template::{Fields, Model, Resolver};
+use {
+    super::*,
+    std::rc::Rc,
+    syna::world::{BindingError, Property, ReadContext},
+    syntax::{Diagnostic, Document, Expr, Node},
+    template::{Fields, Model, Resolver},
+};
 
 #[derive(Clone, Copy)]
 struct Row(Signal<Rc<Fields>>);
+
 impl PartialEq for Row {
     fn eq(&self, other: &Self) -> bool {
         self.0.node::<()>() == other.0.node::<()>()
@@ -16,6 +19,7 @@ impl PartialEq for Row {
 /// The order signal changes only on structural edits.
 #[derive(Clone, Copy)]
 pub struct Collection(Signal<Rc<Vec<Row>>>);
+
 impl Collection {
     pub fn new(ui: &mut Ui, rows: Vec<Fields>) -> Self {
         let order = rows
@@ -24,15 +28,18 @@ impl Collection {
             .collect();
         Self(ui.world.signal(Rc::new(order)))
     }
+
     fn order(self, ui: &Ui) -> Result<Rc<Vec<Row>>, BindingError> {
         ui.world
             .signal_value(self.0)
             .cloned()
             .ok_or_else(|| BindingError::Missing(vec![self.0.node()]))
     }
+
     fn invalid(self) -> BindingError {
         BindingError::Invalid(vec![self.0.node()])
     }
+
     pub fn replace(self, ui: &mut Ui, rows: Vec<Fields>) -> Result<(), BindingError> {
         let old = self.order(ui)?;
         let order = rows
@@ -45,6 +52,7 @@ impl Collection {
         }
         Ok(())
     }
+
     pub fn edit(
         self,
         ui: &mut Ui,
@@ -57,6 +65,7 @@ impl Collection {
         edit(Rc::make_mut(&mut fields));
         ui.world.set_signal(row.0, fields)
     }
+
     pub fn insert(self, ui: &mut Ui, index: usize, fields: Fields) -> Result<(), BindingError> {
         let mut order = self.order(ui)?;
         if index > order.len() {
@@ -65,6 +74,7 @@ impl Collection {
         Rc::make_mut(&mut order).insert(index, Row(ui.world.signal(Rc::new(fields))));
         ui.world.set_signal(self.0, order)
     }
+
     pub fn remove_at(self, ui: &mut Ui, index: usize) -> Result<(), BindingError> {
         let mut order = self.order(ui)?;
         if index >= order.len() {
@@ -75,6 +85,7 @@ impl Collection {
         ui.world.remove_signal(row.0);
         Ok(())
     }
+
     pub fn move_row(self, ui: &mut Ui, from: usize, to: usize) -> Result<(), BindingError> {
         let mut order = self.order(ui)?;
         if from >= order.len() || to >= order.len() {
@@ -85,6 +96,7 @@ impl Collection {
         rows.insert(to, row);
         ui.world.set_signal(self.0, order)
     }
+
     pub fn remove(self, ui: &mut Ui) {
         if let Ok(order) = self.order(ui) {
             for row in order.iter() {
@@ -94,17 +106,20 @@ impl Collection {
         }
     }
 }
+
 impl<C> Registry<C> {
     pub fn observe_collection(&mut self, name: &str, fields: &[(&str, Type)], rows: Collection) {
         self.collection(name, fields);
         self.collections.insert(name.to_owned(), rows);
     }
 }
+
 pub trait Scalar: syna_contracts::PropertyType + Clone + 'static {
     fn expression(self) -> Expr;
 }
+
 macro_rules! scalar {
-    ($ty:ty,$variant:ident) => {
+    ($ty:ty, $variant:ident) => {
         impl Scalar for $ty {
             fn expression(self) -> Expr {
                 Expr::$variant(self)
@@ -112,13 +127,17 @@ macro_rules! scalar {
         }
     };
 }
+
 scalar!(String, Text);
 scalar!(bool, Bool);
 scalar!(f32, Number);
 scalar!(u64, Id);
+
 pub(super) type Reader = Rc<dyn Fn(&mut ReadContext) -> Result<Expr, BindingError>>;
+
 #[derive(Default)]
 pub struct Outputs(BTreeMap<&'static str, (Type, Reader)>);
+
 impl Outputs {
     pub fn signal<T: Scalar>(&mut self, port: Output<T>, source: Signal<T>) {
         self.0.insert(
@@ -129,6 +148,7 @@ impl Outputs {
             ),
         );
     }
+
     pub fn property<C: syna::world::Component, T: Scalar>(
         &mut self,
         port: Output<T>,
@@ -144,18 +164,23 @@ impl Outputs {
         );
     }
 }
+
 type Sources = BTreeMap<String, Reader>;
+
 #[derive(Clone)]
 pub(super) struct Port {
     pub(super) owner: Entity,
     read: Reader,
 }
+
 impl PartialEq for Port {
     fn eq(&self, other: &Self) -> bool {
         self.owner == other.owner
     }
 }
+
 pub(super) type Ports = BTreeMap<String, Port>;
+
 impl Outputs {
     pub(super) fn attach(
         self,
@@ -187,6 +212,7 @@ impl Outputs {
         Ok(())
     }
 }
+
 pub(super) fn references(expr: &Expr, visit: &mut impl FnMut(&str)) {
     match expr {
         Expr::Reference(name) => visit(name),
@@ -212,6 +238,7 @@ pub(super) fn references(expr: &Expr, visit: &mut impl FnMut(&str)) {
         _ => {}
     }
 }
+
 #[derive(Default, Debug, Clone, Copy)]
 pub struct FlushStats {
     /// World graph evaluations during the flush, including native bindings.
@@ -223,8 +250,10 @@ pub struct FlushStats {
     /// Live roots produced by keyed repetitions.
     pub mounted_rows: usize,
 }
+
 type Guards = Vec<(Signal<Expr>, bool)>;
 type Rows = Rc<Vec<Rc<Fields>>>;
+
 #[derive(Default)]
 pub(super) struct Program {
     // Only the signal handle reaches these custom components. Keep the payload
@@ -242,6 +271,7 @@ pub(super) struct Program {
     pub values: Fields,
     pub stats: FlushStats,
 }
+
 fn active(
     context: &mut ReadContext,
     guards: &[(Signal<Expr>, bool)],
@@ -253,11 +283,13 @@ fn active(
     }
     Ok(true)
 }
+
 impl Program {
     pub fn retry(&mut self) {
         self.observed.clear();
         self.changed.clear();
     }
+
     pub fn dispose(&mut self, ui: &mut Ui) {
         for (_, signal) in core::mem::take(&mut self.slices) {
             ui.world.remove_signal(signal)
@@ -269,6 +301,7 @@ impl Program {
             ui.world.remove_signal(signal)
         }
     }
+
     pub fn prepare<C>(
         registry: &Registry<C>,
         ui: &Ui,
@@ -328,6 +361,7 @@ impl Program {
                     .collect(),
             );
         }
+
         fn declare<C>(
             node: &Node,
             registry: &Registry<C>,
@@ -362,6 +396,7 @@ impl Program {
             .map_err(|message| program.error(message))?;
         Ok(program)
     }
+
     fn rows(&mut self, ui: &Ui) -> Result<bool, Diagnostic> {
         let mut changed = false;
         for (name, &source) in &self.slices {
@@ -397,10 +432,12 @@ impl Program {
         }
         Ok(changed)
     }
+
     pub fn error(&self, message: String) -> Diagnostic {
         let document = self.document.as_ref().unwrap();
         Diagnostic::new(&document.file, document.root.span.clone(), message)
     }
+
     pub fn reconnect(&self, ui: &mut Ui, mut mounted: Ports) -> Result<bool, Diagnostic> {
         let mut changed = false;
         for (name, &signal) in &self.ports {
@@ -414,9 +451,11 @@ impl Program {
         }
         Ok(changed)
     }
+
     pub fn port_count(&self) -> usize {
         self.ports.len()
     }
+
     pub fn connect<C>(&mut self, registry: &Registry<C>, ui: &mut Ui, mut mounted: Ports) {
         let mut sources = Sources::new();
         for (name, default) in &self.values {
@@ -557,8 +596,11 @@ impl Program {
             self.bindings.push((name.clone(), signal));
             bound = Some(signal);
             // Preserve direct bindings to native ECS fields.
-            if !matches!(&property.value,Expr::Reference(input) if !self.values.contains_key(input) && node.name!="let" && node.name!="if")
-            {
+            if !matches!(
+                &property.value,
+                Expr::Reference(input)
+                    if !self.values.contains_key(input) && node.name != "let" && node.name != "if"
+            ) {
                 property.value = Expr::Reference(name);
             }
         }
@@ -590,6 +632,7 @@ impl Program {
         }
         bound
     }
+
     pub fn refresh(&mut self, ui: &mut Ui) -> Result<bool, Diagnostic> {
         ui.world
             .commit()

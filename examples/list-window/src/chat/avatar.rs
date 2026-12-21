@@ -1,4 +1,5 @@
 use super::*;
+
 #[test]
 fn one_avatar_component_fits_flex_and_absolute_parents() {
     let mut ui = Ui::default();

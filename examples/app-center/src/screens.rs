@@ -1,37 +1,46 @@
-use crate::model::*;
-use std::rc::Rc;
-use syna::{
-    Align, Insets, Size,
-    core::Bitmap,
-    paint::{Brush, Point},
-    tr,
+use {
+    crate::model::*,
+    std::rc::Rc,
+    syna::{
+        Align, Insets, Size,
+        core::Bitmap,
+        paint::{Brush, Point},
+        tr,
+    },
+    syna_flutters::{
+        BuildContext, ConsumerWidget, CustomScrollView, EventContext, Expanded, Image, SliverGrid,
+        SliverList, SliverToBoxAdapter, Text, TextField, Widget, column, row,
+    },
+    syna_riverpod::{AsyncValue, ProviderRef},
+    syna_yaru::{Icons, action, navigation_tile, panel},
 };
-use syna_flutters::{
-    BuildContext, ConsumerWidget, CustomScrollView, EventContext, Expanded, Image, SliverGrid,
-    SliverList, SliverToBoxAdapter, Text, TextField, Widget, column, row,
-};
-use syna_riverpod::{AsyncValue, ProviderRef};
-use syna_yaru::{Icons, action, navigation_tile, panel};
 
 pub struct Art {
     pub icons: Icons,
     pub gallery: Vec<Bitmap>,
     pub colors: syna::Colors,
 }
+
 pub struct Store(pub Rc<Art>);
+
 const GAP: f32 = 14.;
+
 fn spacer() -> Expanded {
     Expanded::new(column![])
 }
+
 fn heading(title: impl Into<String>) -> Text {
     Text::new(title).size(20.)
 }
+
 fn small(label: impl Into<String>) -> Text {
     Text::new(label).size(14.).color(0x646464ff)
 }
+
 fn icon(art: &Art, name: &str, size: f32) -> Widget {
     Image::bitmap(art.icons.get(name)).sized(size, size)
 }
+
 fn section_name(context: &BuildContext, section: Section) -> String {
     use Section::*;
     context.translate(&match section {
@@ -44,12 +53,14 @@ fn section_name(context: &BuildContext, section: Section) -> String {
         About => tr!("About"),
     })
 }
+
 struct Dimensions {
     rail: f32,
     content: Size,
     inset: f32,
     compact: bool,
 }
+
 impl Dimensions {
     fn new(view: Size) -> Self {
         let compact = view.width < 800.;
@@ -67,6 +78,7 @@ impl Dimensions {
         }
     }
 }
+
 fn rail(
     context: &BuildContext,
     art: &Art,
@@ -96,6 +108,7 @@ fn rail(
         )
         .key(format!("tab-{section:?}"))
     };
+
     let title = if dimensions.compact {
         icon(art, "app-center", 28.)
     } else {
@@ -121,6 +134,7 @@ fn rail(
     .background(art.colors.surface)
     .fixed(dimensions.rail)
 }
+
 fn shell(art: &Art, dimensions: &Dimensions, rail: Widget, header: Widget, page: Widget) -> Widget {
     let inset = dimensions.inset;
     let body = column![
@@ -135,6 +149,7 @@ fn shell(art: &Art, dimensions: &Dimensions, rail: Widget, header: Widget, page:
     ];
     Widget::from(row![rail, Expanded::new(body)]).background(art.colors.panel)
 }
+
 impl ConsumerWidget for Store {
     fn build(&self, context: &BuildContext, reference: &ProviderRef) -> Widget {
         let dimensions = Dimensions::new(context.viewport);
@@ -209,6 +224,7 @@ impl ConsumerWidget for Store {
         )
     }
 }
+
 fn banner(context: &BuildContext, art: &Art, size: Size) -> Widget {
     let mut content = row![Expanded::new(
         column![
@@ -227,6 +243,7 @@ fn banner(context: &BuildContext, art: &Art, size: Size) -> Widget {
     .align(Align::Center)
     .gap(14.)
     .padding(Insets::all(if size.width < 500. { 18. } else { 44. }));
+
     if size.width >= 500. {
         for name in ["music-app", "games-app", "gallery-app"] {
             content = content.child(icon(art, name, 60.))
@@ -243,12 +260,14 @@ fn banner(context: &BuildContext, art: &Art, size: Size) -> Widget {
         0x00000000,
     )
 }
+
 fn open(context: &mut EventContext, entry: Entry, art: &Rc<Art>) {
     context.set(selected(), Some(entry.id));
     let art = art.clone();
     context.push(move || Widget::consumer(Details(entry.id, art.clone())));
     context.focus_after_build("back")
 }
+
 fn explore(
     context: &BuildContext,
     reference: &ProviderRef,
@@ -261,6 +280,7 @@ fn explore(
     let lanes = if size.width >= 670. { 2 } else { 1 };
     let width = (size.width + GAP) / lanes as f32 - GAP;
     let mut scroll = CustomScrollView::new(size).gap(GAP);
+
     if page == Section::Explore && term.is_empty() {
         let height = if size.width > 670. { 240. } else { 144. };
         scroll = scroll.sliver(SliverToBoxAdapter::new(
@@ -285,6 +305,7 @@ fn explore(
             filter_bar(context, reference, false, size.width),
         ));
     }
+
     if entries.is_empty() {
         let status = if !term.is_empty()
             && matches!(reference.read(search_request()), AsyncValue::Loading)
@@ -298,6 +319,7 @@ fn explore(
             Text::new(context.translate(&status)),
         ));
     }
+
     let art = art.clone();
     let good = context.translate(&tr!("Good"));
     let height = if width < 355. { 184. } else { 162. };
@@ -306,6 +328,7 @@ fn explore(
     let entries = Rc::new(entries);
     let keys = entries.clone();
     let title = context.translate(&tr!("Categories"));
+
     scroll = scroll.sliver(
         SliverGrid::builder(entries.len(), lanes, height + GAP, move |index| {
             let entry = entries[index];
@@ -339,6 +362,7 @@ fn explore(
         })
         .keyed(move |index| format!("open-{}", keys[index].id)),
     );
+
     if page == Section::Explore && term.is_empty() {
         let categories = [Section::Productivity, Section::Development, Section::Games]
             .map(|section| (section, section_name(context, section)));
@@ -357,11 +381,13 @@ fn explore(
         "results".into()
     })
 }
+
 fn change_filter(context: &mut EventContext, mutate: impl FnOnce(&mut Filters)) {
     let mut state = context.read(filters());
     mutate(&mut state);
     context.set(filters(), state);
 }
+
 fn filter_bar(context: &BuildContext, reference: &ProviderRef, manage: bool, width: f32) -> Widget {
     let filter = reference.watch(filters());
     let format = action(
@@ -370,12 +396,14 @@ fn filter_bar(context: &BuildContext, reference: &ProviderRef, manage: bool, wid
         |context| change_filter(context, |state| state.format = (state.format + 1) % 3),
     )
     .key("format");
+
     let sort = action(
         if filter.reverse { "Z → A" } else { "A → Z" }.into(),
         false,
         |context| change_filter(context, |state| state.reverse = !state.reverse),
     )
     .key("sort");
+
     let mut controls = row![format, sort].align(Align::Center).gap(8.);
     let title = if manage {
         let system = action(
@@ -395,6 +423,7 @@ fn filter_bar(context: &BuildContext, reference: &ProviderRef, manage: bool, wid
     } else {
         heading(context.translate(&tr!("Search results"))).into()
     };
+
     if width < 560. {
         column![title, controls].gap(6.).into()
     } else {
@@ -404,6 +433,7 @@ fn filter_bar(context: &BuildContext, reference: &ProviderRef, manage: bool, wid
             .into()
     }
 }
+
 fn job_action(
     context: &BuildContext,
     id: &'static str,
@@ -424,6 +454,7 @@ fn job_action(
         _ => action(label, true, callback),
     }
 }
+
 fn manage(
     context: &BuildContext,
     reference: &ProviderRef,
@@ -453,12 +484,14 @@ fn manage(
     } else {
         small(context.translate(&tr!("Update all"))).into()
     };
+
     let check = action(
         context.translate(&tr!("Check for updates")),
         false,
         |context| context.set(updates(), true),
     )
     .key("check");
+
     let updates_header = column![
         heading(context.translate(&if available {
             tr!("Updates available (1)")
@@ -475,6 +508,7 @@ fn manage(
         }))
     ]
     .gap(10.);
+
     let mut scroll = CustomScrollView::new(size)
         .gap(4.)
         .sliver(SliverToBoxAdapter::new(148., updates_header))
@@ -486,6 +520,7 @@ fn manage(
             if size.width < 560. { 100. } else { 58. },
             filter_bar(context, reference, true, size.width),
         ));
+
     let art = art.clone();
     if entries.is_empty() {
         scroll = scroll.sliver(SliverToBoxAdapter::new(
@@ -493,10 +528,12 @@ fn manage(
             small(context.translate(&tr!("No apps found"))),
         ))
     }
+
     let remove = context.translate(&tr!("Uninstall"));
     let labels = context.clone();
     let entries = Rc::new(entries);
     let keys = entries.clone();
+
     scroll = scroll.sliver(
         SliverList::builder(entries.len(), 68., move |index| {
             let entry = entries[index];
@@ -545,7 +582,9 @@ fn manage(
     );
     Widget::from(scroll).key("manage")
 }
+
 struct Details(&'static str, Rc<Art>);
+
 impl ConsumerWidget for Details {
     fn build(&self, context: &BuildContext, reference: &ProviderRef) -> Widget {
         let id = self.0;
@@ -588,6 +627,7 @@ impl ConsumerWidget for Details {
                 ]
                 .align(Align::Center)
                 .gap(20.);
+
                 let install = job_action(
                     context,
                     id,
@@ -615,6 +655,7 @@ impl ConsumerWidget for Details {
                         .key("channel"),
                     )
                 }
+
                 let metadata = column![
                     row![
                         Expanded::new(column![

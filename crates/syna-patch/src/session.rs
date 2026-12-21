@@ -1,36 +1,43 @@
-use crate::{Generation, Module, Scope, compiler, launch};
-use std::io::Write;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Instant,
+use {
+    crate::{Generation, Module, Scope, compiler, launch},
+    std::{
+        fs,
+        io::Write,
+        path::{Path, PathBuf},
+        sync::Arc,
+        time::Instant,
+    },
+    syna_messaging::{Handler, Looper},
+    syna_reload::{Changed, HotPatched, Outcome, Snapshot, Watch},
 };
-use syna_messaging::{Handler, Looper};
-use syna_reload::{Changed, HotPatched, Outcome, Snapshot, Watch};
 
 enum Candidate {
     Load(Arc<Generation>),
     Restart(PathBuf),
     Original,
 }
+
 struct Delivery {
     revision: u64,
     files: Vec<PathBuf>,
     result: Result<Candidate, String>,
     started: Instant,
 }
+
 #[derive(Default)]
 struct Next(Option<Delivery>);
+
 impl Handler<Changed<Delivery>> for Next {
     fn handle(&mut self, change: Changed<Delivery>, _: &mut ()) {
         self.0 = change.take();
     }
 }
+
 pub struct Update {
     pub event: HotPatched,
     pub restart: bool,
 }
+
 pub struct Session {
     _watch: Watch,
     inbox: Looper<Changed<Delivery>>,
@@ -39,6 +46,7 @@ pub struct Session {
     restored: bool,
     last: u64,
 }
+
 impl Session {
     pub fn start(
         module: Module,
@@ -92,12 +100,15 @@ impl Session {
             last: 0,
         })
     }
+
     pub fn pending(&self) -> bool {
         self.inbox.pending()
     }
+
     pub fn enter(&self) -> Scope {
         Scope::enter(self.current.clone())
     }
+
     pub fn restore(
         &mut self,
         restore: impl FnOnce(&[u8]) -> Result<(), String>,
@@ -111,11 +122,13 @@ impl Session {
         self.restored = true;
         Ok(true)
     }
+
     pub fn presented(&mut self) {
         if self.restored && fs::remove_file(self.directory.join("state.json")).is_ok() {
             self.restored = false;
         }
     }
+
     pub fn dispatch(&mut self, save: impl FnOnce() -> Result<Vec<u8>, String>) -> Option<Update> {
         let mut next = Next::default();
         self.inbox.dispatch(1, &mut next, &mut ());

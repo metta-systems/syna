@@ -1,6 +1,8 @@
-use crate::{LabelHandle, Ui};
-use syna_core::{Decorations, Label, Layout, Rect, TextStyle};
-use syna_edit::{Caret, Editor, Lines, Shaped};
+use {
+    crate::{LabelHandle, Ui},
+    syna_core::{Decorations, Label, Layout, Rect, TextStyle},
+    syna_edit::{Caret, Editor, Lines, Shaped},
+};
 
 /// Reusable presentation for a draft. Rebuild on editing or reflow, independent
 /// of the transient label entity that hosts it.
@@ -9,6 +11,7 @@ pub struct EditorView {
     pub caret: Rect,
     pub decorations: Decorations,
 }
+
 impl EditorView {
     pub fn new(layout: &mut Layout, editor: &Editor, size: f32, width: f32) -> Option<Self> {
         let single = editor.lines() == Lines::Single;

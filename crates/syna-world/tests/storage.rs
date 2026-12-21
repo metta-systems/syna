@@ -1,5 +1,7 @@
-use std::collections::{HashMap, HashSet};
-use syna_world::{Component, Storage, World};
+use {
+    std::collections::{HashMap, HashSet},
+    syna_world::{Component, Storage, World},
+};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 struct Value<const PAGE: usize>(u32);

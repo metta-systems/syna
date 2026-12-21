@@ -1,8 +1,10 @@
-use super::{Event, Frame, HeadlessApp, MemoryClipboard};
-use core::time::Duration;
-use syna_core::Size;
-use syna_host::{Application, Event as Input, Key, Modifiers, NamedKey, Scroll, Viewport, Window};
-use syna_input::{Button, PointerChange};
+use {
+    super::{Event, Frame, HeadlessApp, MemoryClipboard},
+    core::time::Duration,
+    syna_core::Size,
+    syna_host::{Application, Event as Input, Key, Modifiers, NamedKey, Scroll, Viewport, Window},
+    syna_input::{Button, PointerChange},
+};
 
 /// Script key names map to the same portable keys as native input.
 pub fn replay_key(name: &str) -> Result<(Key, Modifiers), String> {
@@ -59,6 +61,7 @@ pub struct Hosted<A: Application> {
     clipboard: MemoryClipboard,
     scale: f64,
 }
+
 impl<A: Application> Hosted<A> {
     pub fn new(app: A) -> Self {
         Self {
@@ -67,29 +70,36 @@ impl<A: Application> Hosted<A> {
             scale: 1.,
         }
     }
+
     fn deliver(&mut self, event: Input, at: Duration) {
         self.window.event(event, at, &mut self.clipboard);
     }
 }
+
 impl<A: Application> HeadlessApp for Hosted<A> {
     fn ui(&self) -> &syna_widgets::Ui {
         self.window.app.ui()
     }
+
     fn semantics(&self, window: &mut syna_a11y::Window) {
         self.window.app.semantics(window)
     }
+
     fn publish(&self, scene: &syna_scene::Scene) {
         if let Some(presentation) = self.window.app.presentation() {
             presentation.publish(scene);
             presentation.acknowledge();
         }
     }
+
     fn scale_changed(&mut self, scale: f32) {
         self.scale = scale.into();
     }
+
     fn presented(&mut self, epoch: u64, at: Duration) {
         self.deliver(Input::Presented(epoch), at);
     }
+
     fn input(&mut self, event: Event<'_>, at: Duration) -> Result<(), String> {
         match event {
             Event::Tap(position) => {
@@ -139,6 +149,7 @@ impl<A: Application> HeadlessApp for Hosted<A> {
         }
         Ok(())
     }
+
     fn frame(&mut self, size: Size, at: Duration) -> Frame<'_> {
         self.deliver(
             Input::Viewport(Viewport {

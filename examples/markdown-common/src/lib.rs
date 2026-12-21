@@ -32,6 +32,7 @@ pub struct Checkpoint {
     pub selection: (usize, usize),
     pub first_block: usize,
 }
+
 pub fn checkpoint(file: &str) -> Option<Checkpoint> {
     let (source, selection, first_block) = match file {
         "reader.png" => (SAMPLE, (0, 0), 0),
@@ -61,6 +62,7 @@ pub fn checkpoint(file: &str) -> Option<Checkpoint> {
         first_block,
     })
 }
+
 #[test]
 fn find_wraps_only_from_valid_source_positions() {
     let source = "🌿 x 🌿";

@@ -1,6 +1,8 @@
-use core::{hint::black_box, time::Duration};
-use std::time::Instant;
-use syna_core::{Label, Layout, Rect, Size, TextStyle, World};
+use {
+    core::{hint::black_box, time::Duration},
+    std::time::Instant,
+    syna_core::{Label, Layout, Rect, Size, TextStyle, World},
+};
 
 fn main() {
     let bounds = Rect {

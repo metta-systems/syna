@@ -1,5 +1,7 @@
 use syna::style::Style;
+
 const SOURCE: &str = include_str!("reader.syna");
+
 fn reader() -> Reader {
     let mut reader = Reader::with_gender(crate::SAMPLE.into(), "female");
     reader.resize(Size {
@@ -9,12 +11,14 @@ fn reader() -> Reader {
     reader.frame();
     reader
 }
+
 fn batch(dev: &Development<Reader>, revision: u64, markup: &str, style: &str) -> Snapshot {
     let mut snapshot = Snapshot::read(revision, dev.paths());
     snapshot.files[0].1 = Ok(markup.into());
     snapshot.files[1].1 = Ok(style.into());
     snapshot
 }
+
 fn latest(reader: &Reader) -> HotPatched {
     reader
         .ui
@@ -23,6 +27,7 @@ fn latest(reader: &Reader) -> HotPatched {
         .unwrap()
         .value
 }
+
 #[test]
 fn reparent_during_edit_preserves_draft_and_rejects_mixed_failures() {
     let mut reader = reader();
@@ -103,6 +108,7 @@ fn reparent_during_edit_preserves_draft_and_rejects_mixed_failures() {
     reader.edit(Command::Undo);
     assert_eq!(reader.view.source().to_string(), crate::SAMPLE);
 }
+
 #[test]
 fn protect_find_until_accepted() {
     let mut reader = reader();
@@ -128,6 +134,7 @@ fn protect_find_until_accepted() {
     assert!(!reader.ui.world.contains(old));
     assert!(reader.find_focused());
 }
+
 #[test]
 fn catalog_failure_recovery_and_stale_delivery() {
     let mut reader = reader();
@@ -161,7 +168,9 @@ fn catalog_failure_recovery_and_stale_delivery() {
 fn remove_cycles_release_bindings_routes_and_motion() {
     let mut reader = reader();
     let mut dev = development(&reader);
-    let extra=SOURCE.replace(r#"absolute key="controls" {"#,r#"absolute key="controls" {
+    let extra = SOURCE.replace(
+        r#"absolute key="controls" {"#,
+        r#"absolute key="controls" {
             toolbar-button key="extra" size=14 text=tr("Theme") opacity=0.5 animate.opacity=150 absolute.width=90 absolute.height=32 {
                 on click => toggle()
             }"#);
@@ -195,6 +204,7 @@ fn remove_cycles_release_bindings_routes_and_motion() {
         assert_eq!(*baseline.get_or_insert(counts), counts);
     }
 }
+
 #[test]
 fn restored_screen_matches_fresh_pixels() {
     let fresh = reader();

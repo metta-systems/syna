@@ -1,31 +1,40 @@
 //! Retained controls. The host owns extraction and presentation.
 extern crate alloc;
+
 pub mod accessibility;
 mod editor;
 pub mod list;
 mod localization;
-pub use editor::EditorView;
-pub use localization::Localization;
+
+pub use {editor::EditorView, localization::Localization};
+
 mod motion;
-use core::time::Duration;
-use motion::ButtonMotion;
-use syna_animation::Frame;
-use syna_core::Source;
-pub use syna_core::{Attached, LayoutAlgorithm, LayoutStyle};
-use syna_core::{
-    Background, Component, Entity, FrameStats, Label, Layout, Local, PaintStyle, Property,
-    PropertyRegistry, Rect, TextStyle, UpdateError, World, passes,
+
+use {
+    core::time::Duration,
+    motion::ButtonMotion,
+    syna_animation::Frame,
+    syna_core::{
+        Background, Component, Entity, FrameStats, Label, Layout, Local, PaintStyle, Property,
+        PropertyRegistry, Rect, Source, TextStyle, UpdateError, World, passes,
+    },
+    syna_input::{Dispatcher, Event, Interactive},
+    syna_style::{ButtonFeedback, Declarations, OpacityTiming, State, Style},
+    syna_theme::{Colors, Theme},
 };
-use syna_input::{Dispatcher, Event, Interactive};
-pub use syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify};
-use syna_style::{ButtonFeedback, Declarations, OpacityTiming, State, Style};
-use syna_theme::{Colors, Theme};
+pub use {
+    syna_core::{Attached, LayoutAlgorithm, LayoutStyle},
+    syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Container(pub Entity);
+
 pub use Container as Column;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LabelHandle(pub Entity);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Button(pub Entity);
 
@@ -35,6 +44,7 @@ pub enum Role {
     Label,
     Button,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Activate(Button),
@@ -50,7 +60,9 @@ pub struct Semantics {
     pub hovered: bool,
     pub action: Option<Action>,
 }
+
 impl Component for Semantics {}
+
 impl Semantics {
     fn new(role: Role) -> Self {
         Self {
@@ -73,11 +85,13 @@ pub struct Palette {
     pub disabled: u32,
     pub focus: u32,
 }
+
 impl Default for Palette {
     fn default() -> Self {
         Self::from(Colors::LIGHT)
     }
 }
+
 impl From<Colors> for Palette {
     fn from(colors: Colors) -> Self {
         Self {
@@ -89,21 +103,25 @@ impl From<Colors> for Palette {
         }
     }
 }
+
 #[derive(Default, Clone, Debug)]
 pub struct ButtonStyle {
     enabled: Local<bool>,
     palette: Local<Palette>,
 }
+
 impl Component for ButtonStyle {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
         registry.register(Self::ENABLED);
         registry.register(Self::PALETTE);
     }
 }
+
 impl ButtonStyle {
     pub const ENABLED: &'static Property<Self, bool> = &ENABLED;
     pub const PALETTE: &'static Property<Self, Palette> = &PALETTE;
 }
+
 static ENABLED: Property<ButtonStyle, bool> = Property {
     name: "enabled",
     read: |style| &style.enabled,
@@ -130,10 +148,12 @@ struct Content {
     face: Entity,
     label: Entity,
 }
+
 impl Component for Content {}
 
 #[derive(Debug)]
 struct ButtonPart(Entity);
+
 impl Component for ButtonPart {}
 
 #[derive(Default)]
@@ -150,16 +170,19 @@ pub struct Ui {
     screen_reader_override: Option<syna_a11y::ScreenReader>,
     pub reduced_motion: bool,
 }
+
 impl Ui {
     pub fn column(&mut self) -> Column {
         self.container(Flex::default())
     }
+
     pub fn row(&mut self) -> Container {
         self.container(Flex {
             axis: Axis::Row,
             ..Default::default()
         })
     }
+
     pub fn container(&mut self, algorithm: impl LayoutAlgorithm) -> Container {
         let entity = self.world.spawn();
         self.world
@@ -170,9 +193,11 @@ impl Ui {
             .unwrap();
         Column(entity)
     }
+
     pub fn semantics(&self, entity: Entity) -> Option<&Semantics> {
         self.world.get(entity)
     }
+
     pub fn input(&self) -> &Dispatcher {
         &self.input
     }
@@ -244,8 +269,16 @@ impl Ui {
                 || change.property == PaintStyle::OFFSET.id()
                 || change.property == TextStyle::COLOR.id()
                 || change.property == TextStyle::SIZE.id())
-                && matches!(change.previous,Some(Source::Local(owner)|Source::Reset{entity:owner,..}) if owner==change.entity)
-                && !matches!(change.current,Some(Source::Local(owner)|Source::Reset{entity:owner,..}) if owner==change.entity)
+                && matches!(
+                    change.previous,
+                    Some(Source::Local(owner) | Source::Reset { entity: owner, .. })
+                        if owner == change.entity
+                )
+                && !matches!(
+                    change.current,
+                    Some(Source::Local(owner) | Source::Reset { entity: owner, .. })
+                        if owner == change.entity
+                )
             {
                 if let Some(part) = self.world.get::<ButtonPart>(change.entity) {
                     self.dirty.push(part.0);
@@ -589,12 +622,14 @@ impl Ui {
         }
     }
 }
+
 impl Container {
     pub fn child(self, ui: &mut Ui, algorithm: impl LayoutAlgorithm) -> Container {
         let child = ui.container(algorithm);
         ui.world.attach(self.0, child.0).unwrap();
         child
     }
+
     pub fn row(self, ui: &mut Ui, gap: f32) -> Container {
         self.child(
             ui,
@@ -605,6 +640,7 @@ impl Container {
             },
         )
     }
+
     pub fn label(self, ui: &mut Ui, text: impl Into<String>) -> LabelHandle {
         let entity = ui.world.spawn();
         ui.world.attach(self.0, entity).unwrap();
@@ -614,6 +650,7 @@ impl Container {
             .unwrap();
         LabelHandle(entity)
     }
+
     pub fn button(self, ui: &mut Ui, text: impl Into<String>) -> Button {
         let entity = ui.world.spawn();
         let face = ui.world.spawn();
@@ -681,6 +718,7 @@ impl Container {
             .unwrap();
         Button(entity)
     }
+
     /// Compatibility path for equal-height rows in an explicit viewport.
     pub fn arrange(self, ui: &mut Ui, bounds: Rect, row_height: f32) {
         ui.layout.fixed_rows(self.0, bounds.size, row_height, 0.);

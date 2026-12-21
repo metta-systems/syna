@@ -1,8 +1,10 @@
-use core::time::Duration;
-use std::time::Instant;
-use syna_core::{Background, Layout, PaintStyle, Rect, Size, World};
-use syna_extract::Extractor;
-use syna_input::{Button, Dispatcher, Event, Input, Interactive, PointerChange};
+use {
+    core::time::Duration,
+    std::time::Instant,
+    syna_core::{Background, Layout, PaintStyle, Rect, Size, World},
+    syna_extract::Extractor,
+    syna_input::{Button, Dispatcher, Event, Input, Interactive, PointerChange},
+};
 
 fn main() {
     println!("controls,samples,stage,p50_ns,p95_ns,p99_ns");

@@ -1,7 +1,9 @@
-use super::*;
-use syna::{
-    commands::Status,
-    edit::{Command::Custom, Editor, Lines},
+use {
+    super::*,
+    syna::{
+        commands::Status,
+        edit::{Command::Custom, Editor, Lines},
+    },
 };
 
 fn start() -> Chat {
@@ -21,6 +23,7 @@ fn start() -> Chat {
     chat.frame(Duration::ZERO);
     chat
 }
+
 fn insert(chat: &mut Chat, text: &str) {
     edit_key(
         chat,
@@ -29,6 +32,7 @@ fn insert(chat: &mut Chat, text: &str) {
         Modifiers::default(),
     );
 }
+
 fn enter(chat: &mut Chat, modifiers: Modifiers) {
     edit_key(chat, &Key::Named(NamedKey::Enter), Some("\r"), modifiers);
 }

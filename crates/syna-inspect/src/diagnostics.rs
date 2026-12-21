@@ -1,7 +1,9 @@
-use crate::{Graph, Key, identity, node_name, origin, pass_names, rect};
-use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
-use syna_core::{Entity, Layout, LayoutEvent, Node, Rect, Source, World};
-use syna_world::TreeEdit;
+use {
+    crate::{Graph, Key, identity, node_name, origin, pass_names, rect},
+    alloc::collections::{BTreeMap, BTreeSet, VecDeque},
+    syna_core::{Entity, Layout, LayoutEvent, Node, Rect, Source, World},
+    syna_world::TreeEdit,
+};
 
 #[derive(Default, Debug)]
 pub struct Invalidation {

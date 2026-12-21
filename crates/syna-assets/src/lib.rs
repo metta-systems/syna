@@ -2,17 +2,22 @@
 //! Consumers and retained scenes share immutable bytes across replacements.
 #![no_std]
 extern crate alloc;
-use alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec};
-use syna_core::{Bitmap, Entity, Layout, PaintStyle, PropertyError, Signal, World};
-use syna_text::Text;
+
+use {
+    alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec},
+    syna_core::{Bitmap, Entity, Layout, PaintStyle, PropertyError, Signal, World},
+    syna_text::Text,
+};
 
 #[derive(Default)]
 pub struct Assets {
     images: BTreeMap<String, Image>,
     pub fonts: Fonts,
 }
+
 #[derive(Clone, Copy)]
 pub struct Image(Signal<(u64, Bitmap)>);
+
 impl Assets {
     /// Register the default once. Later mounts with the same name see the live version.
     pub fn image(&mut self, world: &mut World, name: &str, bitmap: Bitmap) -> Image {
@@ -25,18 +30,22 @@ impl Assets {
         })
     }
 }
+
 impl Image {
     pub fn revision(self, world: &World) -> u64 {
         world.signal_value(self.0).expect("image owner").0
     }
+
     pub fn bitmap(self, world: &World) -> &Bitmap {
         &world.signal_value(self.0).expect("image owner").1
     }
+
     pub fn bind(self, world: &mut World, entity: Entity) -> Result<(), PropertyError> {
         world.bind(entity, PaintStyle::BITMAP, move |context| {
             Ok(context.read(self.0)?.1)
         })
     }
+
     pub fn replace(self, world: &mut World, bitmap: Bitmap) -> Result<u64, &'static str> {
         if !(PaintStyle::BITMAP.validate)(&bitmap) {
             return Err("invalid bitmap");
@@ -55,22 +64,26 @@ impl Image {
 /// A slot in an ordered fallback stack. The scene uses the same slot across revisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Font(usize);
+
 #[derive(Default, Clone)]
 pub struct Fonts {
     faces: Vec<Face>,
     installed: Option<(u64, usize, f32)>,
 }
+
 #[derive(Clone)]
 struct Face {
     name: String,
     bytes: Arc<[u8]>,
     revision: u64,
 }
+
 pub struct PreparedFonts {
     stack: Fonts,
     budget: usize,
     text: Text,
 }
+
 impl Fonts {
     pub fn register(&mut self, name: &str, bytes: Arc<[u8]>) -> Font {
         if let Some(font) = self.get(name) {
@@ -85,15 +98,18 @@ impl Fonts {
         });
         font
     }
+
     pub fn get(&self, name: &str) -> Option<Font> {
         self.faces
             .iter()
             .position(|face| face.name == name)
             .map(Font)
     }
+
     pub fn revision(&self, font: Font) -> u64 {
         self.faces[font.0].revision
     }
+
     /// Stage the entire stack so invalid faces never reach live shaping or layout.
     pub fn prepare(
         &self,
@@ -111,6 +127,7 @@ impl Fonts {
             budget,
         })
     }
+
     pub fn install(
         &mut self,
         layout: &mut Layout,
@@ -176,10 +193,13 @@ fn duplicate_names_reuse_the_handle_and_invalid_replacements_preserve_bytes() {
 
 #[cfg(feature = "png")]
 extern crate std;
+
 #[cfg(feature = "png")]
 pub fn decode_png(bytes: &[u8]) -> Result<Bitmap, String> {
-    use alloc::string::ToString;
-    use png::{ColorType, Transformations};
+    use {
+        alloc::string::ToString,
+        png::{ColorType, Transformations},
+    };
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
     let mut reader = decoder.read_info().map_err(|error| error.to_string())?;

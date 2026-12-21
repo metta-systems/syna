@@ -1,6 +1,7 @@
 //! Send AppKit events only to this test's own windows. No global input permissions.
 #[cfg(not(target_os = "macos"))]
 fn main() {}
+
 #[cfg(target_os = "macos")]
 fn main() {
     test::run()
@@ -8,16 +9,18 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 mod test {
-    use core::time::Duration;
-    use host_demo::{Counter, Message};
-    use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSWindow};
-    use objc2_foundation::{MainThreadMarker, NSPoint, NSSize, NSString};
-    use std::sync::mpsc;
-    use syna::{
-        Ui,
-        extract::Extractor,
-        host::{Application, Event, Frame, HostContext},
-        messaging::{Handler, Messenger},
+    use {
+        core::time::Duration,
+        host_demo::{Counter, Message},
+        objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSWindow},
+        objc2_foundation::{MainThreadMarker, NSPoint, NSSize, NSString},
+        std::sync::mpsc,
+        syna::{
+            Ui,
+            extract::Extractor,
+            host::{Application, Event, Frame, HostContext},
+            messaging::{Handler, Messenger},
+        },
     };
 
     struct Probe {
@@ -26,29 +29,36 @@ mod test {
         reject_next: bool,
         rejected: bool,
     }
+
     impl Handler<Message, HostContext<'_>> for Probe {
         fn handle(&mut self, message: Message, host: &mut HostContext<'_>) {
             self.counter.handle(message, host);
             self.reject_next = !self.rejected;
         }
     }
+
     impl Application for Probe {
         type Message = Message;
+
         fn started(&mut self, address: Messenger<Message>, host: &mut HostContext<'_>) {
             self.counter.started(address, host);
         }
+
         fn ui(&self) -> &Ui {
             self.counter.ui()
         }
+
         fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
             self.counter.resources()
         }
+
         fn event(&mut self, event: Event, host: &mut HostContext<'_>) {
             if let Event::Presented(epoch) = event {
                 let _ = self.presented.send(epoch);
             }
             self.counter.event(event, host);
         }
+
         fn frame(&mut self, host: &mut HostContext<'_>) -> Frame {
             let mut frame = self.counter.frame(host);
             if self.reject_next
@@ -62,6 +72,7 @@ mod test {
             frame
         }
     }
+
     fn with_window(title: &str, action: impl FnOnce(&NSWindow) + Send) -> bool {
         let mut found = false;
         dispatch2::DispatchQueue::main().exec_sync(|| {
@@ -76,6 +87,7 @@ mod test {
         });
         found
     }
+
     fn wait_window(title: &str, visible: bool) {
         for _ in 0..100 {
             if with_window(title, |_| {}) == visible {
@@ -85,17 +97,29 @@ mod test {
         }
         panic!("Expected {title} visibility {visible}");
     }
+
     fn press(title: &str, code: u16, value: &str) {
         assert!(with_window(title, |window| {
             window.makeKeyWindow();
             let text = NSString::from_str(value);
             for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
-                let event=NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
-                kind,NSPoint::default(),NSEventModifierFlags::empty(),0.,window.windowNumber(),None,&text,&text,false,code).unwrap();
+                let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                    kind,
+                    NSPoint::default(),
+                    NSEventModifierFlags::empty(),
+                    0.,
+                    window.windowNumber(),
+                    None,
+                    &text,
+                    &text,
+                    false,
+                    code
+                ).unwrap();
                 window.sendEvent(&event);
             }
         }));
     }
+
     pub fn run() {
         let (presented, frames) = mpsc::channel();
         let app = Probe {

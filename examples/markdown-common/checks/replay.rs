@@ -1,6 +1,8 @@
-use crate::{SAMPLE, reader::Reader};
-use std::time::Instant;
-use syna::{Size, render::cpu_frame_scaled, scene::Scene, wgpu::Gpu};
+use {
+    crate::{SAMPLE, reader::Reader},
+    std::time::Instant,
+    syna::{Size, render::cpu_frame_scaled, scene::Scene, wgpu::Gpu},
+};
 
 pub fn run(use_gpu: bool, record: bool) {
     // Measure through the first UI transaction before warming the font cache.

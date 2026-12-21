@@ -1,5 +1,7 @@
-use core::time::Duration;
-use syna::{layout::Measurement, prelude::*};
+use {
+    core::time::Duration,
+    syna::{layout::Measurement, prelude::*},
+};
 
 fn bounds(width: f32) -> Rect {
     Rect {
@@ -13,15 +15,19 @@ fn bounds(width: f32) -> Rect {
 
 #[derive(Clone, Default, PartialEq)]
 struct Indent(f32);
+
 impl Placement for Indent {
     fn valid(&self) -> bool {
         self.0.is_finite() && self.0 >= 0.
     }
 }
+
 #[derive(PartialEq)]
 struct Steps;
+
 impl LayoutAlgorithm for Steps {
     type Item = Indent;
+
     fn arrange(
         &self,
         constraints: Constraints,
@@ -132,6 +138,7 @@ fn dormant_cell_survives_reparent_and_matches_fresh_geometry() {
     );
     assert_eq!(ui.layout.geometry(panel.0), fresh.layout.geometry(other.0));
 }
+
 #[test]
 fn spanning_grid_resolves_width_before_height_and_handles_overflow() {
     let mut grid = Grid::new(
@@ -174,6 +181,7 @@ fn spanning_grid_resolves_width_before_height_and_handles_overflow() {
         assert_eq!(metric.size.height, if expected < 80. { 50. } else { 30. });
     }
 }
+
 #[test]
 fn absolute_uses_local_edges_and_stack_clip() {
     let mut ui = Ui::default();

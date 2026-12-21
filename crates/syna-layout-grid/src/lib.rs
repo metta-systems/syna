@@ -1,6 +1,8 @@
 //! Explicit zero-based grid cells. Size columns before measuring wrapped row heights.
-use core::ops::Range;
-use syna_layout::{Constraints, Insets, LayoutAlgorithm, Measurement, Placement, Rect, Size};
+use {
+    core::ops::Range,
+    syna_layout::{Constraints, Insets, LayoutAlgorithm, Measurement, Placement, Rect, Size},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Track {
@@ -8,6 +10,7 @@ pub enum Track {
     Auto,
     Fraction(f32),
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Grid {
     pub columns: Vec<Track>,
@@ -15,6 +18,7 @@ pub struct Grid {
     pub gap: f32,
     pub padding: Insets,
 }
+
 impl Grid {
     pub fn new(columns: impl Into<Vec<Track>>, rows: impl Into<Vec<Track>>) -> Self {
         Self {
@@ -25,6 +29,7 @@ impl Grid {
         }
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GridPlacement {
     pub row: usize,
@@ -32,11 +37,13 @@ pub struct GridPlacement {
     pub row_span: usize,
     pub column_span: usize,
 }
+
 impl Default for GridPlacement {
     fn default() -> Self {
         Self::cell(0, 0)
     }
 }
+
 impl GridPlacement {
     pub const fn cell(row: usize, column: usize) -> Self {
         Self {
@@ -47,6 +54,7 @@ impl GridPlacement {
         }
     }
 }
+
 impl Placement for GridPlacement {
     fn valid(&self) -> bool {
         self.row_span > 0 && self.column_span > 0
@@ -57,6 +65,7 @@ struct Tracks {
     edges: Vec<f32>,
     gap: f32,
 }
+
 impl Tracks {
     fn interval(&self, range: Range<usize>) -> (f32, f32) {
         if range.is_empty() {
@@ -65,13 +74,16 @@ impl Tracks {
         let start = self.edges[range.start];
         (start, (self.edges[range.end] - self.gap - start).max(0.))
     }
+
     fn total(&self) -> f32 {
         self.edges.last().unwrap() - self.gap
     }
 }
+
 fn span(start: usize, length: usize, count: usize) -> Range<usize> {
     start.min(count)..start.saturating_add(length).min(count)
 }
+
 fn tracks(
     spec: &[Track],
     gap: f32,
@@ -132,12 +144,15 @@ fn tracks(
     }
     Tracks { edges, gap }
 }
+
 impl LayoutAlgorithm for Grid {
     const LOGICAL_HORIZONTAL: bool = true;
     type Item = GridPlacement;
+
     fn padding(&self) -> Insets {
         self.padding
     }
+
     fn valid(&self) -> bool {
         self.padding.valid()
             && self.gap.is_finite()
@@ -154,6 +169,7 @@ impl LayoutAlgorithm for Grid {
                     Track::Fraction(value) => value.is_finite() && *value > 0.,
                 })
     }
+
     fn arrange(
         &self,
         constraints: Constraints,

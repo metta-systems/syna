@@ -1,5 +1,7 @@
-use super::*;
-use syna::headless::{Event, Frame, HeadlessApp, MemoryClipboard};
+use {
+    super::*,
+    syna::headless::{Event, Frame, HeadlessApp, MemoryClipboard},
+};
 
 impl Chat {
     pub fn headless() -> Self {
@@ -14,10 +16,12 @@ impl HeadlessApp for Chat {
     fn ui(&self) -> &Ui {
         &self.ui
     }
+
     fn semantics(&self, window: &mut syna::a11y::Window) {
         let (title, providers) = self.providers();
         self.ui.accessibility(window, &title, providers);
     }
+
     fn input(&mut self, event: Event<'_>, at: Duration) -> Result<(), String> {
         match event {
             Event::Semantic(request) => self.dispatch_access(request),
@@ -49,6 +53,7 @@ impl HeadlessApp for Chat {
         }
         Ok(())
     }
+
     fn frame(&mut self, size: Size, at: Duration) -> Frame<'_> {
         self.resize(size);
         let transaction = self.frame(at);

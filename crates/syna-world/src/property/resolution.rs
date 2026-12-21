@@ -1,5 +1,4 @@
-use super::*;
-use core::any::Any;
+use {super::*, core::any::Any};
 
 pub(super) struct Field<C: 'static, T: 'static> {
     pub descriptor: &'static Property<C, T>,
@@ -189,6 +188,7 @@ impl<C: Component, T: Clone + 'static> Registered for Field<C, T> {
             affects: self.descriptor.affects,
         });
     }
+
     fn id(&self) -> PropertyId {
         self.descriptor.id()
     }

@@ -1,27 +1,33 @@
 //! One serialized application owner per surface. Adapters supply time and presentation.
 #![no_std]
 extern crate alloc;
+
 mod keys;
+
 pub use keys::editor_key;
+
 #[cfg(feature = "reload")]
 extern crate std;
+
 #[cfg(feature = "reload")]
 mod development;
-use alloc::string::String;
-use core::time::Duration;
+
 #[cfg(feature = "reload")]
 pub use development::Development;
-use syna_core::{Rect, Size};
-use syna_edit::Clipboard;
-use syna_extract::Extractor;
-pub use syna_input::Modifiers;
-use syna_input::PointerChange;
-use syna_messaging::{Handler, Looper, Messenger};
 #[cfg(feature = "reload")]
 pub use syna_reload as reload;
-pub use syna_scene::Presentation;
-use syna_scene::Transaction;
-use syna_widgets::Ui;
+use {
+    alloc::string::String,
+    core::time::Duration,
+    syna_core::{Rect, Size},
+    syna_edit::Clipboard,
+    syna_extract::Extractor,
+    syna_input::PointerChange,
+    syna_messaging::{Handler, Looper, Messenger},
+    syna_scene::Transaction,
+    syna_widgets::Ui,
+};
+pub use {syna_input::Modifiers, syna_scene::Presentation};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -29,6 +35,7 @@ pub enum Key {
     Named(NamedKey),
     Other,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NamedKey {
     Tab,
@@ -59,16 +66,19 @@ pub enum NamedKey {
     F11,
     F12,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Scroll {
     Lines([f32; 2]),
     Pixels([f32; 2]),
 }
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Viewport {
     pub size: Size,
     pub scale: f64,
 }
+
 #[derive(Debug)]
 pub enum Event {
     Viewport(Viewport),
@@ -105,16 +115,19 @@ pub struct Requests {
     deadline: Option<Duration>,
     close: bool,
 }
+
 pub struct HostContext<'a> {
     pub now: Duration,
     pub viewport: Viewport,
     pub clipboard: &'a mut dyn Clipboard,
     requests: &'a mut Requests,
 }
+
 impl HostContext<'_> {
     pub fn request_redraw(&mut self) {
         self.requests.redraw = true;
     }
+
     pub fn request_frame_at(&mut self, deadline: Duration) {
         self.requests.deadline = Some(
             self.requests
@@ -122,15 +135,19 @@ impl HostContext<'_> {
                 .map_or(deadline, |old| old.min(deadline)),
         );
     }
+
     pub fn set_title(&mut self, title: impl Into<String>) {
         self.requests.title = Some(title.into());
     }
+
     pub fn set_ime_area(&mut self, area: Option<Rect>) {
         self.requests.ime = Some(area);
     }
+
     pub fn request_size(&mut self, size: Size) {
         self.requests.size = Some(size);
     }
+
     pub fn close(&mut self) {
         self.requests.close = true;
     }
@@ -145,6 +162,7 @@ pub struct Frame {
 /// Owned by a single looper. Native input and queued messages are never reentrant.
 pub trait Application: for<'a> Handler<Self::Message, HostContext<'a>> {
     type Message: Send + 'static;
+
     #[cfg(feature = "reload")]
     fn development(&self) -> Option<Development<Self>>
     where
@@ -152,26 +170,33 @@ pub trait Application: for<'a> Handler<Self::Message, HostContext<'a>> {
     {
         None
     }
+
     fn started(&mut self, _address: Messenger<Self::Message>, _host: &mut HostContext<'_>) {}
     fn event(&mut self, event: Event, host: &mut HostContext<'_>);
     fn frame(&mut self, host: &mut HostContext<'_>) -> Frame;
     fn resources(&mut self) -> (&mut Ui, &mut Extractor);
+
     fn extractor(&mut self) -> &mut Extractor {
         self.resources().1
     }
+
     /// Optional watch set sampled only on successfully presented scenes.
     fn presentation(&self) -> Option<&Presentation> {
         None
     }
+
     /// Optional context for a captured frame. Called only while inspecting.
     #[cfg(feature = "inspect")]
     fn inspection(&self) -> (&'static str, syna_inspect::Subject) {
         ("update", Default::default())
     }
+
     fn ui(&self) -> &Ui;
+
     fn ui_mut(&mut self) -> &mut Ui {
         self.resources().0
     }
+
     fn semantics(&self, window: &mut syna_a11y::Window) {
         self.ui().accessibility(window, "Application", []);
     }
@@ -188,6 +213,7 @@ pub struct Window<A: Application> {
     recovery: bool,
     started: bool,
 }
+
 impl<A: Application> Window<A> {
     pub fn new(app: A, wake: impl Fn() + Send + Sync + 'static) -> Self {
         #[cfg(feature = "reload")]
@@ -215,18 +241,23 @@ impl<A: Application> Window<A> {
             started: false,
         }
     }
+
     pub fn messenger(&self) -> Messenger<A::Message> {
         self.looper.messenger()
     }
+
     pub fn closing(&self) -> bool {
         self.requests.close
     }
+
     pub fn visible(&self) -> bool {
         !self.hidden && self.viewport.size.width > 0. && self.viewport.size.height > 0.
     }
+
     pub fn deadline(&self) -> Option<Duration> {
         self.requests.deadline
     }
+
     pub fn pending(&self) -> bool {
         #[cfg(feature = "reload")]
         if self.development.as_ref().is_some_and(Development::pending) {
@@ -234,11 +265,13 @@ impl<A: Application> Window<A> {
         }
         self.looper.pending()
     }
+
     pub fn due(&self, now: Duration) -> bool {
         !self.closing()
             && self.visible()
             && (self.requests.redraw || self.deadline().is_some_and(|deadline| deadline <= now))
     }
+
     pub fn event(&mut self, event: Event, now: Duration, clipboard: &mut dyn Clipboard) {
         #[cfg(feature = "reload")]
         if let Some(dev) = &mut self.development
@@ -302,6 +335,7 @@ impl<A: Application> Window<A> {
             dev.restored_viewport(&mut self.app);
         }
     }
+
     pub fn dispatch(&mut self, now: Duration, clipboard: &mut dyn Clipboard) {
         #[cfg(feature = "reload")]
         if let Some(dev) = &mut self.development {
@@ -330,17 +364,21 @@ impl<A: Application> Window<A> {
             },
         );
     }
+
     /// A rejected delta invalidates subsequent deltas until a full snapshot is accepted.
     pub fn recover(&mut self) {
         self.recovery = true;
     }
+
     pub fn recovering(&self) -> bool {
         self.recovery
     }
+
     /// Wait for outstanding credit before replacing a broken delta chain.
     pub fn take_recovery(&mut self, queue_empty: bool) -> bool {
         queue_empty && self.visible() && core::mem::take(&mut self.recovery)
     }
+
     pub fn frame(&mut self, now: Duration, clipboard: &mut dyn Clipboard) -> Frame {
         if !self.visible() || self.closing() {
             return Frame::default();
@@ -368,10 +406,12 @@ impl<A: Application> Window<A> {
 /// Substitute for a host clipboard. Each app instance owns its contents.
 #[derive(Default)]
 pub struct MemoryClipboard(Option<String>);
+
 impl Clipboard for MemoryClipboard {
     fn read(&mut self) -> Option<String> {
         self.0.clone()
     }
+
     fn write(&mut self, text: &str) -> bool {
         self.0 = Some(text.into());
         true
@@ -380,8 +420,8 @@ impl Clipboard for MemoryClipboard {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use syna_messaging::SendError;
+    use {super::*, syna_messaging::SendError};
+
     #[derive(Default)]
     struct Client {
         ui: Ui,
@@ -390,29 +430,37 @@ mod tests {
         seen: usize,
         scale: f64,
     }
+
     struct Unavailable;
+
     impl Clipboard for Unavailable {
         fn read(&mut self) -> Option<String> {
             None
         }
+
         fn write(&mut self, _: &str) -> bool {
             false
         }
     }
+
     impl Handler<(), HostContext<'_>> for Client {
         fn handle(&mut self, _: (), host: &mut HostContext<'_>) {
             self.seen += 1;
             host.request_redraw();
         }
     }
+
     impl Application for Client {
         type Message = ();
+
         fn ui(&self) -> &Ui {
             &self.ui
         }
+
         fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
             (&mut self.ui, &mut self.extractor)
         }
+
         fn event(&mut self, event: Event, host: &mut HostContext<'_>) {
             if let Event::Focus(true) = event {
                 assert!(host.clipboard.read().is_none());
@@ -422,12 +470,14 @@ mod tests {
                 host.request_frame_at(Duration::from_millis(8));
             }
         }
+
         fn frame(&mut self, host: &mut HostContext<'_>) -> Frame {
             self.frames += 1;
             self.scale = host.viewport.scale;
             Frame::default()
         }
     }
+
     fn viewport(scale: f64) -> Event {
         Event::Viewport(Viewport {
             size: Size {
@@ -437,6 +487,7 @@ mod tests {
             scale,
         })
     }
+
     #[test]
     fn idle_deadline_scale_and_restore() {
         let mut window = Window::new(Client::default(), || {});
@@ -470,6 +521,7 @@ mod tests {
         );
         assert!(!window.visible());
     }
+
     #[test]
     fn independent_windows_bound_work_and_wait_for_credit() {
         let mut first = Window::new(Client::default(), || {});

@@ -37,6 +37,7 @@ pub struct Decorations {
     pub marks: Vec<(crate::Rect, u32)>,
     pub scroll: f32,
 }
+
 static DECORATIONS: Property<TextStyle, Decorations> = Property {
     name: "decorations",
     read: |style| &style.decorations,
@@ -68,6 +69,7 @@ static SINGLE_LINE: Property<TextStyle, bool> = Property {
     equal: PartialEq::eq,
     affects: passes::TEXT | passes::MEASURE,
 };
+
 impl TextStyle {
     pub const SPANS: &'static Property<Self, Vec<syna_text::StyledRange>> = &Property {
         name: "spans",
@@ -112,6 +114,7 @@ pub struct Tooltip(pub Local<String>);
 
 impl Component for Tooltip {
     const STORAGE: Storage = Storage::Paged { page_size: 256 };
+
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
         registry.register(Self::TEXT);
     }

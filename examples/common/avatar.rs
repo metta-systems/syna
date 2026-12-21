@@ -1,9 +1,11 @@
 //! An application component. Its caller owns placement and animation scheduling.
-use core::time::Duration;
-use syna::{
-    animation::{Easing, Frame, Timing, Transition},
-    edit::UnicodeSegmentation,
-    prelude::*,
+use {
+    core::time::Duration,
+    syna::{
+        animation::{Easing, Frame, Timing, Transition},
+        edit::UnicodeSegmentation,
+        prelude::*,
+    },
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -13,6 +15,7 @@ pub(super) struct Avatar {
     start: Duration,
     pause: Duration,
 }
+
 impl Avatar {
     pub fn mount(
         ui: &mut Ui,
@@ -43,6 +46,7 @@ impl Avatar {
         avatar.set_name(ui, name, start);
         avatar
     }
+
     pub fn set_colors(&self, ui: &mut Ui, background: u32, foreground: u32) {
         ui.world
             .set_style(
@@ -58,6 +62,7 @@ impl Avatar {
             .set_style(self.label.0, TextStyle::COLOR, foreground)
             .unwrap();
     }
+
     pub fn set_name(&mut self, ui: &mut Ui, name: &str, now: Duration) {
         let initial = name.graphemes(true).next().unwrap_or("");
         if ui.world.resolve(self.label.0, Label::TEXT).unwrap().value != initial {
@@ -67,9 +72,11 @@ impl Avatar {
             self.restart(now);
         }
     }
+
     pub fn restart(&mut self, now: Duration) {
         self.start = now;
     }
+
     pub fn update(self, ui: &mut Ui, frame: &mut Frame) {
         let progress = progress(frame, self.start, self.pause);
         // Two arcs with a smaller second hop.

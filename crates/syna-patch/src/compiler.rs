@@ -1,7 +1,9 @@
-use super::{Entry, Generation, Module, contract};
-use quote::quote;
-use std::{fs, path::Path, process::Command, sync::Arc};
-use syn::{Expr, FnArg, Item, Stmt};
+use {
+    super::{Entry, Generation, Module, contract},
+    quote::quote,
+    std::{fs, path::Path, process::Command, sync::Arc},
+    syn::{Expr, FnArg, Item, Stmt},
+};
 
 // Only arithmetic on the supplied values can run in a retireable generation.
 // Calls, macros, nested items and other code may retain callbacks or start threads.
@@ -31,8 +33,12 @@ fn scalar_expression(expression: &Expr) -> bool {
         _ => false,
     }
 }
+
 fn scalar_block(block: &syn::Block) -> bool {
-    matches!(block.stmts.as_slice(),[Stmt::Expr(expression,None)] if scalar_expression(expression))
+    matches!(
+        block.stmts.as_slice(),
+        [Stmt::Expr(expression, None)] if scalar_expression(expression)
+    )
 }
 
 /// None means the source no longer has the compiled interface. Let Cargo decide
@@ -81,19 +87,23 @@ pub(crate) fn compile(
                 let ty = &input.ty;
                 quote!(#word as #ty)
             });
-        quote!(#index=>#name::#ident(#(#args),*) as u64,)
+        quote!(#index => #name::#ident(#(#args),*) as u64,)
     });
     let bridge = quote! {
         #[repr(C)]
-        pub struct Reply {value:u64,ok:u32}
+        pub struct Reply {
+            value: u64,
+            ok: u32
+        }
+
         #[unsafe(no_mangle)]
-        pub extern "C" fn syna_entry_v1(index:u32,first:u64,second:u64)->Reply{
-            match std::panic::catch_unwind(||match index as usize{
+        pub extern "C" fn syna_entry_v1(index: u32, first: u64, second: u64) -> Reply {
+            match std::panic::catch_unwind(|| match index as usize {
                 #(#arms)*
-                _=>unreachable!()
-            }){
-                Ok(value)=>Reply{value,ok:1},
-                Err(_)=>Reply{value:0,ok:0},
+                _ => unreachable!()
+            }) {
+                Ok(value) => Reply { value, ok: 1 },
+                Err(_) => Reply { value: 0, ok: 0 },
             }
         }
     };

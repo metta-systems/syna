@@ -1,5 +1,4 @@
-use std::time::Instant;
-use syna_reactive::Graph;
+use {std::time::Instant, syna_reactive::Graph};
 
 fn main() {
     println!("bindings,workload,iteration,nodes,edges,evaluations,downstream_visits,elapsed_us");

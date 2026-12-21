@@ -1,6 +1,9 @@
-use core::time::Duration;
-use syna_core::{Attached, Label, Layout, LayoutStyle, Rect, Size, World};
-use syna_layout_flex::{Axis, Flex, FlexItem};
+use {
+    core::time::Duration,
+    syna_core::{Attached, Label, Layout, LayoutStyle, Rect, Size, World},
+    syna_layout_flex::{Axis, Flex, FlexItem},
+};
+
 #[test]
 fn flex_respects_fixed_boundaries_but_item_edits_reach_parent() {
     let mut world = World::new();

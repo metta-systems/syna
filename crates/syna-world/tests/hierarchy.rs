@@ -1,5 +1,7 @@
-use std::collections::HashMap;
-use syna_world::{Entity, World};
+use {
+    std::collections::HashMap,
+    syna_world::{Entity, World},
+};
 
 /// Independent model for checking the linked forest. Recompute every range
 /// from ordered child lists after each batch, without caching positions.

@@ -12,6 +12,7 @@ struct State {
     large: bool,
     language: usize,
 }
+
 pub(super) fn save(reader: &Reader) -> Result<Vec<u8>, String> {
     let (anchor, focus) = reader.view.selection();
     serde_json::to_vec(&State {
@@ -27,6 +28,7 @@ pub(super) fn save(reader: &Reader) -> Result<Vec<u8>, String> {
     })
     .map_err(|error| error.to_string())
 }
+
 pub(super) fn restore(reader: &mut Reader, data: &[u8]) -> Result<(), String> {
     let state: State = serde_json::from_slice(data).map_err(|error| error.to_string())?;
     if state.version != 1
@@ -58,6 +60,7 @@ pub(super) fn restore(reader: &mut Reader, data: &[u8]) -> Result<(), String> {
     reader.scroll((state.offset - reader.offset()) as f32);
     Ok(())
 }
+
 #[test]
 fn restores_unicode_draft_and_selection() {
     let mut reader = Reader::new("שלום draft".into());

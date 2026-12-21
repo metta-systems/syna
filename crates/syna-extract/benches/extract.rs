@@ -1,7 +1,9 @@
-use core::time::Duration;
-use std::time::Instant;
-use syna_core::{Background, Layout, PaintStyle, Rect, Size, World};
-use syna_extract::Extractor;
+use {
+    core::time::Duration,
+    std::time::Instant,
+    syna_core::{Background, Layout, PaintStyle, Rect, Size, World},
+    syna_extract::Extractor,
+};
 
 fn main() {
     let bounds = Rect {

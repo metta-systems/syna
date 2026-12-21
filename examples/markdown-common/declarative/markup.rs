@@ -1,15 +1,20 @@
-use super::*;
-use syna_declarative::{
-    Collection, Component, ComponentContract, Descriptor, Input, Instance, Properties, Registry,
-    Screen, Type, Value, syntax::Document, template::message,
+use {
+    super::*,
+    syna_declarative::{
+        Collection, Component, ComponentContract, Descriptor, Input, Instance, Properties,
+        Registry, Screen, Type, Value, syntax::Document, template::message,
+    },
+    syna_text_field::TextField,
 };
-use syna_text_field::TextField;
+
 #[cfg(feature = "generated")]
 #[allow(dead_code)]
 mod bindings {
     use super::*;
+
     include!(concat!(env!("OUT_DIR"), "/exports.rs"));
 }
+
 #[cfg(feature = "generated")]
 use bindings::ScreenExports;
 use syna_declarative::syntax::{Diagnostic, Node};
@@ -19,6 +24,7 @@ pub(super) struct ToolbarButton {
     caption: Entity,
     text: Option<Expr>,
 }
+
 impl ComponentContract for ToolbarButton {
     fn describe() -> Descriptor {
         Descriptor::new("toolbar-button")
@@ -27,6 +33,7 @@ impl ComponentContract for ToolbarButton {
             .event::<()>("click")
     }
 }
+
 impl Component for ToolbarButton {
     fn mount(ui: &mut Ui, parent: Container, _: &Properties) -> Self {
         let part = parent.child(
@@ -48,10 +55,12 @@ impl Component for ToolbarButton {
         }
     }
 }
+
 impl Instance for ToolbarButton {
     fn root(&self) -> Entity {
         self.root
     }
+
     fn update(&mut self, ui: &mut Ui, properties: &Properties, _: &mut syna::animation::Frame) {
         let Value::Number(size) = properties["size"] else {
             unreachable!()
@@ -72,6 +81,7 @@ impl Instance for ToolbarButton {
 }
 
 struct HeadingButton(Entity);
+
 impl ComponentContract for HeadingButton {
     fn describe() -> Descriptor {
         Descriptor::new("heading-button")
@@ -79,6 +89,7 @@ impl ComponentContract for HeadingButton {
             .event::<()>("click")
     }
 }
+
 impl Component for HeadingButton {
     fn mount(ui: &mut Ui, parent: Container, properties: &Properties) -> Self {
         let Value::Text(title) = &properties["text"] else {
@@ -93,10 +104,12 @@ impl Component for HeadingButton {
         Self(entity)
     }
 }
+
 impl Instance for HeadingButton {
     fn root(&self) -> Entity {
         self.0
     }
+
     fn update(&mut self, ui: &mut Ui, properties: &Properties, _: &mut syna::animation::Frame) {
         let Value::Text(title) = &properties["text"] else {
             unreachable!()
@@ -106,6 +119,7 @@ impl Instance for HeadingButton {
         }
     }
 }
+
 #[cfg(not(any(feature = "runtime", feature = "generated")))]
 compile_error!("enable runtime or generated");
 
@@ -162,6 +176,7 @@ fn install(
     validate(document).inspect_err(|error| screen.report(ui, error))?;
     screen.reconcile(ui, document)
 }
+
 pub(super) fn validate(document: &Document) -> Result<(), Diagnostic> {
     fn collect<'a>(node: &'a Node, conditional: bool, keys: &mut Vec<(&'a str, &'a str, bool)>) {
         let conditional = conditional || matches!(node.name.as_str(), "if" | "else" | "for");
@@ -209,6 +224,7 @@ pub(crate) struct Markup {
     pub missed: Signal<bool>,
     pub visible: Collection,
 }
+
 impl Markup {
     pub fn new(ui: &mut Ui, root: Container, source: String, gender: &str) -> Self {
         let width = ui.world.signal(0.);
@@ -261,6 +277,7 @@ impl Markup {
             visible,
         }
     }
+
     fn document_handle(&self) -> syna_declarative::Handle<MarkdownView> {
         #[cfg(feature = "generated")]
         return self.screen.document_markdown_view().unwrap();
@@ -269,6 +286,7 @@ impl Markup {
             .typed_export::<MarkdownView>("document", "markdown-view")
             .unwrap()
     }
+
     fn button(&self, key: &str) -> &ToolbarButton {
         self.screen
             .instance(
@@ -278,6 +296,7 @@ impl Markup {
             )
             .unwrap()
     }
+
     pub fn caption(&self, owner: Entity) -> Entity {
         ["theme", "type", "mode", "top"]
             .into_iter()
@@ -286,28 +305,35 @@ impl Markup {
             .unwrap()
             .caption
     }
+
     pub fn control(&self, key: &str) -> Container {
         Container(self.button(key).root)
     }
+
     pub fn field(&self) -> Option<&syna_text_field::MountedField> {
         self.screen
             .field_ref(self.screen.export::<TextField>("find").ok()?.entity)
     }
 }
+
 impl core::ops::Deref for Markup {
     type Target = MarkdownView;
+
     fn deref(&self) -> &MarkdownView {
         self.screen.instance(self.document_handle()).unwrap()
     }
 }
+
 impl core::ops::DerefMut for Markup {
     fn deref_mut(&mut self) -> &mut MarkdownView {
         self.screen.instance_mut(self.document_handle()).unwrap()
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     #[ignore = "release reader startup comparison"]
     fn phase36_startup() {
@@ -335,6 +361,7 @@ mod tests {
             loads[15], loads[29], frames[15], frames[29]
         );
     }
+
     #[cfg(feature = "reload")]
     #[test]
     fn recovery_screen_can_return_to_the_reader() {
@@ -351,6 +378,7 @@ mod tests {
             assert_eq!(reader.view.root(), entity);
         }
     }
+
     #[test]
     fn layout_boundaries_preserve_the_editor_and_composition() {
         let mut reader = Reader::with_gender(crate::SAMPLE.into(), "female");
@@ -381,6 +409,7 @@ mod tests {
             assert!(reader.view.composing());
         }
     }
+
     #[test]
     fn reordered_headings_keep_routes_and_removed_find_loses_focus() {
         use syna::host::{Key, Modifiers, NamedKey};
@@ -436,8 +465,10 @@ mod tests {
         assert_ne!(reader.ui.input().focus(), Some(field));
         assert!(reader.view.field().is_none());
     }
+
     #[cfg(feature = "runtime")]
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/markup_tests.rs"));
+
     #[cfg(all(feature = "runtime", feature = "generated"))]
     #[test]
     fn generated_and_parsed_descriptions_match() {

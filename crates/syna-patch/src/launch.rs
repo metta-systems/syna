@@ -1,9 +1,11 @@
 //! Cargo builds run outside the UI thread. The supervisor owns the handoff directory.
-use serde_json::Value;
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-    process::Command,
+use {
+    serde_json::Value,
+    std::{
+        fs, io,
+        path::{Path, PathBuf},
+        process::Command,
+    },
 };
 
 pub fn build(package: &str) -> Result<PathBuf, String> {

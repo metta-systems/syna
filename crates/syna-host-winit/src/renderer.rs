@@ -1,12 +1,14 @@
-use super::{Wake, Window};
 #[cfg(feature = "live-inspector")]
 use core::sync::atomic::{AtomicBool, Ordering};
-use core::time::Duration;
-use std::sync::{Arc, Mutex};
-use syna_host::Application;
-use syna_render::{AnimationCommands, Event, OfferError, Worker};
-use syna_wgpu::{Gpu, WindowAllocation};
-use winit::{event_loop::EventLoopProxy, window::Window as Native};
+use {
+    super::{Wake, Window},
+    core::time::Duration,
+    std::sync::{Arc, Mutex},
+    syna_host::Application,
+    syna_render::{AnimationCommands, Event, OfferError, Worker},
+    syna_wgpu::{Gpu, WindowAllocation},
+    winit::{event_loop::EventLoopProxy, window::Window as Native},
+};
 
 struct Surface {
     allocation: WindowAllocation,
@@ -21,6 +23,7 @@ pub(super) struct Renderer {
     #[cfg(feature = "live-inspector")]
     pub inspecting: Arc<AtomicBool>,
 }
+
 impl Renderer {
     pub fn new(
         window: Arc<Native>,
@@ -89,6 +92,7 @@ impl Renderer {
             inspecting,
         })
     }
+
     pub fn resize(&self, size: (u32, u32), scale: f32) {
         if size.0 > 0 && size.1 > 0 {
             let mut surface = self.surface.lock().unwrap();
@@ -96,10 +100,12 @@ impl Renderer {
             surface.scale = scale;
         }
     }
+
     pub fn resize_deadline(&self) -> Option<Duration> {
         let surface = self.surface.lock().unwrap();
         surface.allocation.deadline().or(surface.retry)
     }
+
     pub fn settle_resize(&mut self, now: Duration) {
         let mut surface = self.surface.lock().unwrap();
         if surface.allocation.settle(now) || surface.retry.is_some_and(|deadline| deadline <= now) {
@@ -108,6 +114,7 @@ impl Renderer {
             self.worker.request_redraw();
         }
     }
+
     pub fn poll<A: Application>(&mut self, window: &mut Window<A>) -> Result<(), String> {
         while let Some(event) = self.worker.poll() {
             match event {
@@ -124,6 +131,7 @@ impl Renderer {
         }
         Ok(())
     }
+
     pub fn submit<A: Application>(
         &mut self,
         window: &mut Window<A>,

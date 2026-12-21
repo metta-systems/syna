@@ -1,9 +1,12 @@
-use core::hint::black_box;
-use std::time::Instant;
-use syna_world::{Component, World};
+use {
+    core::hint::black_box,
+    std::time::Instant,
+    syna_world::{Component, World},
+};
 
 #[derive(Debug)]
 struct Value(usize);
+
 impl Component for Value {}
 
 fn median_ns(repetitions: usize, mut run: impl FnMut()) -> f64 {

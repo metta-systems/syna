@@ -2,15 +2,18 @@
 #[path = "../../../common/heap.rs"]
 mod heap;
 mod painted;
-use core::{hint::black_box, time::Duration};
-use std::time::Instant;
-use syna::{
-    extract::Extractor,
-    input::{Dispatcher, Interactive},
-    prelude::*,
-    render::cpu_frame,
-    scene::Scene,
-    text::Text,
+
+use {
+    core::{hint::black_box, time::Duration},
+    std::time::Instant,
+    syna::{
+        extract::Extractor,
+        input::{Dispatcher, Interactive},
+        prelude::*,
+        render::cpu_frame,
+        scene::Scene,
+        text::Text,
+    },
 };
 
 fn report<const N: usize>(case: &str, count: usize, names: [&str; N], rows: &mut [[usize; N]]) {
@@ -387,10 +390,12 @@ fn widgets(samples: u32, gpu: bool) {
 }
 
 fn stall(samples: u32) {
-    use std::sync::mpsc;
-    use syna::{
-        render::{Event, OfferError, Worker},
-        scene::Op,
+    use {
+        std::sync::mpsc,
+        syna::{
+            render::{Event, OfferError, Worker},
+            scene::Op,
+        },
     };
     let mut trace = Trace::new(1000);
     trace.frame("idle", 0);

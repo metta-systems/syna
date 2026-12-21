@@ -5,6 +5,7 @@ use syna_layout::{Constraints, Insets, LayoutAlgorithm, Measurement, Placement, 
 pub struct Absolute {
     pub padding: Insets,
 }
+
 /// Distances from content edges. Opposite edges stretch a child to fill the gap.
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct AbsolutePlacement {
@@ -15,6 +16,7 @@ pub struct AbsolutePlacement {
     pub width: Option<f32>,
     pub height: Option<f32>,
 }
+
 impl Placement for AbsolutePlacement {
     fn valid(&self) -> bool {
         [self.left, self.right, self.top, self.bottom]
@@ -27,6 +29,7 @@ impl Placement for AbsolutePlacement {
                 .all(|length| length.is_finite() && length >= 0.)
     }
 }
+
 fn length(span: f32, start: Option<f32>, end: Option<f32>, size: Option<f32>) -> Option<f32> {
     if let (Some(start), Some(end)) = (start, end) {
         Some((span - start - end).max(0.))
@@ -34,11 +37,14 @@ fn length(span: f32, start: Option<f32>, end: Option<f32>, size: Option<f32>) ->
         size
     }
 }
+
 impl LayoutAlgorithm for Absolute {
     type Item = AbsolutePlacement;
+
     fn padding(&self) -> Insets {
         self.padding
     }
+
     fn arrange(
         &self,
         constraints: Constraints,

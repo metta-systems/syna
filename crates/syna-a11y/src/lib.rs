@@ -1,11 +1,15 @@
 //! Portable accessibility. A provider owns local keys, a window owns their lifetimes.
 #![no_std]
 extern crate alloc;
+
 mod lazy;
-use alloc::{boxed::Box, collections::BTreeMap, string::String, vec::Vec};
+
 pub use lazy::{LazyLines, LazyProvider, Materialization};
-use syna_core::{Entity, Rect, World};
-use syna_edit::{Caret, Edit, UnicodeSegmentation};
+use {
+    alloc::{boxed::Box, collections::BTreeMap, string::String, vec::Vec},
+    syna_core::{Entity, Rect, World},
+    syna_edit::{Caret, Edit, UnicodeSegmentation},
+};
 
 /// Screen reader status is independent of whether a client requested the tree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,6 +34,7 @@ pub struct AccessibilityPreferences {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NodeId(pub u128);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Window,
@@ -54,6 +59,7 @@ pub enum Role {
     ColumnHeader,
     Cell,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Focus,
@@ -66,21 +72,25 @@ pub enum Action {
     SetTextSelection,
     ReplaceSelectedText,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TextPosition {
     pub node: NodeId,
     pub character_index: usize,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TextSelection {
     pub anchor: TextPosition,
     pub focus: TextPosition,
 }
+
 #[derive(Debug)]
 pub enum ActionData {
     Value(Box<str>),
     SetTextSelection(TextSelection),
 }
+
 #[derive(Debug)]
 pub struct Request {
     pub owner: Entity,
@@ -139,6 +149,7 @@ pub struct Node {
     pub item_name: Option<String>,
     pub scroll: Option<(f64, f64)>,
 }
+
 impl Node {
     pub fn new(role: Role) -> Self {
         Self {
@@ -168,6 +179,7 @@ impl Node {
             scroll: None,
         }
     }
+
     /// Text of either a conventional control or a compact text provider.
     pub fn text_value(&self) -> Option<&str> {
         self.lines
@@ -175,27 +187,34 @@ impl Node {
             .map(|lines| lines.source())
             .or(self.value.as_deref())
     }
+
     pub fn child(&self, index: usize) -> Option<NodeId> {
         match &self.lines {
             Some(lines) => (index < lines.count()).then(|| lines.id(index)),
             None => self.children.get(index).copied(),
         }
     }
+
     pub fn set_label(&mut self, label: impl Into<String>) {
         self.label = Some(label.into());
     }
+
     pub fn set_value(&mut self, value: impl Into<String>) {
         self.value = Some(value.into());
     }
+
     pub fn add_action(&mut self, action: Action) {
         self.actions.push(action);
     }
+
     pub fn set_bounds(&mut self, bounds: Rect) {
         self.bounds = Some(bounds);
     }
+
     pub fn push_child(&mut self, id: NodeId) {
         self.children.push(id);
     }
+
     pub fn text_run(text: &str) -> Self {
         let mut node = Self::new(Role::TextRun);
         node.set_value(text);
@@ -206,12 +225,14 @@ impl Node {
 pub fn character_count(text: &str) -> usize {
     text.graphemes(true).count()
 }
+
 pub fn byte_offset(text: &str, index: usize) -> Option<usize> {
     text.grapheme_indices(true)
         .map(|(offset, _)| offset)
         .chain(core::iter::once(text.len()))
         .nth(index)
 }
+
 /// With a stable revision, supply visible geometry and changed labels and text values.
 /// The child graph, labels, actions and roles stay fixed. Omitted nodes lose
 /// bounds and retain their text. Change the revision for structural changes.
@@ -243,11 +264,14 @@ pub struct Window {
     pub nodes: BTreeMap<NodeId, Node>,
     focus: Option<NodeId>,
 }
+
 pub const ROOT: NodeId = NodeId(0);
+
 impl Window {
     pub fn focus(&self) -> NodeId {
         self.focus.unwrap_or(ROOT)
     }
+
     pub fn id(&self, owner: Entity, key: NodeId) -> Option<NodeId> {
         self.ids.get(&(owner, key)).copied().or_else(|| {
             let mount = self.mounts.get(&owner)?;
@@ -257,6 +281,7 @@ impl Window {
             self.nodes.get(root)?.lines.as_ref()?.map(key)
         })
     }
+
     /// Drop content on deactivation without recycling any outstanding IDs.
     pub fn clear(&mut self) {
         self.mounts.clear();
@@ -272,9 +297,11 @@ impl Window {
     pub fn revision(&self, owner: Entity) -> Option<u64> {
         self.mounts.get(&owner)?.revision
     }
+
     pub fn sequence(&self) -> u64 {
         self.sequence
     }
+
     pub fn changes(&self) -> (&[NodeId], &[NodeId]) {
         (&self.changed, &self.removed)
     }

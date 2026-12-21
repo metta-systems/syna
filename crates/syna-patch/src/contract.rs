@@ -1,6 +1,8 @@
 // Shared by the attribute and the development compiler.
-use quote::ToTokens;
-use syn::{FnArg, Item, ItemFn, ItemMod, Pat, ReturnType};
+use {
+    quote::ToTokens,
+    syn::{FnArg, Item, ItemFn, ItemMod, Pat, ReturnType},
+};
 
 pub fn functions(module: &ItemMod) -> syn::Result<Vec<&ItemFn>> {
     let invalid = |item: &dyn ToTokens| {
@@ -44,7 +46,7 @@ pub fn functions(module: &ItemMod) -> syn::Result<Vec<&ItemFn>> {
                 || !sig.generics.params.is_empty()
                 || sig.generics.where_clause.is_some()
                 || sig.inputs.len() > 2
-                || !matches!(&sig.output,ReturnType::Type(_,ty) if scalar(ty))
+                || !matches!(&sig.output, ReturnType::Type(_, ty) if scalar(ty))
                 || !sig.inputs.iter().all(argument)
             {
                 return Err(invalid(item));
@@ -53,6 +55,7 @@ pub fn functions(module: &ItemMod) -> syn::Result<Vec<&ItemFn>> {
         })
         .collect()
 }
+
 pub fn signature(module: &ItemMod, functions: &[&ItemFn]) -> String {
     let mut signature = module.ident.to_string();
     for function in functions {

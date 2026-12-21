@@ -1,9 +1,11 @@
-use core::time::Duration;
-use syna::input::{Button, Event, Input, Key, Modifiers, PointerChange};
-use winit::{
-    dpi::PhysicalPosition,
-    event::{MouseButton, TouchPhase, WindowEvent},
-    keyboard::{Key as HostKey, NamedKey},
+use {
+    core::time::Duration,
+    syna::input::{Button, Event, Input, Key, Modifiers, PointerChange},
+    winit::{
+        dpi::PhysicalPosition,
+        event::{MouseButton, TouchPhase, WindowEvent},
+        keyboard::{Key as HostKey, NamedKey},
+    },
 };
 
 #[derive(Default)]

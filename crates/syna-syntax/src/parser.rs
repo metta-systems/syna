@@ -1,5 +1,4 @@
-use super::*;
-use core::fmt::Write;
+use {super::*, core::fmt::Write};
 
 struct Parser<'a> {
     file: &'a str,
@@ -8,6 +7,7 @@ struct Parser<'a> {
     line: usize,
     column: usize,
 }
+
 type Result<T> = core::result::Result<T, Diagnostic>;
 
 pub fn parse(file: &str, source: &str) -> Result<Document> {
@@ -29,10 +29,12 @@ pub fn parse(file: &str, source: &str) -> Result<Document> {
         root,
     })
 }
+
 impl Parser<'_> {
     fn peek(&self) -> Option<char> {
         self.source[self.offset..].chars().next()
     }
+
     fn advance(&mut self) -> Option<char> {
         let letter = self.peek()?;
         self.offset += letter.len_utf8();
@@ -44,6 +46,7 @@ impl Parser<'_> {
         }
         Some(letter)
     }
+
     fn span(&self) -> Span {
         Span {
             bytes: self.offset..self.offset + self.peek().map_or(0, char::len_utf8),
@@ -51,6 +54,7 @@ impl Parser<'_> {
             column: self.column,
         }
     }
+
     fn error<T>(&self, message: &str) -> Result<T> {
         Err(
             Diagnostic::new(self.file, self.span(), message).with_repair(
@@ -59,6 +63,7 @@ impl Parser<'_> {
             ),
         )
     }
+
     fn space(&mut self, lines: bool) {
         loop {
             if self.source[self.offset..].starts_with("//") {
@@ -74,6 +79,7 @@ impl Parser<'_> {
             }
         }
     }
+
     fn expect(&mut self, token: &str) -> Result<()> {
         self.space(false);
         if !self.source[self.offset..].starts_with(token) {
@@ -85,6 +91,7 @@ impl Parser<'_> {
         self.space(false);
         Ok(())
     }
+
     fn name(&mut self) -> Result<(String, Span)> {
         let mut span = self.span();
         if !self
@@ -102,6 +109,7 @@ impl Parser<'_> {
         span.bytes.end = self.offset;
         Ok((self.source[span.bytes.clone()].into(), span))
     }
+
     fn string(&mut self) -> Result<String> {
         if self.peek() != Some('"') {
             return self.error("expected quoted string");
@@ -132,9 +140,11 @@ impl Parser<'_> {
             }
         }
     }
+
     fn expression(&mut self) -> Result<Expr> {
         self.expr(0)
     }
+
     fn expr(&mut self, depth: usize) -> Result<Expr> {
         if depth > 64 {
             return self.error("expression too deep");
@@ -163,6 +173,7 @@ impl Parser<'_> {
         }
         Ok(value)
     }
+
     fn atom(&mut self, depth: usize) -> Result<Expr> {
         if self.peek() == Some('(') {
             self.expect("(")?;
@@ -257,6 +268,7 @@ impl Parser<'_> {
             }
         }
     }
+
     fn node(&mut self, depth: usize) -> Result<Node> {
         if depth >= 128 {
             return self.error("component nesting exceeds 128 levels");
@@ -422,6 +434,7 @@ pub fn generate_rust(document: &Document) -> String {
             value.bytes, value.line, value.column
         )
     }
+
     fn emit(expr: &Expr) -> String {
         let list = |values: &[Expr]| {
             values
@@ -466,6 +479,7 @@ pub fn generate_rust(document: &Document) -> String {
             }
         }
     }
+
     fn node(output: &mut String, item: &Node) {
         write!(
             output,

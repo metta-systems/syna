@@ -1,22 +1,27 @@
 //! A second Syna world for inspecting a host application without modifying it.
 mod accessibility;
+
 use core::time::Duration;
+
 extern crate alloc;
-use alloc::sync::Arc;
-use syna::{
-    core::Node,
-    extract::Extractor,
-    inspect::{Formats, Graph, History, Key, Subscription, identity, node_name, origin, rect},
-    prelude::*,
-    text::Text,
-    wgpu::Gpu,
-};
-use winit::{
-    dpi::LogicalSize,
-    event::{MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::ActiveEventLoop,
-    keyboard::{Key as InputKey, NamedKey},
-    window::{Window, WindowId},
+
+use {
+    alloc::sync::Arc,
+    syna::{
+        core::Node,
+        extract::Extractor,
+        inspect::{Formats, Graph, History, Key, Subscription, identity, node_name, origin, rect},
+        prelude::*,
+        text::Text,
+        wgpu::Gpu,
+    },
+    winit::{
+        dpi::LogicalSize,
+        event::{MouseButton, MouseScrollDelta, WindowEvent},
+        event_loop::ActiveEventLoop,
+        keyboard::{Key as InputKey, NamedKey},
+        window::{Window, WindowId},
+    },
 };
 
 const INK: u32 = 0xe3ededff;
@@ -27,6 +32,7 @@ const SELECT: u32 = 0x264b54ff;
 const LEFT: f32 = 286.;
 const ROW: f32 = 24.;
 const TOP: f32 = 82.;
+
 fn area(x: f32, y: f32, width: f32, height: f32) -> Rect {
     Rect {
         x,
@@ -34,9 +40,11 @@ fn area(x: f32, y: f32, width: f32, height: f32) -> Rect {
         size: Size { width, height },
     }
 }
+
 fn short(name: &str) -> &str {
     name.rsplit("::").next().unwrap_or(name)
 }
+
 #[derive(Clone, Copy)]
 enum Pick {
     Pane(Pane),
@@ -46,12 +54,14 @@ enum Pick {
     Link(Key),
     Frame(u64),
 }
+
 struct Surface {
     ui: Ui,
     root: Container,
     extractor: Extractor,
     targets: Vec<(Rect, Pick)>,
 }
+
 impl Surface {
     fn new(text: Text) -> Self {
         let mut ui = Ui::default();
@@ -74,6 +84,7 @@ impl Surface {
             targets: Vec::new(),
         }
     }
+
     fn clear(&mut self) {
         let children: Vec<_> = self.ui.world.children(self.root.0).collect();
         for entity in children {
@@ -81,6 +92,7 @@ impl Surface {
         }
         self.targets.clear();
     }
+
     fn place(&mut self, entity: Entity, bounds: Rect) {
         self.ui
             .world
@@ -97,6 +109,7 @@ impl Surface {
             )
             .unwrap();
     }
+
     fn fill(&mut self, bounds: Rect, color: u32) {
         let part = self.root.child(&mut self.ui, Absolute::default());
         self.place(part.0, bounds);
@@ -112,6 +125,7 @@ impl Surface {
             )
             .unwrap();
     }
+
     fn label(&mut self, bounds: Rect, text: impl Into<String>, color: u32) {
         let entity = self.root.label(&mut self.ui, text).0;
         self.place(entity, bounds);
@@ -122,6 +136,7 @@ impl Surface {
         self.ui.world.set(entity, TextStyle::SIZE, 13.).unwrap();
         self.ui.world.set(entity, TextStyle::COLOR, color).unwrap();
     }
+
     fn finish(&mut self, size: Size) {
         let stats = self
             .ui
@@ -139,6 +154,7 @@ impl Surface {
         self.extractor.retire_through(self.extractor.scene().epoch);
     }
 }
+
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Pane {
     #[default]
@@ -162,6 +178,7 @@ struct Browser {
     wheel_remainder: [f32; 2],
     formats: Formats,
 }
+
 impl Browser {
     fn choose(&mut self, pick: Pick) {
         self.detail_start = 0;
@@ -194,6 +211,7 @@ impl Browser {
             Pick::Frame(sequence) => self.sequence = Some(sequence),
         }
     }
+
     fn click(&mut self, targets: &[(Rect, Pick)]) {
         let [x, y] = self.cursor;
         if let Some((_, pick)) = targets
@@ -214,6 +232,7 @@ impl Browser {
             self.choose(*pick);
         }
     }
+
     fn paint(
         &mut self,
         canvas: &mut Surface,
@@ -389,9 +408,12 @@ impl Browser {
                             graph
                                 .nodes
                                 .keys()
-                                .find(
-                                    |key| matches!(key,Node::External((owner,_)) if *owner==entity),
-                                )
+                                .find(|key| {
+                                    matches!(
+                                        key,
+                                        Node::External((owner, _)) if *owner == entity
+                                    )
+                                })
                                 .copied()
                         })
                         .or_else(|| graph.nodes.keys().next().copied())
@@ -596,6 +618,7 @@ pub struct Inspector {
     canvas: Surface,
     browser: Browser,
 }
+
 impl Inspector {
     pub fn open(events: &ActiveEventLoop, text: Text) -> Result<Self, String> {
         let window = Arc::new(
@@ -619,12 +642,15 @@ impl Inspector {
             browser: Browser::default(),
         })
     }
+
     pub fn id(&self) -> WindowId {
         self.window.id()
     }
+
     pub fn refresh(&self) {
         self.window.request_redraw();
     }
+
     /// Supply the inspected window's complete AccessKit snapshot on redraw.
     /// The producer is skipped while browsing the world.
     pub fn update_accessibility(
@@ -636,12 +662,15 @@ impl Inspector {
             self.browser.accessibility = Some(accesskit_consumer::Tree::new(snapshot(), focused));
         }
     }
+
     pub fn formats(&mut self) -> &mut Formats {
         &mut self.browser.formats
     }
+
     pub fn presented(&self) -> bool {
         self.gpu.last_draw_presented()
     }
+
     /// Returns false when the host should drop this inspector.
     pub fn event(
         &mut self,
@@ -737,6 +766,7 @@ impl Inspector {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn switch_browses_filtered_text_without_moving_application_focus() {
         use accesskit::{Node, NodeId, Role, Tree, TreeUpdate};

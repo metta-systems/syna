@@ -2,18 +2,21 @@
 mod input;
 pub mod keyboard;
 mod renderer;
-use core::time::Duration;
-use renderer::Renderer;
-use std::sync::Arc;
-use syna_a11y_accesskit::{Adapter, Bridge, Response};
-use syna_core::Size;
-use syna_host::{Application, Event, Viewport, Window};
-use winit::{
-    application::ApplicationHandler,
-    dpi::{LogicalPosition, LogicalSize},
-    event::WindowEvent,
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    window::{Window as Native, WindowId},
+
+use {
+    core::time::Duration,
+    renderer::Renderer,
+    std::sync::Arc,
+    syna_a11y_accesskit::{Adapter, Bridge, Response},
+    syna_core::Size,
+    syna_host::{Application, Event, Viewport, Window},
+    winit::{
+        application::ApplicationHandler,
+        dpi::{LogicalPosition, LogicalSize},
+        event::WindowEvent,
+        event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
+        window::{Window as Native, WindowId},
+    },
 };
 
 pub struct Options {
@@ -25,6 +28,7 @@ pub struct Options {
     #[cfg(feature = "live-inspector")]
     pub inspector_fonts: Option<fn() -> syna_text::Text>,
 }
+
 impl Default for Options {
     fn default() -> Self {
         Self {
@@ -44,8 +48,10 @@ impl Default for Options {
         }
     }
 }
+
 #[derive(Default)]
 pub struct SystemClipboard(Option<arboard::Clipboard>);
+
 impl SystemClipboard {
     fn get(&mut self) -> Option<&mut arboard::Clipboard> {
         if self.0.is_none() {
@@ -54,10 +60,12 @@ impl SystemClipboard {
         self.0.as_mut()
     }
 }
+
 impl syna_edit::Clipboard for SystemClipboard {
     fn read(&mut self) -> Option<String> {
         self.get()?.get_text().ok()
     }
+
     fn write(&mut self, text: &str) -> bool {
         self.get()
             .is_some_and(|clipboard| clipboard.set_text(text).is_ok())
@@ -77,6 +85,7 @@ enum Wake {
     #[cfg(feature = "live-inspector")]
     CloseInspector(WindowId),
 }
+
 impl From<syna_a11y_accesskit::Event> for Wake {
     fn from(event: syna_a11y_accesskit::Event) -> Self {
         Self::Access(event)
@@ -94,6 +103,7 @@ struct Surface {
     #[cfg(feature = "live-inspector")]
     inspector: Option<(syna_live_inspector::Inspector, syna_inspect::History)>,
 }
+
 struct Runner<A: Application> {
     window: Window<A>,
     options: Options,
@@ -103,6 +113,7 @@ struct Runner<A: Application> {
     clipboard: SystemClipboard,
     error: Option<String>,
 }
+
 pub fn run<A: Application>(app: A, options: Options) -> Result<(), String> {
     let events = EventLoop::<Wake>::with_user_event()
         .build()
@@ -171,6 +182,7 @@ impl<A: Application> Runner<A> {
         self.resize();
         self.draw(true)
     }
+
     #[cfg(feature = "live-inspector")]
     fn open_inspector(
         &mut self,
@@ -188,10 +200,12 @@ impl<A: Application> Runner<A> {
             .store(true, core::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
+
     fn emit(&mut self, event: Event) {
         let now = self.renderer.as_ref().unwrap().worker.elapsed();
         self.window.event(event, now, &mut self.clipboard);
     }
+
     fn resize(&mut self) {
         let native = &self.surface.as_ref().unwrap().native;
         let scale = native.scale_factor();
@@ -214,6 +228,7 @@ impl<A: Application> Runner<A> {
             .worker
             .set_occluded(!self.window.visible());
     }
+
     fn draw(&mut self, redraw: bool) -> Result<(), String> {
         if !self.window.visible() || self.window.closing() {
             return Ok(());
@@ -249,6 +264,7 @@ impl<A: Application> Runner<A> {
         });
         renderer.submit(&mut self.window, frame, redraw)
     }
+
     fn stop(&mut self) {
         if let Some(renderer) = self.renderer.take() {
             self.window.event(
@@ -264,6 +280,7 @@ impl<A: Application> Runner<A> {
             });
         }
     }
+
     fn wake(&mut self, wake: Wake) -> Result<(), String> {
         let Some(renderer) = self.renderer.as_mut() else {
             return Ok(());
@@ -349,6 +366,7 @@ impl<A: Application> Runner<A> {
         }
         Ok(())
     }
+
     fn native_event(
         &mut self,
         _events: &ActiveEventLoop,
@@ -432,6 +450,7 @@ impl<A: Application> Runner<A> {
         }
         Ok(())
     }
+
     fn wait(&mut self, events: &ActiveEventLoop) -> Result<(), String> {
         events.set_control_flow(ControlFlow::Wait);
         let Some(renderer) = self.renderer.as_mut() else {
@@ -495,6 +514,7 @@ impl<A: Application> Runner<A> {
         }
         Ok(())
     }
+
     fn check(&mut self, events: &ActiveEventLoop, result: Result<(), String>) {
         if let Err(error) = result {
             self.error = Some(error);
@@ -506,6 +526,7 @@ impl<A: Application> Runner<A> {
         }
     }
 }
+
 impl<A: Application> ApplicationHandler<Wake> for Runner<A> {
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.surface.is_none() {
@@ -513,6 +534,7 @@ impl<A: Application> ApplicationHandler<Wake> for Runner<A> {
             self.check(events, result);
         }
     }
+
     fn user_event(&mut self, events: &ActiveEventLoop, wake: Wake) {
         if matches!(wake, Wake::Stopped) {
             events.exit();
@@ -521,10 +543,12 @@ impl<A: Application> ApplicationHandler<Wake> for Runner<A> {
         let result = self.wake(wake);
         self.check(events, result);
     }
+
     fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let result = self.native_event(events, id, event);
         self.check(events, result);
     }
+
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
         let result = self.wait(events);
         self.check(events, result);

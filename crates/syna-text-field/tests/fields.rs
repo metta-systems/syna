@@ -1,20 +1,23 @@
-use core::time::Duration;
-use std::sync::Arc;
-use syna::{
-    a11y::{self, Action, ActionData, TextPosition, TextSelection, Window},
-    edit::{Edit, Lines, Outcome},
-    headless::MemoryClipboard,
-    inspect::Graph,
-    l10n::Catalog,
-    prelude::*,
-    text::Text,
+use {
+    core::time::Duration,
+    std::sync::Arc,
+    syna::{
+        a11y::{self, Action, ActionData, TextPosition, TextSelection, Window},
+        edit::{Edit, Lines, Outcome},
+        headless::MemoryClipboard,
+        inspect::Graph,
+        l10n::Catalog,
+        prelude::*,
+        text::Text,
+    },
+    syna_text_field::{MountedField, TextField},
 };
-use syna_text_field::{MountedField, TextField};
 
 const SIZE: Size = Size {
     width: 140.,
     height: 52.,
 };
+
 fn setup() -> (Ui, Container) {
     let mut ui = Ui::default();
     ui.layout.set_text(
@@ -24,6 +27,7 @@ fn setup() -> (Ui, Container) {
     let parent = ui.container(Absolute::default());
     (ui, parent)
 }
+
 fn mount(ui: &mut Ui, parent: Container, top: f32, lines: Lines) -> MountedField {
     let field = TextField::mount(ui, parent, tr!("Notes"), "seed", lines, SIZE).unwrap();
     ui.world
@@ -40,6 +44,7 @@ fn mount(ui: &mut Ui, parent: Container, top: f32, lines: Lines) -> MountedField
         .unwrap();
     field
 }
+
 fn commit(ui: &mut Ui, window: &mut Window, fields: &mut [&mut MountedField]) {
     for field in &mut *fields {
         field.update(ui, SIZE);

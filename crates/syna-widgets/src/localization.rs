@@ -1,7 +1,9 @@
-use crate::{Button, Container, Content, LabelHandle, Ui};
-use alloc::sync::Arc;
-use syna_core::{Component, Entity, Label, Local, Property, PropertyRegistry};
-use syna_l10n::{Catalog, Message};
+use {
+    crate::{Button, Container, Content, LabelHandle, Ui},
+    alloc::sync::Arc,
+    syna_core::{Component, Entity, Label, Local, Property, PropertyRegistry},
+    syna_l10n::{Catalog, Message},
+};
 
 /// Inherited per-subtree catalog. An absent catalog uses the inline English pattern.
 #[derive(Clone, Default)]
@@ -82,6 +84,7 @@ impl Button {
         Some(LabelHandle(ui.world.get::<Content>(self.0)?.label))
     }
 }
+
 impl Container {
     pub fn localized_label(self, ui: &mut Ui, message: Message) -> LabelHandle {
         let label = self.label(ui, "");
@@ -98,8 +101,7 @@ impl Container {
 
 #[test]
 fn scoped_catalog_updates_only_dependent_controls() {
-    use syna_core::Rect;
-    use syna_l10n::tr;
+    use {syna_core::Rect, syna_l10n::tr};
     let mut ui = Ui::default();
     let left = ui.column();
     let right = ui.column();

@@ -1,17 +1,20 @@
 mod model;
 mod screens;
-use core::time::Duration;
-use model::*;
-use screens::*;
-use std::rc::Rc;
-use syna::{
-    Background, PaintStyle, Size, Ui,
-    extract::Extractor,
-    host::{Application, Event, Frame, HostContext},
-    messaging::Handler,
+
+use {
+    core::time::Duration,
+    model::*,
+    screens::*,
+    std::rc::Rc,
+    syna::{
+        Background, PaintStyle, Size, Ui,
+        extract::Extractor,
+        host::{Application, Event, Frame, HostContext},
+        messaging::Handler,
+    },
+    syna_flutters::{Tree, Widget},
+    syna_riverpod::{AsyncValue, Request},
 };
-use syna_flutters::{Tree, Widget};
-use syna_riverpod::{AsyncValue, Request};
 
 struct AppCenter {
     ui: Ui,
@@ -25,6 +28,7 @@ struct AppCenter {
     rebuild: bool,
     smoke: Option<usize>,
 }
+
 impl AppCenter {
     fn new(fail_once: bool) -> Self {
         let mut ui = Ui::default();
@@ -76,6 +80,7 @@ impl AppCenter {
             smoke: None,
         }
     }
+
     fn replay(&mut self, host: &mut HostContext) {
         use syna::host::{Key, NamedKey};
         let Some(step) = self.smoke else { return };
@@ -129,6 +134,7 @@ impl AppCenter {
             }
         }
     }
+
     fn mock_backend(&mut self, host: &mut HostContext) {
         let providers = self.tree.providers();
         self.search.advance(providers, &mut self.ui.world, host);
@@ -160,20 +166,26 @@ impl AppCenter {
         }
     }
 }
+
 impl Handler<(), HostContext<'_>> for AppCenter {
     fn handle(&mut self, (): (), _: &mut HostContext) {}
 }
+
 impl Application for AppCenter {
     type Message = ();
+
     fn ui(&self) -> &Ui {
         &self.ui
     }
+
     fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
         (&mut self.ui, &mut self.extractor)
     }
+
     fn semantics(&self, window: &mut syna::a11y::Window) {
         self.tree.semantics(&self.ui, window, "App Center")
     }
+
     fn event(&mut self, event: Event, host: &mut HostContext) {
         if self.smoke.is_some() && matches!(event, Event::Presented(_)) {
             self.replay(host);
@@ -181,6 +193,7 @@ impl Application for AppCenter {
         }
         self.rebuild |= self.tree.event(&mut self.ui, event, host);
     }
+
     fn frame(&mut self, host: &mut HostContext) -> Frame {
         self.mock_backend(host);
         self.tree.frame(
@@ -192,6 +205,7 @@ impl Application for AppCenter {
         )
     }
 }
+
 /// Explore an in-memory application catalog.
 #[derive(argh::FromArgs)]
 struct Options {
@@ -202,6 +216,7 @@ struct Options {
     #[argh(switch)]
     smoke: bool,
 }
+
 fn main() -> Result<(), String> {
     let options: Options = argh::from_env();
     let mut app = AppCenter::new(options.fail_once || options.smoke);
@@ -226,8 +241,11 @@ fn main() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use syna::host::{Key, MemoryClipboard, NamedKey, Viewport, Window};
+    use {
+        super::*,
+        syna::host::{Key, MemoryClipboard, NamedKey, Viewport, Window},
+    };
+
     #[test]
     fn catalog_override_reaches_field_and_empty_search() {
         let mut app = AppCenter::new(false);
@@ -275,6 +293,7 @@ mod tests {
         );
         assert!(window.app.tree.entity("open-firefox").is_none());
     }
+
     #[test]
     fn search_keyboard_retry_and_back() {
         let mut app = AppCenter::new(true);
@@ -399,5 +418,6 @@ mod tests {
         );
     }
 }
+
 #[cfg(test)]
 mod checks;

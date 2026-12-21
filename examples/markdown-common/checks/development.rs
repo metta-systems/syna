@@ -1,7 +1,5 @@
 //! Shared resource locations and locale policy for the two Markdown readers.
-use super::*;
-use std::path::Path;
-use syna::host::Development;
+use {super::*, std::path::Path, syna::host::Development};
 
 pub(super) fn register(dev: &mut Development<Reader>, reader: &Reader) {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"));

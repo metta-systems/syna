@@ -1,9 +1,11 @@
-use super::{Chat, ListAction, Size, chat::menu::MessageCommand};
-use core::time::Duration;
-use std::time::Instant;
-use syna::{
-    Command,
-    edit::{Caret, Edit},
+use {
+    super::{Chat, ListAction, Size, chat::menu::MessageCommand},
+    core::time::Duration,
+    std::time::Instant,
+    syna::{
+        Command,
+        edit::{Caret, Edit},
+    },
 };
 
 pub fn run() {

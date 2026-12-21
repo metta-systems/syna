@@ -1,6 +1,8 @@
-use crate::{SAMPLE, reader::Reader};
-use std::time::Instant;
-use syna::{Size, wgpu::Gpu};
+use {
+    crate::{SAMPLE, reader::Reader},
+    std::time::Instant,
+    syna::{Size, wgpu::Gpu},
+};
 
 /// Block the producer after each change. Only the worker can produce samples.
 pub fn run(
@@ -9,9 +11,11 @@ pub fn run(
     visible: fn() -> bool,
     show: impl FnOnce(),
 ) {
-    use core::time::Duration;
-    use std::sync::mpsc;
-    use syna::render::{Event, Worker};
+    use {
+        core::time::Duration,
+        std::sync::mpsc,
+        syna::render::{Event, Worker},
+    };
     let mut reader = Reader::new(SAMPLE.into());
     reader.resize(Size {
         width: 1000.,

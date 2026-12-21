@@ -1,6 +1,8 @@
-use core::{hint::black_box, time::Duration};
-use std::time::Instant;
-use syna_animation::{Frame, Timing, Track};
+use {
+    core::{hint::black_box, time::Duration},
+    std::time::Instant,
+    syna_animation::{Frame, Timing, Track},
+};
 
 fn main() {
     for count in [1_000, 10_000, 100_000] {

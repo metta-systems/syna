@@ -2,15 +2,22 @@
 extern crate alloc;
 
 mod cpu;
+
 pub use syna_scene::Presentation;
+
 mod staging;
-use alloc::{collections::VecDeque, sync::Arc};
-use core::sync::atomic::{AtomicBool, Ordering};
-use core::time::Duration;
+
 pub use cpu::*;
-use staging::{Assembly, Chunk, Transfer};
-use std::{sync::mpsc, thread, time::Instant};
-use syna_scene::{Error, Op, Rect, Scene, Transaction};
+use {
+    alloc::{collections::VecDeque, sync::Arc},
+    core::{
+        sync::atomic::{AtomicBool, Ordering},
+        time::Duration,
+    },
+    staging::{Assembly, Chunk, Transfer},
+    std::{sync::mpsc, thread, time::Instant},
+    syna_scene::{Error, Op, Rect, Scene, Transaction},
+};
 
 #[derive(Debug)]
 pub enum Event {
@@ -30,10 +37,12 @@ pub enum Event {
     Redrawn,
     Failed(String),
 }
+
 /// Producer-owned commands survive rejected journals and queue overflow.
 /// A recovery snapshot replaces visual state, but cannot reconstruct commands.
 #[derive(Default)]
 pub struct AnimationCommands(VecDeque<(u64, syna_scene::VisualId, u64)>);
+
 impl AnimationCommands {
     /// Bound unacknowledged commands by their eventual snapshot cost.
     pub fn record(&mut self, journal: &Transaction, limit: usize) -> Result<(), &'static str> {
@@ -52,6 +61,7 @@ impl AnimationCommands {
         }
         Ok(())
     }
+
     pub fn acknowledge(&mut self, epoch: u64) {
         while self
             .0
@@ -61,6 +71,7 @@ impl AnimationCommands {
             self.0.pop_front();
         }
     }
+
     pub fn snapshot(&self, scene: &Scene) -> Transaction {
         let mut snapshot = scene.snapshot();
         let live = self.0.iter().filter_map(|&(epoch, id, command)| {
@@ -305,9 +316,11 @@ impl Worker {
     pub fn byte_limit(&self) -> usize {
         self.byte_limit
     }
+
     pub fn staging_limit(&self) -> usize {
         self.staging_limit
     }
+
     /// Total logical size reserved for the active staged journal.
     pub fn staging_bytes(&self) -> usize {
         self.transfer.as_ref().map_or(0, |transfer| transfer.bytes)
@@ -343,6 +356,7 @@ impl Worker {
             Err(mpsc::TrySendError::Full(_)) => unreachable!("reserved queue slot"),
         }
     }
+
     /// Oversized journals drain the queue, then stream under the same byte
     /// budget. Poll credits until the final Applied event, including on idle UI.
     pub fn offer(&mut self, mut journal: Transaction) -> Result<(), OfferError> {
@@ -392,21 +406,26 @@ impl Worker {
         self.flush();
         Ok(())
     }
+
     /// Re-present the retained image without advancing the scene epoch.
     pub fn request_redraw(&mut self) {
         if !self.redraw && self.queued == 0 {
             self.redraw = self.sender.as_ref().unwrap().try_send(None).is_ok();
         }
     }
+
     pub fn queued(&self) -> usize {
         self.queued
     }
+
     pub fn bytes(&self) -> usize {
         self.bytes
     }
+
     pub fn pending_bytes(&self) -> usize {
         self.pending.as_ref().map_or(0, Transaction::bytes)
     }
+
     pub fn poll(&mut self) -> Option<Event> {
         let event = self.events.try_recv().ok()?;
         if matches!(event, Event::Redrawn) {
@@ -425,6 +444,7 @@ impl Worker {
         Some(event)
     }
 }
+
 impl Drop for Worker {
     fn drop(&mut self) {
         self.sender.take();
@@ -443,25 +463,30 @@ pub struct Retirement<T> {
     released: u64,
     uses: VecDeque<(u64, T)>,
 }
+
 impl<T> Retirement<T> {
     pub fn submit(&mut self, epoch: u64, payload: T) {
         assert!(epoch > self.submitted);
         self.submitted = epoch;
         self.uses.push_back((epoch, payload))
     }
+
     pub fn present(&mut self, epoch: u64) {
         assert!(epoch <= self.submitted);
         self.presented = self.presented.max(epoch)
     }
+
     pub fn gpu_done(&mut self, epoch: u64) {
         assert!(epoch <= self.submitted);
         self.gpu = self.gpu.max(epoch)
     }
+
     pub fn release(&mut self, epoch: u64) {
         // Offscreen and skipped presentations have no compositor use.
         assert!(epoch <= self.submitted);
         self.released = self.released.max(epoch)
     }
+
     pub fn retired(&mut self) -> impl Iterator<Item = T> + '_ {
         let complete = self.gpu.min(self.released);
         core::iter::from_fn(move || {

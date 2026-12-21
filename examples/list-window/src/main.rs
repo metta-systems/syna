@@ -1,4 +1,5 @@
 extern crate alloc;
+
 mod accessibility;
 mod chat;
 #[path = "../../common/keys.rs"]
@@ -6,13 +7,18 @@ mod keys;
 mod landscape;
 mod replay;
 
-use chat::Chat;
 #[cfg(test)]
 use core::time::Duration;
-use syna::host::{Key, Modifiers, NamedKey};
-use syna::{Command, ListAction, Size, edit::Edit};
 #[cfg(test)]
 use syna::{PointerButton, PointerChange};
+use {
+    chat::Chat,
+    syna::{
+        Command, ListAction, Size,
+        edit::Edit,
+        host::{Key, Modifiers, NamedKey},
+    },
+};
 
 fn keyboard(key: &Key, repeat: bool) -> Option<ListAction> {
     use NamedKey::*;
@@ -124,6 +130,7 @@ struct Options {
     #[argh(positional)]
     output: Option<std::path::PathBuf>,
 }
+
 fn main() -> Result<(), String> {
     let options: Options = argh::from_env();
     if [
@@ -186,8 +193,8 @@ fn main() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use accesskit::Action;
+    use {super::*, accesskit::Action};
+
     #[test]
     fn host_actions_match_portable_state_and_restore_saved_messages() {
         let mut chat = Chat::new(100_000);
@@ -301,9 +308,11 @@ mod tests {
 
 #[cfg(test)]
 mod menu_tests {
-    use super::*;
-    use accesskit::{Action, Role};
-    use syna::commands::Status;
+    use {
+        super::*,
+        accesskit::{Action, Role},
+        syna::commands::Status,
+    };
 
     fn start() -> Chat {
         let mut chat = Chat::new(100_000);
@@ -316,6 +325,7 @@ mod menu_tests {
         chat.frame(Duration::ZERO);
         chat
     }
+
     fn press(chat: &mut Chat, key: NamedKey) {
         key_pressed(chat, &Key::Named(key), false, Modifiers::default());
     }
@@ -372,9 +382,9 @@ mod menu_tests {
             assert_eq!(chat.ui.input().focus(), Some(menu.buttons[0].0));
             assert_eq!(chat.ui.semantics(menu.buttons[0].0).unwrap().name, caption);
             let tree = accessibility::tree(&mut chat, 1.);
-            assert!(
-                tree.nodes.iter().any(|(_, node)| node.role() == Role::MenuItem && node.label() == Some(caption))
-            );
+            assert!(tree.nodes.iter().any(|(_, node)| {
+                node.role() == Role::MenuItem && node.label() == Some(caption)
+            }));
             if cfg!(target_os = "macos") {
                 assert!(
                     tree.nodes

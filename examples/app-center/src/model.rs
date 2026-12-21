@@ -1,6 +1,8 @@
-use core::time::Duration;
-use syna_flutters::EventContext;
-use syna_riverpod::{AsyncValue, ProviderRef, provider};
+use {
+    core::time::Duration,
+    syna_flutters::EventContext,
+    syna_riverpod::{AsyncValue, ProviderRef, provider},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -14,6 +16,7 @@ pub struct Entry {
     pub installed: bool,
     pub system: bool,
 }
+
 impl Entry {
     pub fn format(&self) -> &'static str {
         if self.id.starts_with("deb-") {
@@ -23,6 +26,7 @@ impl Entry {
         }
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Explore,
@@ -33,6 +37,7 @@ pub enum Section {
     Manage,
     About,
 }
+
 pub fn fixtures() -> Vec<Entry> {
     use Section::*;
     [
@@ -196,26 +201,32 @@ pub fn fixtures() -> Vec<Entry> {
     )
     .collect()
 }
+
 #[provider]
 pub fn catalog(_reference: &ProviderRef) -> Vec<Entry> {
     Vec::new()
 }
+
 #[provider]
 pub fn section(_reference: &ProviderRef) -> Section {
     Section::Explore
 }
+
 #[provider]
 pub fn query(_reference: &ProviderRef) -> String {
     String::new()
 }
+
 #[provider]
 pub fn selected(_reference: &ProviderRef) -> Option<&'static str> {
     None
 }
+
 #[provider]
 pub fn app_details(_reference: &ProviderRef, _id: &'static str) -> AsyncValue<Entry> {
     AsyncValue::Loading
 }
+
 #[derive(Clone, Default)]
 pub struct Filters {
     pub term: String,
@@ -223,10 +234,12 @@ pub struct Filters {
     pub reverse: bool,
     pub system: bool,
 }
+
 #[provider]
 pub fn filters(_reference: &ProviderRef) -> Filters {
     Filters::default()
 }
+
 #[provider]
 pub fn results(reference: &ProviderRef) -> Vec<Entry> {
     let page = reference.watch(section());
@@ -262,24 +275,29 @@ pub fn results(reference: &ProviderRef) -> Vec<Entry> {
     }
     entries
 }
+
 #[provider]
 pub fn channel(_reference: &ProviderRef, _id: &'static str) -> usize {
     0
 }
+
 #[provider]
 pub fn updates(_reference: &ProviderRef) -> bool {
     false
 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Job {
     Idle,
     Running(&'static str, u8),
     Failed(&'static str),
 }
+
 #[provider]
 pub fn job(_reference: &ProviderRef) -> Job {
     Job::Idle
 }
+
 pub fn toggle(context: &mut EventContext, entry: Entry) {
     match context.read(job()) {
         Job::Running(id, _) if id == entry.id => context.set(job(), Job::Idle),
@@ -287,11 +305,13 @@ pub fn toggle(context: &mut EventContext, entry: Entry) {
         _ => context.set(job(), Job::Running(entry.id, 0)),
     }
 }
+
 #[derive(Default)]
 pub struct Installer {
     pub deadline: Option<Duration>,
     pub fail_once: bool,
 }
+
 impl Installer {
     pub fn advance(
         &mut self,
@@ -346,6 +366,7 @@ pub struct Search {
     last: Option<(String, usize, bool)>,
     pending: Vec<(Duration, syna_riverpod::Request<Vec<Entry>>, Vec<Entry>)>,
 }
+
 impl Search {
     pub fn advance(
         &mut self,

@@ -1,6 +1,36 @@
 default:
     @just --list
 
+# Format workspace targets and shared Rust files loaded with include!
+[positional-arguments]
+fmt *args:
+    cargo +nightly fmt --all -- "$@"
+    rustfmt +nightly --edition 2024 "$@" \
+        examples/declarative/toolbar_import.rs \
+        examples/markdown-common/checks/headless.rs \
+        examples/markdown-common/checks/reader.rs
+
+# Rustfmt preserves missing blank lines between adjacent declarations.
+fmt-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just fmt --check
+    find crates examples -name '*.rs' -exec awk '
+        function report(message) {
+            print FILENAME ":" FNR ": " message
+            failed = 1
+        }
+        FNR > 1 && previous ~ /^ *}$/ {
+            declaration = $0
+            sub(/^ *(pub(\([^)]*\))? )?(async )?(unsafe )?/, "", declaration)
+            if (declaration ~ /^(fn |impl[ <]|struct |enum |trait |mod |#\[(test|derive))/)
+                report("add a blank line before the declaration")
+        }
+        /^ *macro_rules! [[:alnum:]_]+\{/ { report("add a space before the macro body") }
+        { previous = $0 }
+        END { exit failed }
+    ' {} +
+
 # Build the workspace.
 build:
     cargo build --workspace

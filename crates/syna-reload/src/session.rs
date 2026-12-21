@@ -12,6 +12,7 @@ pub struct Session<T, E> {
     pending: Option<Batch<T, E>>,
     revision: u64,
 }
+
 impl<T, E> Default for Session<T, E> {
     fn default() -> Self {
         Self {
@@ -39,6 +40,7 @@ impl<T: Send + 'static, E: Send + core::fmt::Display + 'static> Session<T, E> {
         Ok(())
     }
 }
+
 impl<T, E: core::fmt::Display> Session<T, E> {
     pub fn pending(&self) -> bool {
         self.pending.is_some()

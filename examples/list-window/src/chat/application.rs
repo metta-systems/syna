@@ -1,8 +1,10 @@
-use super::*;
-use syna::{
-    edit::Edit,
-    host::{Application, Event, HostContext, Key, NamedKey, Scroll},
-    messaging::Handler,
+use {
+    super::*,
+    syna::{
+        edit::Edit,
+        host::{Application, Event, HostContext, Key, NamedKey, Scroll},
+        messaging::Handler,
+    },
 };
 
 impl Handler<(), HostContext<'_>> for Chat {
@@ -11,6 +13,7 @@ impl Handler<(), HostContext<'_>> for Chat {
 
 impl Application for Chat {
     type Message = ();
+
     #[cfg(feature = "reload")]
     fn development(&self) -> Option<syna::host::Development<Self>> {
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -64,16 +67,20 @@ impl Application for Chat {
         dev.image(directory.join("assets/postcard.png"), self.images[0]);
         Some(dev)
     }
+
     fn resources(&mut self) -> (&mut Ui, &mut Extractor) {
         (&mut self.ui, &mut self.extractor)
     }
+
     fn ui(&self) -> &Ui {
         &self.ui
     }
+
     fn semantics(&self, window: &mut syna::a11y::Window) {
         let (title, providers) = self.providers();
         self.ui.accessibility(window, &title, providers);
     }
+
     fn event(&mut self, event: Event, host: &mut HostContext<'_>) {
         let editing = self.session.is_some() && self.menu.is_none();
         match event {
@@ -158,6 +165,7 @@ impl Application for Chat {
         }
         host.request_redraw();
     }
+
     fn frame(&mut self, host: &mut HostContext<'_>) -> syna::host::Frame {
         let frame = self.frame_at(host.now);
         match self.smoke {
@@ -343,9 +351,18 @@ fn shared_image_reload_recycles_and_retires_after_both_fences() {
         let frame = chat.frame_at(Duration::ZERO);
         assert_eq!((frame.stats.measured, frame.stats.arranged), (0, 0));
         let current = &image.bitmap(&chat.ui.world).pixels;
-        let users=chat.extractor.scene().items().into_iter().filter(|item|{
-            matches!(&item.visual.paint, Paint::Image{pixels,..} if Arc::ptr_eq(current,pixels))
-        }).count();
+        let users = chat
+            .extractor
+            .scene()
+            .items()
+            .into_iter()
+            .filter(|item| {
+                matches!(
+                    &item.visual.paint,
+                    Paint::Image { pixels, .. } if Arc::ptr_eq(current, pixels)
+                )
+            })
+            .count();
         assert!(users >= 2);
         frames.gpu_done(step);
         assert_eq!(frames.retired().count(), 0);

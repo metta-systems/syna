@@ -23,36 +23,48 @@ macro_rules! tokens {
             $($field: Local<u32>,)+
             scale: Local<f32>,
         }
+
         impl Component for Theme {
             fn register_properties(registry: &mut PropertyRegistry<Self>) {
                 $(registry.register(Self::$name);)+
                 registry.register(Self::SCALE);
             }
         }
+
         impl Theme {
             $(pub const $name: &'static Property<Self, u32> = &Property {
                 name: stringify!($field),
                 read: |theme| &theme.$field,
                 write: |theme| &mut theme.$field,
-                inherit: true, default: Some(|| $light),
-                equal: PartialEq::eq, validate: |_| true,
+                inherit: true,
+                default: Some(|| $light),
+                equal: PartialEq::eq,
+                validate: |_| true,
                 affects: 0,
             };)+
         }
+
         /// Resolved RGBA colors. A preset changes world defaults without
         /// modifying any subtree overrides or the user's text scale.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub struct Colors {$(pub $field: u32,)+}
+        pub struct Colors {
+            $(pub $field: u32,)+
+        }
+
         impl Colors {
-            pub const LIGHT: Self = Self {$($field: $light,)+};
-            pub const DARK: Self = Self {$($field: $dark,)+};
+            pub const LIGHT: Self = Self { $($field: $light,)+ };
+            pub const DARK: Self = Self { $($field: $dark,)+ };
+
             pub fn apply(self, world: &mut World) -> Result<(), PropertyError> {
                 $(world.set_theme(Theme::$name, Some(self.$field))?;)+
                 Ok(())
             }
+
             /// Resolve at the owning control's live entity.
             pub fn resolve(world: &World, entity: Entity) -> Self {
-                Self {$($field: world.resolve(entity, Theme::$name).expect("live theme scope").value,)+}
+                Self {
+                    $($field: world.resolve(entity, Theme::$name).expect("live theme scope").value,)+
+                }
             }
         }
     }

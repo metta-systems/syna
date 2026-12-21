@@ -1,5 +1,5 @@
-use super::*;
-use syna::headless::Hosted;
+use {super::*, syna::headless::Hosted};
+
 impl Reader {
     pub fn headless() -> Hosted<Self> {
         Hosted::new(Self::with_gender(
@@ -8,5 +8,6 @@ impl Reader {
         ))
     }
 }
+
 #[cfg(test)]
 include!("../../../markdown-common/checks/headless.rs");

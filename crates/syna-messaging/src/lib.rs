@@ -1,19 +1,23 @@
 //! Single-owner FIFO dispatch. The scheduler supplies a non-blocking wake hook.
 #![no_std]
 extern crate alloc;
-use alloc::{
-    boxed::Box,
-    sync::{Arc, Weak},
-};
-use concurrent_queue::ConcurrentQueue;
+
 pub use concurrent_queue::PushError as SendError;
-use core::sync::atomic::{AtomicBool, Ordering};
+use {
+    alloc::{
+        boxed::Box,
+        sync::{Arc, Weak},
+    },
+    concurrent_queue::ConcurrentQueue,
+    core::sync::atomic::{AtomicBool, Ordering},
+};
 
 struct Inbox<M> {
     queue: ConcurrentQueue<M>,
     scheduled: AtomicBool,
     wake: Box<dyn Fn() + Send + Sync>,
 }
+
 impl<M> Inbox<M> {
     fn schedule(&self) {
         if !self.scheduled.swap(true, Ordering::AcqRel) {
@@ -24,11 +28,13 @@ impl<M> Inbox<M> {
 
 /// Cloning an address never keeps its recipient alive.
 pub struct Messenger<M>(Weak<Inbox<M>>);
+
 impl<M> Clone for Messenger<M> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
+
 impl<M> Messenger<M> {
     /// Non-blocking. Both full and disconnected return the original message.
     pub fn send(&self, message: M) -> Result<(), SendError<M>> {
@@ -46,6 +52,7 @@ pub trait Handler<M, Context = ()> {
 }
 
 pub struct Looper<M>(Arc<Inbox<M>>);
+
 impl<M> Looper<M> {
     pub fn new(capacity: usize, wake: impl Fn() + Send + Sync + 'static) -> Self {
         Self(Arc::new(Inbox {
@@ -54,16 +61,20 @@ impl<M> Looper<M> {
             wake: Box::new(wake),
         }))
     }
+
     pub fn messenger(&self) -> Messenger<M> {
         Messenger(Arc::downgrade(&self.0))
     }
+
     /// Reject new sends immediately, even while the owner is winding down.
     pub fn close(&mut self) {
         self.0.queue.close();
     }
+
     pub fn pending(&self) -> bool {
         !self.0.queue.is_empty()
     }
+
     /// Only dispatch messages present at entry. Self-posts get a later turn.
     pub fn dispatch<C>(
         &mut self,
@@ -84,6 +95,7 @@ impl<M> Looper<M> {
         count
     }
 }
+
 impl<M> Drop for Looper<M> {
     fn drop(&mut self) {
         self.close();
@@ -93,10 +105,11 @@ impl<M> Drop for Looper<M> {
 #[cfg(test)]
 mod tests {
     extern crate std;
-    use super::*;
-    use alloc::vec::Vec;
-    use core::sync::atomic::AtomicUsize;
+
+    use {super::*, alloc::vec::Vec, core::sync::atomic::AtomicUsize};
+
     struct Receiver(Messenger<u32>);
+
     impl Handler<u32, Vec<u32>> for Receiver {
         fn handle(&mut self, message: u32, seen: &mut Vec<u32>) {
             seen.push(message);
@@ -105,6 +118,7 @@ mod tests {
             }
         }
     }
+
     #[test]
     fn bounded_fifo_coalesces_wakes_and_rejects_stale_addresses() {
         let wakes = Arc::new(AtomicUsize::new(0));

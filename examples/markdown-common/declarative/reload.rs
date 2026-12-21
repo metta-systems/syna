@@ -1,11 +1,13 @@
-use super::*;
-use syna::host::{
-    Development,
-    reload::{Outcome, Policy},
-};
-use syna_declarative::{
-    syntax::{Diagnostic, Document, Span},
-    template::Model,
+use {
+    super::*,
+    syna::host::{
+        Development,
+        reload::{Outcome, Policy},
+    },
+    syna_declarative::{
+        syntax::{Diagnostic, Document, Span},
+        template::Model,
+    },
 };
 
 pub(super) fn development(reader: &Reader) -> Development<Reader> {
@@ -43,6 +45,7 @@ pub(super) fn development(reader: &Reader) -> Development<Reader> {
     resources::register(&mut dev, reader);
     dev
 }
+
 impl Reader {
     fn apply_layout(
         &mut self,
@@ -90,7 +93,10 @@ impl Reader {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use syna::host::reload::{HotPatched, Patches, Snapshot};
+    use {
+        super::*,
+        syna::host::reload::{HotPatched, Patches, Snapshot},
+    };
+
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/reload_tests.rs"));
 }

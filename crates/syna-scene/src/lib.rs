@@ -1,16 +1,22 @@
 //! Immutable render transactions. Coordinates and clips are in logical pixels.
 extern crate alloc;
+
 mod presentation;
+
 pub use presentation::Presentation;
+
 mod motion;
+
 pub use motion::{Animate, Motion};
 
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
-pub use syna_layout::{Rect, Size};
-pub use syna_paint::{Affine, Brush, Layer, PathEl, Shape};
+pub use {
+    syna_layout::{Rect, Size},
+    syna_paint::{Affine, Brush, Layer, PathEl, Shape},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct VisualId {
@@ -31,6 +37,7 @@ pub struct Ids {
     free: Vec<VisualId>,
     live: BTreeSet<VisualId>,
 }
+
 impl Ids {
     pub fn allocate(&mut self) -> VisualId {
         let id = self.free.pop().unwrap_or_else(|| {
@@ -44,6 +51,7 @@ impl Ids {
         self.live.insert(id);
         id
     }
+
     /// Only call after GPU and compositor retirement.
     pub fn retire(&mut self, id: VisualId) {
         if self.live.remove(&id)
@@ -60,11 +68,13 @@ pub struct Glyph {
     pub x: f32,
     pub y: f32,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
     pub transform: Affine,
     pub opacity: f32,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Paint {
     Group(Arc<Group>),
@@ -84,6 +94,7 @@ pub enum Paint {
         glyphs: Arc<[Glyph]>,
     },
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Visual {
     pub parent: Option<VisualId>,
@@ -108,6 +119,7 @@ pub enum Op {
     Motion(VisualId, Arc<Motion>),
     StopMotion(VisualId),
 }
+
 #[derive(Clone, Debug)]
 pub struct Transaction {
     /// None denotes an authoritative snapshot.
@@ -115,6 +127,7 @@ pub struct Transaction {
     pub epoch: u64,
     pub ops: Vec<Op>,
 }
+
 impl Paint {
     pub fn path_mut(&mut self) -> Option<&mut Arc<[PathEl]>> {
         let shape = match self {
@@ -153,6 +166,7 @@ impl Paint {
         }
     }
 }
+
 impl Op {
     /// Inline operation plus the immutable payload charged to the queue.
     pub fn bytes(&self) -> usize {
@@ -181,6 +195,7 @@ pub struct Scene {
     visuals: BTreeMap<VisualId, Visual>,
     fonts: BTreeMap<u64, Arc<[u8]>>,
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     Epoch,
@@ -220,15 +235,19 @@ impl Scene {
             ops,
         }
     }
+
     pub fn fonts(&self) -> impl Iterator<Item = (u64, &Arc<[u8]>)> {
         self.fonts.iter().map(|(&id, data)| (id, data))
     }
+
     pub fn font(&self, id: u64) -> &Arc<[u8]> {
         &self.fonts[&id]
     }
+
     pub fn visual(&self, id: VisualId) -> Option<&Visual> {
         self.visuals.get(&id)
     }
+
     /// Stage the entire transaction so a bad final operation cannot publish a prefix.
     pub fn apply(&mut self, transaction: &Transaction) -> Result<Vec<Rect>, Error> {
         if transaction.epoch <= self.epoch
@@ -328,9 +347,11 @@ impl Scene {
         *self = next;
         Ok(damage)
     }
+
     pub fn items(&self) -> Vec<Item<'_>> {
         self.flatten().expect("validated scene")
     }
+
     fn footprint(&self, id: VisualId, visual: &Visual) -> Result<Option<Rect>, Error> {
         if visual.parent.is_none()
             && visual.translation == [0., 0.]
@@ -348,6 +369,7 @@ impl Scene {
             item.bounds.intersect(item.clip)
         })
     }
+
     fn resolve<'a>(&self, id: VisualId, visual: &'a Visual) -> Result<Item<'a>, Error> {
         if let Paint::Image {
             width,
@@ -510,6 +532,7 @@ pub struct PositionedClip {
     pub shape: Arc<Shape>,
     pub mapping: Affine,
 }
+
 #[derive(PartialEq)]
 pub struct Item<'scene> {
     path: Vec<(u64, VisualId)>,

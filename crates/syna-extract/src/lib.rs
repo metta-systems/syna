@@ -1,14 +1,17 @@
 //! Translate committed UI output into retained scene transactions.
 extern crate alloc;
 
-use alloc::collections::{BTreeMap, VecDeque};
-use core::time::Duration;
-use syna_core::{Entity, FrameStats, Layout, PaintStyle, World};
-use syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, VisualId};
+use {
+    alloc::collections::{BTreeMap, VecDeque},
+    core::time::Duration,
+    syna_core::{Entity, FrameStats, Layout, PaintStyle, World},
+    syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, VisualId},
+};
 
 /// Attach to a control to animate changes in its resolved visual properties.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Transitions(pub syna_scene::Animate);
+
 impl syna_core::Component for Transitions {}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -21,6 +24,7 @@ pub enum VisualRole {
     Decoration(usize),
     Text { font: usize, occurrence: usize },
 }
+
 type Roles = BTreeMap<VisualRole, VisualId>;
 
 #[derive(Default)]
@@ -38,9 +42,11 @@ impl Extractor {
     pub fn scene(&self) -> &Scene {
         &self.scene
     }
+
     pub fn visited(&self) -> usize {
         self.visited
     }
+
     /// All current visuals of this generation in role order.
     pub fn visuals(&self, entity: Entity) -> impl Iterator<Item = (VisualRole, VisualId)> + '_ {
         self.roles
@@ -49,9 +55,11 @@ impl Extractor {
             .flatten()
             .map(|(&role, &id)| (role, id))
     }
+
     pub fn id(&self, entity: Entity, role: VisualRole) -> Option<VisualId> {
         self.roles.get(&entity)?.get(&role).copied()
     }
+
     /// The backend confirms that all uses through this scene epoch ended.
     pub fn retire_through(&mut self, epoch: u64) {
         while self.waiting.front().is_some_and(|(last, _)| *last <= epoch) {
@@ -59,6 +67,7 @@ impl Extractor {
             self.ids.retire(id);
         }
     }
+
     /// Call once after each successful layout commit. A failed extraction
     /// leaves the previous scene intact and forces a complete retry.
     pub fn extract(

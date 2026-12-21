@@ -1,10 +1,13 @@
-use super::*;
-use syna::{
-    a11y::{Request, Subtree, Window},
-    components::{
-        AccessResult, Accessible, AfterLayout, CommandTarget, Editable, Focusable, ImeTarget, Owner,
+use {
+    super::*,
+    syna::{
+        a11y::{Request, Subtree, Window},
+        components::{
+            AccessResult, Accessible, AfterLayout, CommandTarget, Editable, Focusable, ImeTarget,
+            Owner,
+        },
+        edit::{Clipboard, Edit, Operation, Outcome, Status},
     },
-    edit::{Clipboard, Edit, Operation, Outcome, Status},
 };
 
 impl Owner for MarkdownView {
@@ -12,6 +15,7 @@ impl Owner for MarkdownView {
         self.root()
     }
 }
+
 impl Accessible for MarkdownView {
     fn subtree(&self, ui: &Ui, previous: Option<&Window>) -> Option<Subtree> {
         Some(match previous {
@@ -19,6 +23,7 @@ impl Accessible for MarkdownView {
             None => self.accessibility(ui),
         })
     }
+
     fn request(
         &mut self,
         ui: &mut Ui,
@@ -28,15 +33,18 @@ impl Accessible for MarkdownView {
         self.route_access(ui, request, clipboard)
     }
 }
+
 impl Focusable for MarkdownView {
     fn focus(&self, ui: &mut Ui) -> bool {
         self.focus(ui)
     }
 }
+
 impl Editable for MarkdownView {
     fn selection(&self) -> (Caret, Caret) {
         self.selection()
     }
+
     fn point(
         &mut self,
         ui: &mut Ui,
@@ -61,21 +69,26 @@ impl Editable for MarkdownView {
         true
     }
 }
+
 impl ImeTarget for MarkdownView {
     fn accepts_ime(&self) -> bool {
         self.editing()
     }
+
     fn preedit(&mut self, ui: &mut Ui, text: &str, cursor: Option<(usize, usize)>) {
         self.preedit(ui, text.into(), cursor)
     }
+
     fn commit_ime(&mut self, ui: &mut Ui, text: &str) {
         self.commit_ime(ui, text)
     }
+
     fn cancel_ime(&mut self, ui: &mut Ui) {
         if self.composition.take().is_some() {
             self.refresh(ui, false)
         }
     }
+
     fn caret(&self, ui: &Ui) -> Option<Rect> {
         if ui.input().focus() != Some(self.root()) {
             return None;
@@ -87,6 +100,7 @@ impl ImeTarget for MarkdownView {
         placement.project(local).intersect(placement.clip)
     }
 }
+
 impl CommandTarget for MarkdownView {
     fn status(&self, ui: &Ui, command: &Operation) -> Status {
         if ui.input().focus() != Some(self.root()) || matches!(command, Command::Save) {
@@ -111,6 +125,7 @@ impl CommandTarget for MarkdownView {
             Status::Disabled
         }
     }
+
     fn execute(
         &mut self,
         ui: &mut Ui,
@@ -120,6 +135,7 @@ impl CommandTarget for MarkdownView {
         self.command_outcome(ui, command, clipboard)
     }
 }
+
 impl AfterLayout for MarkdownView {
     fn after_layout(&mut self, ui: &mut Ui, slot: Rect) -> Result<bool, syna::core::UpdateError> {
         if self.viewport == slot.size {

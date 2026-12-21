@@ -1,6 +1,8 @@
-use crate::{Component, Entity, Layout, Local, Property, PropertyRegistry, Rect, World, passes};
-use alloc::sync::Arc;
-use syna_paint::{Affine, Layer, Shape};
+use {
+    crate::{Component, Entity, Layout, Local, Property, PropertyRegistry, Rect, World, passes},
+    alloc::sync::Arc,
+    syna_paint::{Affine, Layer, Shape},
+};
 
 /// RGBA fill in layout coordinates. None uses the arranged bounds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,6 +40,7 @@ fn valid(rect: &Rect) -> bool {
         && (rect.x + rect.size.width).is_finite()
         && (rect.y + rect.size.height).is_finite()
 }
+
 impl Component for PaintStyle {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
         registry.register(Self::TRANSFORM);
@@ -52,6 +55,7 @@ impl Component for PaintStyle {
         registry.register(Self::OPACITY);
     }
 }
+
 static BACKGROUND: Property<PaintStyle, Background> = Property {
     name: "background",
     read: |style| &style.background,
@@ -157,6 +161,7 @@ static SHAPE_CLIP: Property<PaintStyle, Arc<Shape>> = Property {
     equal: PartialEq::eq,
     affects: passes::EXTRACT | passes::HIT_TEST,
 };
+
 impl PaintStyle {
     /// Local affine about the arranged top-left, before translation and offset.
     pub const TRANSFORM: &'static Property<Self, Affine> = &TRANSFORM;
@@ -192,6 +197,7 @@ pub struct PaintGeometry {
     pub parent: Option<Entity>,
     pub overlay: bool,
 }
+
 impl PaintGeometry {
     /// Convert a window point to box-local coordinates, including during capture.
     pub fn local(&self, point: [f32; 2]) -> Option<[f32; 2]> {
@@ -240,6 +246,7 @@ impl PaintGeometry {
         absolute
     }
 }
+
 impl Layout {
     pub fn paint_geometry(&self, world: &World, entity: Entity) -> Option<PaintGeometry> {
         let (bounds, mut clip) = self.geometry(entity)?;

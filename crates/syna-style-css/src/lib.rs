@@ -1,8 +1,11 @@
 //! Strict CSS adapter. Compile once, then install the complete typed sheet.
-use cssparser::{ParseError, ParseErrorKind, Parser, Token};
-use syna_style::{Color, Declarations, Selector, Sheet, Timing};
+use {
+    cssparser::{ParseError, ParseErrorKind, Parser, Token},
+    syna_style::{Color, Declarations, Selector, Sheet, Timing},
+};
 
 type ResultAt<T> = Result<T, ParseError<String>>;
+
 pub fn css(file: &str, source: &str) -> Result<Sheet, String> {
     let mut parser = Parser::new(source);
     parse(&mut parser).map_err(|error| {
@@ -86,6 +89,7 @@ fn parse(parser: &mut Parser<'_>) -> ResultAt<Sheet> {
     }
     Ok(Sheet::new(rules))
 }
+
 fn declarations(parser: &mut Parser<'_>) -> ResultAt<Declarations> {
     let mut values = Declarations::default();
     while !parser.is_exhausted() {
@@ -121,6 +125,7 @@ fn declarations(parser: &mut Parser<'_>) -> ResultAt<Declarations> {
     }
     Ok(values)
 }
+
 fn pixels(parser: &mut Parser<'_>) -> ResultAt<f32> {
     match parser.next()? {
         Token::Dimension { value, unit, .. } if unit.as_ref() == "px" => Ok(*value),
@@ -128,6 +133,7 @@ fn pixels(parser: &mut Parser<'_>) -> ResultAt<f32> {
         _ => Err(ParseError::custom("expected logical px")),
     }
 }
+
 fn color(parser: &mut Parser<'_>) -> ResultAt<Color> {
     use cssparser::color::{parse_hash_color, parse_named_color};
     match parser.next()?.clone() {
@@ -157,6 +163,7 @@ fn color(parser: &mut Parser<'_>) -> ResultAt<Color> {
         _ => Err(ParseError::custom("expected a color or var(--token)")),
     }
 }
+
 fn transitions(parser: &mut Parser<'_>, values: &mut Declarations) -> ResultAt<()> {
     values.overlay(Declarations::no_motion());
     if parser
@@ -192,13 +199,20 @@ fn transitions(parser: &mut Parser<'_>, values: &mut Declarations) -> ResultAt<(
     }
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use syna_style::{Easing, State};
+    use {
+        super::*,
+        syna_style::{Easing, State},
+    };
+
     #[test]
     fn specificity_order_and_state_are_per_property() {
-        let sheet=css("toolbar.css","button.primary:hover { color: #fed; } button {color: red; opacity: 0.7;} button {color: var(--text); transition: opacity 90ms linear, transform 80ms;}").unwrap();
+        let sheet = css(
+            "toolbar.css",
+            "button.primary:hover { color: #fed; } button {color: red; opacity: 0.7;} button {color: var(--text); transition: opacity 90ms linear, transform 80ms;}"
+        ).unwrap();
         let values = sheet.resolve(
             "button",
             "primary compact",
@@ -215,6 +229,7 @@ mod tests {
             Some(Color::Text)
         );
     }
+
     #[test]
     fn reject_invalid_candidates_with_locations() {
         for source in [
@@ -230,6 +245,7 @@ mod tests {
             assert!(error.starts_with("bad.css:1:"), "{error}");
         }
     }
+
     #[cfg(feature = "scss")]
     #[test]
     fn sass_variables_and_nesting_lower_to_identical_rules() {

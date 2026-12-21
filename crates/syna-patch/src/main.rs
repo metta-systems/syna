@@ -8,6 +8,7 @@ struct Options {
     #[argh(positional, greedy)]
     args: Vec<String>,
 }
+
 fn main() -> Result<(), String> {
     let options: Options = argh::from_env();
     syna_patch::launch::run(&options.package, &options.args)

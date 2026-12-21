@@ -1,8 +1,10 @@
-use super::*;
-use syna::{a11y::Window, edit::Lines, extract::Extractor, l10n::Catalog};
 #[cfg(feature = "runtime")]
 use syna_declarative::syntax;
-use syna_text_field::TextField;
+use {
+    super::*,
+    syna::{a11y::Window, edit::Lines, extract::Extractor, l10n::Catalog},
+    syna_text_field::TextField,
+};
 
 #[cfg(feature = "runtime")]
 fn parse(source: &str) -> Document {
@@ -16,6 +18,7 @@ fn rust_and_runtime_have_identical_descriptions() {
 }
 
 type Snapshot = (Vec<Rect>, Window, Vec<u8>, Vec<Command<()>>);
+
 fn toolbar(document: Option<&Document>) -> Vec<Snapshot> {
     let (mut ui, parent, title, dirty) = setup();
     let registry = registry(title, dirty);
@@ -237,8 +240,11 @@ fn generated_avatar_in_grid() {
 
 #[cfg(feature = "runtime")]
 mod runtime {
-    use super::*;
-    use syna::{edit::Edit, headless::MemoryClipboard};
+    use {
+        super::*,
+        syna::{edit::Edit, headless::MemoryClipboard},
+    };
+
     #[test]
     fn keyed_fields_keep_draft_focus_and_undo_across_insert_move_and_remove() {
         let (mut ui, parent, title, dirty) = setup();
@@ -428,18 +434,23 @@ mod runtime {
 }
 
 mod composition {
-    use super::*;
     #[cfg(feature = "generated")]
     use crate::composition::Panel;
-    use crate::composition::{heading, install};
-    use syna_declarative::syntax::Expr;
     #[cfg(feature = "runtime")]
     use syna_declarative::{Type, template::Model};
+    use {
+        super::*,
+        crate::composition::{heading, install},
+        syna_declarative::syntax::Expr,
+    };
+
     #[cfg(feature = "generated")]
     mod generated {
         use super::{Avatar, Panel};
+
         include!(concat!(env!("OUT_DIR"), "/composition_exports.rs"));
     }
+
     fn check(document: &Document) {
         let (mut ui, parent, title, dirty) = setup();
         let mut registry = registry(title, dirty);
@@ -532,6 +543,7 @@ mod composition {
         screen.unmount(&mut ui);
         assert!(!ui.world.contains(avatar));
     }
+
     #[cfg(feature = "generated")]
     #[test]
     fn generated_registered_layout_and_template() {
@@ -547,6 +559,7 @@ mod composition {
         );
         check(&document);
     }
+
     #[cfg(feature = "runtime")]
     #[test]
     fn runtime_registered_layout_and_template() {
@@ -558,6 +571,7 @@ mod composition {
             .unwrap(),
         );
     }
+
     #[cfg(feature = "runtime")]
     #[test]
     fn rejects_missing_slots_inactive_properties_and_invalid_empty_loops() {
@@ -593,8 +607,10 @@ mod composition {
 #[cfg(feature = "runtime")]
 #[test]
 fn rejects_bad_replacements_without_disturbing_editor_or_commands() {
-    use syna::{edit::Edit, headless::MemoryClipboard};
-    use syna_declarative::template::Model;
+    use {
+        syna::{edit::Edit, headless::MemoryClipboard},
+        syna_declarative::template::Model,
+    };
     for development in [false, true] {
         let (mut ui, parent, title, dirty) = setup();
         ui.world.set_signal(dirty, true).unwrap();
@@ -847,4 +863,5 @@ fn one_scope_styles_existing_and_late_buttons_and_preserves_a_bad_edit() {
     );
     assert!(!ui.world.contains(late));
 }
+
 mod styling;

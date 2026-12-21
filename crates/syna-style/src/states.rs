@@ -161,7 +161,9 @@ impl Group {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct History(pub [Option<Arc<[Group]>>; 2]);
+
 impl Component for History {}
+
 impl Style {
     /// Call once after resolving all properties of a styled control for this update.
     pub fn commit_states(world: &mut World, entity: Entity) {

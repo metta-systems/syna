@@ -1,11 +1,14 @@
 //! Style declarations are metadata. They never create sibling slots or entities.
-use super::syntax::{Diagnostic, Expr, Node, Property};
-use super::template::{Fields, Resolver};
-use std::sync::Arc;
-use syna::style::{NamedState, StateTransition};
-use syna::{
-    prelude::*,
-    style::{Color, Declarations, Selector, Sheet, Style, Timing},
+use {
+    super::{
+        syntax::{Diagnostic, Expr, Node, Property},
+        template::{Fields, Resolver},
+    },
+    std::sync::Arc,
+    syna::{
+        prelude::*,
+        style::{Color, Declarations, NamedState, Selector, Sheet, StateTransition, Style, Timing},
+    },
 };
 
 #[derive(Clone, Default)]
@@ -18,7 +21,7 @@ pub(super) struct Styling {
 impl Styling {
     pub fn apply(&self, ui: &mut Ui, root: Entity, old: &Self) {
         macro_rules! apply {
-            ($field:ident,$property:expr) => {
+            ($field:ident, $property:expr) => {
                 if self.$field != old.$field {
                     if let Some(value) = &self.$field {
                         ui.world.set_style(root, $property, value.clone()).unwrap();

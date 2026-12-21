@@ -2,8 +2,11 @@
 //! independently of the component's internal representation and renderer.
 #![no_std]
 extern crate alloc;
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
-use core::ops::RangeInclusive;
+
+use {
+    alloc::{collections::BTreeMap, string::String, vec::Vec},
+    core::ops::RangeInclusive,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -15,6 +18,7 @@ pub enum Kind {
     Message,
     Handler,
 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Literal {
     Text(String),
@@ -22,14 +26,17 @@ pub enum Literal {
     Bool(bool),
     Id(u64),
 }
+
 pub trait PropertyType {
     const KIND: Kind;
 }
+
 macro_rules! scalar {
-    ($value:ty,$kind:ident) => {
+    ($value:ty, $kind:ident) => {
         impl PropertyType for $value {
             const KIND: Kind = Kind::$kind;
         }
+
         impl From<$value> for Literal {
             fn from(value: $value) -> Self {
                 Self::$kind(value)
@@ -37,6 +44,7 @@ macro_rules! scalar {
         }
     };
 }
+
 scalar!(String, Text);
 scalar!(f32, Number);
 scalar!(bool, Bool);
@@ -49,6 +57,7 @@ pub struct Property {
     pub default: Option<Literal>,
     pub range: Option<RangeInclusive<f32>>,
 }
+
 impl Property {
     pub fn new(kind: Kind, required: bool) -> Self {
         Self {
@@ -59,12 +68,14 @@ impl Property {
         }
     }
 }
+
 #[derive(Clone, Debug)]
 pub struct Slot {
     pub count: RangeInclusive<usize>,
     /// An empty list accepts any registered child.
     pub allowed: &'static [&'static str],
 }
+
 #[derive(Clone, Debug)]
 pub struct Descriptor {
     pub name: &'static str,
@@ -75,6 +86,7 @@ pub struct Descriptor {
     pub slots: BTreeMap<&'static str, Slot>,
     pub keyed: bool,
 }
+
 impl Descriptor {
     pub fn new(name: &'static str) -> Self {
         Self {
@@ -87,17 +99,21 @@ impl Descriptor {
             keyed: false,
         }
     }
+
     pub fn keyed(mut self) -> Self {
         self.keyed = true;
         self
     }
+
     pub fn property(mut self, name: &'static str, kind: Kind, required: bool) -> Self {
         self.inputs.insert(name, Property::new(kind, required));
         self
     }
+
     pub fn input<T: PropertyType>(self, name: &'static str) -> Self {
         self.property(name, T::KIND, true)
     }
+
     pub fn optional<T: PropertyType + Into<Literal>>(
         mut self,
         name: &'static str,
@@ -108,6 +124,7 @@ impl Descriptor {
         self.inputs.insert(name, property);
         self
     }
+
     pub fn range(mut self, name: &'static str, range: RangeInclusive<f32>) -> Self {
         let property = self
             .inputs
@@ -117,18 +134,22 @@ impl Descriptor {
         property.range = Some(range);
         self
     }
+
     pub fn output<T: PropertyType>(mut self, name: &'static str) -> Self {
         self.outputs.insert(name, T::KIND);
         self
     }
+
     pub fn event<T: EventArgs>(mut self, name: &'static str) -> Self {
         self.events.insert(name, T::kinds());
         self
     }
+
     pub fn attached<T: PropertyType>(mut self, name: &'static str) -> Self {
         self.attached.insert(name, T::KIND);
         self
     }
+
     pub fn slot(
         mut self,
         name: &'static str,
@@ -138,23 +159,28 @@ impl Descriptor {
         self.slots.insert(name, Slot { count, allowed });
         self
     }
+
     pub fn children(self) -> Self {
         self.slot("default", 0..=usize::MAX, &[])
     }
 }
+
 pub trait EventArgs {
     fn kinds() -> Vec<Kind>;
 }
+
 impl EventArgs for () {
     fn kinds() -> Vec<Kind> {
         Vec::new()
     }
 }
+
 impl<T: PropertyType> EventArgs for T {
     fn kinds() -> Vec<Kind> {
         alloc::vec![T::KIND]
     }
 }
+
 pub trait ComponentContract {
     fn describe() -> Descriptor;
 }
@@ -164,6 +190,7 @@ pub struct Output<T> {
     pub name: &'static str,
     marker: core::marker::PhantomData<fn() -> T>,
 }
+
 impl<T> Output<T> {
     pub const fn new(name: &'static str) -> Self {
         Self {
@@ -172,6 +199,7 @@ impl<T> Output<T> {
         }
     }
 }
+
 impl Descriptor {
     pub fn port<T: PropertyType>(self, output: Output<T>) -> Self {
         self.output::<T>(output.name)

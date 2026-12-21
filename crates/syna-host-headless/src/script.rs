@@ -1,6 +1,8 @@
-use super::{Action, Capture, Duration, HeadlessApp, Runner, Size, Step, Target};
-use kdl::{KdlDocument, KdlEntry, KdlNode};
-use std::{fs, path::Path};
+use {
+    super::{Action, Capture, Duration, HeadlessApp, Runner, Size, Step, Target},
+    kdl::{KdlDocument, KdlEntry, KdlNode},
+    std::{fs, path::Path},
+};
 
 pub fn parse(source: &str) -> Result<Vec<Step>, String> {
     let document = source
@@ -37,6 +39,7 @@ fn number(entry: &KdlEntry) -> Result<f64, String> {
     }
     Ok(number)
 }
+
 fn string(entry: &KdlEntry) -> Result<String, String> {
     entry
         .value()
@@ -44,6 +47,7 @@ fn string(entry: &KdlEntry) -> Result<String, String> {
         .map(str::to_owned)
         .ok_or_else(|| "expected string".into())
 }
+
 fn target(entry: &KdlEntry) -> Result<Target, String> {
     if let Some(position) = entry.value().as_integer() {
         return usize::try_from(position)

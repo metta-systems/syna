@@ -1,22 +1,26 @@
-use core::time::Duration;
-use std::sync::Arc;
-use syna::{
-    edit::{Caret, Clipboard, Edit, Lines, Operation, Selection},
-    prelude::*,
-    text::Text,
+use {
+    core::time::Duration,
+    std::sync::Arc,
+    syna::{
+        edit::{Caret, Clipboard, Edit, Lines, Operation, Selection},
+        prelude::*,
+        text::Text,
+    },
+    syna_markdown_view::MarkdownView,
+    syna_text_field::TextField,
 };
-use syna_markdown_view::MarkdownView;
-use syna_text_field::TextField;
 
 #[derive(Default)]
 struct LocalClipboard {
     text: Option<String>,
     failing: bool,
 }
+
 impl Clipboard for LocalClipboard {
     fn read(&mut self) -> Option<String> {
         self.text.clone()
     }
+
     fn write(&mut self, text: &str) -> bool {
         if self.failing {
             return false;

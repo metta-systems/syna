@@ -1,9 +1,10 @@
 //! Components own logical content. A backend can request the complete hierarchy
 //! or just a viewport with lookahead. Focused items survive outside the range.
-use super::{Node, NodeId, Rect, TextPosition, Window, character_count};
-use alloc::sync::Arc;
-use alloc::{borrow::Cow, collections::BTreeMap, string::String, vec::Vec};
-use core::ops::Range;
+use {
+    super::{Node, NodeId, Rect, TextPosition, Window, character_count},
+    alloc::{borrow::Cow, collections::BTreeMap, string::String, sync::Arc, vec::Vec},
+    core::ops::Range,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Materialization {
@@ -39,6 +40,7 @@ impl LazyProvider {
             },
         )
     }
+
     pub fn new(total: usize, visible: Range<usize>, policy: Materialization) -> Self {
         let range = match policy {
             Materialization::Viewport {
@@ -56,14 +58,17 @@ impl LazyProvider {
             pinned: Vec::new(),
         }
     }
+
     pub fn pin(&mut self, index: usize) {
         if index < self.total && !self.range.contains(&index) {
             self.pinned.push(index);
         }
     }
+
     pub fn is_complete(&self) -> bool {
         self.range == (0..self.total)
     }
+
     pub fn materialize<T>(mut self, provide: impl FnMut(usize) -> T) -> impl Iterator<Item = T> {
         self.pinned.sort_unstable();
         self.pinned.dedup();
@@ -108,12 +113,15 @@ impl LazyLines {
             changes: None,
         }
     }
+
     pub fn source(&self) -> &str {
         &self.source
     }
+
     pub fn count(&self) -> usize {
         self.starts.len()
     }
+
     pub fn line(&self, index: usize) -> &str {
         &self.source[self.starts[index]
             ..self
@@ -122,10 +130,12 @@ impl LazyLines {
                 .copied()
                 .unwrap_or(self.source.len())]
     }
+
     pub fn line_index(&self, byte: usize) -> usize {
         assert!(self.source.is_char_boundary(byte));
         self.starts.partition_point(|&start| start <= byte) - 1
     }
+
     pub fn position(&self, byte: usize) -> TextPosition {
         let index = self.line_index(byte);
         TextPosition {
@@ -133,19 +143,23 @@ impl LazyLines {
             character_index: character_count(&self.source[self.starts[index]..byte]),
         }
     }
+
     pub fn set_bounds(&mut self, index: usize, bounds: Rect) {
         assert!(index < self.count());
         self.bounds.insert(index, bounds);
     }
+
     pub fn bounds(&self, index: usize) -> Option<Rect> {
         self.bounds.get(&index).copied()
     }
+
     pub fn id(&self, index: usize) -> NodeId {
         assert!(index < self.count());
         self.ids
             .as_ref()
             .map_or_else(|| self.local_id(index), |ids| NodeId(ids[index].into()))
     }
+
     pub fn index(&self, id: NodeId) -> Option<usize> {
         if let Some(ids) = &self.ids {
             let target = u64::try_from(id.0).ok()?;
@@ -154,17 +168,21 @@ impl LazyLines {
         let index = id.0.checked_sub(self.local.0)?;
         (index < self.count() as u128).then_some(index as usize)
     }
+
     /// None means publish all lines. A delta is valid only for consecutive updates.
     pub fn changes(&self) -> Option<&[usize]> {
         self.changes.as_deref()
     }
+
     pub(super) fn local_id(&self, index: usize) -> NodeId {
         NodeId(self.local.0 + index as u128)
     }
+
     pub(super) fn map(&self, key: NodeId) -> Option<NodeId> {
         let index = key.0.checked_sub(self.local.0)?;
         (index < self.count() as u128).then(|| self.id(index as usize))
     }
+
     pub(super) fn attach(&mut self, previous: Option<&Self>, next: &mut u64) {
         let allocate = |next: &mut u64, count: usize| {
             let first = *next;

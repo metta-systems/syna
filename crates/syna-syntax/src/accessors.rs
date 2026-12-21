@@ -1,6 +1,8 @@
-use super::*;
-use core::fmt::Write;
-use std::collections::{BTreeMap, BTreeSet};
+use {
+    super::*,
+    core::fmt::Write,
+    std::collections::{BTreeMap, BTreeSet},
+};
 
 /// Generate an extension trait for the static keyed components in one document.
 /// Include each document's accessors in its own module. External component types
@@ -70,6 +72,7 @@ pub fn generate_accessors(document: &Document) -> String {
         "pub trait ScreenExports{{{declarations}}} impl<C> ScreenExports for ::syna_declarative::Screen<C>{{{implementations}}}"
     )
 }
+
 fn pascal(name: &str) -> String {
     let mut result = String::new();
     for word in name.split(|letter: char| !letter.is_ascii_alphanumeric()) {

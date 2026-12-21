@@ -1,30 +1,33 @@
 //! Metal presentation timing for a single 1000×760 replay at 120 Hz.
-use block2::RcBlock;
-use objc2::{
-    ClassType, define_class, msg_send,
-    rc::Retained,
-    runtime::{AnyObject, ProtocolObject},
-};
-use objc2_metal::MTLDrawable;
-use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
-use std::{
-    ptr::NonNull,
-    sync::{
-        Arc, Mutex, OnceLock,
-        atomic::{AtomicU64, Ordering},
+use {
+    block2::RcBlock,
+    objc2::{
+        ClassType, define_class, msg_send,
+        rc::Retained,
+        runtime::{AnyObject, ProtocolObject},
     },
-    time::{Duration, Instant},
-};
-use winit::{
-    application::ApplicationHandler,
-    dpi::{PhysicalPosition, PhysicalSize},
-    event::WindowEvent,
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::{Window, WindowId},
+    objc2_metal::MTLDrawable,
+    objc2_quartz_core::{CAMetalDrawable, CAMetalLayer},
+    std::{
+        ptr::NonNull,
+        sync::{
+            Arc, Mutex, OnceLock,
+            atomic::{AtomicU64, Ordering},
+        },
+        time::{Duration, Instant},
+    },
+    winit::{
+        application::ApplicationHandler,
+        dpi::{PhysicalPosition, PhysicalSize},
+        event::WindowEvent,
+        event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+        raw_window_handle::{HasWindowHandle, RawWindowHandle},
+        window::{Window, WindowId},
+    },
 };
 
 pub const WARMUP: usize = 10;
+
 type Interaction = fn(
     syna::wgpu::Gpu,
     syna::wgpu::WindowAllocation,
@@ -34,9 +37,11 @@ type Interaction = fn(
     bool,
     bool,
 ) -> Vec<(u64, f64)>;
+
 pub fn mark_epoch(epoch: u64) {
     EPOCH.store(epoch, Ordering::Relaxed);
 }
+
 pub fn visible() -> bool {
     FIRST_PRESENT.get().is_some()
 }
@@ -55,6 +60,7 @@ fn startup_event(label: &str) {
 static ACQUIRED: AtomicU64 = AtomicU64::new(0);
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static FRAME_READY: std::sync::Condvar = std::sync::Condvar::new();
+
 pub fn wait_for_callback(epoch: u64) {
     let (_guard, timeout) = FRAME_READY
         .wait_timeout_while(TIMES.lock().unwrap(), Duration::from_secs(2), |times| {
@@ -63,6 +69,7 @@ pub fn wait_for_callback(epoch: u64) {
         .unwrap();
     assert!(!timeout.timed_out(), "missing callback for {epoch}");
 }
+
 static TIMES: Mutex<Vec<(u64, f64)>> = Mutex::new(Vec::new());
 
 define_class!(
@@ -328,6 +335,7 @@ impl ApplicationHandler<()> for Probe {
             _ => {}
         }
     }
+
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
         if let Some(deadline) = self.open_at {
             if Instant::now() < deadline {

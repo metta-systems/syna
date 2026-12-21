@@ -1,10 +1,12 @@
-use serde_json::Value;
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::{Path, PathBuf},
+use {
+    serde_json::Value,
+    std::{
+        collections::BTreeMap,
+        fs,
+        path::{Path, PathBuf},
+    },
+    syna_host_headless::Step,
 };
-use syna_host_headless::Step;
 
 /// Compare Markdown replay captures and command traces.
 #[derive(argh::FromArgs)]
@@ -68,6 +70,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     }
     Ok(bytes)
 }
+
 fn main() -> Result<(), String> {
     let Options {
         keyboard,
@@ -120,11 +123,19 @@ fn main() -> Result<(), String> {
 
 #[test]
 fn remaps_selection_and_rejects_stale_references() {
-    let mut tree = serde_json::json!({"root":9,"focus":9,"nodes":[{"id":9,"children":[],"selection":[{"node":9,"character":4}]}]});
+    let mut tree = serde_json::json!({
+        "root": 9,
+        "focus": 9,
+        "nodes": [{
+            "id": 9,
+            "children": [],
+            "selection": [{"node": 9, "character": 4}]
+        }]
+    });
     normalize(&mut tree).unwrap();
     assert_eq!(
         tree["nodes"][0]["selection"][0],
-        serde_json::json!({"node":0,"character":4})
+        serde_json::json!({"node": 0, "character": 4})
     );
     tree["focus"] = 9.into();
     assert!(normalize(&mut tree).is_err());

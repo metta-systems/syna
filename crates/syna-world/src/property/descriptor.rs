@@ -1,5 +1,7 @@
-use crate::{Component, Entity};
-use core::any::TypeId;
+use {
+    crate::{Component, Entity},
+    core::any::TypeId,
+};
 
 /// A field can follow its parent, supply a literal, or bypass inheritance.
 #[derive(Clone, Debug, Default, PartialEq)]

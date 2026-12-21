@@ -2,10 +2,13 @@
 //! Keep keys unique and do not reuse them for unrelated items.
 mod heights;
 pub mod viewport;
-use super::{Container, Ui};
-use core::time::Duration;
-use heights::Heights;
-use syna_layout::ViewportRevisions;
+
+use {
+    super::{Container, Ui},
+    core::time::Duration,
+    heights::Heights,
+    syna_layout::ViewportRevisions,
+};
 
 /// Scroll policy for a size change. Text components map a source position or
 /// caret to a row-local pixel and the desired viewport coordinate.
@@ -21,9 +24,11 @@ pub enum ListAnchor {
     },
 }
 
-use alloc::collections::BTreeMap;
-use core::ops::Range;
-use syna_core::{Entity, LayoutStyle, Rect, Size};
+use {
+    alloc::collections::BTreeMap,
+    core::ops::Range,
+    syna_core::{Entity, LayoutStyle, Rect, Size},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ListAction {
@@ -300,6 +305,7 @@ impl KeyedList {
             self.offset - self.edges.prefix(index),
         ))
     }
+
     fn restore(&mut self, anchor: Option<(u64, f64)>) {
         if let Some((key, delta)) = anchor
             && let Some(&index) = self.indices.get(&key)
@@ -309,20 +315,25 @@ impl KeyedList {
         }
         self.offset = self.offset.min(self.max_offset());
     }
+
     /// Current vertical scroll position in logical pixels.
     pub fn offset(&self) -> f64 {
         self.offset
     }
+
     /// Unclipped row origin relative to the viewport.
     pub fn row_top(&self, key: u64) -> Option<f64> {
         Some(self.edges.prefix(*self.indices.get(&key)?) - self.offset)
     }
+
     fn max_offset(&self) -> f64 {
         (self.edges.prefix(self.keys.len()) - f64::from(self.size.height)).max(0.)
     }
+
     fn index_at(&self, y: f64) -> usize {
         self.edges.index_at(y)
     }
+
     fn visible(&self) -> Range<usize> {
         if self.size.height <= 0. || self.size.width <= 0. {
             return 0..0;
@@ -330,12 +341,15 @@ impl KeyedList {
         let bottom = self.offset + f64::from(self.size.height);
         self.index_at(self.offset)..(self.index_at(bottom.next_down()) + 1).min(self.keys.len())
     }
+
     pub fn selected(&self) -> Option<u64> {
         self.selected
     }
+
     pub fn mounted(&self, key: u64) -> Option<Entity> {
         self.mounted.get(&key).copied()
     }
+
     pub fn rows(&self) -> impl Iterator<Item = (u64, Entity)> + '_ {
         self.visible().filter_map(|index| {
             let key = self.keys[index];
@@ -454,6 +468,7 @@ impl KeyedList {
     pub fn pointer(&mut self, [x, y]: [f32; 2], down: bool) -> Option<u64> {
         self.pointer_on(self.key_at([x, y]), down)
     }
+
     /// For hosts that resolve transformed row hits in window space.
     pub fn pointer_on(&mut self, key: Option<u64>, down: bool) -> Option<u64> {
         let hit = key.and_then(|key| Some((key, *self.mounted.get(&key)?)));

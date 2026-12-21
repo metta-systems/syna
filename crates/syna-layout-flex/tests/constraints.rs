@@ -1,7 +1,9 @@
-use core::time::Duration;
-use syna_core::{Attached, Layout, LayoutStyle, World};
-use syna_layout::{Constraints, LayoutAlgorithm, MeasureCache, Measurement, Rect, Size};
-use syna_layout_flex::{Axis, Flex, FlexItem};
+use {
+    core::time::Duration,
+    syna_core::{Attached, Layout, LayoutStyle, World},
+    syna_layout::{Constraints, LayoutAlgorithm, MeasureCache, Measurement, Rect, Size},
+    syna_layout_flex::{Axis, Flex, FlexItem},
+};
 
 fn size(width: f32, height: f32) -> Size {
     Size { width, height }
@@ -135,6 +137,7 @@ fn preferred_cache_distinguishes_minima_and_reuses_repeated_probes() {
 
     impl LayoutAlgorithm for Probe {
         type Item = ();
+
         fn arrange(
             &self,
             bounds: Constraints,

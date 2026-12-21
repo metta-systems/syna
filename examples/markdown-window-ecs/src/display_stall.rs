@@ -1,6 +1,7 @@
 //! Native version of the Markdown producer-stall replay.
 #[cfg(target_os = "macos")]
 extern crate alloc;
+
 #[cfg(target_os = "macos")]
 #[path = "../../common/keys.rs"]
 mod keys;
@@ -8,8 +9,10 @@ mod keys;
 #[allow(dead_code)]
 #[cfg_attr(feature = "live-inspector", allow(unused_imports))]
 mod reader;
+
 #[cfg(target_os = "macos")]
 use markdown_common::SAMPLE;
+
 #[cfg(target_os = "macos")]
 #[path = "../../markdown-common/checks/stall.rs"]
 mod stall;

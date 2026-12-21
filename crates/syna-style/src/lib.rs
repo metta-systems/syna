@@ -1,12 +1,18 @@
 //! Typed component styles. Parsing and visual-part ownership live in adapters.
 #![no_std]
 extern crate alloc;
+
 mod states;
-use alloc::{sync::Arc, vec::Vec};
-use states::{Group, History};
-pub use states::{NamedState, StateTransition};
-pub use syna_animation::{Easing, Timing};
-use syna_theme::Colors;
+
+use {
+    alloc::{sync::Arc, vec::Vec},
+    states::{Group, History},
+    syna_theme::Colors,
+};
+pub use {
+    states::{NamedState, StateTransition},
+    syna_animation::{Easing, Timing},
+};
 
 pub fn easing(name: &str) -> Option<Easing> {
     match name {
@@ -17,6 +23,7 @@ pub fn easing(name: &str) -> Option<Easing> {
         _ => None,
     }
 }
+
 use syna_world::{Component, Entity, Local, Property, PropertyRegistry, World};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +39,7 @@ pub enum Color {
     Text,
     Surface,
 }
+
 impl Color {
     pub fn token(name: &str) -> Option<Self> {
         Some(match name {
@@ -47,6 +55,7 @@ impl Color {
             _ => return None,
         })
     }
+
     pub fn resolve(self, colors: &Colors) -> u32 {
         match self {
             Self::Literal(value) => value,
@@ -77,6 +86,7 @@ pub struct Selector {
     pub class: Option<Arc<str>>,
     pub state: State,
 }
+
 impl Selector {
     pub fn component(name: &str) -> Self {
         Self {
@@ -84,6 +94,7 @@ impl Selector {
             ..Self::default()
         }
     }
+
     fn specificity(&self) -> (u8, bool) {
         let state = self.state;
         (
@@ -95,6 +106,7 @@ impl Selector {
             self.component.is_some(),
         )
     }
+
     fn matches(&self, name: &str, classes: &str, state: State) -> bool {
         self.component.as_deref().is_none_or(|value| value == name)
             && self
@@ -120,6 +132,7 @@ pub struct Declarations {
     pub animate_offset: Option<Timing>,
     pub animate_opacity: Option<Timing>,
 }
+
 impl Declarations {
     pub fn valid(&self) -> bool {
         self.font_size
@@ -129,10 +142,11 @@ impl Declarations {
                 .is_none_or(|opacity| (0.0..=1.).contains(&opacity))
             && self.translate_y.is_none_or(f32::is_finite)
     }
+
     pub fn overlay(&mut self, other: Self) {
         macro_rules! fields {
             ($($field:ident),*) => {
-                $(self.$field=other.$field.or(self.$field);)*
+                $(self.$field = other.$field.or(self.$field);)*
             }
         }
         fields!(
@@ -146,6 +160,7 @@ impl Declarations {
             animate_opacity
         );
     }
+
     pub fn no_motion() -> Self {
         Self {
             animate_background: Some(Timing::default()),
@@ -161,6 +176,7 @@ pub struct Sheet {
     rules: Arc<[(Selector, Declarations)]>,
     groups: Arc<[Group]>,
 }
+
 impl Sheet {
     pub fn new(mut rules: Vec<(Selector, Declarations)>) -> Self {
         // Stable ordering makes later declarations win ties, per property.
@@ -170,6 +186,7 @@ impl Sheet {
             ..Self::default()
         }
     }
+
     /// Compose nested scopes once. Inner rules override only the fields they supply.
     pub fn scoped(&self, inner: &Self) -> Self {
         Self {
@@ -195,6 +212,7 @@ impl Sheet {
         }
         result
     }
+
     fn base(&self, name: &str, classes: &str, state: State) -> Declarations {
         let mut result = Declarations::default();
         for (selector, values) in self.rules.iter() {
@@ -204,6 +222,7 @@ impl Sheet {
         }
         result
     }
+
     fn valid(&self) -> bool {
         self.rules.iter().all(|(_, values)| values.valid())
     }
@@ -217,6 +236,7 @@ pub struct ButtonFeedback {
     pub enable: Timing,
     pub travel: f32,
 }
+
 impl Default for ButtonFeedback {
     fn default() -> Self {
         Self {
@@ -229,28 +249,47 @@ impl Default for ButtonFeedback {
 }
 
 macro_rules! properties {
-    ($($constant:ident $field:ident $ty:ty,$inherit:expr,$validate:expr;)+)=>{
-        #[derive(Default,Clone)]
-        pub struct Style{$($field:Local<$ty>,)+}
-        impl Component for Style{
-            fn register_properties(registry:&mut PropertyRegistry<Self>){$(registry.register(Self::$constant);)+}
+    ($($constant:ident $field:ident $ty:ty, $inherit:expr, $validate:expr;)+) => {
+        #[derive(Default, Clone)]
+        pub struct Style {
+            $($field: Local<$ty>,)+
         }
-        impl Style{
-            $(pub const $constant:&'static Property<Self,$ty>=&Property{
-                name:stringify!($field),read:|style|&style.$field,write:|style|&mut style.$field,
-                inherit:$inherit,default:None,equal:PartialEq::eq,validate:$validate,affects:0,
-            };)+
-            pub fn affects(id:syna_world::PropertyId)->bool{false $(||id==Self::$constant.id())+}
+
+        impl Component for Style {
+            fn register_properties(registry: &mut PropertyRegistry<Self>) {
+                $(registry.register(Self::$constant);)+
+            }
+        }
+
+        impl Style {
+            $(
+                pub const $constant: &'static Property<Self, $ty> = &Property {
+                    name: stringify!($field),
+                    read: |style| &style.$field,
+                    write: |style| &mut style.$field,
+                    inherit: $inherit,
+                    default: None,
+                    equal: PartialEq::eq,
+                    validate: $validate,
+                    affects: 0,
+                };
+            )+
+
+            pub fn affects(id: syna_world::PropertyId) -> bool {
+                false $(|| id == Self::$constant.id())+
+            }
         }
     }
 }
+
 properties! {
-    SHEET sheet Sheet,true,Sheet::valid;
-    SCOPE scope Sheet,true,Sheet::valid;
-    CLASS class Arc<str>,false,|_|true;
-    LOCAL local Declarations,false,Declarations::valid;
-    FEEDBACK feedback ButtonFeedback,true,|feedback|feedback.travel.is_finite();
+    SHEET sheet Sheet, true, Sheet::valid;
+    SCOPE scope Sheet, true, Sheet::valid;
+    CLASS class Arc<str>, false, |_| true;
+    LOCAL local Declarations, false, Declarations::valid;
+    FEEDBACK feedback ButtonFeedback, true, |feedback| feedback.travel.is_finite();
 }
+
 impl Style {
     /// Resolve a theme sheet, the nearest component scope and local declarations.
     pub fn resolve(world: &World, entity: Entity, name: &str, state: State) -> Declarations {
@@ -281,4 +320,5 @@ impl Style {
 /// Presentation timing supplied by styling when no explicit scene declaration exists.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OpacityTiming(pub Timing);
+
 impl Component for OpacityTiming {}

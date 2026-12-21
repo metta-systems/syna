@@ -1,13 +1,17 @@
 #[cfg(feature = "dev")]
 mod checkpoint;
 mod policy;
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-};
-use core::time::Duration;
-use syna::{
-    animation::Frame, assets::Image, extract::Extractor, prelude::*, scene::Transaction, text::Text,
+
+use {
+    alloc::{
+        collections::{BTreeMap, BTreeSet},
+        sync::Arc,
+    },
+    core::time::Duration,
+    syna::{
+        animation::Frame, assets::Image, extract::Extractor, prelude::*, scene::Transaction,
+        text::Text,
+    },
 };
 
 #[path = "../../common/avatar.rs"]
@@ -15,14 +19,20 @@ mod avatar;
 #[cfg(test)]
 #[path = "chat/avatar.rs"]
 mod avatar_tests;
+
 use avatar::Avatar;
+
 mod application;
 mod editing;
 #[cfg(feature = "headless")]
 mod headless;
 pub mod menu;
-use editing::height;
-use menu::{Menu, MessageCommand};
+
+use {
+    editing::height,
+    menu::{Menu, MessageCommand},
+};
+
 const LANGUAGES: [(&str, &str); 5] = [
     ("en", include_str!("../locales/source.ftl")),
     ("es", include_str!("../locales/es.ftl")),
@@ -34,6 +44,7 @@ const LANGUAGES: [(&str, &str); 5] = [
 fn summary_message(count: usize) -> syna::l10n::Message {
     tr!("{count} messages  ·  F2 to edit  ·  Right-click")
 }
+
 pub const HEADER: f32 = 68.;
 const MESSAGES: [(&str, &str, Option<usize>); 8] = [
     (
@@ -62,9 +73,11 @@ const MESSAGES: [(&str, &str, Option<usize>); 8] = [
     ("Mira", "See you there.", None),
 ];
 const ALT: [&str; 2] = ["Sunset over the lake", "Moonlit mountain ridge"];
+
 fn message(key: u64) -> (&'static str, &'static str, Option<usize>) {
     MESSAGES[key as usize % MESSAGES.len()]
 }
+
 pub(crate) fn fonts() -> Text {
     let data: [Arc<[u8]>; 4] = [
         dejavu::sans::regular().into(),
@@ -89,11 +102,13 @@ fn fill(ui: &mut Ui, entity: Entity, color: u32) {
         )
         .unwrap();
 }
+
 fn item(ui: &mut Ui, entity: Entity, style: FlexItem) {
     ui.world
         .set(entity, Attached::<FlexItem>::VALUE, style)
         .unwrap();
 }
+
 fn label(ui: &mut Ui, parent: Container, text: &str, size: f32, color: u32) -> Entity {
     let entity = parent.label(ui, text).0;
     ui.world.set(entity, TextStyle::SIZE, size).unwrap();
@@ -109,10 +124,13 @@ struct MessageRow {
     title: Entity,
     body: Entity,
 }
+
 impl Component for MessageRow {}
+
 fn photo_height(width: f32) -> f32 {
     ((width - 90.) * 96. / 360.).clamp(64., 220.)
 }
+
 fn mount(
     ui: &mut Ui,
     key: u64,
@@ -198,6 +216,7 @@ pub enum Smoke {
     Edit,
     Presented(u64),
 }
+
 pub struct Chat {
     pub smoke: Option<Smoke>,
     title_changed: bool,
@@ -227,6 +246,7 @@ pub struct Chat {
     images: [Image; 2],
     measure: Text,
 }
+
 impl Chat {
     fn install_catalog(&mut self) {
         self.title_changed = true;
@@ -243,14 +263,17 @@ impl Chat {
             .set(self.root, Localization::CATALOG, Some(Arc::clone(catalog)))
             .unwrap();
     }
+
     pub fn window_title(&self) -> String {
         format!("Syna  /  {}", self.localized(tr!("Field notes")))
     }
+
     pub fn switch_language(&mut self) {
         self.language =
             policy::behavior::next_language(self.language, LANGUAGES.len()) % LANGUAGES.len();
         self.install_catalog();
     }
+
     pub fn localized(&self, message: syna::l10n::Message) -> String {
         self.ui
             .translate(self.root, &message)
@@ -325,6 +348,7 @@ impl Chat {
         chat.install_catalog();
         chat
     }
+
     pub fn resize(&mut self, size: Size) {
         if size == self.size {
             return;
@@ -368,6 +392,7 @@ impl Chat {
         }
         self.list.measure_window(2, measure);
     }
+
     pub fn window_focus(&mut self, focused: bool, at: Duration) {
         if !focused && let Some(session) = &mut self.session {
             session.dragging = false;
@@ -384,6 +409,7 @@ impl Chat {
                 .change_focus(|input, world| input.focus_entity(world, self.list.root.0));
         }
     }
+
     pub fn action(&mut self, action: ListAction) {
         if matches!(action, ListAction::Focus(false)) {
             self.dismiss();
@@ -402,18 +428,21 @@ impl Chat {
         let activation = self.list.apply(action);
         self.activate(activation);
     }
+
     pub fn row_binding_count(&self) -> usize {
         self.list
             .rows()
             .map(|(key, _)| 1 + usize::from(message(key).2.is_some()))
             .sum()
     }
+
     fn row_at(&self, point: [f32; 2]) -> Option<(u64, Entity)> {
         self.list
             .rows()
             .filter(|(_, entity)| self.ui.input().contains_point(*entity, point))
             .last()
     }
+
     pub fn pointer(&mut self, x: f32, y: f32, down: bool) {
         if self.session.is_some() {
             self.edit_pointer([x, y], Some(down), false);
@@ -423,6 +452,7 @@ impl Chat {
         let activation = self.list.pointer_on(key, down);
         self.activate(activation);
     }
+
     fn activate(&mut self, activation: Option<u64>) {
         if let Some(key) = activation {
             let operation = if self.saved.contains(&key) {
@@ -433,6 +463,7 @@ impl Chat {
             self.run_command(operation);
         }
     }
+
     pub fn semantics(&self) -> ListSemantics {
         self.list.semantics(|key| {
             let (sender, _, attachment) = message(key);
@@ -446,9 +477,11 @@ impl Chat {
             format!("{sender}, {body} {image} · {state}")
         })
     }
+
     pub fn frame(&mut self, now: Duration) -> Option<Transaction> {
         self.frame_at(now).transaction
     }
+
     fn frame_at(&mut self, now: Duration) -> syna::host::Frame {
         #[cfg(feature = "dev")]
         {

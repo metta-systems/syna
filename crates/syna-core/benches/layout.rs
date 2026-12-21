@@ -1,6 +1,8 @@
-use core::{hint::black_box, time::Duration};
-use std::time::Instant;
-use syna_core::{Label, Layout, Rect, Scheduler, Size, TextStyle, VirtualList, World, passes};
+use {
+    core::{hint::black_box, time::Duration},
+    std::time::Instant,
+    syna_core::{Label, Layout, Rect, Scheduler, Size, TextStyle, VirtualList, World, passes},
+};
 
 const BOUNDS: Rect = Rect {
     x: 0.0,

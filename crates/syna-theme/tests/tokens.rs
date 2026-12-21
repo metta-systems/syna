@@ -1,5 +1,7 @@
-use syna_theme::{Colors, Theme};
-use syna_world::{Component, Local, Property, PropertyRegistry, Source, World};
+use {
+    syna_theme::{Colors, Theme},
+    syna_world::{Component, Local, Property, PropertyRegistry, Source, World},
+};
 
 #[test]
 fn scope_changes_follow_the_tree_and_keep_independent_overrides() {
@@ -38,11 +40,13 @@ fn scope_changes_follow_the_tree_and_keep_independent_overrides() {
 struct Chart {
     line: Local<u32>,
 }
+
 impl Component for Chart {
     fn register_properties(registry: &mut PropertyRegistry<Self>) {
         registry.register(LINE);
     }
 }
+
 const LINE: &Property<Chart, u32> = &Property {
     name: "line",
     read: |chart| &chart.line,

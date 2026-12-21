@@ -1,7 +1,9 @@
-use core::{hint::black_box, time::Duration};
-use std::time::Instant;
-use syna_core::{Layout, Rect, TextStyle, World};
-use syna_inspect::Diagnostics;
+use {
+    core::{hint::black_box, time::Duration},
+    std::time::Instant,
+    syna_core::{Layout, Rect, TextStyle, World},
+    syna_inspect::Diagnostics,
+};
 
 fn main() {
     for count in [100, 1000, 10000] {

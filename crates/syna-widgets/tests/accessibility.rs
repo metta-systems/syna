@@ -1,5 +1,7 @@
-use syna_a11y::{ScreenReader, Window};
-use syna_widgets::Ui;
+use {
+    syna_a11y::{ScreenReader, Window},
+    syna_widgets::Ui,
+};
 
 #[test]
 fn overrides_are_local_and_clearing_restores_the_latest_host_value() {

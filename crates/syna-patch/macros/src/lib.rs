@@ -1,8 +1,11 @@
 #[path = "../../src/contract.rs"]
 mod contract;
-use proc_macro::TokenStream;
-use quote::quote;
-use syn::{FnArg, ItemMod, Pat, parse_macro_input};
+
+use {
+    proc_macro::TokenStream,
+    quote::quote,
+    syn::{FnArg, ItemMod, Pat, parse_macro_input},
+};
 
 #[proc_macro_attribute]
 pub fn patchable(_: TokenStream, input: TokenStream) -> TokenStream {
@@ -39,7 +42,7 @@ pub fn patchable(_: TokenStream, input: TokenStream) -> TokenStream {
         }
         quote! {
             pub #sig {
-                if let Some(value)=::syna::patch::invoke(PATCH,#index as u32,[#(#words),*]){
+                if let Some(value) = ::syna::patch::invoke(PATCH, #index as u32, [#(#words),*]) {
                     return value as _;
                 }
                 #body
@@ -47,8 +50,11 @@ pub fn patchable(_: TokenStream, input: TokenStream) -> TokenStream {
         }
     });
     quote! {
-        #visibility mod #name{
-            pub const PATCH: ::syna::patch::Module=::syna::patch::Module{signature:#signature};
+        #visibility mod #name {
+            pub const PATCH: ::syna::patch::Module = ::syna::patch::Module {
+                signature: #signature
+            };
+
             #(#wrappers)*
         }
     }

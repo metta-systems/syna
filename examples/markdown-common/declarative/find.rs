@@ -1,21 +1,28 @@
-use super::*;
-use syna::edit::Edit;
-use syna::host::{Key, Modifiers, NamedKey};
-use syna_text_field::TextField;
+use {
+    super::*,
+    syna::{
+        edit::Edit,
+        host::{Key, Modifiers, NamedKey},
+    },
+    syna_text_field::TextField,
+};
 
 pub(super) struct Find {
     pub field: Entity,
     pub(super) pending_focus: bool,
 }
+
 impl Reader {
     pub fn find_focused(&self) -> bool {
         self.view
             .field()
             .is_some_and(|field| field.focused(&self.ui))
     }
+
     pub fn text_input_focused(&self) -> bool {
         self.find_focused() || self.editor_focused()
     }
+
     pub fn input_caret(&self) -> Option<Rect> {
         if self.find_focused() {
             self.view.field()?.caret(&self.ui)
@@ -23,6 +30,7 @@ impl Reader {
             self.view.caret()
         }
     }
+
     pub fn preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
         if let Some(owner) = self.ui.input().focus() {
             self.view
@@ -31,6 +39,7 @@ impl Reader {
                 .preedit(&mut self.ui, owner, &text, cursor);
         }
     }
+
     pub fn commit_ime(&mut self, text: &str) {
         if let Some(owner) = self.ui.input().focus() {
             self.view
@@ -39,6 +48,7 @@ impl Reader {
                 .commit_ime(&mut self.ui, owner, text);
         }
     }
+
     pub(super) fn field_point(&mut self, point: [f32; 2], extend: bool) -> bool {
         let Some(find) = &self.find else { return false };
         self.view
@@ -47,6 +57,7 @@ impl Reader {
             .get_mut::<dyn syna::components::Editable>(&self.ui, find.field)
             .is_some_and(|field| field.point(&mut self.ui, point, extend, self.clipboard.as_mut()))
     }
+
     fn show_find(&mut self, open: bool) {
         self.ui.world.set_signal(self.view.open, open).unwrap();
         self.ui.world.set_signal(self.view.missed, false).unwrap();
@@ -64,6 +75,7 @@ impl Reader {
             self.view.focus(&mut self.ui);
         }
     }
+
     pub(super) fn layout_find(&mut self, colors: Colors) {
         if self.find.is_none() {
             return;
@@ -84,6 +96,7 @@ impl Reader {
             )
             .unwrap();
     }
+
     pub(super) fn focus_new_find(&mut self) {
         if let Some(find) = &mut self.find
             && find.pending_focus
@@ -91,6 +104,7 @@ impl Reader {
             find.pending_focus = !self.view.screen.services().focus(&mut self.ui, find.field);
         }
     }
+
     fn next_match(&mut self) {
         let field = self.view.field().unwrap();
         let query = field.editor().text();
@@ -115,6 +129,7 @@ impl Reader {
                 .focus(&mut self.ui, self.find.as_ref().unwrap().field);
         }
     }
+
     pub(super) fn find_key(
         &mut self,
         key: &Key,
@@ -130,7 +145,7 @@ impl Reader {
             return true;
         }
         if (modifiers.meta || modifiers.control)
-            && matches!(key,Key::Character(letter) if letter.eq_ignore_ascii_case("f"))
+            && matches!(key, Key::Character(letter) if letter.eq_ignore_ascii_case("f"))
         {
             if !repeat {
                 if let Some(find) = &self.find {

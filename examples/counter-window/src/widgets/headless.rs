@@ -1,13 +1,16 @@
-use super::*;
-use syna::{
-    headless::{Event, Frame, HeadlessApp},
-    input::{Button, Input, Key, Modifiers, PointerChange},
+use {
+    super::*,
+    syna::{
+        headless::{Event, Frame, HeadlessApp},
+        input::{Button, Input, Key, Modifiers, PointerChange},
+    },
 };
 
 impl HeadlessApp for WidgetCounter {
     fn ui(&self) -> &Ui {
         &self.ui
     }
+
     fn input(&mut self, event: Event<'_>, at: Duration) -> Result<(), String> {
         let mut dispatch = |input, shift| {
             self.input(&InputEvent {
@@ -63,6 +66,7 @@ impl HeadlessApp for WidgetCounter {
         }
         Ok(())
     }
+
     fn frame(&mut self, size: Size, at: Duration) -> Frame<'_> {
         let (stats, transaction) = self.update_at(size.width, size.height, at);
         Frame {

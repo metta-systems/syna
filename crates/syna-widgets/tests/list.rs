@@ -1,8 +1,10 @@
-use core::time::Duration;
-use syna_core::{Rect, Size, TextStyle};
-use syna_widgets::{
-    Ui,
-    list::{KeyedList, ListAction::*},
+use {
+    core::time::Duration,
+    syna_core::{Rect, Size, TextStyle},
+    syna_widgets::{
+        Ui,
+        list::{KeyedList, ListAction::*},
+    },
 };
 
 #[test]

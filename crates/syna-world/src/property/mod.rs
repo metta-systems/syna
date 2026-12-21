@@ -1,17 +1,20 @@
 mod bindings;
+
 pub use bindings::*;
+
 mod descriptor;
 mod registry;
 mod resolution;
 
-use crate::{Component, Entity, World};
-pub use descriptor::*;
 #[cfg(feature = "inspect")]
 pub use registry::FieldView;
 pub(crate) use registry::Properties;
-pub use registry::PropertyRegistry;
-use registry::Registered;
-use resolution::Field;
+use {
+    crate::{Component, Entity, World},
+    registry::Registered,
+    resolution::Field,
+};
+pub use {descriptor::*, registry::PropertyRegistry};
 
 #[derive(Default)]
 pub(crate) struct Changes {

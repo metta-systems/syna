@@ -4,15 +4,18 @@ fn main() {}
 
 #[cfg(target_os = "macos")]
 fn main() {
-    use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
-    use legacy_app_kit::NSView;
-    use objc2::{msg_send, rc::Id, runtime::Bool, sel};
-    use objc2_foundation::{MainThreadMarker, NSRange};
+    use {
+        accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate},
+        legacy_app_kit::NSView,
+        objc2::{msg_send, rc::Id, runtime::Bool, sel},
+        objc2_foundation::{MainThreadMarker, NSRange},
+    };
 
     struct Fixture;
     impl ActionHandler for Fixture {
         fn do_action(&mut self, _: ActionRequest) {}
     }
+
     impl ActivationHandler for Fixture {
         fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
             use syna_a11y::{Node, NodeId, Role, Subtree};

@@ -1,15 +1,18 @@
 //! Vello rendering into a persistent RGBA8 image with optional window output.
 mod allocation;
+
 pub use allocation::WindowAllocation;
-use std::{collections::BTreeMap, sync::Arc};
-use syna_render::{Retirement, color};
-use syna_scene::{Layer, Paint, Rect, Scene};
-use vello::{
-    AaConfig, RenderParams, Renderer,
-    kurbo::{Affine, Rect as PixelRect},
-    peniko::{Blob, Fill, FontData},
-    util::{RenderContext, RenderSurface},
-    wgpu::*,
+use {
+    std::{collections::BTreeMap, sync::Arc},
+    syna_render::{Retirement, color},
+    syna_scene::{Layer, Paint, Rect, Scene},
+    vello::{
+        AaConfig, RenderParams, Renderer,
+        kurbo::{Affine, Rect as PixelRect},
+        peniko::{Blob, Fill, FontData},
+        util::{RenderContext, RenderSurface},
+        wgpu::*,
+    },
 };
 
 // Include every pixel copied from scratch, even at fractional scale. A
@@ -34,6 +37,7 @@ struct Resources {
     #[cfg(test)]
     uploads: usize,
 }
+
 impl Resources {
     fn blob(&mut self, bytes: &Arc<[u8]>, width: u16, height: u16) -> Blob<u8> {
         let key = (bytes.as_ptr() as usize, width, height);
@@ -47,10 +51,12 @@ impl Resources {
         *used = true;
         blob.clone()
     }
+
     fn finish(&mut self) {
         self.blobs.retain(|_, (_, used)| core::mem::take(used));
     }
 }
+
 fn encode(
     resources: &mut Resources,
     scene: &Scene,
@@ -218,6 +224,7 @@ pub struct Gpu {
     first: bool,
     scale: f32,
 }
+
 fn texture(device: &Device, width: u32, height: u32) -> Texture {
     device.create_texture(&TextureDescriptor {
         label: Some("syna retained target"),
@@ -237,15 +244,18 @@ fn texture(device: &Device, width: u32, height: u32) -> Texture {
         view_formats: &[],
     })
 }
+
 fn message(error: impl core::fmt::Display) -> String {
     error.to_string()
 }
+
 impl Gpu {
     pub fn offscreen(width: u32, height: u32) -> Result<Self, String> {
         let mut context = RenderContext::new();
         pollster::block_on(context.device(None)).ok_or("no compatible wgpu adapter")?;
         Self::new(context, None, width, height)
     }
+
     pub fn window(
         window: impl Into<SurfaceTarget<'static>>,
         width: u32,
@@ -270,6 +280,7 @@ impl Gpu {
         };
         Self::new(context, Some(surface), width, height)
     }
+
     fn new(
         context: RenderContext,
         surface: Option<RenderSurface<'static>>,
@@ -292,6 +303,7 @@ impl Gpu {
             scale: 1.,
         })
     }
+
     /// Resize the retained image in physical pixels. The drawable stays at its physical size.
     pub fn resize(&mut self, width: u32, height: u32) {
         let device = &self.context.devices[0].device;
@@ -299,6 +311,7 @@ impl Gpu {
         self.scratch = texture(device, width, height);
         self.first = true;
     }
+
     /// Configure the physical drawable independently of logical layout.
     pub fn size_surface(&mut self, width: u32, height: u32) {
         if let Some(surface) = &mut self.surface
@@ -307,11 +320,13 @@ impl Gpu {
             self.context.resize_surface(surface, width, height);
         }
     }
+
     /// Encode overlapping visuals in painter order. Only damaged pixels replace
     /// the retained image. None forces an independent full redraw.
     pub fn draw(&mut self, scene: &Scene, damage: Option<&[Rect]>) -> Result<Option<u64>, String> {
         self.draw_scaled(scene, damage, 1.)
     }
+
     pub fn draw_scaled(
         &mut self,
         scene: &Scene,
@@ -531,8 +546,10 @@ impl Gpu {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use syna_scene::{Ids, Op, Size, Transaction, Visual};
+    use {
+        super::*,
+        syna_scene::{Ids, Op, Size, Transaction, Visual},
+    };
 
     fn pair(scene: &mut Scene, step: u64, side: u16) -> (Vec<Rect>, std::sync::Weak<[u8]>) {
         let mut ids = Ids::default();

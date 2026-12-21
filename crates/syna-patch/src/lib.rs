@@ -3,9 +3,12 @@ mod compiler;
 mod contract;
 pub mod launch;
 mod session;
-pub use session::{Session, Update};
+
 use std::{cell::RefCell, marker::PhantomData, rc::Rc, sync::Arc};
-pub use syna_patch_macros::patchable;
+pub use {
+    session::{Session, Update},
+    syna_patch_macros::patchable,
+};
 
 #[derive(Clone, Copy)]
 pub struct Module {
@@ -17,7 +20,9 @@ struct Reply {
     value: u64,
     ok: u32,
 }
+
 type Entry = unsafe extern "C" fn(u32, u64, u64) -> Reply;
+
 struct Generation {
     module: Module,
     entry: Entry,
@@ -27,13 +32,16 @@ struct Generation {
 }
 
 thread_local! {static ACTIVE:RefCell<Option<Arc<Generation>>>=const{RefCell::new(None)};}
+
 /// Restores the previous window even during unwinding. Cannot migrate between threads.
 pub struct Scope(Option<Arc<Generation>>, PhantomData<Rc<()>>);
+
 impl Scope {
     fn enter(generation: Option<Arc<Generation>>) -> Self {
         Self(ACTIVE.replace(generation), PhantomData)
     }
 }
+
 impl Drop for Scope {
     fn drop(&mut self) {
         ACTIVE.set(self.0.take());
@@ -53,25 +61,31 @@ pub fn invoke(module: Module, index: u32, words: [u64; 2]) -> Option<u64> {
 
 #[cfg(test)]
 extern crate self as syna;
+
 #[cfg(test)]
 pub use crate as patch;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[patchable]
     pub mod behavior {
         pub fn next(current: usize, total: usize) -> usize {
             (current + 1) % total
         }
+
         pub fn panel(color: u32) -> u32 {
             color
         }
     }
+
     const SOURCE: &str = r#"#[cfg_attr(feature="dev", syna::patchable)]
     pub mod behavior{
         pub fn next(current:usize,total:usize)->usize{(current+2)%total}
         pub fn panel(color:u32)->u32{color ^ 255}
     }"#;
+
     #[test]
     fn old_callbacks_follow_the_window_and_retire_with_the_last_lease() {
         let cache = tempfile::tempdir().unwrap();
@@ -102,6 +116,7 @@ mod tests {
         assert!(lease.upgrade().is_none());
         assert_eq!(callback(0, 5), 1);
     }
+
     #[test]
     #[ignore = "local compiler latency and process RSS probe"]
     fn repeated_swaps() {

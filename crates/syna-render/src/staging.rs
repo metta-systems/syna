@@ -1,6 +1,8 @@
 //! Private, ordered transfer. Only a complete transaction reaches Scene::apply.
-use alloc::{sync::Arc, vec::IntoIter};
-use syna_scene::{Glyph, Layer, Op, Paint, PathEl, Shape, Transaction, Visual};
+use {
+    alloc::{sync::Arc, vec::IntoIter},
+    syna_scene::{Glyph, Layer, Op, Paint, PathEl, Shape, Transaction, Visual},
+};
 
 pub(super) struct Chunk {
     pub journal: Transaction,

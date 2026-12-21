@@ -1,6 +1,8 @@
-use proc_macro::TokenStream;
-use quote::quote;
-use syn::{FnArg, ItemFn, Pat, ReturnType, parse_macro_input};
+use {
+    proc_macro::TokenStream,
+    quote::quote,
+    syn::{FnArg, ItemFn, Pat, ReturnType, parse_macro_input},
+};
 
 #[proc_macro_attribute]
 pub fn provider(_: TokenStream, input: TokenStream) -> TokenStream {
@@ -33,11 +35,15 @@ pub fn provider(_: TokenStream, input: TokenStream) -> TokenStream {
         }
     }
     let body = &function.block;
-    quote!{
+    quote! {
         #(#attributes)*
         #visibility fn #name(#(#parameters),*) -> ::syna_riverpod::Provider<#output> {
             struct Declaration;
-            ::syna_riverpod::Provider::new::<Declaration,_>((#(#names,)*), |#reference,(#(#names,)*)| #body)
+            ::syna_riverpod::Provider::new::<Declaration, _>(
+                (#(#names,)*),
+                |#reference, (#(#names,)*)| #body
+            )
         }
-    }.into()
+    }
+    .into()
 }

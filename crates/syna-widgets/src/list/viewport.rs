@@ -1,6 +1,5 @@
 //! A series of uniform runs. Index sections, not individual tiles.
-use super::Heights;
-use core::ops::Range;
+use {super::Heights, core::ops::Range};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Run {
@@ -8,6 +7,7 @@ pub struct Run {
     pub lanes: usize,
     pub extent: f32,
 }
+
 impl Run {
     fn rows(self) -> usize {
         self.count.div_ceil(self.lanes)
@@ -21,10 +21,12 @@ pub struct Viewport {
     offset: f64,
     length: f64,
 }
+
 impl Viewport {
     pub fn offset(&self) -> f64 {
         self.offset
     }
+
     pub fn scroll(&mut self, delta: f64) -> bool {
         if !delta.is_finite() {
             return false;
@@ -36,6 +38,7 @@ impl Viewport {
         );
         previous != self.offset
     }
+
     /// Keep the leading tile and its local offset when lane counts change.
     pub fn arrange(&mut self, length: f32, runs: Vec<Run>) {
         assert!(length.is_finite() && length >= 0.);
@@ -65,6 +68,7 @@ impl Viewport {
         }
         self.scroll(0.);
     }
+
     pub fn visible(&self, section: usize) -> Range<usize> {
         let run = self.runs[section];
         let top = self.offset - self.edges.prefix(section);
@@ -72,12 +76,14 @@ impl Viewport {
         index((top / run.extent as f64).floor())
             ..index(((top + self.length) / run.extent as f64).ceil())
     }
+
     pub fn position(&self, section: usize, index: usize) -> f32 {
         let run = self.runs[section];
         (self.edges.prefix(section) + (index / run.lanes) as f64 * run.extent as f64 - self.offset)
             as f32
     }
 }
+
 #[test]
 fn resizing_reflows_only_the_visible_range_and_anchors_the_leading_tile() {
     let mut viewport = Viewport::default();

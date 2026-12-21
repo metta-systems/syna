@@ -1,5 +1,8 @@
-use syna_host::{Key, Modifiers, NamedKey};
-use winit::keyboard;
+use {
+    syna_host::{Key, Modifiers, NamedKey},
+    winit::keyboard,
+};
+
 pub fn modifiers(state: keyboard::ModifiersState) -> Modifiers {
     Modifiers {
         shift: state.shift_key(),
@@ -8,14 +11,18 @@ pub fn modifiers(state: keyboard::ModifiersState) -> Modifiers {
         meta: state.super_key(),
     }
 }
+
 pub fn logical_key(key: &keyboard::Key) -> Key {
     macro_rules! named_keys {
-        ($($name:ident),*)=>{match key {
-            $(keyboard::Key::Named(keyboard::NamedKey::$name)=>Key::Named(NamedKey::$name),)*
-            keyboard::Key::Character(text)=>Key::Character(text.to_string()),
-            _=>Key::Other,
-        }}
+        ($($name:ident),*) => {
+            match key {
+                $(keyboard::Key::Named(keyboard::NamedKey::$name) => Key::Named(NamedKey::$name),)*
+                keyboard::Key::Character(text) => Key::Character(text.to_string()),
+                _ => Key::Other,
+            }
+        }
     }
+
     named_keys!(
         Tab,
         Space,

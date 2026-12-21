@@ -1,10 +1,12 @@
-use super::chat::{Chat, menu::ITEMS};
-use syna::{
-    Command,
-    a11y::Request,
-    commands::{self, Status},
-    l10n::tr,
-    widgets::accessibility::{ListEditor, ListRequest},
+use {
+    super::chat::{Chat, menu::ITEMS},
+    syna::{
+        Command,
+        a11y::Request,
+        commands::{self, Status},
+        l10n::tr,
+        widgets::accessibility::{ListEditor, ListRequest},
+    },
 };
 
 impl Chat {
@@ -104,6 +106,7 @@ pub fn request(
         chat.dispatch_access(request);
     }
 }
+
 #[cfg(test)]
 pub fn handle(chat: &mut Chat, id: accesskit::NodeId, action: accesskit::Action) {
     request(chat, id, action, None);

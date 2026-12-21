@@ -1,7 +1,9 @@
 //! GNU MO revision 0. Unmarked UTF-8 messages are literal translations.
 //! Marked messages contain full Fluent entries, including terms and attributes.
-use crate::{Catalog, Mapping};
-use core::fmt::Write;
+use {
+    crate::{Catalog, Mapping},
+    core::fmt::Write,
+};
 
 impl Catalog {
     pub fn from_mo(locale: &str, bytes: &[u8], keys: &[Mapping<'_>]) -> Result<Self, String> {

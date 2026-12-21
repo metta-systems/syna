@@ -2,13 +2,19 @@
 //! The owner decides how to persist a commit or discard a cancelled draft.
 #![no_std]
 extern crate alloc;
+
 mod session;
-use alloc::{borrow::Cow, string::String};
-use core::ops::Range;
-pub use session::*;
-pub use syna_commands::{Command, Status};
-pub use syna_text::{Caret, Movement, Shaped};
-pub use unicode_segmentation::UnicodeSegmentation;
+
+use {
+    alloc::{borrow::Cow, string::String},
+    core::ops::Range,
+};
+pub use {
+    session::*,
+    syna_commands::{Command, Status},
+    syna_text::{Caret, Movement, Shaped},
+    unicode_segmentation::UnicodeSegmentation,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lines {
@@ -28,6 +34,7 @@ pub enum Edit {
     Commit,
     Cancel,
 }
+
 pub type Operation = Command<Edit>;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -50,6 +57,7 @@ struct Draft {
     text: String,
     selection: Selection,
 }
+
 struct Preedit {
     display: String,
     composition: Composition,
@@ -88,20 +96,25 @@ impl Editor {
             preedit: None,
         }
     }
+
     pub fn lines(&self) -> Lines {
         self.lines
     }
+
     pub fn text(&self) -> &str {
         &self.draft.text
     }
+
     pub fn selection(&self) -> (Caret, Caret) {
         (self.draft.selection.anchor, self.draft.selection.focus)
     }
+
     pub fn display(&self) -> &str {
         self.preedit
             .as_ref()
             .map_or(self.text(), |ime| ime.display.as_str())
     }
+
     pub fn display_selection(&self) -> Option<(Caret, Caret)> {
         match &self.preedit {
             Some(ime) => ime
@@ -111,6 +124,7 @@ impl Editor {
             None => Some(self.selection()),
         }
     }
+
     pub fn composition(&self) -> Option<Range<usize>> {
         self.preedit
             .as_ref()
@@ -131,6 +145,7 @@ impl Editor {
                 }
             });
     }
+
     pub fn commit_ime(&mut self, text: &str) -> Outcome {
         self.preedit = None;
         if text.is_empty() {
@@ -235,14 +250,16 @@ impl Editor {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use Command::*;
+    use {super::*, Command::*};
+
     #[derive(Default)]
     struct Memory(Option<String>);
+
     impl Clipboard for Memory {
         fn read(&mut self) -> Option<String> {
             self.0.clone()
         }
+
         fn write(&mut self, value: &str) -> bool {
             if self.0.is_none() {
                 return false;
@@ -251,6 +268,7 @@ mod tests {
             true
         }
     }
+
     #[test]
     fn line_policy_applies_to_typing_paste_and_composition() {
         let mut single = Editor::new("one", Lines::Single);
@@ -271,6 +289,7 @@ mod tests {
         assert_eq!(single.text(), "onetwo three four");
         assert_eq!(multi.text(), "one\ntwo\nthree\nfour");
     }
+
     #[test]
     fn graphemes_and_failed_cut_preserve_valid_selection() {
         let mut editor = Editor::new("e\u{301}👩‍💻", Lines::Multiple);
@@ -296,6 +315,7 @@ mod tests {
         editor.apply(Paste, None, &mut clipboard);
         assert_eq!(editor.text(), "e\u{301}");
     }
+
     #[test]
     fn preedit_is_transient_and_commit_is_one_undo_unit() {
         let mut editor = Editor::new("original", Lines::Multiple);

@@ -2,19 +2,29 @@
 extern crate alloc;
 
 mod container;
+
 pub use container::*;
 
 mod paint;
-pub use paint::{Background, Bitmap, PaintGeometry, PaintStyle};
-pub use syna_paint as painting;
+
+pub use {
+    paint::{Background, Bitmap, PaintGeometry, PaintStyle},
+    syna_paint as painting,
+};
+
 mod layout;
-pub use layout::{FrameStats, GeometryDelta, LabelOutput, Layout, UpdateError, VirtualList};
+
 #[cfg(feature = "inspect")]
 pub use layout::{LayoutEvent, LayoutTrace};
-pub use syna_layout::{Constraints, Measurement, Rect, Size, WindowSize};
-pub use syna_text::ParagraphLocale;
-pub use syna_world::schedule::{NonConvergent, Scheduler};
+pub use {
+    layout::{FrameStats, GeometryDelta, LabelOutput, Layout, UpdateError, VirtualList},
+    syna_layout::{Constraints, Measurement, Rect, Size, WindowSize},
+    syna_text::ParagraphLocale,
+    syna_world::schedule::{NonConvergent, Scheduler},
+};
+
 mod style;
+
 pub use style::{Decorations, TextStyle, Tooltip, passes};
 
 pub use syna_world::{

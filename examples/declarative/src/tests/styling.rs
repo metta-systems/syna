@@ -1,7 +1,9 @@
-use super::*;
-use syna::{
-    input::{Button as PointerButton, Event, Input, PointerChange},
-    style::{Color, Declarations, Easing, Selector, Sheet, State, Style, Timing},
+use {
+    super::*,
+    syna::{
+        input::{Button as PointerButton, Event, Input, PointerChange},
+        style::{Color, Declarations, Easing, Selector, Sheet, State, Style, Timing},
+    },
 };
 
 fn pointer(change: PointerChange) -> Event {
@@ -15,6 +17,7 @@ fn pointer(change: PointerChange) -> Event {
         at: Duration::ZERO,
     }
 }
+
 fn background(ui: &Ui, button: Button) -> u32 {
     let face = ui.world.children(button.0).next().unwrap();
     ui.world
@@ -23,6 +26,7 @@ fn background(ui: &Ui, button: Button) -> u32 {
         .value
         .color
 }
+
 fn install(ui: &mut Ui, values: Declarations) {
     ui.world
         .set_theme(

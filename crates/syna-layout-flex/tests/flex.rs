@@ -1,9 +1,12 @@
-use syna_layout::{Constraints, Measurement, Size};
-use syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify};
+use {
+    syna_layout::{Constraints, Measurement, Size},
+    syna_layout_flex::{Align, Axis, Flex, FlexItem, Insets, Justify},
+};
 
 fn size(width: f32, height: f32) -> Size {
     Size { width, height }
 }
+
 fn row() -> Flex {
     Flex {
         axis: Axis::Row,

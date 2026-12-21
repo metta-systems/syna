@@ -143,9 +143,13 @@ fn animated_input_and_resize() {
 
 #[test]
 fn stalled_worker_recovers_current_presentation_and_ordered_commands() {
-    use std::sync::mpsc;
-    use syna::render::{AnimationCommands, Event, OfferError, Worker};
-    use syna::scene::Op;
+    use {
+        std::sync::mpsc,
+        syna::{
+            render::{AnimationCommands, Event, OfferError, Worker},
+            scene::Op,
+        },
+    };
     let (release, gate) = mpsc::channel();
     let (sent, received) = mpsc::channel();
     let (wake, events) = mpsc::channel();
