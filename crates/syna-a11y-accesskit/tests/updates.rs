@@ -1,6 +1,7 @@
 use {
     accesskit_consumer::{Node, Tree, TreeChangeHandler},
-    std::{sync::Arc, time::Duration},
+    core::time::Duration,
+    std::sync::Arc,
     syna::{
         prelude::{Rect, Size, Ui},
         text::Text,

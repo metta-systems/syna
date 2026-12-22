@@ -11,7 +11,9 @@ dependencies = [
  "serde_json",
  "syna",
  "syna-a2ui",
+ "syna-host-web",
  "syna-host-winit",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -23,8 +25,10 @@ dependencies = [
  "serde_json",
  "syna",
  "syna-a2ui",
+ "syna-host-web",
  "syna-host-winit",
  "syna-syntax",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -624,7 +628,9 @@ version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
+ "js-sys",
  "num-traits",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1397,8 +1403,12 @@ dependencies = [
  "dispatch2",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "serde",
  "syna",
+ "syna-host-web",
  "syna-host-winit",
+ "syna-text-field",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1899,10 +1909,12 @@ dependencies = [
  "serde",
  "serde_json",
  "syna",
+ "syna-host-web",
  "syna-host-winit",
  "syna-markdown",
  "syna-markdown-view",
  "syna-text-field",
+ "wasm-bindgen",
  "winit",
 ]
 
@@ -3436,6 +3448,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-a11y-web"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "syna-a11y",
+ "syna-core",
+ "syna-edit",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "syna-a2ui"
 version = "0.1.0"
 dependencies = [
@@ -3574,6 +3599,23 @@ dependencies = [
  "syna-scene",
  "syna-widgets",
  "vello_cpu",
+]
+
+[[package]]
+name = "syna-host-web"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
+ "syna-a11y-web",
+ "syna-core",
+ "syna-host",
+ "syna-input",
+ "syna-render",
+ "syna-scene",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

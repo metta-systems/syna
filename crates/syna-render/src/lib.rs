@@ -5,18 +5,24 @@ mod cpu;
 
 pub use syna_scene::Presentation;
 
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
 mod staging;
 
 pub use cpu::*;
 use {
-    alloc::{collections::VecDeque, sync::Arc},
+    alloc::collections::VecDeque,
+    syna_scene::{Error, Op, Scene, Transaction},
+};
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+use {
+    alloc::sync::Arc,
     core::{
         sync::atomic::{AtomicBool, Ordering},
         time::Duration,
     },
     staging::{Assembly, Chunk, Transfer},
     std::{sync::mpsc, thread, time::Instant},
-    syna_scene::{Error, Op, Rect, Scene, Transaction},
+    syna_scene::Rect,
 };
 
 #[derive(Debug)]
@@ -115,6 +121,7 @@ impl core::fmt::Display for OfferError {
     }
 }
 
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
 pub struct Worker {
     origin: Instant,
     occluded: Arc<AtomicBool>,
@@ -131,6 +138,7 @@ pub struct Worker {
     redraw: bool,
 }
 
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
 impl Worker {
     /// The callback owns its renderer. Wake the UI after returning credits,
     /// even if the worker subsequently stalls in GPU submission.
@@ -445,6 +453,7 @@ impl Worker {
     }
 }
 
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
 impl Drop for Worker {
     fn drop(&mut self) {
         self.sender.take();

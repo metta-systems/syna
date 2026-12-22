@@ -1,0 +1,18 @@
+[package]
+name = "syna-host-web"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+syna-a11y-web.workspace = true
+serde = "1"
+serde_json = "1"
+js-sys = "0.3.107"
+syna-core.workspace = true
+syna-host.workspace = true
+syna-input.workspace = true
+syna-render.workspace = true
+syna-scene.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { version = "0.3.107", features = ["HtmlCanvasElement", "KeyboardEvent", "PointerEvent", "WheelEvent"] }

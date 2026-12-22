@@ -61,7 +61,7 @@ impl Search {
         let mut catalog = Catalog::default();
         catalog.event("search", &[("query", Type::Text)]);
         catalog.function("details", &[("id", Type::Text)]);
-        let initial = crate::initial();
+        let initial = crate::description::initial();
         let mut surface = Surface::new(parent, catalog);
         surface.receive(&mut ui, &initial).unwrap();
         Self {
@@ -192,10 +192,20 @@ impl Application for Search {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn mount(
+    canvas: syna_host_web::HtmlCanvasElement,
+) -> Result<syna_host_web::Mount, wasm_bindgen::JsValue> {
+    syna_host_web::mount(canvas, Search::new())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 /// Search a local catalog with a streamed A2UI form.
 #[derive(argh::FromArgs)]
 struct Options {}
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run() -> Result<(), String> {
     let _: Options = argh::from_env();
     syna_host_winit::run(

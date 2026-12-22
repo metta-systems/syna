@@ -1474,6 +1474,29 @@ mod editing_tests {
     }
 
     #[test]
+    fn accessible_link_focus_selects_without_opening_and_document_focus_clears_it() {
+        let mut reader = setup("[Link](https://example.org)");
+        let tree = reader.tree(1.);
+        let target = |role| {
+            tree.nodes
+                .iter()
+                .find(|(_, node)| node.role() == role)
+                .unwrap()
+                .0
+        };
+        let document = target(Role::Document);
+        let link = target(Role::Link);
+        reader.request(link, Action::Focus, None);
+        reader.frame();
+        assert_eq!(reader.tree(1.).focus, link);
+        assert!(reader.external.is_none());
+        reader.request(document, Action::Focus, None);
+        reader.frame();
+        assert_eq!(reader.tree(1.).focus, document);
+        assert!(reader.view.destination().is_none());
+    }
+
+    #[test]
     fn reading_focus_follows_paging_and_leaves_link_activation_behind() {
         let mut reader = setup(&format!(
             "[Link](https://example.org)\n\n{}",
@@ -1787,7 +1810,7 @@ mod editing_tests {
 #[test]
 #[ignore = "release accessibility benchmark"]
 fn phase27_profile() {
-    use std::{hint::black_box, time::Instant};
+    use {core::hint::black_box, std::time::Instant};
     let blocks = std::env::var("SYNA_PROFILE_BLOCKS").map_or(1000, |value| value.parse().unwrap());
     for active in [false, true] {
         let mut reader = Reader::new("A paragraph with **formatting**.\n\n".repeat(blocks));

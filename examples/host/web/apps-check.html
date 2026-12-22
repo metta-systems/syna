@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Syna browser application replay</title>
+<style>canvas { display:block; } pre { white-space: pre-wrap; }</style>
+<canvas tabindex="0"></canvas>
+<pre>Running…</pre>
+<script>
+  const output = document.querySelector("pre");
+  function fail(error) { output.textContent = "FAIL " + error + "\n" + output.textContent; }
+  window.onerror = fail;
+  window.onunhandledrejection = event => fail(event.reason);
+</script>
+<script type="module" src="./apps-check.js"></script>
+</html>

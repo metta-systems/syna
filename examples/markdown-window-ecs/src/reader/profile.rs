@@ -1,9 +1,6 @@
 //! Run each case in a fresh test process. Instrumentation is opt-in because it
 //! counts every Rust heap request in the process, including the test runner.
-use {
-    super::*,
-    std::{hint::black_box, time::Instant},
-};
+use {super::*, core::hint::black_box, std::time::Instant};
 
 #[path = "../../../common/heap.rs"]
 mod heap;

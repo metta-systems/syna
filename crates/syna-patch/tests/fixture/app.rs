@@ -5,11 +5,10 @@ pub use syna_patch::{self as patch, patchable};
 mod policy;
 mod version;
 
-use policy::behavior;
-use std::{
-    fs,
-    sync::Arc,
-    time::{Duration, Instant},
+use {
+    core::time::Duration,
+    policy::behavior,
+    std::{fs, sync::Arc, time::Instant},
 };
 
 #[derive(Debug)]

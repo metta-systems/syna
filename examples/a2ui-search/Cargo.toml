@@ -7,10 +7,21 @@ publish.workspace = true
 [dependencies]
 syna-a2ui.workspace = true
 syna.workspace = true
-syna-host-winit.workspace = true
 dejavu = "2.37.0"
 serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+syna-host-winit.workspace = true
 argh.workspace = true
 
 [dev-dependencies]
 syna = { workspace = true, features = ["render"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+syna-host-web.workspace = true
+wasm-bindgen.workspace = true
+
+[[example]]
+name = "web-a2ui-search"
+path = "src/web.rs"
+crate-type = ["cdylib"]

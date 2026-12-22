@@ -89,6 +89,10 @@ The phase records below preserve the original steps, acceptance checks and measu
 
 [The A2UI bridge](39-a2ui.md#results-and-limits) supports the search replay. Catalog compatibility work remains.
 
+## Phase 40
+
+[WebAssembly and webpage embedding](40-web.md) passed the [40.1 portability checks](40-web.md#401-results). The [40.2 browser host](40-web.md#402--browser-host) passed WebKit checks. [40.3 browser integration](40-web.md#403-results) passed WebKit and Chromium checks. [40.4 application checks](40-web.md#404-results) passed with a Markdown resize performance gap. Next is [40.5 DOM feasibility](40-web.md#405--dom-rendering-feasibility).
+
 ## Decisions
 
 Each phase lists open questions. Capture the user's choices in [ADR records](../adr/README.md) and link the relevant record from the phase. Treat module names, examples and benchmark candidates as proposals.

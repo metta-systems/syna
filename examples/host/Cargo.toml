@@ -26,3 +26,18 @@ required-features = ["live-inspector"]
 dispatch2 = "0.3.1"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSArray", "NSGeometry"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSResponder", "NSWindow", "NSApplication", "NSEvent", "NSGraphicsContext"] }
+
+[[example]]
+name = "wasm-counter"
+required-features = ["headless"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+syna-host-web.workspace = true
+syna-text-field.workspace = true
+serde = { version = "1", features = ["derive"] }
+wasm-bindgen.workspace = true
+
+[[example]]
+name = "web-counter"
+crate-type = ["cdylib"]
+path = "web/counter.rs"

@@ -61,7 +61,7 @@ fn normalize(tree: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
-fn read(path: &Path) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+fn read(path: &Path) -> Result<Vec<u8>, Box<dyn core::error::Error>> {
     let bytes = fs::read(path)?;
     if path.extension().is_some_and(|ext| ext == "json") {
         let mut tree = serde_json::from_slice(&bytes)?;

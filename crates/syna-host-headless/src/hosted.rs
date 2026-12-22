@@ -8,7 +8,6 @@ use {
 
 /// Script key names map to the same portable keys as native input.
 pub fn replay_key(name: &str) -> Result<(Key, Modifiers), String> {
-    use NamedKey::*;
     let mut modifiers = Modifiers::default();
     let mut parts = name.split('+');
     let key = parts.next_back().unwrap();
@@ -21,38 +20,13 @@ pub fn replay_key(name: &str) -> Result<(Key, Modifiers), String> {
             _ => return Err(format!("unsupported modifier {modifier}")),
         }
     }
-    let named = match key {
-        "Tab" => Tab,
-        "Space" => Space,
-        "Enter" => Enter,
-        "Escape" => Escape,
-        "Backspace" => Backspace,
-        "Delete" => Delete,
-        "ArrowUp" => ArrowUp,
-        "ArrowDown" => ArrowDown,
-        "ArrowLeft" => ArrowLeft,
-        "ArrowRight" => ArrowRight,
-        "PageUp" => PageUp,
-        "PageDown" => PageDown,
-        "Home" => Home,
-        "End" => End,
-        "ContextMenu" => ContextMenu,
-        "F1" => F1,
-        "F2" => F2,
-        "F3" => F3,
-        "F4" => F4,
-        "F5" => F5,
-        "F6" => F6,
-        "F7" => F7,
-        "F8" => F8,
-        "F9" => F9,
-        "F10" => F10,
-        "F11" => F11,
-        "F12" => F12,
-        _ if key.chars().count() == 1 => return Ok((Key::Character(key.into()), modifiers)),
-        _ => return Err(format!("unsupported key {name}")),
-    };
-    Ok((Key::Named(named), modifiers))
+    if let Some(named) = NamedKey::from_name(key) {
+        return Ok((Key::Named(named), modifiers));
+    }
+    if key.chars().count() == 1 {
+        return Ok((Key::Character(key.into()), modifiers));
+    }
+    Err(format!("unsupported key {name}"))
 }
 
 /// A script step pumps one bounded dispatch turn at the virtual clock time.

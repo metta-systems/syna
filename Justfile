@@ -35,6 +35,18 @@ fmt-check:
 build:
     cargo build --workspace
 
+# Check portable libraries and link the standalone counter replay without a window system.
+wasm-check:
+    cargo check --target wasm32-unknown-unknown -p syna
+    cargo check --target wasm32-unknown-unknown -p syna -p syna-a2ui -p syna-markdown -p syna-markdown-view \
+        -p syna-flutters -p syna-riverpod -p syna-declarative \
+        --features syna/render,syna-declarative/runtime,syna-markdown-view/declarative
+    cargo check --target wasm32-unknown-unknown -p syna --features wgpu
+    cargo check --target wasm32-unknown-unknown --no-default-features \
+        -p host-demo -p a2ui-search -p a2ui-search-syna -p markdown-window-ecs \
+        --example web-counter --example web-a2ui-search --example web-a2ui-search-syna --example web-markdown-window-ecs
+    cargo rustc --target wasm32-unknown-unknown -p host-demo --example wasm-counter --no-default-features --features headless -- -C strip=debuginfo
+
 # Check all workspace targets.
 clippy:
     cargo clippy --workspace --all-targets
@@ -253,3 +265,27 @@ profile-adapters:
         if [[ $adapter == syna || $adapter == slint ]]; then features+=,generated; fi
         cargo test --release --locked -p "markdown-window-$adapter" --no-default-features --features "$features" phase37_reader_frames -- --ignored --nocapture
     done
+
+# Install the matching WASM packager locally, outside the served directory.
+web-tools:
+    cargo install wasm-bindgen-cli --locked --version 0.2.130 --bin wasm-bindgen --root target/web-tools
+
+# Package each application independently so a page loads only its chosen adapter.
+web-build profile="dev": (_web-module "host-demo" "counter" profile) (_web-module "a2ui-search" "a2ui-search" profile) (_web-module "a2ui-search-syna" "a2ui-search-syna" profile) (_web-module "markdown-window-ecs" "markdown-window-ecs" profile)
+    cp examples/host/web/*.html examples/host/web/*.js examples/markdown-common/sample.md target/web/
+
+_web-module package name profile:
+    cargo build --profile {{quote(profile)}} --target wasm32-unknown-unknown -p {{quote(package)}} --example web-{{quote(name)}} --no-default-features
+    target/web-tools/bin/wasm-bindgen --target web --out-dir target/web target/wasm32-unknown-unknown/{{ if profile == "dev" { "debug" } else { quote(profile) } }}/examples/web_{{quote(replace(name, "-", "_"))}}.wasm
+
+# Produce the headless reference frames for apps-check.html?reference.
+web-reference:
+    cargo run -p markdown-window-ecs --no-default-features --features headless -- --compare target/web/reference
+
+# Serve only the packaged demo and browser checks.
+web port="8080": web-build
+    python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web
+
+# Serve optimized editing measurements and integration checks.
+web-profile port="8080": (web-build "release")
+    python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web

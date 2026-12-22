@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Syna · Counter</title>
+<style>
+  body { margin: 10vh auto; width: min(90%, 36rem); font: 1rem/1.5 system-ui; color: #182634; }
+  canvas:not([hidden]) { display: block; width: 100%; height: 15rem; border-radius: .6rem; touch-action: none; }
+  canvas:focus-visible { outline: 3px solid #08786d; outline-offset: 4px; }
+  #editor { height: 7rem; }
+  div:focus-within + canvas { outline: 3px solid #08786d; outline-offset: 4px; }
+  button { margin-top: 1.5rem; padding: .5rem 1rem; font: inherit; }
+</style>
+<h1>Syna counter</h1>
+<p>Click the canvas or focus it and press Space. Resize the page to change the canvas width.</p>
+<canvas tabindex="0" aria-label="Counter"></canvas>
+<button disabled>Unmount</button>
+<button id="add" disabled>Add five</button>
+<output></output>
+<h2>Notes</h2>
+<p>Try typing, selecting text, pasting and undoing edits.</p>
+<canvas id="editor" tabindex="0" aria-label="Notes"></canvas>
+<p><a href="./check.html">Run browser checks</a></p>
+<nav><a href="./apps.html">A2UI search</a> · <a href="./apps.html?a2ui_search_syna">.syna search</a> · <a href="./apps.html?markdown_window_ecs">Markdown</a></nav>
+<script type="module">
+  import init, { mount, mount_editor } from "./web_counter.js";
+  await init();
+  const canvas = document.querySelector("canvas");
+  const button = document.querySelector("button");
+  let counter = mount(canvas);
+  const add = document.querySelector("#add");
+  const editor = mount_editor(document.querySelector("#editor"));
+  window.addEventListener("pagehide", event => {
+    if (!event.persisted) {
+      editor.free();
+      counter?.free();
+    }
+  });
+  const result = document.querySelector("output");
+  canvas.addEventListener("syna-message", event => {
+    result.value = "Count: " + event.detail.count;
+  });
+  add.onclick = () => counter.send({type:"increment",amount:5});
+  add.disabled = button.disabled = false;
+  canvas.addEventListener("syna-close", () => button.click());
+  button.onclick = () => {
+    if (counter) {
+      counter.free();
+      counter = null;
+    } else {
+      counter = mount(canvas);
+    }
+    result.value = "";
+    add.disabled = canvas.hidden = !counter;
+    button.textContent = counter ? "Unmount" : "Mount";
+  };
+</script>
+</html>

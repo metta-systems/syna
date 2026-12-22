@@ -268,7 +268,7 @@ fn generated_reactive_reader() {
 #[test]
 #[ignore = "host timing comparison, run in release mode"]
 fn visible_slice_cost() {
-    use std::{hint::black_box, time::Instant};
+    use {core::hint::black_box, std::time::Instant};
     #[cfg(feature = "generated")]
     let document: Document = include!(concat!(env!("OUT_DIR"), "/responsive.rs"));
     #[cfg(not(feature = "generated"))]

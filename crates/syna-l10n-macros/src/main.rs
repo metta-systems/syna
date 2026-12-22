@@ -2,11 +2,9 @@
 mod syntax;
 
 use {
+    core::fmt::Write,
     proc_macro2::{TokenStream, TokenTree},
-    std::{
-        collections::{BTreeMap, BTreeSet},
-        fmt::Write,
-    },
+    std::collections::{BTreeMap, BTreeSet},
     syntax::Message,
 };
 

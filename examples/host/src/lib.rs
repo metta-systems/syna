@@ -1,4 +1,4 @@
-//! One application, two schedulers. No native types cross into Counter.
+//! One application, desktop, browser and headless schedulers. No native types cross into Counter.
 use syna::{
     Rect, Ui,
     core::{Background, Entity, Label, PaintStyle, TextStyle},
@@ -15,7 +15,7 @@ pub fn fonts() -> Text {
 
 #[derive(Debug)]
 pub enum Message {
-    Increment,
+    Increment(u32),
 }
 
 pub struct Counter {
@@ -23,12 +23,19 @@ pub struct Counter {
     extractor: Extractor,
     label: Entity,
     count: u64,
+    button: Entity,
+    changed: Option<Box<dyn Fn(u64)>>,
     address: Option<Messenger<Message>>,
     presented: u64,
     smoke: bool,
 }
 
 impl Counter {
+    pub fn on_change(mut self, changed: impl Fn(u64) + 'static) -> Self {
+        self.changed = Some(Box::new(changed));
+        self
+    }
+
     pub fn new(smoke: bool) -> Self {
         let mut ui = Ui::default();
         ui.layout.set_text(fonts(), 1.);
@@ -53,6 +60,8 @@ impl Counter {
             extractor: Extractor::default(),
             label,
             count: 0,
+            button: hint.0,
+            changed: None,
             address: None,
             presented: 0,
             smoke,
@@ -61,8 +70,11 @@ impl Counter {
 }
 
 impl Handler<Message, HostContext<'_>> for Counter {
-    fn handle(&mut self, Message::Increment: Message, host: &mut HostContext<'_>) {
-        self.count += 1;
+    fn handle(&mut self, Message::Increment(amount): Message, host: &mut HostContext<'_>) {
+        self.count += u64::from(amount);
+        if let Some(changed) = &self.changed {
+            changed(self.count);
+        }
         let title = format!("Count: {}", self.count);
         self.ui
             .world
@@ -88,8 +100,25 @@ impl Application for Counter {
         (&mut self.ui, &mut self.extractor)
     }
 
+    fn semantics(&self, window: &mut syna::a11y::Window) {
+        self.ui.accessibility(
+            window,
+            "Counter",
+            [self.ui.accessible_button(self.button, "Increment", None)],
+        );
+    }
+
     fn event(&mut self, event: Event, host: &mut HostContext<'_>) {
         match event {
+            Event::Access(request)
+                if request.owner == self.button && request.action == syna::a11y::Action::Click =>
+            {
+                self.address
+                    .as_ref()
+                    .unwrap()
+                    .send(Message::Increment(1))
+                    .unwrap();
+            }
             Event::Pointer {
                 change: PointerChange::Down(Button::Primary),
                 ..
@@ -103,7 +132,7 @@ impl Application for Counter {
                 self.address
                     .as_ref()
                     .unwrap()
-                    .send(Message::Increment)
+                    .send(Message::Increment(1))
                     .unwrap();
             }
             Event::Key {
@@ -115,7 +144,7 @@ impl Application for Counter {
                 if self.smoke && self.presented == 0 {
                     println!("First presentation at epoch {epoch}");
                     let address = self.address.as_ref().unwrap().clone();
-                    std::thread::spawn(move || address.send(Message::Increment).unwrap());
+                    std::thread::spawn(move || address.send(Message::Increment(1)).unwrap());
                 } else if self.smoke && epoch > self.presented && self.count == 1 {
                     println!("Worker message presented at epoch {epoch}");
                     host.close();

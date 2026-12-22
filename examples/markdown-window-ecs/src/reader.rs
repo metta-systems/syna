@@ -177,7 +177,7 @@ impl Reader {
         Self::with_gender(source, &GENDER)
     }
 
-    fn with_gender(source: String, gender: &str) -> Self {
+    pub(crate) fn with_gender(source: String, gender: &str) -> Self {
         let mut ui = Ui::default();
         reader_fonts::install(&mut ui);
         let shell = ui.container(Absolute::default());

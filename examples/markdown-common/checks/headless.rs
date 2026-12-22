@@ -174,7 +174,7 @@ fn reading_mode_works_without_a_native_adapter() {
 #[test]
 #[ignore = "release reader comparison"]
 fn phase37_reader_frames() {
-    use std::{hint::black_box, time::Instant};
+    use {core::hint::black_box, std::time::Instant};
 
     let mut startup = Vec::new();
     let mut resize = Vec::new();

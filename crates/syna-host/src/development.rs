@@ -496,7 +496,10 @@ impl<T> Handler<Changed<T>, ()> for Next<T> {
 #[cfg(test)]
 #[test]
 fn worker_wakes_the_owner_and_leaves_installation_to_dispatch() {
-    use std::{fs, sync::mpsc, time::Duration};
+    use {
+        core::time::Duration,
+        std::{fs, sync::mpsc},
+    };
     let mut ui = Ui::default();
     let root = ui.world.spawn();
     let path = std::env::temp_dir().join(format!("syna-host-{}.txt", std::process::id()));
@@ -547,7 +550,10 @@ fn worker_wakes_the_owner_and_leaves_installation_to_dispatch() {
 
 #[test]
 fn binary_watcher_replaces_pixels_and_recovers_without_publishing_bad_data() {
-    use std::{fs, sync::mpsc, time::Duration};
+    use {
+        core::time::Duration,
+        std::{fs, sync::mpsc},
+    };
     let mut ui = Ui::default();
     let root = ui.world.spawn();
     let image = ui.assets.image(

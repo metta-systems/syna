@@ -146,7 +146,7 @@ impl Catalog {
                 args: context,
             });
         }
-        let timestamp = DateTime::<Utc>::from(std::time::SystemTime::now()).to_rfc3339();
+        let timestamp = Utc::now().to_rfc3339();
         Ok(Dispatch::Producer(json!({"version":"1.0","action":{
             "name":name,"context":context,"surfaceId":surface,"sourceComponentId":id,"timestamp":timestamp
         }})))

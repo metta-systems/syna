@@ -339,7 +339,7 @@ mod tests {
     #[test]
     #[ignore = "release reader startup comparison"]
     fn phase36_startup() {
-        use std::{hint::black_box, time::Instant};
+        use {core::hint::black_box, std::time::Instant};
         let mut loads = Vec::new();
         let mut frames = Vec::new();
         for _ in 0..31 {

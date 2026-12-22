@@ -48,7 +48,7 @@ impl DateTimeInput {
             return Err("invalid date/time range".into());
         }
         let value = if current.is_empty() {
-            let now = DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).naive_utc();
+            let now = chrono::Utc::now().naive_utc();
             lower
                 .or(upper)
                 .unwrap_or_else(|| match (self.date, self.time) {

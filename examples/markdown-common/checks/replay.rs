@@ -149,7 +149,7 @@ pub fn run(use_gpu: bool, record: bool) {
             }
             let misses = timings
                 .iter()
-                .filter(|&&elapsed| elapsed * 120 > std::time::Duration::from_secs(1))
+                .filter(|&&elapsed| elapsed * 120 > core::time::Duration::from_secs(1))
                 .count();
             println!("{width} @{scale} CPU scroll missed {misses}/120 deadlines");
         }

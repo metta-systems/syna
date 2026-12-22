@@ -1,5 +1,6 @@
 use {
-    std::{sync::Arc, time::Duration},
+    core::time::Duration,
+    std::sync::Arc,
     syna::{
         a11y::{Action, ActionData, Role, TextPosition, TextSelection, Window},
         edit::{Clipboard, Movement},

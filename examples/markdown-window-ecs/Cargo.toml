@@ -33,7 +33,7 @@ headless = ["syna/headless"]
 inspect = ["syna/inspect"]
 live-inspector = ["desktop","inspect", "syna-host-winit/live-inspector"]
 
-[dev-dependencies]
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 fastrand = "2.5.0"
 syna = {workspace=true, features=["accesskit","render"]}
 accesskit_consumer = "0.31.0"
@@ -50,3 +50,12 @@ block2 = "0.6.2"
 objc2 = "0.6.5"
 objc2-metal = { version = "0.3.2", default-features = false, features = ["MTLDrawable", "block2", "objc2-core-foundation"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["CAMetalLayer", "objc2-metal", "CABase", "objc2-core-foundation"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+syna-host-web.workspace = true
+wasm-bindgen.workspace = true
+
+[[example]]
+name = "web-markdown-window-ecs"
+path = "src/web.rs"
+crate-type = ["cdylib"]

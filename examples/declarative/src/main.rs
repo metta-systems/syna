@@ -33,7 +33,7 @@ struct Options {
     path: Option<String>,
 }
 
-fn description(options: Options) -> Result<Document, Box<dyn std::error::Error>> {
+fn description(options: Options) -> Result<Document, Box<dyn core::error::Error>> {
     if options.composition && options.path.is_some() {
         return Err("choose --composition or a file".into());
     }
@@ -118,7 +118,7 @@ fn bounds() -> Rect {
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn core::error::Error>> {
     let document = description(argh::from_env())?;
     let (mut ui, parent, title, dirty) = setup();
     #[cfg(feature = "scss")]

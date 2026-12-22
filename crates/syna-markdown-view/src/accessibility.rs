@@ -521,6 +521,7 @@ impl MarkdownView {
                     if let Some(rect) = bounds(index) {
                         link.set_bounds(rect);
                     }
+                    link.add_action(Action::Focus);
                     link.add_action(Action::Click);
                     node.push_child(id);
                     nodes.push((id, link));
@@ -613,6 +614,7 @@ impl MarkdownView {
         }
         match (id, action) {
             (_, Action::Focus) if id == self.document_id() => {
+                self.link = None;
                 self.reading_focus = None;
                 self.focus(ui);
             }
@@ -642,11 +644,16 @@ impl MarkdownView {
                     self.focus_visible_text();
                 }
             }
-            (_, Action::Click) if id.0 & LINK != 0 && !self.editing() => {
+            (_, Action::Focus | Action::Click) if id.0 & LINK != 0 && !self.editing() => {
                 for block in 0..self.document().blocks.len() {
                     let index = (id.0 & CELL_MASK) as usize;
                     if id == link_id(self.key(block), index) && self.select_link(block, index) {
                         self.focus(ui);
+                        if action == Action::Focus {
+                            let start = self.document().blocks[block].inline[index].display.start;
+                            self.reveal_position(ui, block, Caret::at(start));
+                            return AccessResult::Handled;
+                        }
                         return self.destination().map_or(AccessResult::Unhandled, |url| {
                             AccessResult::Open(url.to_owned())
                         });

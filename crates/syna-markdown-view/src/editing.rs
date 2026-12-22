@@ -167,7 +167,7 @@ impl MarkdownView {
         self.reveal_position(ui, index, self.selection_in(index).1);
     }
 
-    fn reveal_position(&mut self, ui: &mut Ui, index: usize, position: Caret) {
+    pub(super) fn reveal_position(&mut self, ui: &mut Ui, index: usize, position: Caret) {
         let block = &self.document.blocks[index];
         let shaped = self.style.shape(ui, block, self.viewport);
         let caret = shaped.caret(position);

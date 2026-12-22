@@ -1,5 +1,6 @@
 use {
-    std::{hint::black_box, time::Instant},
+    core::hint::black_box,
+    std::time::Instant,
     syna_theme::{Colors, Theme},
     syna_world::{Property, World},
 };

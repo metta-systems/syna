@@ -67,6 +67,43 @@ pub enum NamedKey {
     F12,
 }
 
+impl NamedKey {
+    /// Shared key names for browser input and headless replays.
+    pub fn from_name(name: &str) -> Option<Self> {
+        use NamedKey::*;
+        Some(match name {
+            "Tab" => Tab,
+            " " | "Space" => Space,
+            "Enter" => Enter,
+            "Escape" => Escape,
+            "Backspace" => Backspace,
+            "Delete" => Delete,
+            "ArrowUp" => ArrowUp,
+            "ArrowDown" => ArrowDown,
+            "ArrowLeft" => ArrowLeft,
+            "ArrowRight" => ArrowRight,
+            "PageUp" => PageUp,
+            "PageDown" => PageDown,
+            "Home" => Home,
+            "End" => End,
+            "ContextMenu" => ContextMenu,
+            "F1" => F1,
+            "F2" => F2,
+            "F3" => F3,
+            "F4" => F4,
+            "F5" => F5,
+            "F6" => F6,
+            "F7" => F7,
+            "F8" => F8,
+            "F9" => F9,
+            "F10" => F10,
+            "F11" => F11,
+            "F12" => F12,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Scroll {
     Lines([f32; 2]),

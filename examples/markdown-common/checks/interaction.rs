@@ -3,10 +3,11 @@ use {
         metal::{self, WARMUP},
         reader::Reader,
     },
+    core::time::Duration,
     objc2_quartz_core::CACurrentMediaTime,
     std::{
         sync::{Arc, Mutex, mpsc},
-        time::{Duration, Instant},
+        time::Instant,
     },
     syna::{
         Size,

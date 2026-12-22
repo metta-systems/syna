@@ -4,7 +4,10 @@ mod contract;
 pub mod launch;
 mod session;
 
-use std::{cell::RefCell, marker::PhantomData, rc::Rc, sync::Arc};
+use {
+    core::{cell::RefCell, marker::PhantomData},
+    std::{rc::Rc, sync::Arc},
+};
 pub use {
     session::{Session, Update},
     syna_patch_macros::patchable,

@@ -77,7 +77,7 @@ pub(crate) fn sources(executable: &Path, module: &Path) -> io::Result<Vec<PathBu
         files.insert(path);
     }
     files.remove(module);
-    Ok(std::iter::once(module.to_owned()).chain(files).collect())
+    Ok(core::iter::once(module.to_owned()).chain(files).collect())
 }
 
 pub fn run(package: &str, args: &[String]) -> Result<(), String> {

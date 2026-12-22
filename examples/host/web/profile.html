@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Syna browser editing profile</title>
+<canvas tabindex="0" style="display:block;width:320px;height:120px"></canvas>
+<pre>Running…</pre>
+<script type="module">
+import init, { mount_editor } from "./web_counter.js";
+
+const output = document.querySelector("pre");
+window.onunhandledrejection = event => output.textContent = "FAIL " + event.reason;
+const params = new URLSearchParams(location.search);
+const count = params.has("count");
+const calls = {imports:0, exports:0};
+const instantiate = WebAssembly.instantiate;
+// Count actual function calls including binding glue in a separate, untimed run.
+function wrap(object, direction) {
+    return Object.fromEntries(Object.entries(object).map(([name,value]) => [
+        name, typeof value !== "function" ? value : (...args) => {
+            calls[direction]++;
+            return value(...args);
+        }
+    ]));
+}
+if (count) {
+    WebAssembly.instantiate = async (bytes, imports) => {
+        for (const name of Object.keys(imports)) imports[name] = wrap(imports[name], "imports");
+        const {instance,module} = await instantiate(bytes, imports);
+        return {module, instance:{exports:wrap(instance.exports,"exports")}};
+    };
+}
+try {
+    await init({module_or_path:await (await fetch("./web_counter_bg.wasm")).arrayBuffer()});
+} finally {
+    WebAssembly.instantiate = instantiate;
+}
+const canvas = document.querySelector("canvas");
+const nextFrame = requestAnimationFrame.bind(window);
+const tick = () => new Promise(nextFrame);
+const work = [];
+window.requestAnimationFrame = callback => nextFrame(time => {
+    const start = performance.now();
+    callback(time);
+    // Include the queued DOM patch, exclude waiting for the refresh.
+    queueMicrotask(() => work.push(performance.now()-start));
+});
+const notes = mount_editor(canvas);
+await tick();
+await tick();
+const field = document.querySelector("textarea");
+field.focus();
+await tick();
+await tick();
+
+function insert(data = "x") {
+    field.dispatchEvent(new InputEvent("beforeinput",{
+        inputType:"insertText", data, cancelable:true
+    }));
+}
+function stats(values) {
+    values.sort((a,b)=>a-b);
+    return {mean:values.reduce((sum,n)=>sum+n,0)/values.length,p95:values[Math.ceil(.95*values.length)-1]};
+}
+if (params.has("long")) {
+    insert("a word. ".repeat(512));
+    await tick();
+    if (field.value.length < 4096) throw Error("missing prefill");
+}
+// Include event dispatch, binding glue, JSON decode and a failed target lookup.
+// No editor mutation, paint or semantic update runs for an unknown target.
+const probe = JSON.stringify({id:"0", action:"replace", value:"x"});
+function roundTrip() {
+    canvas.dispatchEvent(new CustomEvent("syna-access", {detail:probe}));
+}
+for (let index = 0; index < 500; index++) roundTrip();
+const probeStart = performance.now();
+for (let index = 0; index < 10000; index++) roundTrip();
+const probeMicros = (performance.now() - probeStart) / 10;
+const results = [];
+for (const burst of [1,8]) {
+    const input = [];
+    for (let turn = -10; turn < 60; turn++) {
+        const length = field.value.length;
+        if (turn === 0) {
+            calls.imports = calls.exports = 0;
+            work.length = 0;
+        }
+        const start = performance.now();
+        for (let i=0; i<burst; i++) insert();
+        if (turn >= 0) input.push(performance.now()-start);
+        await tick();
+        if (field.value.length !== length+burst) throw Error("lost edit");
+    }
+    if (work.length !== 60) throw Error("unexpected frame count "+work.length);
+    results.push({burst,frames:work.length,pixels:[canvas.width,canvas.height],
+        ...(count ? {imports:calls.imports/60,exports:calls.exports/60} :
+            {inputMs:stats(input),frameMs:stats(work)})});
+}
+notes.free();
+output.textContent = "PASS " + JSON.stringify(count ? results : {probeMicros,results});
+</script>
+</html>

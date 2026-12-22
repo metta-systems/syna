@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Syna browser applications</title>
+<style>
+  body { margin: 2rem auto; width: min(94%, 68rem); font: 1rem/1.5 system-ui; color: #182634; }
+  nav { display:flex; flex-wrap:wrap; gap:1rem; }
+  a { color:#08645d; }
+  [aria-current] { text-decoration:none; font-weight:bold; }
+  canvas { display:block; width:100%; height:520px; max-width:620px; touch-action:none; }
+  canvas.reader { max-width:none; height:clamp(360px, 72vh, 760px); }
+  div:focus-within + canvas, canvas:focus-visible { outline:3px solid #08786d; outline-offset:3px; }
+</style>
+<nav aria-label="Examples"><a href="./">Counter</a></nav>
+<h1></h1>
+<p id="help"></p>
+<canvas tabindex="0"></canvas>
+<p><a href="./apps-check.html">Replay application checks</a></p>
+<p id="status">Loading…</p>
+<script type="module">
+  import {apps, load} from "./apps.js";
+  const name = location.search.slice(1) || "a2ui_search";
+  const canvas = document.querySelector("canvas");
+  for (const [key,label] of Object.entries(apps)) {
+      if (key === "counter") continue;
+      const link = document.createElement("a");
+      link.href = "?" + key;
+      link.textContent = label;
+      if (key === name) link.setAttribute("aria-current","page");
+      document.querySelector("nav").append(link);
+  }
+  document.querySelector("h1").textContent = apps[name];
+  const reader = name === "markdown_window_ecs";
+  canvas.classList.toggle("reader", reader);
+  document.querySelector("#help").textContent = reader
+      ? "F2 switches editing. F3 changes the theme. F5 cycles languages. F8 changes the split."
+      : "Search for audio, image or text. Choose a result to see its description.";
+  if (reader) {
+      // The reader owns these gestures only while interacting with its surface.
+      canvas.addEventListener("wheel", event => {
+          if (!event.ctrlKey) event.preventDefault();
+      }, {passive:false});
+      canvas.addEventListener("keydown", event => {
+          if (["F2","F3","F4","F5","F8","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key)
+              || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f")) {
+              event.preventDefault();
+          }
+      });
+  }
+  const status = document.querySelector("#status");
+  try {
+      const app = await load(name);
+      const handle = app.mount(canvas, matchMedia("(prefers-reduced-motion: reduce)").matches);
+      status.remove();
+      window.addEventListener("pagehide", event => { if (!event.persisted) handle.free(); });
+  } catch (error) {
+      status.textContent = String(error);
+      throw error;
+  }
+</script>
+</html>

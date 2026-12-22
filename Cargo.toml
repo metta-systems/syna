@@ -24,10 +24,12 @@ members = [
     "crates/syna-reload",
     "crates/syna-host",
     "crates/syna-host-winit",
+    "crates/syna-host-web",
     "crates/syna-host-headless",
     "crates/syna-l10n",
     "crates/syna-l10n-macros",
     "crates/syna-a11y-accesskit",
+    "crates/syna-a11y-web",
     "crates/syna-a11y",
     "crates/syna-live-inspector",
     "crates/syna-inspect",
@@ -105,7 +107,7 @@ publish = false
 
 [workspace.dependencies]
 syna-widget-datetime = { path = "crates/syna-widget-datetime" }
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["now", "wasmbind"] }
 syna-a2ui = { path = "crates/syna-a2ui" }
 syna-yaru = { path = "crates/syna-yaru" }
 syna-flutters = { path = "crates/syna-flutters" }
@@ -123,9 +125,12 @@ syna-text-field = { path = "crates/syna-text-field" }
 syna-messaging = { path = "crates/syna-messaging" }
 syna-reload = { path = "crates/syna-reload" }
 syna-host = { path = "crates/syna-host" }
+wasm-bindgen = "0.2.130"
+syna-host-web = { path = "crates/syna-host-web" }
 syna-host-winit = { path = "crates/syna-host-winit" }
 syna-host-headless = { path = "crates/syna-host-headless" }
 syna-l10n = { path = "crates/syna-l10n" }
+syna-a11y-web = { path = "crates/syna-a11y-web" }
 syna-a11y-accesskit = { path = "crates/syna-a11y-accesskit" }
 syna-a11y = { path = "crates/syna-a11y" }
 syna-live-inspector = { path = "crates/syna-live-inspector" }

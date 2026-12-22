@@ -1,6 +1,11 @@
 //! Metal presentation timing for a single 1000×760 replay at 120 Hz.
 use {
     block2::RcBlock,
+    core::{
+        ptr::NonNull,
+        sync::atomic::{AtomicU64, Ordering},
+        time::Duration,
+    },
     objc2::{
         ClassType, define_class, msg_send,
         rc::Retained,
@@ -9,12 +14,8 @@ use {
     objc2_metal::MTLDrawable,
     objc2_quartz_core::{CAMetalDrawable, CAMetalLayer},
     std::{
-        ptr::NonNull,
-        sync::{
-            Arc, Mutex, OnceLock,
-            atomic::{AtomicU64, Ordering},
-        },
-        time::{Duration, Instant},
+        sync::{Arc, Mutex, OnceLock},
+        time::Instant,
     },
     winit::{
         application::ApplicationHandler,
