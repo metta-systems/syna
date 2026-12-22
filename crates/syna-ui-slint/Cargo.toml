@@ -1,8 +1,8 @@
 [package]
-name = "syna-slint"
+name = "syna-ui-slint"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna-syntax.workspace = true
+syna-syntax = { workspace = true, features = ["tokens"] }

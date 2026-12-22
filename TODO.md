@@ -1,4 +1,6 @@
 - Add mcp server to control the UI and read the accessibility tree/visuals?
+- syna-yaru is hardwired to the icons used by app-center :(
+
 
 Developer qol:
 - take a look at some of [rune's](https://github.com/anomalyco/rune) claims (ios/android/web support)
@@ -7,22 +9,11 @@ Declarative UI:
 - parsing glade/qt declarative formats and mapping them to our widgets layouts
 - parsing dioxus rsx!/view! macros
 
-Extensibility:
-- how would a2ui be supported in this config?
-
 Portability:
-- wasm rendering/webpage mode
 - map rendering and input to vesper/metta components - see how baldr (the compositor) fits here
 
 GUI requirements list from ogres:
 1. first class keyboard navigation
-2. first class accessibility, a11y tree easily accessible by readers and test frameworks ✅
-3. high performance, 120fps
-4. low memory usage, no GC hiccups
-5. gpu rendering supported ✅
-6. small app size
-7. animation support ✅
-8. localization support ✅
 
 ---
 

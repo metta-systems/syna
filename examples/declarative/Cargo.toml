@@ -8,7 +8,7 @@ publish.workspace = true
 scss = ["syna/scss"]
 default = ["runtime", "generated"]
 runtime = ["syna-declarative/runtime"]
-generated = ["dep:syna-syntax", "dep:syna-slint"]
+generated = ["dep:syna-syntax", "dep:syna-ui-slint", "dep:syna-ui-qtdesigner", "dep:syna-ui-gtkbuilder", "dep:syna-ui-qml"]
 
 [dependencies]
 argh.workspace = true
@@ -17,12 +17,18 @@ syna-declarative.workspace = true
 dejavu = "2.37.0"
 
 [build-dependencies]
-syna-slint = { workspace = true, optional = true }
+syna-ui-gtkbuilder = { workspace = true, optional = true }
+syna-ui-qml = { workspace = true, optional = true }
+syna-ui-qtdesigner = { workspace = true, optional = true }
+syna-ui-slint = { workspace = true, optional = true }
 syna-syntax = { workspace = true, features = ["parser"], optional = true }
 
 [dev-dependencies]
 syna-markdown-view = { workspace = true, features = ["declarative"] }
 syna = { workspace = true, features = ["headless"] }
 syna-text-field.workspace = true
-syna-slint.workspace = true
+syna-ui-gtkbuilder.workspace = true
+syna-ui-qml.workspace = true
+syna-ui-qtdesigner.workspace = true
+syna-ui-slint.workspace = true
 syna-syntax.workspace = true

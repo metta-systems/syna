@@ -1,0 +1,87 @@
+<interface>
+  <requires lib="gtk" version="4.0" />
+  <object class="GtkBox" id="surface">
+    <property name="orientation">vertical</property>
+    <child>
+      <object class="GtkBox" id="pane">
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="GtkBox" id="tracks">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkBox" id="outline">
+                <property name="orientation">vertical</property>
+                <property name="spacing">19</property>
+                <child>
+                  <object class="GtkButton" id="heading" />
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="document" />
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="controls">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkButton" id="theme">
+                <property name="label" translatable="yes">Theme</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="type">
+                <property name="label" translatable="no">Aa</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="mode">
+                <property name="label" translatable="yes">Edit</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="top">
+                <property name="label" translatable="no">↑</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="status">
+                <property name="orientation">vertical</property>
+                <property name="spacing">2</property>
+                <child>
+                  <object class="GtkLabel" id="count" />
+                </child>
+                <child>
+                  <object class="GtkLabel" id="editor" />
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="search">
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="GtkLabel" id="caption">
+                    <property name="label" translatable="yes">Find</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkEntry" id="find">
+                    <accessibility>
+                      <property name="label" translatable="yes">Find in document</property>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox" id="divider">
+        <property name="orientation">vertical</property>
+      </object>
+    </child>
+  </object>
+</interface>

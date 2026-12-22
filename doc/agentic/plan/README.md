@@ -91,7 +91,11 @@ The phase records below preserve the original steps, acceptance checks and measu
 
 ## Phase 40
 
-[WebAssembly and webpage embedding](40-web.md) passed the [40.1 portability checks](40-web.md#401-results). The [40.2 browser host](40-web.md#402--browser-host) passed WebKit checks. [40.3 browser integration](40-web.md#403-results) passed WebKit and Chromium checks. [40.4 application checks](40-web.md#404-results) passed with a Markdown resize performance gap. The [40.5 comparison](40-web.md#405-results) provides the baseline for [40.6 DOM rendering](40-web.md#406--dom-rendering), which remains pending. Next is phase 41, Qt Designer, Glade and QML.
+[WebAssembly and webpage embedding](40-web.md) passed the [40.1 portability checks](40-web.md#401-results). The [40.2 browser host](40-web.md#402--browser-host) passed WebKit checks. [40.3 browser integration](40-web.md#403-results) passed WebKit and Chromium checks. [40.4 application checks](40-web.md#404-results) passed with a Markdown resize performance gap. The [40.5 comparison](40-web.md#405-results) provides the baseline for [40.6 DOM rendering](40-web.md#406--dom-rendering), which remains pending.
+
+## Phase 41
+
+[Qt Designer, GtkBuilder and QML](41-ui-importers.md) passed the toolbar and reader comparisons in runtime and generated modes. See [measurements](41-ui-importers.md#release-measurements).
 
 ## Decisions
 

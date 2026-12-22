@@ -1,10 +1,8 @@
 //! Import a checked subset of Slint into Syna's shared source description.
 //! Imports resolve only through explicit mappings. No file access or Slint runtime.
-mod lexer;
-
 use {
     std::collections::{BTreeMap, BTreeSet},
-    syna_syntax::{Diagnostic, Document, Expr, Node, Property, Span},
+    syna_syntax::{Diagnostic, Document, Expr, Node, Property, Span, lexer},
 };
 
 type Result<T> = core::result::Result<T, Diagnostic>;

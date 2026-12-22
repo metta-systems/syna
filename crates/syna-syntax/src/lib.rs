@@ -1,6 +1,12 @@
 //! Source descriptions shared by the build tool, runtime and catalog extractor.
 use core::{fmt, ops::Range};
 
+#[cfg(feature = "tokens")]
+pub mod lexer;
+
+#[cfg(feature = "xml")]
+pub mod xml;
+
 #[cfg(feature = "parser")]
 mod parser;
 

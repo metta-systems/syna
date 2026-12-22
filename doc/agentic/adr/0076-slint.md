@@ -2,7 +2,7 @@
 
 Accepted 2026-12-20 for [phase 36](../plan/36-slint-importer.md).
 
-- **1C** — Maintain a focused parser in `syna-slint`. Check positive examples independently with upstream Slint tooling. Lower to the existing source description and use Syna validation and mounting. This limits dependencies but requires documenting the supported subset.
+- **1C** — Maintain a focused parser in `syna-ui-slint` (renamed by [ADR 0090](0090-ui-importers.md)). Check positive examples independently with upstream Slint tooling. Lower to the existing source description and use Syna validation and mounting. This limits dependencies but requires documenting the supported subset.
 - **2A** — Use ordinary Slint syntax. Resolve custom controls through explicit imports and typed Syna component registrations. Keep the Markdown composition and interaction declarations in a separate app under [ADR 0047](0047-declarative-composition.md).
 - **3C** — Support runtime loading, generated Rust and keyed development reload through `just dev`. Keep parser and development tooling out of generated production builds.
 

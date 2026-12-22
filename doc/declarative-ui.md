@@ -31,6 +31,9 @@ Run `just dev <package> [args]` from the repository root. Add `--inspect` to see
 
 | Command | Live inputs |
 |---|---|
+| `just dev markdown-window-qtdesigner --inspect` | [Designer form](../examples/markdown-window-qtdesigner/src/reader.ui), toolbar styles, translations and regular font |
+| `just dev markdown-window-gtkbuilder --inspect` | [GTK 4 form](../examples/markdown-window-gtkbuilder/src/reader-gtk4.ui) by default. Set `SYNA_READER` for the GTK 3 file |
+| `just dev markdown-window-qml --inspect` | [Qt Quick reader](../examples/markdown-window-qml/src/reader.qml), toolbar styles, translations and regular font |
 | `just dev markdown-window-slint --inspect` | [Slint reader](../examples/markdown-window-slint/src/reader.slint), toolbar styles, translations and regular font |
 | `just dev markdown-window-syna --inspect` | Reader markup, toolbar styles, translations and regular font |
 | `just dev markdown-window-ecs --inspect` | [ECS toolbar styles](../examples/markdown-window-ecs/src/reader.scss) plus the same translations and regular font |

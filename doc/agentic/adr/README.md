@@ -89,6 +89,8 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0085 — Specialized layouts](0085-specialized-layouts.md) — Accepted.
 - [0086 — Provider scopes and selective consumers](0086-provider-scopes.md) — Accepted.
 - [0087 — A2UI catalog and interaction scope](0087-a2ui.md) — Accepted.
+- [0090 — UI importers and application bindings](0090-ui-importers.md) — Accepted.
+- [0091 — Imported Markdown readers](0091-imported-readers.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

@@ -8,7 +8,10 @@ fmt *args:
     rustfmt +nightly --edition 2024 "$@" \
         examples/declarative/toolbar_import.rs \
         examples/markdown-common/checks/headless.rs \
-        examples/markdown-common/checks/reader.rs
+        examples/markdown-common/checks/reader.rs \
+        examples/markdown-common/declarative/entry.rs \
+        examples/markdown-common/declarative/generate.rs \
+        examples/markdown-common/declarative/xml_reload_tests.rs
 
 # Rustfmt preserves missing blank lines between adjacent declarations.
 fmt-check:
@@ -128,10 +131,13 @@ slint-check:
 profile-import:
     #!/usr/bin/env bash
     set -euo pipefail
-    for package in markdown-window-syna markdown-window-slint; do
+    for adapter in syna slint qtdesigner gtkbuilder gtk3 qml; do
+        package=markdown-window-${adapter/gtk3/gtkbuilder}
+        features=headless
+        if [[ $adapter == gtk3 ]]; then features+=,gtk3; fi
         for mode in generated runtime; do
-            echo "$package $mode"
-            cargo test --release --locked -p "$package" --no-default-features --features "headless,$mode" phase36_startup -- --ignored --nocapture
+            echo "$adapter $mode"
+            cargo test --release --locked -p "$package" --no-default-features --features "$features,$mode" phase36_startup -- --ignored --nocapture
         done
     done
 
@@ -139,29 +145,33 @@ profile-import:
 markdown-compare:
     #!/usr/bin/env bash
     set -euo pipefail
-    for mode in ecs flutter runtime generated slint-runtime slint-generated; do
-        package=markdown-window-syna
-        features=headless,${mode#slint-}
-        if [[ $mode == slint-* ]]; then package=markdown-window-slint; fi
-        if [[ $mode == ecs || $mode == flutter ]]; then
-            package=markdown-window-$mode
-            features=headless
-        fi
+    outputs=()
+    for mode in ecs flutter runtime generated {slint,qtdesigner,gtkbuilder,gtk3,qml}-{runtime,generated}; do
+        adapter=${mode%-*}
+        features=headless
+        case "$adapter" in
+            ecs|flutter) ;;
+            runtime|generated) adapter=syna; features+=",$mode" ;;
+            gtk3) adapter=gtkbuilder; features+=",gtk3,${mode##*-}" ;;
+            *) features+=",${mode##*-}" ;;
+        esac
+        package=markdown-window-$adapter
         flags=(--locked -p "$package" --no-default-features --features "$features")
         dependencies=$(cargo tree "${flags[@]}" --edges normal,no-proc-macro --prefix none --format '{p} {f}')
         if grep -E '^(syna-host-winit|winit|wgpu|accesskit|arboard) ' <<< "$dependencies"; then
             echo "Desktop dependency in $mode replay" >&2
             exit 1
         fi
-        if [[ $mode == *generated ]] && grep -E '^(syna-slint |syna-syntax .* parser)' <<< "$dependencies"; then
+        if [[ $mode == *generated ]] && grep -E '^(syna-ui-|roxmltree |syna-syntax .* (parser|xml|tokens))' <<< "$dependencies"; then
             echo "Runtime parser in generated reader" >&2
             exit 1
         fi
         output=target/markdown-comparison/$mode
+        outputs+=("$output")
         cargo run --release "${flags[@]}" -- --compare "$output"
         cargo run --release "${flags[@]}" -- --headless examples/markdown-common/keyboard.kdl "$output/keyboard"
     done
-    cargo run --release --locked -p markdown-common --example compare -- --keyboard target/markdown-comparison/ecs target/markdown-comparison/flutter target/markdown-comparison/runtime target/markdown-comparison/generated target/markdown-comparison/slint-runtime target/markdown-comparison/slint-generated
+    cargo run --release --locked -p markdown-common --example compare -- --keyboard "${outputs[@]}"
 
 # Watch resources and trusted Rust, rebuilding and restoring drafts automatically.
 [positional-arguments]
@@ -172,10 +182,10 @@ dev package *args:
 check-shipping profile="release":
     #!/usr/bin/env bash
     set -euo pipefail
-    for package in markdown-window-syna markdown-window-slint markdown-window-ecs markdown-window-flutter list-window; do
+    for package in markdown-window-syna markdown-window-slint markdown-window-gtkbuilder markdown-window-qtdesigner markdown-window-qml markdown-window-ecs markdown-window-flutter list-window; do
         flags=(--locked -p "$package" --no-default-features)
         case "$package" in
-            markdown-window-syna|markdown-window-slint) flags+=(--features desktop,generated) ;;
+            markdown-window-syna|markdown-window-slint|markdown-window-gtkbuilder|markdown-window-qtdesigner|markdown-window-qml) flags+=(--features desktop,generated) ;;
             markdown-window-ecs|markdown-window-flutter) flags+=(--features desktop) ;;
         esac
         graph=$(cargo tree "${flags[@]}" --edges normal,build --prefix none)
@@ -217,7 +227,7 @@ profile-packages profile="release": (check-shipping profile)
     for package in counter counter-window; do
         cargo build --locked --profile "$profile" --no-default-features -p "$package"
     done
-    for package in counter counter-window list-window markdown-window-ecs markdown-window-flutter markdown-window-syna markdown-window-slint; do
+    for package in counter counter-window list-window markdown-window-ecs markdown-window-flutter markdown-window-syna markdown-window-slint markdown-window-gtkbuilder markdown-window-qtdesigner markdown-window-qml; do
         strip -x -o "$output/$package.stripped" "target/$profile/$package"
         wc -c "target/$profile/$package" "$output/$package.stripped"
     done
@@ -260,9 +270,10 @@ display-modes:
 profile-adapters:
     #!/usr/bin/env bash
     set -euo pipefail
-    for adapter in ecs flutter syna slint; do
+    for adapter in ecs flutter syna slint qtdesigner gtkbuilder gtk3 qml; do
         features=headless
-        if [[ $adapter == syna || $adapter == slint ]]; then features+=,generated; fi
+        if [[ $adapter != ecs && $adapter != flutter ]]; then features+=,generated; fi
+        if [[ $adapter == gtk3 ]]; then adapter=gtkbuilder; features+=,gtk3; fi
         cargo test --release --locked -p "markdown-window-$adapter" --no-default-features --features "$features" phase37_reader_frames -- --ignored --nocapture
     done
 
@@ -297,3 +308,21 @@ web-dom-build: (_web-module "a2ui-search" "a2ui-search" "release")
 
 web-dom port="8080": web-dom-build
     python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web
+
+# Validate the imported toolbar fixtures using the native toolkits.
+ui-check uic="uic" qmllint="qmllint" gtk3="gtk-builder-tool" gtk4="gtk4-builder-tool":
+    {{quote(uic)}} examples/declarative/ui/toolbar.ui > /dev/null
+    {{quote(qmllint)}} examples/declarative/ui/toolbar.qml
+    {{quote(gtk3)}} validate examples/declarative/ui/toolbar-gtk3.ui
+    {{quote(gtk4)}} validate examples/declarative/ui/toolbar-gtk4.ui
+    {{quote(uic)}} examples/markdown-window-qtdesigner/src/reader.ui > /dev/null
+    {{quote(qmllint)}} examples/markdown-window-qml/src/reader.qml
+    {{quote(gtk3)}} validate examples/markdown-window-gtkbuilder/src/reader-gtk3.ui
+    {{quote(gtk4)}} validate examples/markdown-window-gtkbuilder/src/reader-gtk4.ui
+
+# Exercise parser/generator parity and live edits, including both GTK sources.
+ui-reader-test:
+    cargo test --locked --no-default-features --features headless,runtime,generated,reload \
+        -p markdown-window-qtdesigner -p markdown-window-gtkbuilder -p markdown-window-qml
+    cargo test --locked --no-default-features --features headless,runtime,generated,reload,gtk3 \
+        -p markdown-window-gtkbuilder

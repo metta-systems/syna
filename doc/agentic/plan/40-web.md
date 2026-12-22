@@ -238,7 +238,7 @@ numbers cannot predict end-to-end latency or the cost of a Syna DOM backend.
 
 ## 40.6 — DOM rendering
 
-**Pending.** Phase 41 is next. This follow-up does not block it.
+**Pending.** This follow-up does not block [phase 41](41-ui-importers.md).
 
 1. Render native HTML controls from retained Syna state. Start with absolute
    positioning using Syna layout bounds and translate theme properties to CSS.

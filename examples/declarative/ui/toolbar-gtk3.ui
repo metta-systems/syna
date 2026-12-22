@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk+" version="3.24"/>
+  <object class="GtkBox" id="column">
+    <property name="orientation">vertical</property>
+    <property name="spacing">6</property>
+    <child>
+      <object class="GtkBox" id="toolbar">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">12</property>
+        <child><object class="GtkLabel" id="title"/></child>
+        <child>
+          <object class="GtkButton" id="save">
+            <property name="label" translatable="yes" context="document action">Save</property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkEntry" id="subject">
+        <property name="width-request">320</property>
+        <property name="height-request">32</property>
+        <child internal-child="accessible"><object class="AtkObject" id="subjectAccessible"><property name="accessible-name" translatable="yes">Subject</property></object></child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkTextView" id="notes">
+        <property name="width-request">320</property>
+        <property name="height-request">96</property>
+        <child internal-child="accessible"><object class="AtkObject" id="notesAccessible"><property name="accessible-name" translatable="yes">Notes</property></object></child>
+      </object>
+    </child>
+  </object>
+</interface>

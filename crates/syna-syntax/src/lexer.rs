@@ -1,11 +1,12 @@
-use super::*;
+//! Tokenization for Slint and the restricted QML frontend.
+use super::{Diagnostic, Span};
 
-pub(super) struct Token<'a> {
+pub struct Token<'a> {
     pub text: &'a str,
     pub span: Span,
 }
 
-pub(super) fn tokens<'a>(file: &str, source: &'a str) -> Result<Vec<Token<'a>>> {
+pub fn tokens<'a>(file: &str, source: &'a str) -> Result<Vec<Token<'a>>, Diagnostic> {
     let mut result = Vec::new();
     let mut rest = source;
     let (mut line, mut column) = (1, 1);

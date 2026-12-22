@@ -805,9 +805,12 @@ dependencies = [
  "syna",
  "syna-declarative",
  "syna-markdown-view",
- "syna-slint",
  "syna-syntax",
  "syna-text-field",
+ "syna-ui-gtkbuilder",
+ "syna-ui-qml",
+ "syna-ui-qtdesigner",
+ "syna-ui-slint",
 ]
 
 [[package]]
@@ -1940,6 +1943,75 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-window-gtkbuilder"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "argh",
+ "dejavu",
+ "epaint_default_fonts",
+ "fastrand",
+ "markdown-common",
+ "serde",
+ "serde_json",
+ "syna",
+ "syna-declarative",
+ "syna-host-winit",
+ "syna-markdown",
+ "syna-markdown-view",
+ "syna-syntax",
+ "syna-text-field",
+ "syna-ui-gtkbuilder",
+]
+
+[[package]]
+name = "markdown-window-qml"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "argh",
+ "dejavu",
+ "epaint_default_fonts",
+ "fastrand",
+ "markdown-common",
+ "serde",
+ "serde_json",
+ "syna",
+ "syna-declarative",
+ "syna-host-winit",
+ "syna-markdown",
+ "syna-markdown-view",
+ "syna-syntax",
+ "syna-text-field",
+ "syna-ui-qml",
+]
+
+[[package]]
+name = "markdown-window-qtdesigner"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "argh",
+ "dejavu",
+ "epaint_default_fonts",
+ "fastrand",
+ "markdown-common",
+ "serde",
+ "serde_json",
+ "syna",
+ "syna-declarative",
+ "syna-host-winit",
+ "syna-markdown",
+ "syna-markdown-view",
+ "syna-syntax",
+ "syna-text-field",
+ "syna-ui-qtdesigner",
+]
+
+[[package]]
 name = "markdown-window-slint"
 version = "0.1.0"
 dependencies = [
@@ -1957,9 +2029,9 @@ dependencies = [
  "syna-host-winit",
  "syna-markdown",
  "syna-markdown-view",
- "syna-slint",
  "syna-syntax",
  "syna-text-field",
+ "syna-ui-slint",
 ]
 
 [[package]]
@@ -3036,6 +3108,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3408,11 +3489,14 @@ dependencies = [
  "syna-reactive",
  "syna-render",
  "syna-scene",
- "syna-slint",
  "syna-style",
  "syna-style-css",
  "syna-text",
  "syna-theme",
+ "syna-ui-gtkbuilder",
+ "syna-ui-qml",
+ "syna-ui-qtdesigner",
+ "syna-ui-slint",
  "syna-wgpu",
  "syna-widgets",
  "syna-world",
@@ -3890,13 +3974,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "syna-slint"
-version = "0.1.0"
-dependencies = [
- "syna-syntax",
-]
-
-[[package]]
 name = "syna-style"
 version = "0.1.0"
 dependencies = [
@@ -3917,6 +3994,9 @@ dependencies = [
 [[package]]
 name = "syna-syntax"
 version = "0.1.0"
+dependencies = [
+ "roxmltree",
+]
 
 [[package]]
 name = "syna-text"
@@ -3943,6 +4023,34 @@ name = "syna-theme"
 version = "0.1.0"
 dependencies = [
  "syna-world",
+]
+
+[[package]]
+name = "syna-ui-gtkbuilder"
+version = "0.1.0"
+dependencies = [
+ "syna-syntax",
+]
+
+[[package]]
+name = "syna-ui-qml"
+version = "0.1.0"
+dependencies = [
+ "syna-syntax",
+]
+
+[[package]]
+name = "syna-ui-qtdesigner"
+version = "0.1.0"
+dependencies = [
+ "syna-syntax",
+]
+
+[[package]]
+name = "syna-ui-slint"
+version = "0.1.0"
+dependencies = [
+ "syna-syntax",
 ]
 
 [[package]]

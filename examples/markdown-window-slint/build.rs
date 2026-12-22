@@ -3,7 +3,7 @@
 mod frontend;
 
 #[cfg(feature = "generated")]
-use {syna_slint as slint, syna_syntax as syntax};
+use {syna_syntax as syntax, syna_ui_slint as slint};
 
 fn main() {
     #[cfg(feature = "generated")]

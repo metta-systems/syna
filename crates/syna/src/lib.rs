@@ -51,10 +51,16 @@ pub use syna_inspect as inspect;
 pub use syna_patch::{self as patch, patchable};
 #[cfg(feature = "render")]
 pub use syna_render as render;
-#[cfg(feature = "slint")]
-pub use syna_slint as slint;
 #[cfg(feature = "css")]
 pub use syna_style_css as css;
+#[cfg(feature = "gtkbuilder")]
+pub use syna_ui_gtkbuilder as gtkbuilder;
+#[cfg(feature = "qml")]
+pub use syna_ui_qml as qml;
+#[cfg(feature = "qtdesigner")]
+pub use syna_ui_qtdesigner as qtdesigner;
+#[cfg(feature = "slint")]
+pub use syna_ui_slint as slint;
 #[cfg(feature = "wgpu")]
 pub use syna_wgpu as wgpu;
 pub use {

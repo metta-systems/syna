@@ -168,14 +168,23 @@ fn parity_with_imperative_toolbar() {
 include!("../toolbar_import.rs");
 
 #[test]
-fn slint_matches_imperative_toolbar() {
-    let document = slint_toolbar();
-    #[cfg(feature = "generated")]
-    {
-        let generated: Document = include!(concat!(env!("OUT_DIR"), "/slint.rs"));
-        assert_eq!(generated, document);
+fn imported_toolbars_match_imperative_toolbar() {
+    for (name, document) in imported_toolbars() {
+        eprintln!("checking {name}");
+        #[cfg(feature = "generated")]
+        {
+            let generated: Document = match name {
+                "slint" => include!(concat!(env!("OUT_DIR"), "/slint.rs")),
+                "qtdesigner" => include!(concat!(env!("OUT_DIR"), "/qtdesigner.rs")),
+                "gtk3" => include!(concat!(env!("OUT_DIR"), "/gtk3.rs")),
+                "gtk4" => include!(concat!(env!("OUT_DIR"), "/gtk4.rs")),
+                "qml" => include!(concat!(env!("OUT_DIR"), "/qml.rs")),
+                _ => unreachable!(),
+            };
+            assert_eq!(generated, document);
+        }
+        compare_toolbar(document);
     }
-    compare_toolbar(document);
 }
 
 fn compare_toolbar(document: Document) {
@@ -865,3 +874,6 @@ fn one_scope_styles_existing_and_late_buttons_and_preserves_a_bad_edit() {
 }
 
 mod styling;
+
+#[path = "import_tests.rs"]
+mod import_tests;

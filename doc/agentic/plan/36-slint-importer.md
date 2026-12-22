@@ -2,9 +2,11 @@
 
 [ADR 0076](../adr/0076-slint.md) · [Comparison contract](../future-plan.md#markdown-adapter-comparison) · [Usage and unsupported constructs](../../slint.md)
 
+[ADR 0090](../adr/0090-ui-importers.md) renamed the importer to `syna-ui-slint`.
+
 ## 36.0 — Toolbar
 
-The [importer](../../../crates/syna-slint/src/lib.rs) lowers Slint directly into [Document](../../../crates/syna-syntax/src/lib.rs). Source spans survive generation. Explicit imports restrict component resolution. Input mappings check declared types. IDs become keys and callbacks dispatch registered commands.
+The [importer](../../../crates/syna-ui-slint/src/lib.rs) lowers Slint directly into [Document](../../../crates/syna-syntax/src/lib.rs). Source spans survive generation. Explicit imports restrict component resolution. Input mappings check declared types. IDs become keys and callbacks dispatch registered commands.
 
 The [Slint toolbar](../../../examples/declarative/ui/toolbar.slint) covers both text fields as well as the phase 32 row. The [comparison](../../../examples/declarative/src/tests.rs) checks generated and parsed descriptions, geometry, focus, Spanish text, semantics, pixels and command counts against imperative construction. A disabled click and a binding refresh dispatch nothing. An enabled activation dispatches Save once. The Syna toolbar's explicit motion declaration is outside the Slint subset.
 

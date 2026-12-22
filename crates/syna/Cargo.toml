@@ -6,7 +6,10 @@ publish.workspace = true
 description = "Application-facing API for Syna retained user interfaces"
 
 [features]
-slint = ["dep:syna-slint"]
+gtkbuilder = ["dep:syna-ui-gtkbuilder"]
+qml = ["dep:syna-ui-qml"]
+qtdesigner = ["dep:syna-ui-qtdesigner"]
+slint = ["dep:syna-ui-slint"]
 patch = ["reload","dep:syna-patch","syna-host/patch"]
 reload = ["syna-host/reload"]
 css = ["dep:syna-style-css"]
@@ -18,7 +21,10 @@ render = ["dep:syna-render"]
 wgpu = ["render", "dep:syna-wgpu"]
 
 [dependencies]
-syna-slint = { workspace = true, optional = true }
+syna-ui-gtkbuilder = { workspace = true, optional = true }
+syna-ui-qml = { workspace = true, optional = true }
+syna-ui-qtdesigner = { workspace = true, optional = true }
+syna-ui-slint = { workspace = true, optional = true }
 syna-patch = {workspace=true,optional=true}
 syna-assets.workspace = true
 syna-style-css = { workspace = true, optional = true }

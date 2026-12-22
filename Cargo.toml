@@ -16,7 +16,10 @@ members = [
     "crates/syna-components",
     "crates/syna-contracts",
     "crates/syna-syntax",
-    "crates/syna-slint",
+    "crates/syna-ui-gtkbuilder",
+    "crates/syna-ui-qml",
+    "crates/syna-ui-qtdesigner",
+    "crates/syna-ui-slint",
     "crates/syna-declarative",
     "examples/declarative",
     "crates/syna-text-field",
@@ -71,6 +74,9 @@ members = [
     "examples/markdown-window-ecs",
     "examples/markdown-window-flutter",
     "examples/markdown-window-syna",
+    "examples/markdown-window-qtdesigner",
+    "examples/markdown-window-gtkbuilder",
+    "examples/markdown-window-qml",
     "examples/markdown-window-slint",
     "examples/markdown-common",
 ]
@@ -118,7 +124,10 @@ argh = { version = "0.1.19", default-features = false, features = ["help"] }
 markdown-common = { path = "examples/markdown-common" }
 syna-components = { path = "crates/syna-components" }
 syna-contracts = { path = "crates/syna-contracts" }
-syna-slint = { path = "crates/syna-slint" }
+syna-ui-gtkbuilder = { path = "crates/syna-ui-gtkbuilder" }
+syna-ui-qml = { path = "crates/syna-ui-qml" }
+syna-ui-qtdesigner = { path = "crates/syna-ui-qtdesigner" }
+syna-ui-slint = { path = "crates/syna-ui-slint" }
 syna-syntax = { path = "crates/syna-syntax", default-features = false }
 syna-declarative = { path = "crates/syna-declarative", default-features = false }
 syna-text-field = { path = "crates/syna-text-field" }

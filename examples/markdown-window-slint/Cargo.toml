@@ -27,7 +27,7 @@ reload = ["runtime","syna/reload","syna-host-winit?/reload","syna-declarative/re
 desktop = ["dep:fastrand","dep:syna-host-winit","syna/wgpu","syna/accesskit"]
 default = ["desktop","generated", "runtime"]
 runtime = ["syna/slint"]
-generated = ["dep:syna-slint","dep:syna-syntax"]
+generated = ["dep:syna-ui-slint","dep:syna-syntax"]
 headless = ["syna/headless"]
 inspect = ["syna/inspect"]
 live-inspector = ["desktop","inspect", "syna-host-winit/live-inspector"]
@@ -39,5 +39,5 @@ accesskit_consumer = "0.31.0"
 accesskit = "0.21.1"
 
 [build-dependencies]
-syna-slint = {workspace=true, optional=true}
+syna-ui-slint = {workspace=true, optional=true}
 syna-syntax = {workspace=true,features=["parser"],optional=true}
