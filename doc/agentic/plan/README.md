@@ -85,6 +85,10 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [37.4–37.6. Native layouts](37-native-layouts.md) | Responsive layouts passed the shared and adapter checks. [Sizing and fitting](37-native-layouts.md#375-results) passed gallery, clipping and wrapped text checks. [Specialized layouts](37-native-layouts.md#376-results) passed pinned header, carousel and paint-only motion checks. |
 | [38. Riverpod-style providers](38-providers.md) | [Verified](38-providers.md#results) nested scopes, family cleanup and selective consumer updates. |
 
+## Phase 39
+
+[The A2UI bridge](39-a2ui.md#results-and-limits) supports the search replay. Catalog compatibility work remains.
+
 ## Decisions
 
 Each phase lists open questions. Capture the user's choices in [ADR records](../adr/README.md) and link the relevant record from the phase. Treat module names, examples and benchmark candidates as proposals.

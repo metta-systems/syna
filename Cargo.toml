@@ -1,5 +1,9 @@
 [workspace]
 members = [
+    "crates/syna-widget-datetime",
+    "crates/syna-a2ui",
+    "examples/a2ui-search",
+    "examples/a2ui-search-syna",
     "examples/app-center",
     "crates/syna-yaru",
     "crates/syna-flutters",
@@ -100,6 +104,9 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+syna-widget-datetime = { path = "crates/syna-widget-datetime" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+syna-a2ui = { path = "crates/syna-a2ui" }
 syna-yaru = { path = "crates/syna-yaru" }
 syna-flutters = { path = "crates/syna-flutters" }
 syna-riverpod = { path = "crates/syna-riverpod" }

@@ -158,7 +158,7 @@ impl Flex {
         let span = cross.clamp(axis.cross(inner.min()), cross_limit);
         let natural = constraints.constrain(padding.outer(axis.size(space + gaps, span)));
         let extra = (space - lengths.iter().sum::<f32>()).max(0.);
-        let mut cursor = self.justify.offset(extra);
+        let (mut cursor, extra_gap) = self.justify.spacing(extra, items.len());
         let mut slots = Vec::with_capacity(items.len());
         for (index, item) in items.iter().enumerate() {
             let metric = metrics[index];
@@ -183,7 +183,7 @@ impl Flex {
                 y: padding.top + origin.height,
                 size: axis.size(lengths[index], extent),
             });
-            cursor += lengths[index] + self.gap;
+            cursor += lengths[index] + self.gap + extra_gap;
         }
         let baseline = if self.align == Align::Baseline && axis == Axis::Row && !items.is_empty() {
             Some(padding.top + ascent)
@@ -335,6 +335,10 @@ impl syna_contracts::ComponentContract for Flex {
         syna_contracts::Descriptor::new("column")
             .children()
             .optional("center", false)
+            .property("align", syna_contracts::Kind::Text, false)
+            .property("justify", syna_contracts::Kind::Text, false)
+            .attached::<f32>("flex.weight")
+            .attached::<f32>("flex.shrink")
             .optional("left", 0f32)
             .range("left", 0.0..=100000.)
             .optional("right", 0f32)

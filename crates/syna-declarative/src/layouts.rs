@@ -27,6 +27,10 @@ pub(crate) fn build<T: LayoutComponent>(name: &str, properties: &Fields) -> Resu
         algorithm: layout.into(),
         mount: |ui, parent, algorithm| parent.child(ui, algorithm.get::<T>().unwrap().clone()).0,
         placement: |algorithm, fields| {
+            // Leave component-owned sizing alone when the parent supplies no override.
+            if fields.is_empty() && algorithm.get::<Flex>().is_some() {
+                return Ok(None);
+            }
             let item = algorithm.get::<T>().unwrap().placement(fields)?;
             if !item.valid() {
                 return Err("invalid child placement".into());
@@ -68,18 +72,41 @@ impl LayoutComponent for Flex {
                 top: number(fields, "top").unwrap_or_default(),
                 bottom: number(fields, "bottom").unwrap_or_default(),
             },
-            align: if matches!(fields.get("center"), Some(Expr::Bool(true))) {
-                Align::Center
-            } else {
-                Flex::default().align
+            align: match fields.get("align") {
+                Some(Expr::Text(value)) => match value.as_str() {
+                    "start" => Align::Start,
+                    "center" => Align::Center,
+                    "end" => Align::End,
+                    "stretch" => Align::Stretch,
+                    "baseline" => Align::Baseline,
+                    _ => return Err("invalid alignment".into()),
+                },
+                _ if matches!(fields.get("center"), Some(Expr::Bool(true))) => Align::Center,
+                _ => Flex::default().align,
             },
-            justify: if matches!(fields.get("center"), Some(Expr::Bool(true))) {
-                Justify::Center
-            } else {
-                Justify::Start
+            justify: match fields.get("justify") {
+                Some(Expr::Text(value)) => match value.as_str() {
+                    "start" => Justify::Start,
+                    "center" => Justify::Center,
+                    "end" => Justify::End,
+                    "spaceBetween" => Justify::SpaceBetween,
+                    "spaceEvenly" => Justify::SpaceEvenly,
+                    "spaceAround" => Justify::SpaceAround,
+                    _ => return Err("invalid justification".into()),
+                },
+                _ if matches!(fields.get("center"), Some(Expr::Bool(true))) => Justify::Center,
+                _ => Justify::Start,
             },
             gap: number(fields, "gap").unwrap_or_default(),
         })
+    }
+
+    fn placement(&self, fields: &Fields) -> Result<FlexItem, String> {
+        let mut item = number(fields, "flex.weight")
+            .map(FlexItem::weighted)
+            .unwrap_or_default();
+        item.shrink = number(fields, "flex.shrink").unwrap_or(1.);
+        Ok(item)
     }
 }
 

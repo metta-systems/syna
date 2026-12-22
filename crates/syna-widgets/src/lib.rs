@@ -3,6 +3,7 @@ extern crate alloc;
 
 pub mod accessibility;
 mod editor;
+pub mod form;
 pub mod list;
 mod localization;
 

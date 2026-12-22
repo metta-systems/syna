@@ -1,6 +1,8 @@
 //! Validate a Syna description before applying it to an existing ECS hierarchy.
 //! Use the runtime feature for file loading or include generated Rust expressions.
 mod compile;
+pub mod controls;
+mod input;
 mod layouts;
 mod mount;
 mod styles;

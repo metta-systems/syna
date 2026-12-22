@@ -1,0 +1,25 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "search",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "dataModel": {"query": "audio", "results": [], "status": "Try audio, image or text.", "detail": ""},
+    "components": [
+      {"id":"root", "component":"Column", "children":["title","searchForm","status","results","detail"]},
+      {"id":"title", "component":"Text", "variant":"h1", "text":"Find an app"},
+      {"id":"searchForm", "component":"Card", "child":"controls"},
+      {"id":"controls", "component":"Row", "align":"center", "children":["query","submit"]},
+      {"id":"query", "component":"TextField", "label":"Search by name or category", "value":{"@path":"/query"}},
+      {"id":"submit", "component":"Button", "child":"searchLabel",
+       "@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/query"}}},"message":"Enter a query"}],
+       "action":{"event":{"name":"search","context":{"query":{"@path":"/query"}}}}},
+      {"id":"searchLabel", "component":"Text", "text":"Search"},
+      {"id":"status", "component":"Text", "text":{"@path":"/status"}},
+      {"id":"results", "component":"List", "children":{"path":"/results","componentId":"result"}},
+      {"id":"result", "component":"Button", "child":"name",
+       "action":{"functionCall":{"@call":"details","args":{"id":{"@path":"id"}}}}},
+      {"id":"name", "component":"Text", "text":{"@path":"name"}},
+      {"id":"detail", "component":"Text", "variant":"h3", "text":{"@path":"/detail"}}
+    ]
+  }
+}

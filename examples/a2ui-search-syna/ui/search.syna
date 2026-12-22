@@ -1,0 +1,22 @@
+Column key="root" {
+    Text key="title" variant="h1" text="Find an app"
+    Card key="searchForm" {
+        Row key="controls" align="center" {
+            TextField key="query" label="Search by name or category" value=model.query
+            Button key="submit" required=model.query message="Enter a query" {
+                Text key="searchLabel" text="Search"
+                on event => search(model.query)
+            }
+        }
+    }
+    Text key="status" text=model.status
+    List key="results" {
+        for app in model.results key=app.id {
+            Button key="result" {
+                Text key="name" text=app.name
+                on function => details(app.id)
+            }
+        }
+    }
+    Text key="detail" variant="h3" text=model.detail
+}

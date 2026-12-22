@@ -14,6 +14,9 @@ pub enum Justify {
     Start,
     Center,
     End,
+    SpaceBetween,
+    SpaceAround,
+    SpaceEvenly,
 }
 
 impl Axis {
@@ -46,9 +49,25 @@ impl Axis {
 }
 
 impl Justify {
+    /// Leading space and extra space between consecutive children.
+    pub fn spacing(self, spare: f32, count: usize) -> (f32, f32) {
+        match self {
+            Self::SpaceBetween if count > 1 => (0., spare / (count - 1) as f32),
+            Self::SpaceAround if count > 0 => {
+                let gap = spare / count as f32;
+                (gap / 2., gap)
+            }
+            Self::SpaceEvenly => {
+                let gap = spare / (count + 1) as f32;
+                (gap, gap)
+            }
+            _ => (self.offset(spare), 0.),
+        }
+    }
+
     pub fn offset(self, spare: f32) -> f32 {
         match self {
-            Self::Start => 0.,
+            Self::Start | Self::SpaceBetween | Self::SpaceAround | Self::SpaceEvenly => 0.,
             Self::Center => spare / 2.,
             Self::End => spare,
         }

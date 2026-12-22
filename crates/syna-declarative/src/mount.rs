@@ -58,6 +58,7 @@ struct Mounted {
     name: String,
     events: BTreeMap<String, (String, Vec<Expr>)>,
     styling: styles::Styling,
+    owns_placement: bool,
     owns_opacity: bool,
     owns_motion: bool,
     control: Control,
@@ -290,6 +291,7 @@ impl<C> Registry<C> {
                 name: plan.name,
                 events: BTreeMap::new(),
                 styling: Default::default(),
+                owns_placement: false,
                 owns_opacity: false,
                 owns_motion: false,
                 control,
@@ -301,6 +303,10 @@ impl<C> Registry<C> {
         mounted.styling = plan.styling;
         mounted.version = plan.version;
         mounted.events = plan.events;
+        if mounted.owns_placement && plan.placement.is_none() {
+            ui.world.clear(root, Attached::<FlexItem>::VALUE).unwrap();
+        }
+        mounted.owns_placement = plan.placement.is_some();
         match plan.kind {
             Kind::Layout(layout) => ui
                 .world

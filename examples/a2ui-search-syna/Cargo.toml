@@ -1,0 +1,17 @@
+[package]
+name = "a2ui-search-syna"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-a2ui.workspace = true
+syna-syntax = { workspace = true, features = ["parser"] }
+syna.workspace = true
+syna-host-winit.workspace = true
+dejavu = "2.37.0"
+serde_json = "1"
+argh.workspace = true
+
+[dev-dependencies]
+syna = { workspace = true, features = ["render"] }

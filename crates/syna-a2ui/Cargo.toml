@@ -1,0 +1,16 @@
+[package]
+name = "syna-a2ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna.workspace = true
+syna-declarative = { workspace = true, default-features = false }
+serde_json = "1"
+chrono.workspace = true
+syna-widget-datetime.workspace = true
+regex = "1"
+
+[dev-dependencies]
+dejavu = "2.37.0"

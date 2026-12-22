@@ -1,0 +1,9 @@
+[package]
+name = "syna-widget-datetime"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+syna-declarative.workspace = true

@@ -1,19 +1,13 @@
+- Add mcp server to control the UI and read the accessibility tree/visuals?
+
 Developer qol:
-- live reloading/hotreload
-- take a look at some of [rune's](https://github.com/anomalyco/rune) claims (headless runner ✅, ios/android/web support)
+- take a look at some of [rune's](https://github.com/anomalyco/rune) claims (ios/android/web support)
 
 Declarative UI:
-- parsing slint/glade/qt declarative formats and mapping them to our widgets layouts
+- parsing glade/qt declarative formats and mapping them to our widgets layouts
 - parsing dioxus rsx!/view! macros
-- make custom declarative layout language?
-- mimic flutter layout engine and riverpod
-- nicer animation design (like Slint's? should be declarative)
-
-Styling:
-- parsing (s)CSS down to attributes hierarchy??
 
 Extensibility:
-- easy component extensibility - should be easy with ECS approach really, but define how users would create their own custom components, like Markdown viewer/editor and/or PDF viewer(/editor?)
 - how would a2ui be supported in this config?
 
 Portability:
@@ -32,37 +26,19 @@ GUI requirements list from ogres:
 
 ---
 
-## Proposed implementation order
-
-| Phase | Scope | Current status |
-|---|---|---|
-| 29 | Shared headless runner | Individual demo replays exist |
-| 30 | First-class keyboard navigation and accessibility | Partially implemented |
-| 31 | Custom component authoring and extensibility | [Authoring guide](doc/component-authoring.md), app-defined avatar and shared editing primitives |
-| 32 | Declarative UI composition and stable identity | [Runtime and generated markup](doc/declarative-ui.md) |
-| 32.1 | [Markdown comparison apps](doc/agentic/plan/32.1-markdown-comparison.md) | ECS reference exists, Syna markup next, one app per later adapter |
-| 33 | Declarative styling, CSS and animation ergonomics | Shared themes, scoped motion and named states implemented |
-| 34 | Live reload with state preservation | Markup, styles and catalogs implemented. Assets and Rust patches planned in 34.1–34.2 |
-| 35 | Performance, memory and application size optimization | Existing benchmarks and known bottlenecks |
-
-The ordering is deliberate. A shared headless runner gives us reusable verification for everything that follows. Declarative composition establishes the identity and update mechanisms needed for reliable hot reload.
-
 ## Further work requiring design decisions
 
 I've also included these in the plan as follow-up options.
 
 | Area | Outstanding work |
 |---|---|
-| UI format importers | Slint, Glade, Qt Designer and QML |
+| UI format importers | Glade, Qt Designer and QML |
 | Rust declarative syntax | Dioxus-style rsx!, view! |
-| Flutter compatibility | Widget adapters, layout semantics and Riverpod-style providers |
 | A2UI | Component catalogs, incremental updates and action routing |
 | Web | WASM rendering, webpage embedding and browser accessibility |
 | Mobile | iOS and Android feasibility |
 | PDF | Potential second substantial reusable document component |
 | Vesper | Metta and Baldr integration, still deferred |
-
-I also checked Rune (https://github.com/anomalyco/rune). Its advertised application-independent headless execution ✅, scripted input, PNG rendering and tree inspection are particularly relevant to phase 29.
 
 --- outstanding work after phase 28
 
@@ -207,41 +183,6 @@ For example, a component author could implement an accessibility capability that
 
 This would also benefit imperative applications and future Flutter-style adapters. It should live below syna-declarative.
 
-## 6. Native application hosting is duplicated
-
-I compared both applications' main.rs files. They are identical, 660 lines each.
-
-They contain:
-
-- Window creation and event processing
-- GPU initialization and presentation
-- Renderer recovery
-- Accessibility adapter integration
-- IME handling
-- Inspector lifecycle
-- Redraw scheduling
-- Window shutdown
-
-The headless application adapters are also identical.
-
-This will become increasingly expensive to maintain as we add more frontend implementations.
-
-Options
-
-- A — Introduce syna-host-winit. Provide a reusable native application runner handling winit, presentation, accessibility and platform services.
-- B — Introduce syna-host and syna-host-winit. Define a portable hosting contract separately from the native winit implementation.
-- C — Extract a Markdown-specific shared host. Fastest solution, with limited benefit for unrelated applications.
-
-Recommendation: B. This aligns with the eventual Vesper host and keeps application hosting independent of the authoring approach.
-
-The intended application entry point could eventually look something like:
-
-fn main() -> Result<()> {
-    syna_host_winit::run(MarkdownApp::new())
-}
-
-The precise API deserves a separate design review.
-
 ## 7. Runtime validation and diagnostics
 
 The parser provides source locations and the schema catches many type errors. However, the application still contains numerous assumptions enforced through unwrap() and panic!().
@@ -280,34 +221,13 @@ I would add the following checks:
 
 I'd make these framework-level tests alongside the application comparisons.
 
-———
-
-## Proposed implementation order
-
-I suggest reopening this work as several focused subphases before styling and live reload.
-
-| Phase | Scope |
-|---|---|
-| 32.2 | Unified declarative compiler, registry and mounting |
-| 32.3 | Reactive expressions, observable outputs and structural reconciliation |
-| 32.4 | Component capabilities, accessibility and automatic lifecycle management |
-| 32.5 | Portable host contract and reusable winit hosting |
-| 32.6 | Migrate both Markdown applications, remove redundant wiring and extend comparison tests |
-| 33 | Styling and motion authoring |
-| 34 | Live reload |
-| 35 | Resource optimization |
-
-Validation should accompany each subphase.
-
-The most important outcome is that a developer should be able to author a new component, register it once, and use it throughout an application without implementing another renderer, reactive system or accessibility integration.
-
 ---
 
 ### 120 Hz validation
 
 I've updated the plan to allow three independent routes.
 
-1. macOS + external monitor — Metal through the HDMI adapter.
+1. macOS + external monitor — Metal through the HDMI adapter. ✅
 2. Linux on the same PC — Vulkan.
 3. Windows — DX12 and Vulkan.
 

@@ -152,6 +152,15 @@ pub struct MountedField {
 }
 
 impl MountedField {
+    /// Synchronize a model change without disturbing an unchanged selection or IME draft.
+    pub fn set_text(&mut self, ui: &mut Ui, text: &str) {
+        if self.editor().text() != text {
+            self.field.editor = Editor::new(text, self.editor().lines());
+            self.field.reflow(ui, self.field.font, self.field.width);
+            self.reveal = true;
+        }
+    }
+
     /// Update the accessible name without replacing the draft.
     pub fn set_name(&mut self, name: impl Into<Message<String>>) {
         self.name = name.into();
