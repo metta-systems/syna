@@ -289,3 +289,11 @@ web port="8080": web-build
 # Serve optimized editing measurements and integration checks.
 web-profile port="8080": (web-build "release")
     python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web
+
+# Compare native HTML with the release canvas search form at /dom.html?check.
+web-dom-build: (_web-module "a2ui-search" "a2ui-search" "release")
+    cargo run --quiet -p a2ui-search --example dom-fixture
+    cp examples/a2ui-search/web/dom.* target/web/
+
+web-dom port="8080": web-dom-build
+    python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web

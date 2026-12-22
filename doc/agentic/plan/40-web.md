@@ -185,3 +185,69 @@ its accessibility bridge. Compare layout fidelity, selection, styling,
 native controls, semantics and incremental update cost on the same form.
 
 **Check** record tradeoffs and a recommendation before adding a DOM backend.
+
+### 40.5 results
+
+**Recommendation** — keep the canvas host and semantic bridge. Defer a
+general DOM renderer. Native HTML is worth revisiting for form-heavy pages
+if browser selection, validation or document flow are requirements. First
+prototype a typed control mapping driven by the same retained state and
+measure it with the real producer. Decide who owns layout, focus and
+selection before introducing another backend.
+
+Run `just web-tools` once, then `just web-dom`. Open
+[the comparison](http://127.0.0.1:8080/dom.html?check) at default zoom.
+Omit `?check` to interact with both forms. The
+[HTML fixture](../../../examples/a2ui-search/web/dom.html) uses the JSON
+surface's labels and initial values, the Rust catalog and DejaVu Sans.
+It implements this one search flow in JavaScript. Only the canvas runs
+the A2UI interpreter and Syna application.
+
+- **Layout and styling.** Matching the theme required explicit padding,
+  gaps, line height, button colors and focus styles. In Chromium and WebKit
+  the five controls' CSS bounds differed from Syna's semantic rectangles by
+  at most 0.016 px at 620 px. At 360 px CSS kept Search on one line and
+  shrank the input. Syna gave the field 16 px more and wrapped Search
+  mid-word, adding 16.3 px to the button height. Track narrow button sizing
+  separately. Bounds agreement does not guarantee matching pixels.
+- **Editing and actions.** Both replaced a selected emoji, retained the
+  caret and field through repeated edits, kept submit focus and preserved
+  the first result through streamed sorting. Both opened the same detail.
+  In Chromium, click, Command+A, typing `text`, Tab and Space found Field
+  Notes in both. Native HTML also gives ordinary page selection and
+  required-field validation. Canvas pixels need explicit selection support
+  outside the bridged editor.
+- **Semantics.** Chromium's accessibility tree exposed the named textbox
+  and four named buttons in each populated form. HTML exposed a heading
+  and status via `h1` and `output`. The canvas bridge exposed these as
+  static text. Check those roles separately from spoken announcements.
+
+Mean milliseconds per single-character insertion in one release run on
+macOS, after six warmups and 30 measured edits per form, at 620 × 520 CSS px.
+
+| Browser | HTML dispatch | Syna dispatch | Syna frame work |
+|---|---:|---:|---:|
+| Chromium 1× | 0.16 | 0.23 | 2.25 |
+| WebKit 2× | 0.53 | 0.33 | 5.97 |
+
+Dispatch includes synthetic input, the native replacement when unhandled
+and a layout read. Each Syna edit triggered one callback including CPU
+paint, upload and the queued semantic patch. HTML scheduled no application
+frame. Browser paint, compositing and refresh wait are unmeasured. These
+numbers cannot predict end-to-end latency or the cost of a Syna DOM backend.
+
+## 40.6 — DOM rendering
+
+**Pending.** Phase 41 is next. This follow-up does not block it.
+
+1. Render native HTML controls from retained Syna state. Start with absolute
+   positioning using Syna layout bounds and translate theme properties to CSS.
+2. Patch changed nodes by identity. Synchronize editing, focus and selection
+   with Syna and expose each control once in the accessibility tree.
+3. Evaluate hybrid rendering where CSS can reproduce Syna layout and canvas
+   can handle custom painting. Keep the existing canvas host available.
+
+**Check** run the same unchanged `a2ui-search` application through either
+backend without handwritten HTML application logic. Repeat the
+[40.5 comparison](#405-results) with the real producer, including narrow
+layouts, keyboard editing, semantic roles, streamed results and update costs.

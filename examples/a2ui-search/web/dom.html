@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search comparison · Syna</title>
+<style>
+  @font-face { font-family: Fixture; src: url(DejaVuSans.ttf); }
+  body { margin: 16px; font: 16px system-ui; color: #203837; }
+  pre { white-space: pre-wrap; }
+  main { display: flex; flex-wrap: wrap; gap: 16px; }
+  section { width: min(620px, 100%); }
+  canvas, form { display: block; width: 100%; height: 520px; }
+  canvas { touch-action: none; }
+  form, form * { box-sizing: border-box; }
+  form { background: #fffcf5; padding: 24px; font: 14px/1.1640625 Fixture; }
+  form, label, #results { display: flex; flex-direction: column; gap: 8px; }
+  h1 { font-size: 32px; font-weight: normal; margin: 0; }
+  #controls { display: flex; align-items: center; padding: 12px; gap: 8px; background: #eaf0e7; }
+  label { min-width: 0; gap: 4px; }
+  label input { font: inherit; font-size: 16px; width: 240px; max-width: 100%; height: 36px;
+                background: #ebece2; color: inherit; border: 0; padding: 0 8px; }
+  form button { font: inherit; padding: 8px 12px; border: 0; background: #274876; color: #f4f7ff; }
+  form button:hover { background: #3461a0; }
+  form button:active { background: #183359; }
+  form :focus-visible { outline: 3px solid #70e2cc; }
+  #detail { font-size: 22px; }
+</style>
+<a href="?check">Run comparison</a>
+<pre id="report"></pre>
+<main>
+  <section aria-label="HTML"><p>Native HTML</p>
+    <form>
+      <h1></h1>
+      <div id="controls">
+        <label><span></span><input required></label>
+        <button type="submit"></button>
+      </div>
+      <output></output>
+      <div id="results"></div>
+      <div id="detail"></div>
+    </form>
+  </section>
+  <section aria-label="Syna"><p>Syna canvas</p><canvas tabindex="0"></canvas></section>
+</main>
+<script type="module" src="dom.js"></script>
+</html>
