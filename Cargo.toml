@@ -47,6 +47,7 @@ members = [
     "crates/syna-input",
     "crates/syna-layout",
     "crates/syna-markdown",
+    "crates/syna-pdf",
     "crates/syna-markdown-view",
     "crates/syna-layout-absolute",
     "crates/syna-layout-stack",

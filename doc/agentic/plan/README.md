@@ -111,3 +111,7 @@ Each phase lists open questions. Capture the user's choices in [ADR records](../
 ## Phase 42
 
 [Rust declarative macros](42-rust-macros.md) · [ADR 0092](../adr/0092-rust-macros.md)
+
+## Phase 43
+
+[PDF viewer and annotations](43-pdf.md) · [ADR 0093](../adr/0093-pdf.md)
