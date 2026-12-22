@@ -268,7 +268,14 @@ fn banner(context: &BuildContext, art: &Art, size: Size) -> Widget {
 fn open(context: &mut EventContext, entry: Entry, art: &Rc<Art>) {
     context.set(selected(), Some(entry.id));
     let art = art.clone();
-    context.push(move || Widget::consumer(Details(entry.id, art.clone())));
+    context.push(move || {
+        let details = Widget::consumer(Details(entry.id, art.clone()));
+        let mut scope = syna_flutters::ProviderScope::new(details);
+        if entry.icon == "libreoffice-main" {
+            scope = scope.override_with(previews(), art.gallery.clone());
+        }
+        scope.into()
+    });
     context.focus_after_build("back")
 }
 
@@ -603,6 +610,38 @@ fn manage(
     Widget::from(scroll).key("manage")
 }
 
+// The mock package backend supplies screenshots only to this details route.
+#[syna_riverpod::provider]
+fn previews(_reference: &ProviderRef) -> Vec<Bitmap> {
+    Vec::new()
+}
+
+struct Install(Entry);
+
+impl ConsumerWidget for Install {
+    fn build(&self, context: &BuildContext, reference: &ProviderRef) -> Widget {
+        let entry = self.0;
+        let id = entry.id;
+        let status = reference.select(job(), move |job| match *job {
+            Job::Running(other, _) if other != id => Job::Running(other, 0),
+            Job::Failed(other) if other != id => Job::Idle,
+            status => status,
+        });
+        job_action(
+            context,
+            id,
+            status,
+            context.translate(&if entry.installed {
+                tr!("Uninstall")
+            } else {
+                tr!("Install")
+            }),
+            move |context| toggle(context, entry),
+        )
+        .key("install")
+    }
+}
+
 struct Details(&'static str, Rc<Art>);
 
 impl ConsumerWidget for Details {
@@ -658,18 +697,7 @@ impl ConsumerWidget for Details {
                     .key("details-title")
                 });
 
-                let install = job_action(
-                    context,
-                    id,
-                    reference.watch(job()),
-                    context.translate(&if entry.installed {
-                        tr!("Uninstall")
-                    } else {
-                        tr!("Install")
-                    }),
-                    move |context| toggle(context, entry),
-                )
-                .key("install");
+                let install = Widget::consumer(Install(entry));
                 let mut actions = row![install].align(Align::Center).gap(12.);
                 if entry.format() == "Snap" {
                     let selected = reference.watch(channel(id));
@@ -724,7 +752,8 @@ impl ConsumerWidget for Details {
                         },
                         SliverToBoxAdapter::new(104., metadata),
                     ));
-                if entry.icon == "libreoffice-main" {
+                let gallery = reference.watch(previews());
+                if !gallery.is_empty() {
                     // Virtual slivers need the stride before mounting their children.
                     let tile = FractionallySizedBox {
                         width: Some(0.84),
@@ -738,7 +767,6 @@ impl ConsumerWidget for Details {
                             Size::default(),
                         )
                         .height;
-                    let gallery = art.gallery.clone();
                     let label = context.translate(&tr!("Screenshots"));
                     view = view.sliver(SliverFillRemaining::builder(height, move |geometry| {
                         let breadth = geometry.constraints.cross;

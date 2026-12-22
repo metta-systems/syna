@@ -7,10 +7,11 @@ use {
 
 /// Owns the direct children's paint transforms. Use a child container when
 /// content also supplies its own transform. Coordinates are child-local.
+#[derive(Clone)]
 pub struct Flow {
     target: f32,
     timing: Timing,
-    place: Box<dyn Fn(f32, usize, Size, Rect) -> Affine>,
+    place: alloc::rc::Rc<dyn Fn(f32, usize, Size, Rect) -> Affine>,
     track: Transition<f32>,
     children: Vec<Entity>,
 }
@@ -25,7 +26,7 @@ impl Flow {
         Self {
             target,
             timing,
-            place: Box::new(place),
+            place: alloc::rc::Rc::new(place),
             track: Transition::settled(0.),
             children: Vec::new(),
         }

@@ -83,6 +83,7 @@ The phase records below preserve the original steps, acceptance checks and measu
 | [36. Slint importer](36-slint-importer.md) | Toolbar and both Markdown paths match the reference. Upstream validation and keyed reload passed. |
 | [37. Flutter authoring and App Center](37-flutter-catalog.md) | Constraint API, Flutter widgets, mock App Center and Markdown replay complete. See [layout gaps](../../flutter-layouts.md). |
 | [37.4–37.6. Native layouts](37-native-layouts.md) | Responsive layouts passed the shared and adapter checks. [Sizing and fitting](37-native-layouts.md#375-results) passed gallery, clipping and wrapped text checks. [Specialized layouts](37-native-layouts.md#376-results) passed pinned header, carousel and paint-only motion checks. |
+| [38. Riverpod-style providers](38-providers.md) | [Verified](38-providers.md#results) nested scopes, family cleanup and selective consumer updates. |
 
 ## Decisions
 

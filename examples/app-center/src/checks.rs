@@ -544,3 +544,29 @@ fn profile_specialized_layouts() {
         );
     }
 }
+
+#[test]
+fn install_progress_refreshes_the_button_without_rebuilding_details() {
+    let mut replay = Replay::new(1100., 920.);
+    replay.click("open-libreoffice");
+    replay.advance(330);
+    replay.window.app.rebuild = true;
+    replay.advance(200);
+    let button = replay.entity("install");
+    let gallery = replay.entity("gallery");
+    replay.focus("install");
+    let app = &mut replay.window.app;
+    let full = app.tree.stats().descriptions;
+    app.tree
+        .providers()
+        .set(&mut app.ui.world, job(), Job::Running("libreoffice", 20));
+    replay.advance(1);
+    let app = &replay.window.app;
+    assert_eq!(app.tree.entity("install"), Some(button));
+    assert_eq!(app.tree.entity("gallery"), Some(gallery));
+    assert_eq!(app.ui.input().focus(), Some(button));
+    assert!(app.ui.semantics(button).unwrap().name.contains("20"));
+    let partial = app.tree.stats().descriptions;
+    assert!(partial > 0 && partial < full, "{partial} vs {full}");
+    println!("full {full} descriptions, progress {partial}");
+}

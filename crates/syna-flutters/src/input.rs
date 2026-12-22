@@ -8,7 +8,13 @@ use {
 };
 
 impl Tree {
-    fn invoke(&mut self, ui: &mut Ui, entity: Entity, value: Option<String>) -> bool {
+    fn invoke(
+        &mut self,
+        ui: &mut Ui,
+        entity: Entity,
+        value: Option<String>,
+        explicit: bool,
+    ) -> bool {
         if !ui.world.contains(entity) {
             return false;
         }
@@ -20,14 +26,23 @@ impl Tree {
         {
             return false;
         }
+        #[cfg(feature = "riverpod")]
+        let mut providers = states
+            .iter()
+            .rev()
+            .find_map(|state| state.downcast_ref::<riverpod::ProviderScope>())
+            .unwrap_or(&self.store.providers)
+            .clone();
         let mut context = EventContext {
+            state_changed: false,
+            provider_write: false,
             states,
             navigation: &mut self.store.navigation,
             focus: &mut self.store.focus,
             #[cfg(feature = "riverpod")]
             world: &mut ui.world,
             #[cfg(feature = "riverpod")]
-            providers: &mut self.store.providers,
+            providers: &mut providers,
         };
         if let Some(value) = value {
             let Some((_, change)) = self.store.fields.get(&entity) else {
@@ -40,14 +55,14 @@ impl Tree {
             };
             tap(&mut context);
         }
-        true
+        explicit || context.state_changed || !context.provider_write
     }
 
     pub fn activate(&mut self, ui: &mut Ui, entity: Entity) -> bool {
-        self.invoke(ui, entity, None)
+        self.invoke(ui, entity, None, true)
     }
 
-    /// Returns true if a callback ran and the application should rebuild.
+    /// True requests a full rebuild. Provider writes refresh consumers in frame().
     pub fn event(&mut self, ui: &mut Ui, event: Event, host: &mut HostContext) -> bool {
         if let Event::Key {
             key: HostKey::Named(key @ (NamedKey::PageDown | NamedKey::PageUp)),
@@ -214,12 +229,12 @@ impl Tree {
         };
         host.request_redraw();
         if let Some(Action::Activate(button)) = action {
-            return self.activate(ui, button.0);
+            return self.invoke(ui, button.0, None, false);
         }
         if let Some(entity) = field {
             let value = self.store.fields[&entity].0.editor().text();
             if before.as_deref() != Some(value) {
-                return self.invoke(ui, entity, Some(value.into()));
+                return self.invoke(ui, entity, Some(value.into()), false);
             }
         }
         composing

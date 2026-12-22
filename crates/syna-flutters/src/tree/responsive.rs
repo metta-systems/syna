@@ -66,7 +66,13 @@ impl Store {
                 // Retained nested builders can use their last committed size.
                 // New slots receive their first allocation in the follow-up.
             }
+            #[cfg(feature = "riverpod")]
+            let previous = self.enter_scope(element);
             changed |= self.resize_children(ui, &mut element.children);
+            #[cfg(feature = "riverpod")]
+            if let Some(previous) = previous {
+                self.providers = previous;
+            }
         }
         changed
     }

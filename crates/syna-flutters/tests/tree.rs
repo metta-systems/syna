@@ -718,3 +718,118 @@ fn weighted_carousel_recycles_providers_across_large_jumps() {
     tree.rebuild(&mut ui, Widget::label("empty"));
     assert_eq!(tree.stats().subscriptions, 0);
 }
+
+#[cfg(feature = "riverpod")]
+#[test]
+fn scoped_events_rebuild_only_the_consumer_with_a_changed_projection() {
+    use riverpod::{ProviderRef, provider};
+
+    #[provider]
+    fn score(_reference: &ProviderRef) -> usize {
+        0
+    }
+
+    struct Score(&'static str, Rc<Cell<usize>>);
+
+    impl ConsumerWidget for Score {
+        fn build(&self, _: &BuildContext, reference: &ProviderRef) -> Widget {
+            self.1.set(self.1.get() + 1);
+            let even = reference.select(score(), |value| value % 2 == 0);
+            Button::new(even.to_string())
+                .on_tap(|context| {
+                    let previous = context.read(score());
+                    context.set(score(), previous + 1);
+                })
+                .key(self.0)
+        }
+    }
+
+    let (mut ui, mut tree) = setup();
+    let outer = Rc::new(Cell::new(0));
+    let inner = Rc::new(Cell::new(0));
+    let view = || {
+        column![
+            Widget::consumer(Score("outer", outer.clone())),
+            ProviderScope::new(Widget::consumer(Score("inner", inner.clone())))
+                .override_with(score(), 2)
+        ]
+    };
+    tree.rebuild(&mut ui, view());
+    update(&mut tree, &mut ui, 320.);
+    let button = tree.entity("inner").unwrap();
+    ui.change_focus(|input, world| input.focus_entity(world, button));
+    assert!(tree.activate(&mut ui, button));
+    ui.world.commit().unwrap();
+    assert_eq!(tree.refresh_consumers(&mut ui), 1);
+    update(&mut tree, &mut ui, 320.);
+    assert_eq!(tree.entity("inner"), Some(button));
+    assert_eq!(ui.input().focus(), Some(button));
+    assert_eq!((outer.get(), inner.get()), (1, 2));
+    assert_eq!(tree.providers().read(&mut ui.world, score()), 0);
+    tree.providers().set(&mut ui.world, score(), 4);
+    ui.world.commit().unwrap();
+    assert_eq!(tree.refresh_consumers(&mut ui), 0);
+    assert_eq!(tree.stats().descriptions, 0);
+    assert_eq!((outer.get(), inner.get()), (1, 2));
+    tree.providers().set(&mut ui.world, score(), 5);
+    ui.world.commit().unwrap();
+    assert_eq!(tree.refresh_consumers(&mut ui), 1);
+    assert_eq!((outer.get(), inner.get()), (2, 2));
+    assert_eq!(tree.stats().subscriptions, 2);
+    tree.unmount(&mut ui);
+    assert_eq!(ui.world.binding_stats().nodes, 0);
+}
+
+#[cfg(feature = "riverpod")]
+#[test]
+#[ignore = "release comparison of consumer reconciliation and full rebuild"]
+fn profile_provider_updates() {
+    use {
+        riverpod::{ProviderRef, provider},
+        std::time::Instant,
+    };
+
+    #[provider]
+    fn count(_reference: &ProviderRef, id: usize) -> usize {
+        id
+    }
+
+    struct Item(usize);
+    impl ConsumerWidget for Item {
+        fn build(&self, _: &BuildContext, reference: &ProviderRef) -> Widget {
+            Widget::label(reference.watch(count(self.0)).to_string())
+        }
+    }
+
+    let (mut ui, mut tree) = setup();
+    let view = || {
+        (0..128).fold(column![], |column, index| {
+            column.child(Widget::consumer(Item(index)))
+        })
+    };
+    tree.rebuild(&mut ui, view());
+    update(&mut tree, &mut ui, 320.);
+    for partial in [true, false] {
+        let mut samples = Vec::new();
+        for value in 0..256 {
+            let start = Instant::now();
+            tree.providers().set(&mut ui.world, count(42), value);
+            ui.world.commit().unwrap();
+            if partial {
+                assert_eq!(tree.refresh_consumers(&mut ui), 1);
+            } else {
+                tree.rebuild(&mut ui, view());
+            }
+            ui.world.commit().unwrap();
+            samples.push(start.elapsed());
+            assert_eq!(tree.stats().subscriptions, 128);
+        }
+        samples.sort_unstable();
+        println!(
+            "selective {partial} p50 {:?} p95 {:?}",
+            samples[128], samples[243]
+        );
+    }
+    tree.unmount(&mut ui);
+    assert_eq!(ui.world.binding_stats().nodes, 0);
+}

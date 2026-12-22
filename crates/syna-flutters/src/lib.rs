@@ -67,6 +67,8 @@ impl<W: StatefulWidget> Drop for Stored<W> {
 }
 
 pub struct EventContext<'a> {
+    state_changed: bool,
+    provider_write: bool,
     states: Vec<&'a mut dyn Any>,
     focus: &'a mut Option<String>,
     navigation: &'a mut Option<tree::navigation::Navigation>,
@@ -85,6 +87,7 @@ impl EventContext<'_> {
             .rev()
             .find_map(|value| value.downcast_mut::<Stored<W>>())
             .expect("no enclosing state");
+        self.state_changed = true;
         update(&mut state.0)
     }
 
@@ -99,20 +102,22 @@ impl EventContext<'_> {
 
     #[cfg(feature = "riverpod")]
     pub fn set<T: 'static>(&mut self, provider: riverpod::Provider<T>, value: T) {
-        self.providers.override_with(self.world, provider, value)
+        self.provider_write = true;
+        self.providers.set(self.world, provider, value)
     }
 
     #[cfg(feature = "riverpod")]
-    pub fn invalidate<T>(&mut self, provider: riverpod::Provider<T>) {
+    pub fn invalidate<T: 'static>(&mut self, provider: riverpod::Provider<T>) {
+        self.provider_write = true;
         self.providers.invalidate(self.world, provider)
     }
 }
 
-type Tap = Box<dyn Fn(&mut EventContext)>;
+type Tap = std::rc::Rc<dyn Fn(&mut EventContext)>;
 type Change = Box<dyn Fn(&mut EventContext, String)>;
 type Build = Box<dyn FnOnce(&BuildContext, &mut Option<Box<dyn Any>>) -> Widget>;
 #[cfg(feature = "riverpod")]
-type Consume = Box<dyn FnOnce(&BuildContext, &riverpod::ProviderRef) -> Widget>;
+type Consume = std::rc::Rc<dyn Fn(&BuildContext, &riverpod::ProviderRef) -> Widget>;
 
 enum Description {
     Responsive(LayoutBuilder),
@@ -126,12 +131,49 @@ enum Description {
     Build(Build),
     #[cfg(feature = "riverpod")]
     Consume(Consume),
+    #[cfg(feature = "riverpod")]
+    Scope(ProviderScope),
     Layout(syna::core::Algorithm, Vec<Widget>),
     Component(native::Mount),
     Text(String, f32, u32),
     Label(String),
     Button(String, Tap),
     Field(Message, String, Change),
+}
+
+/// Initializes overrides once for each mounted scope. Change its key to
+/// replace the scope and dispose its local resources.
+#[cfg(feature = "riverpod")]
+pub struct ProviderScope {
+    child: Box<Widget>,
+    initialize: Vec<Initialize>,
+}
+
+#[cfg(feature = "riverpod")]
+type Initialize = Box<dyn FnOnce(&riverpod::ProviderScope, &mut World)>;
+
+#[cfg(feature = "riverpod")]
+impl ProviderScope {
+    pub fn new(child: impl Into<Widget>) -> Self {
+        Self {
+            child: Box::new(child.into()),
+            initialize: Vec::new(),
+        }
+    }
+
+    pub fn override_with<T: 'static>(mut self, provider: riverpod::Provider<T>, value: T) -> Self {
+        self.initialize.push(Box::new(move |scope, world| {
+            scope.override_with(world, provider, value)
+        }));
+        self
+    }
+}
+
+#[cfg(feature = "riverpod")]
+impl From<ProviderScope> for Widget {
+    fn from(scope: ProviderScope) -> Self {
+        Self::new::<ProviderScope>(Description::Scope(scope))
+    }
 }
 
 pub struct Widget {
@@ -171,7 +213,7 @@ impl Widget {
 
     /// Route activation on the existing owner without changing its layout or semantics.
     pub fn on_activate(mut self, action: impl Fn(&mut EventContext) + 'static) -> Self {
-        self.activation = Some(Box::new(action));
+        self.activation = Some(std::rc::Rc::new(action));
         self
     }
 
@@ -204,9 +246,9 @@ impl Widget {
     #[cfg(feature = "riverpod")]
     pub fn consumer<W: ConsumerWidget>(widget: W) -> Self {
         struct Consumer<W>(W);
-        Self::new::<Consumer<W>>(Description::Consume(Box::new(move |context, reference| {
-            widget.build(context, reference)
-        })))
+        Self::new::<Consumer<W>>(Description::Consume(std::rc::Rc::new(
+            move |context, reference| widget.build(context, reference),
+        )))
     }
 }
 
@@ -248,7 +290,7 @@ impl Widget {
         struct Target;
         Widget::new::<Target>(Description::Surface(
             Box::new(self),
-            Some((name.into(), Box::new(tap))),
+            Some((name.into(), std::rc::Rc::new(tap))),
             None,
         ))
     }
@@ -307,7 +349,7 @@ impl Button {
     }
 
     pub fn on_tap(self, tap: impl Fn(&mut EventContext) + 'static) -> Widget {
-        Widget::new::<Self>(Description::Button(self.0, Box::new(tap)))
+        Widget::new::<Self>(Description::Button(self.0, std::rc::Rc::new(tap)))
     }
 }
 

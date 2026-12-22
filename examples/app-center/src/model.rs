@@ -202,27 +202,27 @@ pub fn fixtures() -> Vec<Entry> {
     .collect()
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn catalog(_reference: &ProviderRef) -> Vec<Entry> {
     Vec::new()
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn section(_reference: &ProviderRef) -> Section {
     Section::Explore
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn query(_reference: &ProviderRef) -> String {
     String::new()
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn selected(_reference: &ProviderRef) -> Option<&'static str> {
     None
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn app_details(_reference: &ProviderRef, _id: &'static str) -> AsyncValue<Entry> {
     AsyncValue::Loading
 }
@@ -235,7 +235,7 @@ pub struct Filters {
     pub system: bool,
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn filters(_reference: &ProviderRef) -> Filters {
     Filters::default()
 }
@@ -276,12 +276,12 @@ pub fn results(reference: &ProviderRef) -> Vec<Entry> {
     entries
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn channel(_reference: &ProviderRef, _id: &'static str) -> usize {
     0
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn updates(_reference: &ProviderRef) -> bool {
     false
 }
@@ -293,7 +293,7 @@ pub enum Job {
     Failed(&'static str),
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn job(_reference: &ProviderRef) -> Job {
     Job::Idle
 }
@@ -355,7 +355,7 @@ impl Installer {
     }
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn search_request(_reference: &ProviderRef) -> AsyncValue<Vec<Entry>> {
     AsyncValue::Loading
 }
@@ -403,7 +403,7 @@ impl Search {
     }
 }
 
-#[provider]
+#[provider(keep_alive)]
 pub fn search_reset(_reference: &ProviderRef) -> u64 {
     0
 }

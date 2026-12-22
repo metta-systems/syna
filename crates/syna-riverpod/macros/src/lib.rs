@@ -5,7 +5,18 @@ use {
 };
 
 #[proc_macro_attribute]
-pub fn provider(_: TokenStream, input: TokenStream) -> TokenStream {
+pub fn provider(options: TokenStream, input: TokenStream) -> TokenStream {
+    let lifetime = if options.is_empty() {
+        quote! {}
+    } else {
+        let option = parse_macro_input!(options as syn::Ident);
+        if option != "keep_alive" {
+            return syn::Error::new_spanned(option, "expected keep_alive")
+                .into_compile_error()
+                .into();
+        }
+        quote! {.keep_alive()}
+    };
     let function = parse_macro_input!(input as ItemFn);
     let name = &function.sig.ident;
     let visibility = &function.vis;
@@ -42,7 +53,7 @@ pub fn provider(_: TokenStream, input: TokenStream) -> TokenStream {
             ::syna_riverpod::Provider::new::<Declaration, _>(
                 (#(#names,)*),
                 |#reference, (#(#names,)*)| #body
-            )
+            ) #lifetime
         }
     }
     .into()

@@ -4,7 +4,7 @@ use {
     syna::{Attached, Container, components::Owner, core::LayoutAlgorithm},
 };
 
-pub(crate) type Placement = Box<dyn FnOnce(&mut Ui, Entity)>;
+pub(crate) type Placement = std::rc::Rc<dyn Fn(&mut Ui, Entity)>;
 
 /// A child placement always belongs to the parent's algorithm.
 pub struct Layout<L: LayoutAlgorithm> {
@@ -32,9 +32,9 @@ impl<L: LayoutAlgorithm> Layout<L> {
 
     pub fn placed(mut self, placement: L::Item, child: impl Into<Widget>) -> Self {
         let mut child = child.into();
-        child.placement = Some(Box::new(move |ui, owner| {
+        child.placement = Some(std::rc::Rc::new(move |ui, owner| {
             ui.world
-                .set(owner, Attached::<L::Item>::VALUE, placement)
+                .set(owner, Attached::<L::Item>::VALUE, placement.clone())
                 .unwrap();
         }));
         self.children.push(child);
