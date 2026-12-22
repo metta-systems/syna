@@ -330,6 +330,14 @@ fn checked_in_reader_catalog_matches_the_source() {
             "flutter/screen.rs",
             include_str!("../../../examples/markdown-window-flutter/src/reader/screen.rs"),
         ),
+        (
+            "dioxus/frontend.rs",
+            include_str!("../../../examples/markdown-window-dioxus/src/frontend.rs"),
+        ),
+        (
+            "leptos/frontend.rs",
+            include_str!("../../../examples/markdown-window-leptos/src/frontend.rs"),
+        ),
     ] {
         extracted
             .scan(

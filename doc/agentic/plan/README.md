@@ -107,3 +107,7 @@ Each phase lists open questions. Capture the user's choices in [ADR records](../
 - Use `-p <package>` for focused Cargo checks. Validate the workspace with `just build`, `just test` and `just clippy`. Run `just l10n` after changing localization messages or translations.
 - Compare the same workloads at 1k, 10k and 100k entities. Vary component density and dirty fraction independently. Record revision, hardware, build profile, workload, repetitions and unavailable counters. Start on the host. Reserve Raspberry Pi measurements for deferred integration.
 - Report bytes per entity, peak memory, allocations, cache misses where available, mutation time and traversal time. Add phase-specific measurements as the relevant code becomes available. Keep simulated and target results separate.
+
+## Phase 42
+
+[Rust declarative macros](42-rust-macros.md) · [ADR 0092](../adr/0092-rust-macros.md)

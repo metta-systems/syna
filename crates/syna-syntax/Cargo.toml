@@ -7,8 +7,12 @@ publish.workspace = true
 [features]
 default = ["parser"]
 parser = []
+macros = ["parser", "dep:syn", "dep:proc-macro2", "dep:quote"]
 tokens = []
 xml = ["dep:roxmltree"]
 
 [dependencies]
 roxmltree = {version = "0.21", optional = true}
+syn = { version = "2", features = ["full"], optional = true }
+proc-macro2 = { version = "1", features = ["span-locations"], optional = true }
+quote = { version = "1", optional = true }

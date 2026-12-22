@@ -24,8 +24,9 @@ syna-ui-slint = { workspace = true, optional = true }
 syna-syntax = { workspace = true, features = ["parser"], optional = true }
 
 [dev-dependencies]
+syna-declarative = { workspace = true, features = ["reload"] }
 syna-markdown-view = { workspace = true, features = ["declarative"] }
-syna = { workspace = true, features = ["headless"] }
+syna = { workspace = true, features = ["headless","dioxus","leptos"] }
 syna-text-field.workspace = true
 syna-ui-gtkbuilder.workspace = true
 syna-ui-qml.workspace = true

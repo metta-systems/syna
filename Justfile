@@ -75,7 +75,8 @@ l10n:
 
     # Stage all outputs before replacing any checked-in files.
     sources=("$reader/src/reader.rs" "$reader/src/reader/find.rs" examples/markdown-window-syna/src/reader.syna crates/syna-markdown-view/src/accessibility.rs
-             examples/markdown-window-flutter/src/reader.rs examples/markdown-window-flutter/src/reader/screen.rs)
+             examples/markdown-window-flutter/src/reader.rs examples/markdown-window-flutter/src/reader/screen.rs
+             examples/markdown-window-{dioxus,leptos}/src/frontend.rs)
     extract_messages ftl "${sources[@]}" > "$stage/source.ftl"
     extract_messages rust "${sources[@]}" > "$stage/keys.rs"
     extract_messages ftl examples/declarative/ui/*.syna > "$stage/toolbar.ftl"
@@ -100,7 +101,7 @@ l10n:
     cp "$stage"/{source.ftl,keys.rs} "examples/markdown-common/locales/"
     cp "$stage"/{ar,he}.{rs,mo} "examples/markdown-common/checks/catalogs/"
     cp "$stage"/es.{rs,mo} "$data/"
-    cargo test -p app-center -p declarative -p syna-l10n -p syna-l10n-macros -p markdown-window-ecs -p markdown-window-flutter -p markdown-window-syna -p list-window
+    cargo test -p app-center -p declarative -p syna-l10n -p syna-l10n-macros -p markdown-window-ecs -p markdown-window-flutter -p markdown-window-dioxus -p markdown-window-leptos -p markdown-window-syna -p list-window
 
 # Check the portable application without any desktop adapter.
 host-headless:
@@ -146,11 +147,11 @@ markdown-compare:
     #!/usr/bin/env bash
     set -euo pipefail
     outputs=()
-    for mode in ecs flutter runtime generated {slint,qtdesigner,gtkbuilder,gtk3,qml}-{runtime,generated}; do
+    for mode in ecs dioxus leptos flutter runtime generated {slint,qtdesigner,gtkbuilder,gtk3,qml}-{runtime,generated}; do
         adapter=${mode%-*}
         features=headless
         case "$adapter" in
-            ecs|flutter) ;;
+            ecs|flutter|dioxus|leptos) ;;
             runtime|generated) adapter=syna; features+=",$mode" ;;
             gtk3) adapter=gtkbuilder; features+=",gtk3,${mode##*-}" ;;
             *) features+=",${mode##*-}" ;;
@@ -162,8 +163,8 @@ markdown-compare:
             echo "Desktop dependency in $mode replay" >&2
             exit 1
         fi
-        if [[ $mode == *generated ]] && grep -E '^(syna-ui-|roxmltree |syna-syntax .* (parser|xml|tokens))' <<< "$dependencies"; then
-            echo "Runtime parser in generated reader" >&2
+        if [[ $mode == *generated || $mode == dioxus || $mode == leptos ]] && grep -E '^(syna-ui-|dioxus-rsx |rstml |roxmltree |syna-syntax .* (parser|xml|tokens))' <<< "$dependencies"; then
+            echo "Runtime parser in compiled reader" >&2
             exit 1
         fi
         output=target/markdown-comparison/$mode
@@ -182,11 +183,11 @@ dev package *args:
 check-shipping profile="release":
     #!/usr/bin/env bash
     set -euo pipefail
-    for package in markdown-window-syna markdown-window-slint markdown-window-gtkbuilder markdown-window-qtdesigner markdown-window-qml markdown-window-ecs markdown-window-flutter list-window; do
+    for package in markdown-window-syna markdown-window-slint markdown-window-gtkbuilder markdown-window-qtdesigner markdown-window-qml markdown-window-ecs markdown-window-flutter markdown-window-dioxus markdown-window-leptos list-window; do
         flags=(--locked -p "$package" --no-default-features)
         case "$package" in
             markdown-window-syna|markdown-window-slint|markdown-window-gtkbuilder|markdown-window-qtdesigner|markdown-window-qml) flags+=(--features desktop,generated) ;;
-            markdown-window-ecs|markdown-window-flutter) flags+=(--features desktop) ;;
+            markdown-window-ecs|markdown-window-flutter|markdown-window-dioxus|markdown-window-leptos) flags+=(--features desktop) ;;
         esac
         graph=$(cargo tree "${flags[@]}" --edges normal,build --prefix none)
         if grep -E '^(syna-reload|syna-patch|syna-patch-macros|syna-live-inspector|notify|grass|subsecond|syna-style-css) v' <<< "$graph"; then
@@ -227,7 +228,7 @@ profile-packages profile="release": (check-shipping profile)
     for package in counter counter-window; do
         cargo build --locked --profile "$profile" --no-default-features -p "$package"
     done
-    for package in counter counter-window list-window markdown-window-ecs markdown-window-flutter markdown-window-syna markdown-window-slint markdown-window-gtkbuilder markdown-window-qtdesigner markdown-window-qml; do
+    for package in counter counter-window list-window markdown-window-ecs markdown-window-flutter markdown-window-syna markdown-window-slint markdown-window-gtkbuilder markdown-window-qtdesigner markdown-window-qml markdown-window-dioxus markdown-window-leptos; do
         strip -x -o "$output/$package.stripped" "target/$profile/$package"
         wc -c "target/$profile/$package" "$output/$package.stripped"
     done
@@ -266,13 +267,53 @@ display-modes:
         if fast.isEmpty { print("  No high-refresh mode reported") }
     }
 
-# Compare construction, breakpoint changes and palette updates without presentation.
-profile-adapters:
+# Compare warm application rebuilds and stripped release sizes on macOS.
+profile-macro-builds:
     #!/usr/bin/env bash
     set -euo pipefail
-    for adapter in ecs flutter syna slint qtdesigner gtkbuilder gtk3 qml; do
+    output="${CARGO_TARGET_DIR:-target}/macro-builds"
+    mkdir -p "$output"
+    for adapter in ecs syna dioxus leptos; do
+        package=markdown-window-$adapter
         features=headless
-        if [[ $adapter != ecs && $adapter != flutter ]]; then features+=,generated; fi
+        if [[ $adapter == syna ]]; then features+=,generated; fi
+        options=(--release --locked -p "$package" --no-default-features --features "$features")
+        cargo build "${options[@]}"
+        strip -x -o "$output/$package" "${CARGO_TARGET_DIR:-target}/release/$package"
+        wc -c "$output/$package"
+        # Vary an unused flag to force only the binary crate to rebuild.
+        for sample in 1 2 3; do
+            time -p cargo rustc "${options[@]}" --bin "$package" -- --cfg "syna_rebuild_$sample"
+        done
+    done
+
+# Repeat the headless probes and collect peak replay memory on macOS.
+profile-macro-frames:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    output="${CARGO_TARGET_DIR:-target}/macro-builds"
+    for order in "ecs syna dioxus leptos" "leptos dioxus syna ecs" "syna leptos ecs dioxus"; do
+        just profile-adapters $order
+        for adapter in $order; do
+            echo "$adapter replay"
+            /usr/bin/time -l "$output/markdown-window-$adapter" --compare "$output/$adapter"
+        done
+    done
+
+# Compare construction, breakpoint changes and palette updates without presentation.
+[positional-arguments]
+profile-adapters *adapters:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ $# == 0 ]]; then
+        set -- ecs flutter syna slint qtdesigner gtkbuilder gtk3 qml dioxus leptos
+    fi
+    for adapter in "$@"; do
+        features=headless
+        case "$adapter" in
+            ecs|flutter|dioxus|leptos) ;;
+            *) features+=,generated ;;
+        esac
         if [[ $adapter == gtk3 ]]; then adapter=gtkbuilder; features+=,gtk3; fi
         cargo test --release --locked -p "markdown-window-$adapter" --no-default-features --features "$features" phase37_reader_frames -- --ignored --nocapture
     done

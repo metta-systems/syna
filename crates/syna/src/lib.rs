@@ -115,3 +115,8 @@ pub mod prelude {
 }
 
 pub use prelude::*;
+
+#[cfg(feature = "dioxus")]
+pub use syna_ui_dioxus::rsx;
+#[cfg(feature = "leptos")]
+pub use syna_ui_leptos::view;

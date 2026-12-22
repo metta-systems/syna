@@ -122,6 +122,6 @@ impl<C> Screen<C> {
             self.services().cancel_unfocused(ui)
         }
         host.request_redraw();
-        action
+        action.filter(|Action::Activate(button)| !self.dispatch_callback(ui, button.0, "click"))
     }
 }

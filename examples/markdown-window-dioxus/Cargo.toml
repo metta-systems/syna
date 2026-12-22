@@ -1,0 +1,41 @@
+[package]
+name = "markdown-window-dioxus"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = {version="1",features=["derive"],optional=true}
+serde_json = {version="1",optional=true}
+argh.workspace = true
+syna-host-winit = { workspace = true, optional = true }
+syna-declarative.workspace = true
+markdown-common.workspace = true
+syna-text-field.workspace = true
+syna = { workspace = true, features = ["dioxus"] }
+epaint_default_fonts = "0.36.2"
+dejavu = "2.37.0"
+
+syna-markdown.workspace = true
+syna-markdown-view = {workspace=true,features=["declarative"]}
+
+fastrand = {version="2.5.0",optional=true}
+
+[features]
+dev = ["syna/patch","dep:serde","dep:serde_json","desktop","reload","live-inspector"]
+reload = ["syna/reload", "syna-host-winit?/reload"]
+desktop = ["dep:fastrand","dep:syna-host-winit","syna/wgpu","syna/accesskit"]
+default = ["desktop"]
+headless = ["syna/headless"]
+inspect = ["syna/inspect"]
+live-inspector = ["desktop","inspect", "syna-host-winit/live-inspector"]
+
+[dev-dependencies]
+fastrand = "2.5.0"
+syna = {workspace=true, features=["accesskit","render"]}
+accesskit_consumer = "0.31.0"
+accesskit = "0.21.1"
+
+# The shared reader also hosts file adapters. Rust macros have no file modes.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("generated", "runtime"))'] }

@@ -25,12 +25,75 @@ The example defaults to both features. Without a file argument it uses the gener
 - **Generated** — Enable `syna-syntax/parser` as a build dependency. Call `parse` and `generate_rust` in `build.rs`. Write the expression to `OUT_DIR` and load it with `include!`. Disable default features on the normal `syna-declarative` dependency to omit the runtime parser.
 - **Both** — Both return a `Document`. Generated Rust constructs that description directly. Component names, properties, signals and commands are checked against the application registry at mount or explicit reconciliation time in either mode.
 
+## Compose a Markdown reader in Rust
+
+| Run | Layout and bindings |
+|---|---|
+| `cargo run -p markdown-window-dioxus` | [Dioxus-style `rsx!`](../examples/markdown-window-dioxus/src/frontend.rs) |
+| `cargo run -p markdown-window-leptos` | [Leptos-style `view!`](../examples/markdown-window-leptos/src/frontend.rs) |
+
+Both packages compile the layout with Rust. Each enables its own optional
+macro feature on `syna` and uses `syna-declarative` to mount the result.
+Compare how each frontend keys outline buttons by heading ID and routes
+`navigate(heading.id)`. Drag the divider through the 740 and 560 pixel
+breakpoints to exercise the grid, the outline and the Find field. The
+footer and Find placement closures read the same width signal.
+
+Run `just markdown-compare` to replay editing, keyboard navigation and
+accessibility against the ECS reference. For [screen-owned closures](agentic/plan/42-rust-macros.md#423--screen-owned-rust-bindings),
+pass the compiled description by value. Supply a fresh description when
+reconciling a running screen.
+
+### Choose a syntax
+
+The same keyed outline action looks like this in each dialect.
+
+```rust
+syna::rsx! {
+    Column {
+        for heading in outline.visible {
+            HeadingButton {
+                key: "{heading.id}",
+                text: heading.title,
+                onclick: navigate(heading.id),
+            }
+        }
+    }
+}
+```
+
+```rust
+syna::view! {
+    <Column>
+        <For each=outline.visible key=|heading| heading.id let:heading>
+            <HeadingButton text=heading.title on:click=navigate(heading.id) />
+        </For>
+    </Column>
+}
+```
+
+Use `if` in `rsx!` or `<Show when=…>` in `view!` for conditional children.
+Keep keys stable across reorders. Here `outline.visible` names a registered
+collection and `navigate` names a typed command. Syna checks their contracts
+when mounting or reconciling. To compute a property in Rust, use
+`move |context| inset(context.read(width)?)` and wrap the closure in braces
+in `view!`. Signal reads establish dependencies. A repeated declaration
+shares its closure across rows, so use row fields for row-specific values.
+
+Both dialects target registered Syna components. HTML elements and framework
+hooks are unsupported. Use `tr!` for mixed text and values. The `rsx!`
+interpolation subset accepts a single field. Choose runtime `.syna` when
+layout edits must reload in place. Editing either Rust macro rebuilds the
+reader. See the [reader measurements](agentic/plan/42-rust-macros.md#425--reader-comparison).
+
 ## Live reload during development
 
 Run `just dev <package> [args]` from the repository root. Add `--inspect` to see patch events.
 
 | Command | Live inputs |
 |---|---|
+| `just dev markdown-window-dioxus --inspect` | Toolbar styles, translations and regular font. Editing `frontend.rs` rebuilds and restores the reader |
+| `just dev markdown-window-leptos --inspect` | Same resource and rebuild workflow for `view!` |
 | `just dev markdown-window-qtdesigner --inspect` | [Designer form](../examples/markdown-window-qtdesigner/src/reader.ui), toolbar styles, translations and regular font |
 | `just dev markdown-window-gtkbuilder --inspect` | [GTK 4 form](../examples/markdown-window-gtkbuilder/src/reader-gtk4.ui) by default. Set `SYNA_READER` for the GTK 3 file |
 | `just dev markdown-window-qml --inspect` | [Qt Quick reader](../examples/markdown-window-qml/src/reader.qml), toolbar styles, translations and regular font |
@@ -47,7 +110,7 @@ Try these edits in the declarative reader while a document is open.
 | [reader.scss](../examples/markdown-window-syna/src/reader.scss) | Change the toolbar background to `#245e80` |
 | [Fluent catalogs](../examples/markdown-common/locales) | Change a translation and use F5 to cycle languages |
 
-Set `SYNA_READER` or `SYNA_STYLE` to try another markup file or a CSS/SCSS file. The watcher follows these explicit files and the five reader catalogs. SCSS is compiled in memory. Imports from disk are unsupported. New translation keys require regeneration and a rebuild.
+Set `SYNA_READER` for file-based adapters or `SYNA_STYLE` for a CSS/SCSS file. The watcher follows these explicit files and the five reader catalogs. SCSS is compiled in memory. Imports from disk are unsupported. New translation keys require regeneration and a rebuild.
 
 Compatible keyed components retain their state. A unique key can follow a component to another container. Duplicate keys in separate branches only match locally. The reader needs its required exports, including the document, to stay available. Changing output providers requires a restart.
 
@@ -72,7 +135,7 @@ Run `just check-shipping` to check all three production builds for development d
 
 ### Change Rust during development
 
-Use `just dev` only with trusted local code. Both readers share [behavior.rs](../examples/markdown-common/src/behavior.rs). Chat uses [policy.rs](../examples/list-window/src/chat/policy.rs). Change `current + 1` to `current + 2` and cycle the language, or change the panel expression to `color ^ 0x30300000`. These edits keep the same window and draft. Save the original source to revert.
+Use `just dev` only with trusted local code. The Markdown readers share [behavior.rs](../examples/markdown-common/src/behavior.rs). Chat uses [policy.rs](../examples/list-window/src/chat/policy.rs). Change `current + 1` to `current + 2` and cycle the language, or change the panel expression to `color ^ 0x30300000`. These edits keep the same window and draft. Save the original source to revert.
 
 Other watched Rust edits trigger an automatic build while you work. If it succeeds, the app checkpoints its latest draft and restarts with the same arguments. Build errors appear in the terminal and inspector. Fix the source and save again. If restoration fails, the terminal prints a recovery path when the process exits. Retry with `SYNA_RESTORE=/path/to/state.json just dev <package>`. Checkpoints contain plaintext drafts.
 

@@ -2,7 +2,7 @@ use {
     super::*,
     syna_declarative::{
         Collection, Component, ComponentContract, Descriptor, Input, Instance, Properties,
-        Registry, Screen, Type, Value, syntax::Document, template::message,
+        Registry, Screen, Type, Value, template::message,
     },
     syna_text_field::TextField,
 };
@@ -17,7 +17,8 @@ mod bindings {
 
 #[cfg(feature = "generated")]
 use bindings::ScreenExports;
-use syna_declarative::syntax::{Diagnostic, Node};
+#[cfg(any(feature = "runtime", feature = "generated"))]
+use syna_declarative::syntax::{Diagnostic, Document, Node};
 
 pub(super) struct ToolbarButton {
     root: Entity,
@@ -120,9 +121,7 @@ impl Instance for HeadingButton {
     }
 }
 
-#[cfg(not(any(feature = "runtime", feature = "generated")))]
-compile_error!("enable runtime or generated");
-
+#[cfg(any(feature = "runtime", feature = "generated"))]
 fn bundled() -> Document {
     #[cfg(feature = "generated")]
     {
@@ -135,12 +134,13 @@ fn bundled() -> Document {
     }
 }
 
-#[cfg(feature = "reload")]
+#[cfg(all(feature = "runtime", feature = "reload"))]
 fn recovery() -> Document {
     syna_declarative::syntax::parse("src/recovery.syna", include_str!("recovery.syna"))
         .expect("recovery screen")
 }
 
+#[cfg(any(feature = "runtime", feature = "generated"))]
 fn load() -> Result<Document, Diagnostic> {
     #[cfg(feature = "runtime")]
     if !cfg!(feature = "generated") || std::env::var_os("SYNA_READER").is_some() {
@@ -168,6 +168,7 @@ fn load() -> Result<Document, Diagnostic> {
 
 // The reader keeps these handles for its lifetime. Reject conditional or
 // ambiguous replacements before reconciliation can invalidate them.
+#[cfg(any(feature = "runtime", feature = "generated"))]
 fn install(
     screen: &mut Screen<&'static str>,
     ui: &mut Ui,
@@ -177,6 +178,7 @@ fn install(
     screen.reconcile(ui, document)
 }
 
+#[cfg(any(feature = "runtime", feature = "generated"))]
 pub(super) fn validate(document: &Document) -> Result<(), Diagnostic> {
     fn collect<'a>(node: &'a Node, conditional: bool, keys: &mut Vec<(&'a str, &'a str, bool)>) {
         let conditional = conditional || matches!(node.name.as_str(), "if" | "else" | "for");
@@ -262,6 +264,7 @@ impl Markup {
         } else {
             registry.screen(root)
         };
+        #[cfg(any(feature = "runtime", feature = "generated"))]
         if let Err(error) = load().and_then(|document| install(&mut screen, ui, &document)) {
             eprintln!("{error}");
             #[cfg(feature = "reload")]
@@ -271,6 +274,10 @@ impl Markup {
             install(&mut screen, ui, &fallback).expect("valid bundled reader");
             screen.report(ui, &error);
         }
+        #[cfg(not(any(feature = "runtime", feature = "generated")))]
+        screen
+            .reconcile(ui, crate::frontend::compose(width))
+            .expect("valid compiled reader");
         Self {
             screen,
             width,
@@ -336,6 +343,7 @@ impl core::ops::DerefMut for Markup {
 mod tests {
     use super::*;
 
+    #[cfg(any(feature = "runtime", feature = "generated"))]
     #[test]
     #[ignore = "release reader startup comparison"]
     fn phase36_startup() {
@@ -364,7 +372,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "reload")]
+    #[cfg(all(feature = "runtime", feature = "reload"))]
     #[test]
     fn recovery_screen_can_return_to_the_reader() {
         let mut reader = Reader::with_gender(crate::SAMPLE.into(), "female");
@@ -379,6 +387,57 @@ mod tests {
             reader.frame();
             assert_eq!(reader.view.root(), entity);
         }
+    }
+
+    #[cfg(all(feature = "reload", not(feature = "runtime")))]
+    #[test]
+    fn compiled_reader_preserves_the_live_editor_through_style_reload() {
+        use syna::host::{
+            Application,
+            reload::{Outcome, Patches, Snapshot},
+        };
+
+        let mut reader = Reader::with_gender(crate::SAMPLE.into(), "female");
+        reader.resize(Size {
+            width: 800.,
+            height: 440.,
+        });
+        reader.frame();
+        reader.toggle();
+        reader.edit(Command::Custom(Edit::Insert("தமிழ் draft".into())));
+        reader.frame();
+        let owner = reader.view.root();
+        let selection = reader.view.selection();
+        let draft = reader.view.source().to_string();
+        let mut development = reader.development().unwrap();
+        for (revision, style, expected) in [
+            (1, "toolbar-button { color: red }", Outcome::Applied),
+            (2, "toolbar-button { nonsense: 42 }", Outcome::Rejected),
+            (3, "toolbar-button { color: blue }", Outcome::Applied),
+        ] {
+            let mut snapshot = Snapshot::read(revision, development.paths());
+            let stylesheet = snapshot
+                .files
+                .iter_mut()
+                .find(|(path, _)| path.ends_with("reader.scss"))
+                .unwrap();
+            stylesheet.1 = Ok(style.into());
+            development.apply_snapshot(&mut reader, snapshot);
+            reader.frame();
+            let patch = reader
+                .ui
+                .world
+                .resolve(reader.root.0, Patches::LATEST)
+                .unwrap()
+                .value;
+            assert_eq!(patch.outcome, expected, "{patch:?}");
+            assert_eq!(reader.view.root(), owner);
+            assert_eq!(reader.view.selection(), selection);
+            assert_eq!(reader.view.source().to_string(), draft);
+            assert!(reader.editor_focused());
+        }
+        reader.edit(Command::Undo);
+        assert_eq!(reader.view.source().to_string(), crate::SAMPLE);
     }
 
     #[test]

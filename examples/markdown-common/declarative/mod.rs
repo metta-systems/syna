@@ -18,7 +18,7 @@ mod find;
 #[cfg(feature = "headless")]
 mod headless;
 mod navigation;
-#[cfg(feature = "reload")]
+#[cfg(all(feature = "reload", feature = "runtime"))]
 mod reload;
 
 #[cfg(test)]

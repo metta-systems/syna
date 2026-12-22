@@ -256,6 +256,8 @@ type Rows = Rc<Vec<Rc<Fields>>>;
 
 #[derive(Default)]
 pub(super) struct Program {
+    pub native: native::Bindings,
+    pub schema: Option<template::Schema>,
     // Only the signal handle reaches these custom components. Keep the payload
     // out of expression snapshots and the per-frame equality check.
     pub direct_text: std::collections::BTreeSet<String>,
@@ -305,14 +307,24 @@ impl Program {
     pub fn prepare<C>(
         registry: &Registry<C>,
         ui: &Ui,
-        document: &Document,
+        description: BoundDocument,
         model: &Model,
     ) -> Result<Self, Diagnostic> {
+        let BoundDocument { document, bindings } = description;
         let mut program = Self {
-            document: Some(document.clone()),
+            native: bindings,
             model: model.clone(),
             ..Self::default()
         };
+        if !program.native.callbacks.is_empty() {
+            let mut schema = registry.schema.clone();
+            for name in program.native.callbacks.keys() {
+                schema.command(name, &[]);
+            }
+            program.schema = Some(schema);
+        }
+        program.document = Some(document);
+        let document = program.document.as_ref().unwrap();
         fn classify<C>(
             node: &Node,
             registry: &Registry<C>,
@@ -456,6 +468,30 @@ impl Program {
         self.ports.len()
     }
 
+    /// Prepare a candidate against its own graph before replacing live bindings.
+    /// Dynamic values must be evaluated before checking ranges and track counts.
+    pub fn stage<C>(
+        &mut self,
+        registry: &Registry<C>,
+        ui: &mut Ui,
+        ports: Ports,
+    ) -> Result<compile::Plan, Diagnostic> {
+        let document = self.document.as_ref().unwrap();
+        let original = if self.native.readers.is_empty() {
+            registry.compile(ui, document, self, false)?;
+            None
+        } else {
+            Some(document.clone())
+        };
+        self.connect(registry, ui, ports);
+        self.refresh(ui)?;
+        if let Some(original) = original {
+            // Check inactive declarations against the original, unlowered references.
+            registry.compile(ui, &original, self, false)?;
+        }
+        registry.compile(ui, self.document.as_ref().unwrap(), self, true)
+    }
+
     pub fn connect<C>(&mut self, registry: &Registry<C>, ui: &mut Ui, mut mounted: Ports) {
         let mut sources = Sources::new();
         for (name, default) in &self.values {
@@ -488,7 +524,7 @@ impl Program {
             ui,
             &mut document.root,
             &sources,
-            &Rc::new(registry.schema.clone()),
+            &Rc::new(self.schema.as_ref().unwrap_or(&registry.schema).clone()),
             &[],
         );
         self.document = Some(document);
@@ -523,7 +559,8 @@ impl Program {
         guards: &[(Signal<Expr>, bool)],
     ) -> Option<Signal<Expr>> {
         if node.name == "for"
-            && let Expr::Reference(collection) = &node.properties[0].value
+            && let Some(Expr::Reference(collection)) =
+                node.properties.first().map(|property| &property.value)
         {
             self.branches
                 .entry(collection.clone())
@@ -535,6 +572,21 @@ impl Program {
             if node.name == "for" {
                 continue;
             }
+            if let Expr::Reference(name) = &property.value
+                && let Some((inactive, read)) = self.native.readers.remove(name)
+            {
+                let conditions = guards.to_vec();
+                let signal = ui.world.computed(move |context| {
+                    if active(context, &conditions)? {
+                        read(context)
+                    } else {
+                        Ok(inactive.clone())
+                    }
+                });
+                self.bindings.push((name.clone(), signal));
+                bound = Some(signal);
+                continue;
+            }
             let mut reads = Sources::new();
             let mut local = false;
             references(&property.value, &mut |name| {
@@ -544,7 +596,10 @@ impl Program {
                     local = true
                 }
             });
-            if reads.is_empty() {
+            // Static conditions must also guard a native descendant whose
+            // captures can reference unavailable signals.
+            let static_guard = node.name == "if" && !local && !self.native.readers.is_empty();
+            if reads.is_empty() && !static_guard {
                 continue;
             }
             if local {

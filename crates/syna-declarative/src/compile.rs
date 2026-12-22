@@ -74,7 +74,7 @@ impl<C> Registry<C> {
         let changed = &program.changed;
         let resolver = Resolver {
             active_only,
-            schema: &self.schema,
+            schema: program.schema.as_ref().unwrap_or(&self.schema),
             model,
             file: &document.file,
         };

@@ -17,6 +17,8 @@ members = [
     "crates/syna-contracts",
     "crates/syna-syntax",
     "crates/syna-ui-gtkbuilder",
+    "crates/syna-ui-dioxus",
+    "crates/syna-ui-leptos",
     "crates/syna-ui-qml",
     "crates/syna-ui-qtdesigner",
     "crates/syna-ui-slint",
@@ -72,6 +74,8 @@ members = [
     "examples/counter-window",
     "examples/list-window",
     "examples/markdown-window-ecs",
+    "examples/markdown-window-dioxus",
+    "examples/markdown-window-leptos",
     "examples/markdown-window-flutter",
     "examples/markdown-window-syna",
     "examples/markdown-window-qtdesigner",
@@ -125,6 +129,8 @@ markdown-common = { path = "examples/markdown-common" }
 syna-components = { path = "crates/syna-components" }
 syna-contracts = { path = "crates/syna-contracts" }
 syna-ui-gtkbuilder = { path = "crates/syna-ui-gtkbuilder" }
+syna-ui-dioxus = { path = "crates/syna-ui-dioxus" }
+syna-ui-leptos = { path = "crates/syna-ui-leptos" }
 syna-ui-qml = { path = "crates/syna-ui-qml" }
 syna-ui-qtdesigner = { path = "crates/syna-ui-qtdesigner" }
 syna-ui-slint = { path = "crates/syna-ui-slint" }

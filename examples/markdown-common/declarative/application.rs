@@ -15,7 +15,15 @@ impl Application for Reader {
 
     #[cfg(feature = "reload")]
     fn development(&self) -> Option<syna::host::Development<Self>> {
-        Some(reload::development(self))
+        #[cfg(feature = "runtime")]
+        return Some(reload::development(self));
+        #[cfg(not(feature = "runtime"))]
+        {
+            let mut dev =
+                syna::host::Development::new(self.root.0, |reader: &mut Reader| &mut reader.ui);
+            resources::register(&mut dev, self);
+            Some(dev)
+        }
     }
 
     fn resources(&mut self) -> (&mut Ui, &mut Extractor) {

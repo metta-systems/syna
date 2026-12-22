@@ -176,3 +176,6 @@ mod accessors;
 
 #[cfg(feature = "parser")]
 pub use accessors::generate_accessors;
+
+#[cfg(feature = "macros")]
+pub mod macros;

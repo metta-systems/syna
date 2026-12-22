@@ -13,7 +13,7 @@ use {
         core::{FrameStats, UpdateError},
     },
     syna_text_field::{MountedField, TextField},
-    syntax::{Diagnostic, Document, Expr},
+    syntax::{Diagnostic, Expr},
     template::{Model, message},
 };
 
@@ -171,9 +171,12 @@ impl Mounted {
         }
     }
 
-    fn route(&self, target: Entity, event: &str) -> Option<&(String, Vec<Expr>)> {
+    fn route(&self, target: Entity, event: &str) -> Option<(&Self, &str, &[Expr])> {
         if self.root == target {
-            return self.events.get(event);
+            return self
+                .events
+                .get(event)
+                .map(|(name, args)| (self, name.as_str(), args.as_slice()));
         }
         self.children
             .iter()
@@ -190,7 +193,7 @@ impl<C> Registry<C> {
         self: &Arc<Self>,
         ui: &mut Ui,
         parent: Container,
-        document: &Document,
+        document: impl Into<BoundDocument>,
     ) -> Result<Screen<C>, Diagnostic> {
         self.mount_with(ui, parent, document, &Model::default())
     }
@@ -199,7 +202,7 @@ impl<C> Registry<C> {
         self: &Arc<Self>,
         ui: &mut Ui,
         parent: Container,
-        document: &Document,
+        document: impl Into<BoundDocument>,
         model: &Model,
     ) -> Result<Screen<C>, Diagnostic> {
         let mut screen = self.screen(parent);
@@ -665,20 +668,49 @@ impl<C> Screen<C> {
         {
             return None;
         }
-        let (name, args) = self.root.as_ref()?.route(owner, event)?;
+        let (_, name, args) = self.root.as_ref()?.route(owner, event)?;
         Some((self.registry.commands.get(name)?, args))
     }
 
-    pub fn reconcile(&mut self, ui: &mut Ui, document: &Document) -> Result<(), Diagnostic> {
+    /// Deliver an inline handler. False leaves the event available for named commands.
+    pub fn dispatch_callback(&mut self, ui: &mut Ui, owner: Entity, event: &str) -> bool {
+        if self.program.native.callbacks.is_empty()
+            || !ui.world.contains(owner)
+            || ui.semantics(owner).is_some_and(|control| !control.enabled)
+        {
+            return false;
+        }
+        let Some((target, name, _)) = self.root.as_ref().and_then(|root| root.route(owner, event))
+        else {
+            return false;
+        };
+        let Some(callback) = self.program.native.callbacks.get_mut(name) else {
+            return false;
+        };
+        let key = match &target.key {
+            Key::Named(key) => Some(key.as_str()),
+            Key::Slot(_) => None,
+        };
+        callback(NativeEvent { ui, owner, key });
+        true
+    }
+
+    pub fn reconcile(
+        &mut self,
+        ui: &mut Ui,
+        document: impl Into<BoundDocument>,
+    ) -> Result<(), Diagnostic> {
         self.reconcile_with(ui, document, &Model::default())
     }
 
     pub fn reconcile_with(
         &mut self,
         ui: &mut Ui,
-        document: &Document,
+        document: impl Into<BoundDocument>,
         model: &Model,
     ) -> Result<(), Diagnostic> {
+        let description = document.into();
+        let document = &description.document;
         if !ui.world.contains(self.parent.0)
             || self
                 .root
@@ -691,11 +723,19 @@ impl<C> Screen<C> {
                 "screen or parent has been removed",
             ));
         }
-        let mut program = reactive::Program::prepare(&self.registry, ui, document, model)
+        let mut program = reactive::Program::prepare(&self.registry, ui, description, model)
             .inspect_err(|error| self.report(ui, error))?;
-        let plan = match self.registry.compile(ui, document, &program, false) {
+        let staged = !program.native.readers.is_empty();
+        let prepared = if staged {
+            program.stage(&self.registry, ui, reactive::Ports::new())
+        } else {
+            self.registry
+                .compile(ui, program.document.as_ref().unwrap(), &program, false)
+        };
+        let plan = match prepared {
             Ok(plan) => plan,
             Err(error) => {
+                program.dispose(ui);
                 self.report(ui, &error);
                 return Err(error);
             }
@@ -718,7 +758,11 @@ impl<C> Screen<C> {
             .unwrap()
             .sources(&self.registry, &mut sources)
             .map_err(|message| program.error(message))?;
-        program.connect(&self.registry, ui, sources);
+        if staged {
+            program.reconnect(ui, sources)?;
+        } else {
+            program.connect(&self.registry, ui, sources);
+        }
         self.program = program;
         self.flush(ui)
     }

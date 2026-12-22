@@ -7,6 +7,8 @@ description = "Application-facing API for Syna retained user interfaces"
 
 [features]
 gtkbuilder = ["dep:syna-ui-gtkbuilder"]
+dioxus = ["dep:syna-ui-dioxus"]
+leptos = ["dep:syna-ui-leptos"]
 qml = ["dep:syna-ui-qml"]
 qtdesigner = ["dep:syna-ui-qtdesigner"]
 slint = ["dep:syna-ui-slint"]
@@ -22,6 +24,8 @@ wgpu = ["render", "dep:syna-wgpu"]
 
 [dependencies]
 syna-ui-gtkbuilder = { workspace = true, optional = true }
+syna-ui-dioxus = { workspace = true, optional = true }
+syna-ui-leptos = { workspace = true, optional = true }
 syna-ui-qml = { workspace = true, optional = true }
 syna-ui-qtdesigner = { workspace = true, optional = true }
 syna-ui-slint = { workspace = true, optional = true }

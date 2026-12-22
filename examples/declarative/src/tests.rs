@@ -877,3 +877,57 @@ mod styling;
 
 #[path = "import_tests.rs"]
 mod import_tests;
+
+#[test]
+fn rust_macros_match_imperative_toolbar() {
+    compare_toolbar(syna::rsx! {
+        Column { gap: 6,
+            Style { target: "button", animate_background: 180, animate_background__easing: "linear" }
+            Row { key: "toolbar", gap: 12,
+                Label { key: "title", text: document.title }
+                Button { key: "save", text: tr!("Save", "document action"), enabled: document.dirty, onclick: save }
+            }
+            TextField { key: "subject", name: tr!("Subject"), width: 320, height: 32 }
+            TextField { key: "notes", name: tr!("Notes"), multiline: true, width: 320, height: 96 }
+        }
+    });
+    compare_toolbar(syna::view! {
+        <Column gap=6>
+            <Style target="button" animate_background=180 animate_background__easing="linear" />
+            <Row key="toolbar" gap=12>
+                <Label key="title" text=document.title />
+                <Button key="save" text=tr!("Save", "document action") enabled=document.dirty on:click=save />
+            </Row>
+            <TextField key="subject" name=tr!("Subject") width=320 height=32 />
+            <TextField key="notes" name=tr!("Notes") multiline=true width=320 height=96 />
+        </Column>
+    });
+}
+
+#[test]
+fn rust_macro_diagnostics_point_to_the_rust_source_and_preserve_the_screen() {
+    let (mut ui, parent, title, dirty) = setup();
+    let registry = std::sync::Arc::new(registry(title, dirty));
+    let initial = syna::rsx! { Label { key: "title", text: document.title } };
+    let mut screen = registry.mount(&mut ui, parent, &initial).unwrap();
+    let title = screen.entity(&[]).unwrap();
+    for document in [
+        syna::rsx! { Button { text: "Save", onclick: unknown } },
+        syna::view! { <Button text="Save" on:click=unknown /> },
+    ] {
+        let diagnostic = screen.reconcile(&mut ui, &document).unwrap_err();
+        assert!(diagnostic.file.ends_with("tests.rs"), "{diagnostic}");
+        let line = include_str!("tests.rs")
+            .lines()
+            .nth(diagnostic.span.line - 1)
+            .unwrap();
+        assert!(
+            line[diagnostic.span.column - 1..].starts_with("unknown"),
+            "{diagnostic}"
+        );
+        assert_eq!(screen.entity(&[]), Some(title));
+    }
+    screen.unmount(&mut ui);
+}
+
+mod native;

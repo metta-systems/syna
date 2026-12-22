@@ -481,3 +481,80 @@ fn height_only_resize_reuses_the_wrapped_paragraph() {
         assert!(stats.cache_hits > 0);
     }
 }
+
+#[test]
+fn rust_macros_keep_keyed_rows_and_deliver_typed_events() {
+    exercise(syna::rsx! {
+        Stack {
+            Grid { columns: [if viewport.width >= 740 {224} else {0}, fr(1)], rows: [fr(1)],
+                Column { key: "outline", grid_column: 0,
+                    if viewport.width >= 740 {
+                        for heading in outline.visible {
+                            Button { key: "{heading.id}", text: heading.title, onclick: navigate(heading.id) }
+                        }
+                    }
+                }
+                MarkdownView { key: "document", source: "Field notes", grid_column: 1 }
+            }
+            Absolute { key: "controls",
+                Button { key: "theme", text: "Theme", absolute_left: (if viewport.width < 560 {100} else {14}), absolute_bottom: 14 }
+                Button { key: "mode", text: (if document.editing {"View"} else {"Edit"}), absolute_right: 60 }
+                Label { key: "count", text: tr!("{count} words", count=document.words), absolute_left: 20 }
+            }
+        }
+    });
+    exercise(syna::view! {
+        <Stack>
+            <Grid columns=[if viewport.width >= 740 {224} else {0}, fr(1)] rows=[fr(1)]>
+                <Column key="outline" grid_column=0>
+                    <Show when={viewport.width >= 740}>
+                        <For each=outline.visible key=|heading| heading.id let:heading>
+                            <Button text=heading.title on:click=navigate(heading.id) />
+                        </For>
+                    </Show>
+                </Column>
+                <MarkdownView key="document" source="Field notes" grid_column=1 />
+            </Grid>
+            <Absolute key="controls">
+                <Button key="theme" text="Theme" absolute_left={if viewport.width < 560 {100} else {14}} absolute_bottom=14 />
+                <Button key="mode" text={if document.editing {"View"} else {"Edit"}} absolute_right=60 />
+                <Label key="count" text=tr!("{count} words", count=document.words) absolute_left=20 />
+            </Absolute>
+        </Stack>
+    });
+}
+
+#[test]
+fn native_callbacks_follow_the_row_key_and_ignore_removed_owners() {
+    let (mut ui, parent, _, _) = setup();
+    let (registry, width, visible) = install(&mut ui, 800., vec![heading(7), heading(9)]);
+    let registry = std::sync::Arc::new(registry);
+    let selected = ui.world.signal(String::new());
+    let document = syna::view! {
+        <Column>
+            <Show when={move |cx| cx.read(width)? > 500.}>
+                <For each=outline.visible key=|heading| heading.id let:heading>
+                    <Button text=heading.title on:click={move |event| {
+                        event.ui.world.set_signal(selected,event.key.unwrap().to_owned()).unwrap();
+                    }} />
+                </For>
+            </Show>
+        </Column>
+    };
+    let mut screen = registry.mount(&mut ui, parent, document).unwrap();
+    let owner = screen.export::<Button>("7").unwrap().entity;
+    visible.move_row(&mut ui, 0, 1).unwrap();
+    screen.flush(&mut ui).unwrap();
+    assert_eq!(screen.export::<Button>("7").unwrap().entity, owner);
+    assert!(screen.dispatch_callback(&mut ui, owner, "click"));
+    screen.flush(&mut ui).unwrap();
+    assert_eq!(ui.world.signal_value(selected).unwrap(), "7");
+    visible.remove_at(&mut ui, 1).unwrap();
+    screen.flush(&mut ui).unwrap();
+    assert!(!screen.dispatch_callback(&mut ui, owner, "click"));
+    let other = screen.export::<Button>("9").unwrap().entity;
+    ui.world.set_signal(width, 100.).unwrap();
+    screen.flush(&mut ui).unwrap();
+    assert!(!screen.dispatch_callback(&mut ui, other, "click"));
+    screen.unmount(&mut ui);
+}

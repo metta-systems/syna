@@ -206,3 +206,6 @@ pub use {
     reactive::{Collection, FlushStats, Outputs, Scalar},
     syna_contracts::Output,
 };
+
+mod native;
+pub use native::{BoundDocument, NativeEvent};

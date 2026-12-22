@@ -108,11 +108,11 @@ impl<C> Screen<C> {
     pub fn reload(
         &mut self,
         ui: &mut Ui,
-        document: &Document,
+        document: impl Into<BoundDocument>,
         model: &Model,
         accept_reset: bool,
     ) -> Result<ReloadReport, Diagnostic> {
-        let mut candidate = reactive::Program::prepare(&self.registry, ui, document, model)?;
+        let mut candidate = reactive::Program::prepare(&self.registry, ui, document.into(), model)?;
         let prepared = (|| {
             let old = self
                 .root
@@ -121,18 +121,10 @@ impl<C> Screen<C> {
             if !ui.world.contains(old.root) || !ui.world.contains(self.parent.0) {
                 return Err(candidate.error("removed screen".into()));
             }
-            self.registry.compile(ui, document, &candidate, false)?;
             let mut ports = reactive::Ports::new();
             old.sources(&self.registry, &mut ports)
                 .map_err(|message| candidate.error(message))?;
-            candidate.connect(&self.registry, ui, ports.clone());
-            candidate.refresh(ui)?;
-            let plan = self.registry.compile(
-                ui,
-                candidate.document.as_ref().unwrap(),
-                &candidate,
-                true,
-            )?;
+            let plan = candidate.stage(&self.registry, ui, ports.clone())?;
             let mut matches = Matches::default();
             for child in &old.children {
                 matches.index(child);

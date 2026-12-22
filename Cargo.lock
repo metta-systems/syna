@@ -820,6 +820,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "017b75b5fbc5806d490da36acc5c4d0e4ae1b69890d02f24c268da971813fbc1"
 
 [[package]]
+name = "derive-where"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e2b94854e8576378ccda7c8de8a66ed8b4e8acbd2c50ec3418ea6c8aaf4b567"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "dioxus-rsx"
+version = "0.7.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aea662c9e13a91279d8acbc0d02a80430c7081704c20e8c791e4c4a151268596"
+dependencies = [
+ "proc-macro2",
+ "proc-macro2-diagnostics 0.10.1",
+ "quote",
+ "rustversion",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "dispatch"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1894,6 +1918,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-window-dioxus"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "argh",
+ "dejavu",
+ "epaint_default_fonts",
+ "fastrand",
+ "markdown-common",
+ "serde",
+ "serde_json",
+ "syna",
+ "syna-declarative",
+ "syna-host-winit",
+ "syna-markdown",
+ "syna-markdown-view",
+ "syna-text-field",
+]
+
+[[package]]
 name = "markdown-window-ecs"
 version = "0.1.0"
 dependencies = [
@@ -1963,6 +2008,27 @@ dependencies = [
  "syna-syntax",
  "syna-text-field",
  "syna-ui-gtkbuilder",
+]
+
+[[package]]
+name = "markdown-window-leptos"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "argh",
+ "dejavu",
+ "epaint_default_fonts",
+ "fastrand",
+ "markdown-common",
+ "serde",
+ "serde_json",
+ "syna",
+ "syna-declarative",
+ "syna-host-winit",
+ "syna-markdown",
+ "syna-markdown-view",
+ "syna-text-field",
 ]
 
 [[package]]
@@ -2931,6 +2997,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "proc-macro2-diagnostics"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af066a9c399a26e020ada66a034357a868728e72cd426f3adcd35f80d88d88c8"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "version_check",
+]
+
+[[package]]
+name = "proc-macro2-diagnostics"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df921e1ef974ebc8dd9effdb0c037a96928ae8cbf871438e02d6fd67204b595e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "version_check",
+]
+
+[[package]]
 name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3114,6 +3204,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "rstml"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6bd1bfba3c4c0b57aae906204d9e5744f3f65800ce6c75bd4cc162f2c26f3aa"
+dependencies = [
+ "derive-where",
+ "proc-macro2",
+ "proc-macro2-diagnostics 0.11.0",
+ "quote",
+ "syn 3.0.10",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3493,7 +3597,9 @@ dependencies = [
  "syna-style-css",
  "syna-text",
  "syna-theme",
+ "syna-ui-dioxus",
  "syna-ui-gtkbuilder",
+ "syna-ui-leptos",
  "syna-ui-qml",
  "syna-ui-qtdesigner",
  "syna-ui-slint",
@@ -3995,7 +4101,10 @@ dependencies = [
 name = "syna-syntax"
 version = "0.1.0"
 dependencies = [
+ "proc-macro2",
+ "quote",
  "roxmltree",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -4026,9 +4135,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-ui-dioxus"
+version = "0.1.0"
+dependencies = [
+ "dioxus-rsx",
+ "quote",
+ "syn 2.0.119",
+ "syna-syntax",
+]
+
+[[package]]
 name = "syna-ui-gtkbuilder"
 version = "0.1.0"
 dependencies = [
+ "syna-syntax",
+]
+
+[[package]]
+name = "syna-ui-leptos"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "rstml",
+ "syn 2.0.119",
  "syna-syntax",
 ]
 
