@@ -18,7 +18,7 @@ syna-host-winit = { workspace = true, features = ["file-dialogs"], optional = tr
 syna-pdf.workspace = true
 syna-pdf-view = { workspace = true, features = ["declarative"] }
 syna-text-field.workspace = true
-syna-yaru = { workspace = true, default-features = false }
+syna-yaru = { workspace = true, default-features = false, features = ["svg"] }
 
 [dev-dependencies]
 syna = { workspace = true, features = ["headless"] }

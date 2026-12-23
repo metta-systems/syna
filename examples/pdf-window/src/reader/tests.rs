@@ -166,7 +166,7 @@ fn resizing_wraps_controls_and_keeps_the_document_and_draft() {
         let rect = |entity| app.ui.layout.geometry(entity).unwrap().0;
         let button = |key| rect(app.screen.export::<Button>(key).unwrap().entity);
         assert_eq!(button("plus").y, button("minus").y);
-        assert_eq!(button("open").y < button("redo").y, width < 800.);
+        assert_eq!(button("open").y < button("redo").y, width < 640.);
         let page = rect(document);
         let footer = rect(app.screen.entity(&["footer"]).unwrap());
         assert!(page.size.height > 300.);
@@ -188,22 +188,41 @@ fn resizing_wraps_controls_and_keeps_the_document_and_draft() {
 }
 
 #[test]
-fn ubuntu_toolbar_captions_fit_their_natural_width() {
+fn toolbar_preserves_captions_and_icon_only_accessible_names() {
     let mut reader = Hosted::new(Reader::new("Guide".into(), SAMPLE.to_vec(), true, false));
     draw(&mut reader);
     let app = &reader.window.app;
-    let mut wrapped = Vec::new();
-    for key in [
-        "open", "save", "side", "previous", "next", "width", "page", "outline", "pages", "mode",
-        "priorHit", "nextHit",
-    ] {
+    for key in ["open", "save", "outline", "pages", "mode"] {
         let entity = app.screen.export::<Button>(key).unwrap().entity;
         let label = Button(entity).label(&app.ui).unwrap();
         let output = app.ui.layout.label(label.0).unwrap();
-        let paragraph = output.paragraph.as_ref().unwrap();
-        if paragraph.lines.len() != 1 {
-            wrapped.push((key, output.bounds.size.width, paragraph.size.width));
-        }
+        assert_eq!(output.paragraph.as_ref().unwrap().lines.len(), 1, "{key}");
     }
-    assert!(wrapped.is_empty(), "{wrapped:?}");
+    for (key, name) in [
+        ("open", "Open"),
+        ("save", "Save copy"),
+        ("side", "Sidebar"),
+        ("previous", "Previous"),
+        ("next", "Next"),
+        ("width", "Fit width"),
+        ("page", "Fit page"),
+        ("priorHit", "Previous hit"),
+        ("nextHit", "Next hit"),
+        ("minus", "Zoom out"),
+        ("plus", "Zoom in"),
+        ("undo", "Undo"),
+        ("redo", "Redo"),
+    ] {
+        let entity = app.screen.export::<Button>(key).unwrap().entity;
+        assert_eq!(app.ui.semantics(entity).unwrap().name, name);
+        let label = Button(entity).label(&app.ui).unwrap().0;
+        let face = app.ui.world.parent(label).unwrap();
+        let image = app.ui.world.children(face).next().unwrap();
+        assert!(
+            app.ui.world.resolve(image, PaintStyle::BITMAP).is_some(),
+            "{key}"
+        );
+        let hidden = app.ui.world.resolve(label, LayoutStyle::OVERLAY).is_some();
+        assert_eq!(hidden, !matches!(key, "open" | "save"), "{key}");
+    }
 }

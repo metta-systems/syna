@@ -242,3 +242,63 @@ pub fn decode_png(bytes: &[u8]) -> Result<Bitmap, String> {
         pixels: pixels.into(),
     })
 }
+
+/// Fit a self-contained SVG icon into a transparent square at physical resolution.
+/// Only vector shapes are supported. Images, external resources and fonts are disabled.
+#[cfg(feature = "svg")]
+pub fn decode_svg_icon(bytes: &[u8], pixels: u16) -> Result<Bitmap, String> {
+    use {
+        alloc::{boxed::Box, string::ToString},
+        resvg::{tiny_skia, usvg},
+    };
+    if !(1..=1024).contains(&pixels) || bytes.len() > 1024 * 1024 {
+        return Err("invalid SVG icon size".into());
+    }
+    let options = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_str(
+        core::str::from_utf8(bytes).map_err(|error| error.to_string())?,
+        &options,
+    )
+    .map_err(|error| error.to_string())?;
+    let size = tree.size();
+    let side = f32::from(pixels);
+    let scale = side / size.width().max(size.height());
+    let transform = tiny_skia::Transform::from_row(
+        scale,
+        0.,
+        0.,
+        scale,
+        (side - size.width() * scale) / 2.,
+        (side - size.height() * scale) / 2.,
+    );
+    let mut image =
+        tiny_skia::Pixmap::new(pixels.into(), pixels.into()).ok_or("invalid icon extent")?;
+    resvg::render(&tree, transform, &mut image.as_mut());
+    if image.pixels().iter().all(|pixel| pixel.alpha() == 0) {
+        return Err("empty SVG icon".into());
+    }
+    Ok(Bitmap {
+        width: pixels,
+        height: pixels,
+        pixels: image.take_demultiplied().into(),
+    })
+}
+
+#[cfg(feature = "svg")]
+#[test]
+fn svg_icon_is_centered_and_uses_straight_alpha() {
+    let source = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><rect width="2" height="1" fill="red" opacity=".5"/></svg>"#;
+    let icon = decode_svg_icon(source, 8).unwrap();
+    assert_eq!((icon.width, icon.height), (8, 8));
+    assert_eq!(&icon.pixels[..4], &[0; 4]);
+    assert_eq!(&icon.pixels[96..100], &[255, 0, 0, 128]);
+    assert!(decode_svg_icon(source, 0).is_err());
+    assert!(decode_svg_icon(source, 1025).is_err());
+    assert!(decode_svg_icon(b"broken", 16).is_err());
+}

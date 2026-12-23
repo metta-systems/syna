@@ -9,7 +9,7 @@ use {
 mod flutters;
 #[cfg(feature = "flutters")]
 pub use flutters::*;
-#[cfg(feature = "icons")]
+#[cfg(any(feature = "icons", feature = "svg"))]
 mod icons;
 #[cfg(feature = "icons")]
 pub use icons::Icons;

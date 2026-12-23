@@ -5,12 +5,13 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
+svg = ["dep:syna-assets", "syna-assets/svg"]
 default = ["flutters"]
 flutters = ["dep:syna-flutters", "dep:syna-layout", "dep:syna-paint", "icons"]
-icons = ["dep:syna-assets"]
+icons = ["dep:syna-assets", "syna-assets/png"]
 
 [dependencies]
-syna-assets = { workspace = true, features = ["png"], optional = true }
+syna-assets = { workspace = true, optional = true }
 syna-core.workspace = true
 syna-flutters = { workspace = true, optional = true }
 syna-layout = { workspace = true, optional = true }

@@ -314,7 +314,8 @@ impl<C> Registry<C> {
                 .set(root, LayoutStyle::CONTAINER, layout.algorithm)
                 .unwrap(),
             Kind::Label(text) => self.caption(ui, LabelHandle(root), &text),
-            Kind::Button(text, enabled) => {
+            Kind::Button(text, enabled, icon, only) => {
+                Button(root).icon(ui, &icon, only);
                 self.caption(ui, Button(root).label(ui).unwrap(), &text);
                 match enabled {
                     Expr::Bool(value) => ui.world.set(root, ButtonStyle::ENABLED, value).unwrap(),

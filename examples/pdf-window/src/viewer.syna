@@ -9,42 +9,42 @@ column align="stretch" {
             }
         } else {
             wrap key="primary" gap=8 run_gap=8 align="center" {
-                button key="open" text="Open" { on click => open() }
-                button key="save" class="suggested-action" text="Save copy" enabled=doc.ready { on click => save() }
-                button key="side" text="Sidebar" { on click => sidebar() }
+                button key="side" icon="sidebar-show" icon_only=true text="Sidebar" { on click => sidebar() }
+                button key="open" icon="syna-open-object" text="Open" { on click => open() }
+                button key="save" icon="document-save-as" class="suggested-action" text="Save copy" enabled=doc.ready { on click => save() }
                 row key="navigation" gap=8 {
-                    button key="previous" text="Previous" { on click => previous() }
-                    button key="next" text="Next" { on click => next() }
+                    button key="previous" icon="go-previous" icon_only=true text="Previous" { on click => previous() }
+                    button key="next" icon="go-next" icon_only=true text="Next" { on click => next() }
                 }
                 row key="zoom" gap=8 {
-                    button key="minus" text="−" { on click => smaller() }
-                    button key="plus" text="+" { on click => larger() }
+                    button key="minus" icon="zoom-out" icon_only=true text="Zoom out" { on click => smaller() }
+                    button key="plus" icon="zoom-in" icon_only=true text="Zoom in" { on click => larger() }
                 }
                 row key="fit" gap=8 {
-                    button key="width" text="Fit width" { on click => width() }
-                    button key="page" text="Fit page" { on click => fit() }
+                    button key="width" icon="zoom-fit-width" icon_only=true text="Fit width" { on click => width() }
+                    button key="page" icon="zoom-fit-best" icon_only=true text="Fit page" { on click => fit() }
                 }
                 row key="history" gap=8 {
-                    button key="undo" text="Undo" { on click => undo() }
-                    button key="redo" text="Redo" { on click => redo() }
+                    button key="undo" icon="edit-undo" icon_only=true text="Undo" { on click => undo() }
+                    button key="redo" icon="edit-redo" icon_only=true text="Redo" { on click => redo() }
                 }
             }
             wrap key="secondary" gap=8 run_gap=8 align="center" {
                 button key="mode" text=(doc.edit ? "Find" : "Annotate") { on click => toggle() }
                 if doc.edit {
                     row key="editor" { text-field key="note" name="Comment or replacement" width=212 height=34 }
-                    button key="highlight" class="suggested-action" text="Highlight" { on click => highlight() }
-                    button key="box" text="Box" { on click => box() }
-                    button key="replace" text="Replace" { on click => replace() }
+                    button key="highlight" icon="syna-highlight" icon_only=true class="suggested-action" text="Highlight" { on click => highlight() }
+                    button key="box" icon="syna-box" icon_only=true text="Box" { on click => box() }
+                    button key="replace" icon="edit-find-replace" icon_only=true text="Replace" { on click => replace() }
                     button key="mark" text=doc.mark { on click => mark() }
-                    button key="comment" text="Comment" { on click => comment() }
-                    button key="delete" class="destructive-action" text="Delete" { on click => delete() }
+                    button key="comment" icon="insert-comment" icon_only=true text="Comment" { on click => comment() }
+                    button key="delete" icon="edit-delete" icon_only=true class="destructive-action" text="Delete" { on click => delete() }
                 } else {
                     label key="findLabel" text="Find"
                     row key="editor" { text-field key="find" name="Find text" width=252 height=34 }
                     row key="matches" gap=8 {
-                        button key="priorHit" text="Previous hit" { on click => priorHit() }
-                        button key="nextHit" text="Next hit" { on click => nextHit() }
+                        button key="priorHit" icon="go-up" icon_only=true text="Previous hit" { on click => priorHit() }
+                        button key="nextHit" icon="go-down" icon_only=true text="Next hit" { on click => nextHit() }
                     }
                     label key="hits" text=doc.hits
                 }

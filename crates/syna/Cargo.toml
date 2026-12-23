@@ -6,6 +6,7 @@ publish.workspace = true
 description = "Application-facing API for Syna retained user interfaces"
 
 [features]
+svg = ["syna-assets/svg"]
 gtkbuilder = ["dep:syna-ui-gtkbuilder"]
 dioxus = ["dep:syna-ui-dioxus"]
 leptos = ["dep:syna-ui-leptos"]

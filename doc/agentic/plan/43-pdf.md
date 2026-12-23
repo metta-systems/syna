@@ -247,7 +247,27 @@ accept queued results through `Hosted::queue_file` and otherwise cancel.
 Call `cancel_close` during `CloseRequested` to defer closing until the
 user decides.
 
-Run `just pdf-headless` to compare two replays and write captures under
+Run `just -f Justfile.testing pdf-headless` to compare two replays and write captures under
 `target/pdf-window`. Run `cargo test -p pdf-window -p syna-pdf -p syna-pdf-view`
 for picker, history, file, outline and preview checks. Use
 `cargo run -p pdf-window -- --smoke` to close after presentation.
+
+## Toolbar icons
+
+[ADR 0095](../adr/0095-svg.md) covers symbolic button icons. The viewer
+uses the [Yaru resolver](../../../crates/syna-yaru/README.md#symbolic-svg-buttons)
+with 18 [bundled SVGs](../../../examples/pdf-window/assets/icons/). The
+[Open symbol](../../../examples/pdf-window/assets/icons/syna-open-object.svg)
+moves a diamond into a viewing frame. The caption stays visible.
+
+The 33-step headless replay passed twice. Button tests cover live captions,
+missing icons and fractional scaling. A temporary Yaru theme verifies lookup
+precedence, tint, cache reuse and malformed SVG fallback. Installed Yaru
+resources on Ubuntu and native screen-reader behavior still need checking.
+
+On macOS, debug headless PDF binaries measured 86,437,080 bytes before
+and 91,451,528 bytes after enabling icons. For a single `viewport 1180 820`
+replay command (two app runs per process), three alternating samples gave
+median peak RSS of 63.7 and 69.0 MiB and median wall times of 2.14 and
+2.24 seconds. Concurrent tests add noise. These timings include the replay
+harness and do not estimate release startup or frame costs.

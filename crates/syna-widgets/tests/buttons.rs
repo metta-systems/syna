@@ -371,3 +371,66 @@ fn button_tokens_yield_to_palette_and_bound_text_and_restore_inherited_size() {
         );
     }
 }
+
+#[test]
+fn icon_tracks_display_scale_and_keeps_the_bound_caption_when_missing() {
+    use syna_core::{Bitmap, Label, LayoutStyle};
+    let mut ui = Ui::default();
+    let button = ui.row().button(&mut ui, "Open");
+    let label = button.label(&ui).unwrap().0;
+    let face = ui.world.parent(label).unwrap();
+    let caption = ui.world.signal("Open".to_owned());
+    ui.world
+        .bind(label, Label::TEXT, move |context| context.read(caption))
+        .unwrap();
+    let bounds = Rect {
+        size: Size {
+            width: 320.,
+            height: 48.,
+        },
+        ..Default::default()
+    };
+    button.icon(&mut ui, "open", true);
+    ui.update(bounds, Duration::ZERO).unwrap();
+    assert!(ui.world.resolve(label, LayoutStyle::OVERLAY).is_none());
+    ui.set_icon_resolver(|name, pixels, _| {
+        (name == "open").then(|| Bitmap {
+            width: pixels,
+            height: pixels,
+            pixels: vec![255; 4 * usize::from(pixels).pow(2)].into(),
+        })
+    });
+    ui.update(bounds, Duration::ZERO).unwrap();
+    let image = ui.world.children(face).next().unwrap();
+    let size = ui.layout.geometry(image).unwrap().0.size;
+    assert_eq!(
+        size,
+        Size {
+            width: 18.,
+            height: 18.
+        }
+    );
+    assert!(ui.world.resolve(label, LayoutStyle::OVERLAY).is_some());
+    ui.world.set_signal(caption, "Abrir".to_owned()).unwrap();
+    ui.set_icon_scale(1.5);
+    ui.update(bounds, Duration::ZERO).unwrap();
+    assert_eq!(ui.semantics(button.0).unwrap().name, "Abrir");
+    assert_eq!(ui.layout.geometry(image).unwrap().0.size, size);
+    assert_eq!(
+        ui.world
+            .resolve(image, PaintStyle::BITMAP)
+            .unwrap()
+            .value
+            .width,
+        27
+    );
+    button.icon(&mut ui, "open", false);
+    ui.update(bounds, Duration::ZERO).unwrap();
+    assert!(ui.world.resolve(label, LayoutStyle::OVERLAY).is_none());
+    assert_eq!(ui.world.children(face).count(), 2);
+    button.icon(&mut ui, "missing", true);
+    ui.update(bounds, Duration::ZERO).unwrap();
+    assert!(!ui.world.contains(image));
+    assert_eq!(ui.world.children(face).collect::<Vec<_>>(), [label]);
+    assert!(ui.world.resolve(label, LayoutStyle::OVERLAY).is_none());
+}

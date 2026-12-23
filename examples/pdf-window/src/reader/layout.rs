@@ -241,6 +241,7 @@ impl Reader {
     }
 
     pub(super) fn draw(&mut self, host: &mut HostContext) -> Frame {
+        self.ui.set_icon_scale(host.viewport.scale);
         self.settle(host);
         if !self.outline && self.last_page != self.pdf().page() {
             self.last_page = self.pdf().page();

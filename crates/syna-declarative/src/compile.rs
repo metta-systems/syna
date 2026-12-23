@@ -17,7 +17,7 @@ pub(super) enum Key {
 pub(super) enum Kind {
     Layout(layouts::Layout),
     Label(Expr),
-    Button(Expr, Expr),
+    Button(Expr, Expr, String, bool),
     Field {
         name: Expr,
         lines: Lines,
@@ -399,7 +399,17 @@ impl<C> Check<'_, C> {
                 build(name, &properties).map_err(|message| error(&node.span, message))?,
             ),
             Renderer::Label => Kind::Label(bound("text")),
-            Renderer::Button => Kind::Button(bound("text"), bound("enabled")),
+            Renderer::Button => {
+                let Expr::Text(icon) = &properties["icon"] else {
+                    return Err(error(&node.span, "expected an icon name".into()));
+                };
+                Kind::Button(
+                    bound("text"),
+                    bound("enabled"),
+                    icon.clone(),
+                    properties["icon_only"] == Expr::Bool(true),
+                )
+            }
             Renderer::Field => {
                 if self.ui.layout.text_stats().is_none() {
                     return Err(error(

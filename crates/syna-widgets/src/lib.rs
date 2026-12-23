@@ -4,6 +4,7 @@ extern crate alloc;
 pub mod accessibility;
 mod editor;
 pub mod form;
+mod icon;
 pub mod list;
 mod localization;
 
@@ -159,8 +160,20 @@ struct ButtonPart(Entity);
 
 impl Component for ButtonPart {}
 
+fn button_color(style: &Declarations, tokens: &Colors, enabled: bool) -> u32 {
+    style.color.map_or(
+        if enabled {
+            tokens.on_control
+        } else {
+            tokens.on_disabled
+        },
+        |color| color.resolve(tokens),
+    )
+}
+
 #[derive(Default)]
 pub struct Ui {
+    icons: icon::Icons,
     flows: alloc::collections::BTreeMap<Entity, Flow>,
     pub assets: syna_assets::Assets,
     pub world: World,
@@ -362,7 +375,8 @@ impl Ui {
         self.dirty.sort_unstable();
         self.dirty.dedup();
         // Restore cleared paint anchors before publishing hit geometry.
-        for &entity in &self.dirty {
+        for index in 0..self.dirty.len() {
+            let entity = self.dirty[index];
             let Some(content) = self.world.get::<Content>(entity).copied() else {
                 continue;
             };
@@ -387,6 +401,10 @@ impl Ui {
                 .unwrap()
                 .value;
             let style = self.button_style(entity, enabled);
+            if self.world.get::<icon::ButtonIcon>(entity).is_some() {
+                let color = button_color(&style, &Colors::resolve(&self.world, entity), enabled);
+                self.prepare_icon(entity, content, color);
+            }
             if scale != 1. || style.font_size.is_some() {
                 let base = self
                     .world
@@ -663,14 +681,7 @@ impl Ui {
             .set_style(
                 content.label,
                 TextStyle::COLOR,
-                style.color.map_or(
-                    if enabled {
-                        tokens.on_control
-                    } else {
-                        tokens.on_disabled
-                    },
-                    |color| color.resolve(&tokens),
-                ),
+                button_color(&style, &tokens, enabled),
             )
             .unwrap();
         if self.semantics(entity) != Some(&node) {
@@ -758,18 +769,7 @@ impl Container {
             .set(
                 face,
                 LayoutStyle::CONTAINER,
-                Flex {
-                    padding: Insets {
-                        left: 10.,
-                        right: 10.,
-                        top: 6.,
-                        bottom: 6.,
-                    },
-                    justify: Justify::Center,
-                    align: Align::Center,
-                    ..Default::default()
-                }
-                .into(),
+                icon::button_layout(false, false).into(),
             )
             .unwrap();
         Button(entity)
@@ -789,6 +789,8 @@ impl syna_contracts::ComponentContract for Button {
         syna_contracts::Descriptor::new("button")
             .property("text", syna_contracts::Kind::Message, true)
             .optional("enabled", true)
+            .optional("icon", String::new())
+            .optional("icon_only", false)
             .event::<()>("click")
     }
 }

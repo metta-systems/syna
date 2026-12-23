@@ -9,6 +9,18 @@
 - Exercise the [Markdown viewer and editor](adr/0025-markdown-demo.md), counter and chat timeline. Follow the [validation procedure](plan/README.md#validation-across-phases).
 - Target 120 Hz (8.33 ms per frame). Report UI, GPU completion and presentation separately. Record startup, memory and binary size before adding new dependencies.
 
+## Vector images
+
+Pending under [ADR 0095](adr/0095-svg.md). Keep SVG image support opt-in.
+
+1. Parse self-contained SVG into reusable vector paths, fills, strokes, gradients,
+   transforms and clips. Specify limits and diagnostics for unsupported content.
+2. Integrate with Image sizing, viewBox fitting and retained Syna paint primitives.
+   Share geometry across instances and preserve it through zoom and DPI changes.
+3. **Check** CPU and GPU output at fractional zoom against reference renders.
+   Verify clipping, damage after edits, cache reuse, frame cost and binary size.
+   Keep the small button icon raster cache independent of this work.
+
 ## Native editing and accessibility
 
 **Manual verification remains open.** Record the host, input method, assistive technology and observed result for each check.

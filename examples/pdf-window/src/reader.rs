@@ -1,5 +1,6 @@
 mod actions;
 mod files;
+mod icons;
 mod layout;
 
 use {
@@ -75,6 +76,7 @@ impl Reader {
             syna_yaru::Resources::installed()
         };
         let colors = resources.install_theme(&mut ui, dejavu::sans::regular().into());
+        ui.set_icon_resolver(resources.symbolic_icons(icons::fallback));
         ui.world
             .set_theme(syna::style::Style::SHEET, Some(syna_yaru::toolbar(colors)))
             .unwrap();
