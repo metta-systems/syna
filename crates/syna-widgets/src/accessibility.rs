@@ -45,6 +45,14 @@ impl Ui {
         Some(placement.bounds.clipped_to(placement.clip))
     }
 
+    fn tooltip_help(&self, owner: Entity, node: &Node) -> Option<String> {
+        let help = self.world.resolve(owner, syna_core::Tooltip::TEXT)?.value;
+        (!help.trim().is_empty()
+            && node.label.as_ref() != Some(&help)
+            && node.value.as_ref() != Some(&help))
+        .then_some(help)
+    }
+
     /// Name an application-defined control and suppress its decorative children.
     pub fn accessible_button(
         &self,
@@ -54,6 +62,7 @@ impl Ui {
     ) -> Subtree {
         let mut node = Node::new(Role::Button);
         node.set_label(name);
+        node.tooltip = self.tooltip_help(owner, &node);
         if let Some(control) = self.world.get::<syna_input::Interactive>(owner) {
             node.disabled = !control.enabled;
             if control.enabled && control.focusable {
@@ -126,6 +135,7 @@ impl Ui {
                 node.set_value(&state.name);
                 node
             };
+            node.tooltip = self.tooltip_help(owner, &node);
             node.bounds = self.accessible_bounds(owner);
             trees.push(Subtree {
                 revision: None,

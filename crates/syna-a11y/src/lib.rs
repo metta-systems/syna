@@ -126,6 +126,7 @@ pub struct Node {
     /// the root with revision None. Window maps the line keys for each mount.
     pub lines: Option<Box<LazyLines>>,
     pub label: Option<String>,
+    pub tooltip: Option<String>,
     pub value: Option<String>,
     pub url: Option<String>,
     pub bounds: Option<Rect>,
@@ -156,6 +157,7 @@ impl Node {
             role,
             lines: None,
             label: None,
+            tooltip: None,
             value: None,
             url: None,
             bounds: None,

@@ -15,6 +15,7 @@ use {
 #[derive(Clone, Default)]
 pub(super) struct Styling {
     pub class: Option<Arc<str>>,
+    pub tooltip: Option<Expr>,
     pub scope: Option<Sheet>,
     pub local: Option<Declarations>,
 }
@@ -35,6 +36,27 @@ impl Styling {
                     }
                 }
             };
+        }
+        if self.tooltip != old.tooltip {
+            use syna_core::Tooltip;
+            match &self.tooltip {
+                Some(Expr::Text(text)) => ui.world.set(root, Tooltip::TEXT, text.clone()).unwrap(),
+                Some(expr) => {
+                    let message = super::template::message(expr);
+                    ui.world
+                        .bind(root, Tooltip::TEXT, move |context| {
+                            let catalog =
+                                context.property(root, syna_widgets::Localization::CATALOG)?;
+                            match catalog {
+                                Some(catalog) => catalog.format(&message),
+                                None => message.english(),
+                            }
+                            .map_err(|error| context.fail(error))
+                        })
+                        .unwrap();
+                }
+                None => ui.world.clear(root, Tooltip::TEXT).unwrap(),
+            }
         }
         apply!(class, Style::CLASS);
         apply!(scope, Style::SCOPE);

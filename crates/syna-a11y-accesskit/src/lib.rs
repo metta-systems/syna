@@ -172,6 +172,9 @@ fn translate(
             node.set_label(format!("{prefix} {label}"));
         }
     }
+    if let Some(help) = &source.tooltip {
+        node.set_tooltip(help.as_str());
+    }
     if let Some(text) = &source.value {
         node.set_value(text.as_str());
         if source.role == model::Role::TextRun {

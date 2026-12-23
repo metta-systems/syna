@@ -178,6 +178,7 @@ function create(canvas) {
             else element.removeAttribute("tabindex");
             element.disabled = node.disabled;
             attribute(element, "aria-label", node.label);
+            attribute(element, "aria-description", node.tooltip);
             attribute(element, "aria-disabled", node.disabled || null);
             attribute(element, "aria-selected", node.selected);
             attribute(element, "aria-level", node.level);

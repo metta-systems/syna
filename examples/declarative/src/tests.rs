@@ -931,3 +931,51 @@ fn rust_macro_diagnostics_point_to_the_rust_source_and_preserve_the_screen() {
 }
 
 mod native;
+
+#[cfg(feature = "runtime")]
+#[test]
+fn tooltip_tracks_catalog_and_clears_on_keyed_reload() {
+    let (mut ui, parent, title, dirty) = setup();
+    let registry = Arc::new(registry(title, dirty));
+    let source =
+        parse(r#"button key="action" text="Action" tooltip=tr("Save", "document action")"#);
+    let mut screen = registry.mount(&mut ui, parent, &source).unwrap();
+    let owner = screen.entity(&[]).unwrap();
+    let mut window = Window::default();
+    let help = |ui: &Ui| {
+        ui.world
+            .resolve(owner, Tooltip::TEXT)
+            .map(|property| property.value)
+    };
+    refresh(&mut ui, &mut screen, &mut window);
+    assert_eq!(help(&ui).as_deref(), Some("Save"));
+    let catalog = Catalog::new(
+        "es",
+        include_str!("../locales/es.ftl"),
+        include!("../locales/keys.rs"),
+    )
+    .unwrap();
+    ui.world
+        .set(parent.0, Localization::CATALOG, Some(Arc::new(catalog)))
+        .unwrap();
+    refresh(&mut ui, &mut screen, &mut window);
+    assert_eq!(help(&ui).as_deref(), Some("Guardar"));
+    screen
+        .reconcile(
+            &mut ui,
+            &parse(r#"button key="action" text="Action" tooltip=document.title"#),
+        )
+        .unwrap();
+    refresh(&mut ui, &mut screen, &mut window);
+    assert_eq!(help(&ui).as_deref(), Some("Field notes"));
+    ui.world.set_signal(title, "Revised".into()).unwrap();
+    screen.flush(&mut ui).unwrap();
+    refresh(&mut ui, &mut screen, &mut window);
+    assert_eq!(help(&ui).as_deref(), Some("Revised"));
+    screen
+        .reconcile(&mut ui, &parse(r#"button key="action" text="Action""#))
+        .unwrap();
+    refresh(&mut ui, &mut screen, &mut window);
+    assert_eq!(screen.entity(&[]), Some(owner));
+    assert_eq!(help(&ui), None);
+}

@@ -108,6 +108,7 @@ fn project_node(window: &Window, id: NodeId) -> Option<serde_json::Value> {
         "id": key(id),
         "role": format!("{:?}", node.role),
         "label": node.label,
+        "tooltip": node.tooltip,
         "value": node.text_value().unwrap_or(&run_text),
         "bounds": bounds,
         "children": children,

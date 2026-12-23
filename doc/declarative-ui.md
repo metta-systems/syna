@@ -194,6 +194,20 @@ and hyphens. String contents are UTF-8. Dimensions use logical pixels.
 | `text-field` | Accessible `name`, optional literal `multiline`, `width` and `height`. Supply a text engine before mounting. |
 | All | `key`, `class`, `style.*`, numeric or signal `opacity` in 0–1, `animate.opacity` duration in milliseconds |
 
+### Tooltips
+
+An icon-only button uses its current caption as hover and keyboard help.
+Keep `text` as its accessible name. Add `tooltip` when the action needs
+more explanation, or use `tooltip=""` to suppress the automatic hint.
+
+```syna
+button key="side" text="Sidebar" icon="sidebar-show" icon_only=true tooltip=tr("Show or hide the sidebar")
+```
+
+Any mounted component can take a literal, a text binding or a translated
+message as its tooltip. See [component tooltips](component-authoring.md#tooltips)
+for the Rust API and interaction rules.
+
 ## Style a group
 
 Put rules before the first child. A type selector covers every matching button in the subtree, including buttons added later by a conditional or repeater. Use a class for exceptions.

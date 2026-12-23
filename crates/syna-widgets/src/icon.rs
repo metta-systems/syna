@@ -13,20 +13,26 @@ pub(super) struct Icons {
 #[derive(Debug)]
 pub(super) struct ButtonIcon {
     name: String,
-    only: bool,
+    pub(super) only: bool,
 }
 
 impl Component for ButtonIcon {}
 
 #[derive(Clone, Copy, Debug)]
-struct RenderedIcon {
+pub(super) struct RenderedIcon {
     image: Entity,
-    only: bool,
+    pub(super) only: bool,
 }
 
 impl Component for RenderedIcon {}
 
 impl Ui {
+    pub(super) fn icon_only(&self, owner: Entity) -> bool {
+        self.world
+            .get::<RenderedIcon>(owner)
+            .is_some_and(|icon| icon.only)
+    }
+
     /// Resolve symbolic names at the requested physical size and foreground RGBA.
     /// Return None to display the button's caption instead.
     pub fn set_icon_resolver(

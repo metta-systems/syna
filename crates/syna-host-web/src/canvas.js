@@ -65,6 +65,7 @@ export function attach(id, canvas, callback) {
     function input(event) {
         if (event instanceof PointerEvent) {
             if (!event.isPrimary || (pointer !== null && pointer !== event.pointerId)) return;
+            if (event.type === "pointerleave" && pointer !== null) return;
             if (event.type === "pointerdown") {
                 canvas.focus({ preventScroll: true });
                 if (event.isTrusted) {
@@ -103,7 +104,7 @@ export function attach(id, canvas, callback) {
     mounts.set(id, { canvas, context, schedule, dispose });
     canvases.add(canvas);
     for (const type of ["wheel", "syna-access", "focus", "blur", "keydown", "keyup", "pointerdown",
-                        "pointermove", "pointerup", "pointercancel"]) {
+                        "pointermove", "pointerup", "pointercancel", "pointerleave"]) {
         canvas.addEventListener(type, input, options);
     }
     observer.observe(canvas);

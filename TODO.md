@@ -1,4 +1,3 @@
-- tooltips, we've talked so much about them but still not implemented!
 - add syna-ui-* viewer/editor
 - add mermaid rendering to markdown-window using [`pele`](https://github.com/obsidianmd/pele)
 - mobile research

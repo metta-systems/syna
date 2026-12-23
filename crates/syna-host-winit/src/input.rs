@@ -8,6 +8,7 @@ use {
 #[derive(Default)]
 pub(super) struct Input {
     cursor: [f32; 2],
+    primary_down: bool,
     modifiers: Modifiers,
 }
 
@@ -22,6 +23,7 @@ impl Input {
             WindowEvent::Focused(focused) => {
                 if !focused {
                     self.modifiers = Modifiers::default();
+                    self.primary_down = false;
                 }
                 Event::Focus(focused)
             }
@@ -68,6 +70,10 @@ impl Input {
                     Event::Scroll(scroll)
                 }
             }
+            // Leaving the window ends hover, but a captured drag can return.
+            WindowEvent::CursorLeft { .. } if !self.primary_down => {
+                pointer(self.cursor, PointerChange::Cancel)
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = position.to_logical::<f32>(scale).into();
                 pointer(self.cursor, PointerChange::Move)
@@ -81,6 +87,9 @@ impl Input {
                     MouseButton::Forward => Button::Other(5),
                     MouseButton::Other(id) => Button::Other(id),
                 };
+                if button == Button::Primary {
+                    self.primary_down = state.is_pressed();
+                }
                 pointer(
                     self.cursor,
                     if state.is_pressed() {
@@ -131,4 +140,27 @@ fn pinch_and_modified_wheel_use_logical_cursor() {
     assert!(
         matches!(input.translate(wheel,2.),Some(Event::Magnify{position:[60.,40.],factor}) if factor>1.)
     );
+}
+
+#[test]
+fn cursor_exit_ends_hover_but_preserves_a_drag() {
+    let device_id = winit::event::DeviceId::dummy();
+    let mut input = Input::default();
+    let leave = WindowEvent::CursorLeft { device_id };
+    assert!(matches!(
+        input.translate(leave.clone(), 1.),
+        Some(Event::Pointer {
+            change: PointerChange::Cancel,
+            ..
+        })
+    ));
+    input.translate(
+        WindowEvent::MouseInput {
+            device_id,
+            state: winit::event::ElementState::Pressed,
+            button: MouseButton::Left,
+        },
+        1.,
+    );
+    assert!(input.translate(leave, 1.).is_none());
 }

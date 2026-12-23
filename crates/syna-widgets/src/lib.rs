@@ -12,6 +12,7 @@ pub use {editor::EditorView, localization::Localization};
 
 mod flow;
 mod motion;
+mod tooltip;
 pub use flow::Flow;
 
 use {
@@ -174,6 +175,7 @@ fn button_color(style: &Declarations, tokens: &Colors, enabled: bool) -> u32 {
 #[derive(Default)]
 pub struct Ui {
     icons: icon::Icons,
+    tooltips: tooltip::Tooltips,
     flows: alloc::collections::BTreeMap<Entity, Flow>,
     pub assets: syna_assets::Assets,
     pub world: World,
@@ -187,6 +189,26 @@ pub struct Ui {
     pub system_accessibility: syna_a11y::AccessibilityPreferences,
     screen_reader_override: Option<syna_a11y::ScreenReader>,
     pub reduced_motion: bool,
+}
+
+fn merge_pass(stats: &mut FrameStats, next: FrameStats) {
+    for (total, visits) in stats.passes.iter_mut().zip(next.passes) {
+        *total += visits
+    }
+    stats.measured += next.measured;
+    stats.cache_hits += next.cache_hits;
+    stats.arranged += next.arranged;
+    stats.arrangement_batches += next.arrangement_batches;
+    stats.tree_changed |= next.tree_changed;
+    let geometry_added = !next.geometry_changed.is_empty() && !stats.geometry_changed.is_empty();
+    stats.geometry_changed.extend(next.geometry_changed);
+    if geometry_added {
+        stats.geometry_changed.sort_unstable();
+        stats.geometry_changed.dedup();
+    }
+    stats.metadata.extend(next.metadata);
+    stats.removed.extend(next.removed);
+    stats.changed.extend(next.changed);
 }
 
 impl Ui {
@@ -243,6 +265,7 @@ impl Ui {
         self.dirty.extend(self.input.interaction_targets());
         let outcome = self.input.dispatch(&mut self.world, event, |_, _, _| {});
         self.dirty.extend(self.input.interaction_targets());
+        self.tooltip_event(event);
         let target = outcome.activated?;
         self.semantics(target)?.action
     }
@@ -432,21 +455,7 @@ impl Ui {
         if after_layout(self)? || bindings_changed {
             let next = self.layout.update(&mut self.world, bounds, now)?;
             stats.component_passes = 1;
-            for (total, visits) in stats.passes.iter_mut().zip(next.passes) {
-                *total += visits
-            }
-            stats.measured += next.measured;
-            stats.cache_hits += next.cache_hits;
-            stats.arranged += next.arranged;
-            stats.arrangement_batches += next.arrangement_batches;
-            stats.tree_changed |= next.tree_changed;
-            stats.geometry_changed.extend(next.geometry_changed);
-            stats.geometry_changed.sort_unstable();
-            stats.geometry_changed.dedup();
-            stats.metadata.extend(next.metadata);
-            stats.removed.extend(next.removed);
-            stats.changed.extend(next.changed);
-            stats.changed.retain(|&entity| self.world.contains(entity));
+            merge_pass(&mut stats, next);
         }
         self.paint_flows(&mut frame);
         self.widget_visits = 0;
@@ -535,10 +544,16 @@ impl Ui {
                 self.dirty.push(entity);
             }
         }
+        let tooltip_deadline = self.update_tooltip(bounds, now);
         self.layout.set_animation_deadline(frame.deadline());
-        // Commit presentation changes without invalidating measurement.
+        // Commit presentation changes and any tooltip overlay before extraction.
         let paint = self.layout.update(&mut self.world, bounds, now)?;
-        stats.next_deadline = paint.next_deadline;
+        stats.next_deadline = paint
+            .next_deadline
+            .into_iter()
+            .chain(tooltip_deadline)
+            .min();
+        merge_pass(&mut stats, paint);
         // A follow-up may mount another observer or change a nested allocation.
         // Defer its notification instead of recursively entering layout.
         if stats.component_passes != 0
@@ -549,10 +564,9 @@ impl Ui {
         {
             stats.next_deadline = Some(now);
         }
-        for (total, visits) in stats.passes.iter_mut().zip(paint.passes) {
-            *total += visits;
+        if stats.tree_changed {
+            stats.changed.retain(|&entity| self.world.contains(entity));
         }
-        stats.changed.extend(paint.changed);
         stats.changed.sort_unstable();
         stats.changed.dedup();
         for &entity in &stats.changed {

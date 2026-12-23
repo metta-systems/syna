@@ -226,3 +226,67 @@ fn toolbar_preserves_captions_and_icon_only_accessible_names() {
         assert_eq!(hidden, !matches!(key, "open" | "save"), "{key}");
     }
 }
+
+#[test]
+fn icon_help_wakes_an_idle_reader_then_retires_on_pointer_exit() {
+    let mut reader = Hosted::new(Reader::new("Guide".into(), SAMPLE.to_vec(), true, false));
+    draw(&mut reader);
+    let mut clipboard = MemoryClipboard::default();
+    let has_text = |app: &Reader, text: &str| {
+        app.ui.world.iter::<Label>().any(|(entity, _)| {
+            app.ui
+                .world
+                .resolve(entity, Label::TEXT)
+                .is_some_and(|value| value.value == text)
+                && app
+                    .ui
+                    .layout
+                    .paint_geometry(&app.ui.world, entity)
+                    .is_some_and(|geometry| {
+                        geometry.overlay
+                            && geometry.clip.size.width > 0.
+                            && geometry.clip.size.height > 0.
+                    })
+                && app
+                    .ui
+                    .world
+                    .resolve(entity, PaintStyle::OPACITY)
+                    .is_some_and(|opacity| opacity.value > 0.)
+        })
+    };
+    let mut pointer = |key: &str, help: &str, at: u64| {
+        let app = &reader.window.app;
+        let button = app.screen.export::<Button>(key).unwrap().entity;
+        let rect = app.ui.layout.geometry(button).unwrap().0;
+        let now = Duration::from_millis(at);
+        let event = |change| Event::Pointer {
+            position: [rect.x + 10., rect.y + 10.],
+            change,
+            modifiers: Default::default(),
+        };
+        reader
+            .window
+            .event(event(PointerChange::Move), now, &mut clipboard);
+        reader.window.frame(now, &mut clipboard);
+        assert!(!has_text(&reader.window.app, help), "{key}");
+        let deadline = now + Duration::from_millis(500);
+        assert!(reader.window.due(deadline));
+        let frame = reader.window.frame(deadline, &mut clipboard);
+        assert!(frame.transaction.is_some());
+        assert!(has_text(&reader.window.app, help), "{key}");
+        reader
+            .window
+            .event(event(PointerChange::Cancel), deadline, &mut clipboard);
+        assert!(
+            reader
+                .window
+                .frame(deadline, &mut clipboard)
+                .transaction
+                .is_some()
+        );
+        assert!(!has_text(&reader.window.app, help), "{key}");
+    };
+    pointer("side", "Show or hide the sidebar", 1000);
+    pointer("plus", "Zoom in", 2000);
+    pointer("plus", "Zoom in", 3000);
+}

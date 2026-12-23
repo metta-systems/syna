@@ -231,6 +231,19 @@ impl<C> Check<'_, C> {
                 slot = text.clone();
                 continue;
             }
+            if field == "tooltip" {
+                let value = self
+                    .resolver
+                    .eval(&property.value, &scope, &property.value_span)?;
+                if !matches!(
+                    value,
+                    Expr::Text(_) | Expr::Translate(..) | Expr::Localized(..)
+                ) {
+                    return Err(invalid("tooltip text"));
+                }
+                styling.tooltip = Some(value);
+                continue;
+            }
             if field == "class" {
                 let Expr::Text(class) =
                     self.resolver

@@ -77,6 +77,7 @@ impl<A: HeadlessApp> Runner<A> {
                     "id": id.0,
                     "role": format!("{:?}", node.role),
                     "label": node.label,
+                    "tooltip": node.tooltip,
                     "value": node.value,
                     "bounds": node.bounds.map(bounds),
                     "actions": actions,

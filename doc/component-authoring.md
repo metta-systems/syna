@@ -82,6 +82,26 @@ The text color override applies only to this instance. Panel color, scale and
 the localized accessible name still follow ancestors. Include translation sources
 in catalog extraction.
 
+## Tooltips
+
+Attach `Tooltip::TEXT` to the entity that owns the visible hit area.
+Use `world.bind` for changing help, or `world.clear` to restore the default.
+
+```rust
+use syna_core::Tooltip;
+use syna_widgets::Ui;
+
+let mut ui = Ui::default();
+let next = ui.column().button(&mut ui, "Next");
+ui.world.set(next.0, Tooltip::TEXT, "Next page".into()).unwrap();
+```
+
+Syna shows help after 500 ms over the same target or immediately on Tab
+focus. Escape dismisses it without moving focus. The popup takes no input
+and creates no accessibility stop. Standard buttons and labels expose
+distinct help on the existing accessible node. Custom hosts should honor
+`FrameStats::next_deadline` even when no animation is running.
+
 ## Choose a lifetime
 
 [Markdown Find](../examples/markdown-window-ecs/src/reader/find.rs) owns a mounted

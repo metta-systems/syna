@@ -90,7 +90,7 @@ pub mod prelude {
         components::{Registration, Services},
         core::{
             Algorithm, Attached, Background, Component, Direction, Entity, Label, Layout,
-            LayoutStyle, PaintStyle, Signal, TextStyle, WindowSize, World,
+            LayoutStyle, PaintStyle, Signal, TextStyle, Tooltip, WindowSize, World,
         },
         extract::Transitions,
         fit::{BoxFit, FittedBox},
