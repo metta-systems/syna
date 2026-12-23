@@ -136,12 +136,7 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                         color,
                     } => {
                         context.set_paint(tinted(*color, item.visual.color));
-                        context.fill_blurred_rounded_rect(
-                            rect,
-                            *radius as f32,
-                            *sigma as f32,
-                            false,
-                        );
+                        context.fill_blurred_rounded_rect(rect, *radius as f32, *sigma as f32);
                     }
                     Layer::Fill { shape, brush } | Layer::Stroke { shape, brush, .. } => {
                         match layer_brush(*brush, item.visual.color) {
@@ -202,7 +197,7 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                 context.push_clip_layer(&clip.to_path(0.1));
                 context.set_transform(layer_transform(&item, scale));
                 let font = font_data(scene.font(*font));
-                context
+                if let Err(error) = context
                     .glyph_run(&mut resources, &font)
                     .font_size(*size)
                     .hint(false)
@@ -210,7 +205,10 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                         id: glyph.id,
                         x: glyph.x,
                         y: glyph.y,
-                    }));
+                    }))
+                {
+                    eprintln!("CPU glyph run: {error}");
+                }
                 context.set_transform(Affine::IDENTITY);
                 context.pop_layer();
             }

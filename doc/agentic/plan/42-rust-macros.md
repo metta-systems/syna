@@ -54,8 +54,8 @@ that combine fields and literal text. Inline Rust closures use the 42.3 path bel
 runtime APIs remain outside this subset.
 
 The procedural macros use `dioxus-rsx` and `rstml` on the compilation host.
-The latter uses syn 3, so its property tokens cross into shared syn 2
-lowering with their source spans. Component and port contracts are validated
+Shared lowering and rstml use syn 3. The Dioxus adapter uses syn 2 for
+its upstream parser and passes spanned expression tokens to syn 3. Component and port contracts are validated
 when mounting or reconciling against the application's registry.
 
 Run `cargo test -p syna-ui-dioxus -p syna-ui-leptos -p declarative`.

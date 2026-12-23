@@ -2,17 +2,17 @@
 use {
     super::{Browser, INK, LEFT, MINT, MUTED, Pick, ROW, SELECT, Size, Surface, TOP, area},
     accesskit::{Action, Role},
-    accesskit_consumer::{FilterResult, Node, common_filter},
+    accesskit_consumer::{FilterResult, NodeRef, common_filter},
 };
 
-fn collect<'a>(node: Node<'a>, depth: usize, rows: &mut Vec<(usize, Node<'a>)>) {
+fn collect<'a>(node: NodeRef<'a>, depth: usize, rows: &mut Vec<(usize, NodeRef<'a>)>) {
     rows.push((depth, node));
     for child in node.filtered_children(&common_filter) {
         collect(child, depth + 1, rows);
     }
 }
 
-fn details(node: Node<'_>, columns: usize) -> Vec<String> {
+fn details(node: NodeRef<'_>, columns: usize) -> Vec<String> {
     let mut lines = vec![];
     if let Some(bounds) = node.bounding_box() {
         lines.push(format!(

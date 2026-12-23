@@ -48,7 +48,7 @@ fn short(name: &str) -> &str {
 #[derive(Clone, Copy)]
 enum Pick {
     Pane(Pane),
-    Accessible(accesskit::NodeId),
+    Accessible(accesskit_consumer::FullNodeId),
     Entity(Entity),
     Tab(usize),
     Link(Key),
@@ -166,7 +166,7 @@ enum Pane {
 struct Browser {
     pane: Pane,
     accessibility: Option<accesskit_consumer::Tree>,
-    accessible: Option<accesskit::NodeId>,
+    accessible: Option<accesskit_consumer::FullNodeId>,
     other_start: usize,
     selected: Option<Entity>,
     link: Option<Key>,
@@ -769,7 +769,7 @@ mod tests {
 
     #[test]
     fn switch_browses_filtered_text_without_moving_application_focus() {
-        use accesskit::{Node, NodeId, Role, Tree, TreeUpdate};
+        use accesskit::{Node, NodeId, Role, TreeInfo, TreeUpdate};
         let ui = Ui::default();
         let history = History::new(4);
         let fonts = Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024 * 1024).unwrap();
@@ -805,19 +805,30 @@ mod tests {
         run.set_character_lengths(vec![1; label.value().unwrap().len()]);
         browser.accessibility = Some(accesskit_consumer::Tree::new(
             TreeUpdate {
+                tree_id: accesskit::TreeId::ROOT,
                 nodes: vec![
                     (NodeId(0), window),
                     (NodeId(1), document),
                     (NodeId(2), label),
                     (NodeId(3), run),
                 ],
-                tree: Some(Tree::new(NodeId(0))),
+                tree: Some(TreeInfo::new(NodeId(0))),
                 focus: NodeId(1),
             },
             false,
         ));
         paint(&mut browser, &mut canvas);
-        assert_eq!(browser.accessible, Some(NodeId(1)));
+        let id = |browser: &Browser, index| {
+            browser
+                .accessibility
+                .as_ref()
+                .unwrap()
+                .state()
+                .node_by_tree_local_id(NodeId(index), accesskit::TreeId::ROOT)
+                .unwrap()
+                .id()
+        };
+        assert_eq!(browser.accessible, Some(id(&browser, 1)));
         assert_eq!(
             canvas
                 .targets
@@ -829,7 +840,7 @@ mod tests {
         browser.cursor = [90., TOP + 2.5 * ROW];
         browser.click(&canvas.targets);
         paint(&mut browser, &mut canvas);
-        assert_eq!(browser.accessible, Some(NodeId(2)));
+        assert_eq!(browser.accessible, Some(id(&browser, 2)));
         assert_eq!(
             browser
                 .accessibility
@@ -837,7 +848,7 @@ mod tests {
                 .unwrap()
                 .state()
                 .focus_id_in_tree(),
-            NodeId(1)
+            id(&browser, 1)
         );
         assert!(canvas.ui.world.children(canvas.root.0).any(|entity| {
             canvas

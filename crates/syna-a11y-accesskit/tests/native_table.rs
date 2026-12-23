@@ -6,9 +6,9 @@ fn main() {}
 fn main() {
     use {
         accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate},
-        legacy_app_kit::NSView,
-        objc2::{msg_send, rc::Id, runtime::Bool, sel},
-        objc2_foundation::{MainThreadMarker, NSRange},
+        objc2::{MainThreadMarker, msg_send, rc::Retained, runtime::Bool, sel},
+        objc2_app_kit::NSView,
+        objc2_foundation::NSRange,
     };
 
     struct Fixture;
@@ -65,8 +65,8 @@ fn main() {
     unsafe {
         let view = NSView::new(marker);
         let mut adapter =
-            accesskit_macos::Adapter::new(Id::as_ptr(&view).cast_mut().cast(), true, Fixture);
-        let cell = adapter.focus(&mut Fixture);
+            accesskit_macos::Adapter::new(Retained::as_ptr(&view).cast_mut().cast(), true, Fixture);
+        let cell = adapter.focus(&mut Fixture).cast::<AnyObject>();
         assert!(!cell.is_null());
         use objc2::runtime::AnyObject;
         let parent: *mut AnyObject = msg_send![cell, accessibilityParent];

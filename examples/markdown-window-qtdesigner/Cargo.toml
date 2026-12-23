@@ -13,7 +13,7 @@ syna-declarative.workspace = true
 markdown-common.workspace = true
 syna-text-field.workspace = true
 syna.workspace = true
-epaint_default_fonts = "0.36.2"
+epaint_default_fonts = { workspace = true, features = ["monochrome_emoji_fonts"] }
 dejavu = "2.37.0"
 
 syna-markdown.workspace = true
@@ -35,8 +35,8 @@ live-inspector = ["desktop","inspect", "syna-host-winit/live-inspector"]
 [dev-dependencies]
 fastrand = "2.5.0"
 syna = {workspace=true, features=["accesskit","render"]}
-accesskit_consumer = "0.31.0"
-accesskit = "0.21.1"
+accesskit_consumer.workspace = true
+accesskit.workspace = true
 
 [build-dependencies]
 syna-ui-qtdesigner = {workspace=true, optional=true}

@@ -62,10 +62,9 @@ The backend probe rasterized a 64 × 64 region at 2× directly with
 the full rotated page, including its annotation. This checks one fixture.
 Look for seams on glyphs, images and transparency before adopting tiles.
 
-Hayro pulls in `vello_cpu` 0.4. Syna's renderer and headless captures use
-0.1. Passing RGBA across the document boundary keeps either version private
-to its renderer. Compare the cost of linking both before changing Syna's
-public capture type or pixel baselines.
+Hayro 0.10, the Syna renderer and headless captures now share
+`vello_cpu` 0.4. Moving the workspace to 0.5 separately would reintroduce
+a second CPU renderer. Revisit when Hayro accepts the newer version.
 
 Reuse [viewport prefix sums](../../../crates/syna-layout-viewport/src/heights.rs)
 and [window-local dispatch](../adr/0063-window-loopers.md). Named assets

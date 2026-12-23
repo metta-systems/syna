@@ -40,7 +40,7 @@ pub fn functions(module: &ItemMod) -> syn::Result<Vec<&ItemFn>> {
                 || !function.attrs.is_empty()
                 || sig.abi.is_some()
                 || sig.variadic.is_some()
-                || sig.unsafety.is_some()
+                || !matches!(sig.safety, syn::Safety::Default)
                 || sig.asyncness.is_some()
                 || sig.constness.is_some()
                 || !sig.generics.params.is_empty()

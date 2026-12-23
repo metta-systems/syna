@@ -19,3 +19,5 @@ Each cell contains a static text child so VoiceOver can enter the cell and read 
 In reading mode with AccessKit active, Right enters the first cell and Left enters the last. Within the table, Left and Right follow reading order across rows. Up and Down stay in the same column. Moving past an edge in the direction of travel continues to the adjacent block. These bindings apply to keys delivered to the viewer. VoiceOver can handle its own navigation commands first.
 
 The workspace [macOS adapter patch](../../../vendor/accesskit_macos/README.md) exposes the cell index ranges used by VoiceOver. Both APIs count from zero. A missing span means one track. The [native regression test](../../../crates/syna-a11y-accesskit/tests/native_table.rs) checks that AppKit permits both queries and returns the expected offsets and spans.
+
+The 2026-12-23 upgrade to `accesskit_macos` 0.27.3 retains the cell index patch. The upstream adapter still omits both selectors. Run `cargo test -p syna-a11y-accesskit --test native_table` when updating the patch.

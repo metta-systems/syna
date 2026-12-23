@@ -117,6 +117,11 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+accesskit = "0.25.2"
+accesskit_consumer = "0.39.3"
+epaint_default_fonts = "0.38.1"
+vello_cpu = "0.4.0"
+syn = { version = "3", features = ["full"] }
 syna-widget-datetime = { path = "crates/syna-widget-datetime" }
 chrono = { version = "0.4", default-features = false, features = ["now", "wasmbind"] }
 syna-a2ui = { path = "crates/syna-a2ui" }
@@ -185,5 +190,5 @@ syna-theme = { path = "crates/syna-theme" }
 syna-text = { path = "crates/syna-text" }
 
 [patch.crates-io]
-# Expose the cell indices omitted by accesskit_macos 0.22.2 (ADR 0034).
+# Expose the cell indices omitted by accesskit_macos 0.27.3 (ADR 0034).
 accesskit_macos = { path = "vendor/accesskit_macos" }

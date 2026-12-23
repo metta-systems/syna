@@ -1,7 +1,6 @@
 //! Leptos-style composition for the Syna declarative registry.
 use {
     proc_macro::TokenStream,
-    quote::ToTokens,
     rstml::node::{Node as Tag, NodeAttribute},
     syn::{Error, Expr, Pat, Result, spanned::Spanned},
     syna_syntax::{
@@ -55,8 +54,6 @@ fn children(captures: &mut Captures, tags: &[Tag]) -> Result<Vec<Node>> {
             let value = field
                 .value()
                 .ok_or_else(|| Error::new(span, "expected a property value"))?;
-            // rstml uses syn 3 while dioxus-rsx and shared lowering use syn 2.
-            let value = &syn::parse2::<Expr>(value.to_token_stream())?;
             match (name.as_str(), field_name.as_str()) {
                 ("For", "key") => {
                     let Expr::Closure(closure) = value else {

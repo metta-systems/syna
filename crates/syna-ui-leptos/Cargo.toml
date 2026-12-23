@@ -9,6 +9,8 @@ proc-macro = true
 
 [dependencies]
 rstml = "0.13.1"
-quote = "1"
-syn = { version = "2", features = ["full"] }
+syn.workspace = true
 syna-syntax = { workspace = true, features = ["macros"] }
+
+[dev-dependencies]
+quote = "1"

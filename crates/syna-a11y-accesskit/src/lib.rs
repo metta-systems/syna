@@ -2,7 +2,7 @@
 pub use accesskit_winit::Event;
 use {
     accesskit::{
-        Action, ActionData, Node, NodeId, Role, TextPosition, TextSelection, Tree, TreeUpdate,
+        Action, ActionData, Node, NodeId, Role, TextPosition, TextSelection, TreeInfo, TreeUpdate,
     },
     accesskit_winit::WindowEvent,
 };
@@ -107,27 +107,27 @@ fn lengths(text: &str) -> Vec<u8> {
 
 fn segment(node: &mut Node, text: &str) {
     let characters = lengths(text);
-    let mut words = Vec::new();
-    let mut remaining = characters.as_slice();
+    let mut starts = Vec::new();
     let mut bytes = 0;
+    let mut character = 0;
     for (offset, word) in text.split_word_bound_indices() {
-        let end = offset + word.len();
-        let mut count = 0;
-        while bytes < end && !remaining.is_empty() {
-            bytes += remaining[0] as usize;
-            remaining = &remaining[1..];
-            count += 1;
-            if count == u8::MAX {
-                words.push(count);
-                count = 0;
-            }
+        if word.trim().is_empty() {
+            continue;
         }
-        if count > 0 {
-            words.push(count);
+        while bytes < offset {
+            bytes += characters[character] as usize;
+            character += 1;
+        }
+        // AccessKit 0.25 encodes run-local starts as u8. Never wrap a long line.
+        let Ok(start) = u8::try_from(character) else {
+            break;
+        };
+        if bytes == offset {
+            starts.push(start);
         }
     }
     node.set_character_lengths(characters);
-    node.set_word_lengths(words);
+    node.set_word_starts(starts);
 }
 
 // AccessKit derives line boundaries and global UTF-16 indices from text runs.
@@ -179,7 +179,7 @@ fn translate(
                 .filter(|old| old.role() == Role::TextRun && old.value() == Some(text.as_str()))
             {
                 node.set_character_lengths(old.character_lengths());
-                node.set_word_lengths(old.word_lengths());
+                node.set_word_starts(old.word_starts());
             } else {
                 segment(&mut node, text);
             }
@@ -295,8 +295,9 @@ impl Bridge {
             }
         }
         TreeUpdate {
+            tree_id: accesskit::TreeId::ROOT,
             nodes,
-            tree: Some(Tree::new(NodeId(0))),
+            tree: Some(TreeInfo::new(NodeId(0))),
             focus: NodeId(self.window.focus().0 as u64),
         }
     }
@@ -346,8 +347,9 @@ impl Bridge {
             }
         }
         TreeUpdate {
+            tree_id: accesskit::TreeId::ROOT,
             nodes,
-            tree: initial.then(|| Tree::new(NodeId(0))),
+            tree: initial.then(|| TreeInfo::new(NodeId(0))),
             focus: NodeId(self.window.focus().0 as u64),
         }
     }
@@ -387,6 +389,7 @@ impl Bridge {
             }
         }
         TreeUpdate {
+            tree_id: accesskit::TreeId::ROOT,
             nodes,
             tree: None,
             focus: NodeId(self.window.focus().0 as u64),
@@ -551,10 +554,31 @@ impl Adapter {
                 bridge.clear();
                 Response::Ignore
             }
-            WindowEvent::ActionRequested(request) if self.active => bridge
-                .request(world, request.target, request.action, request.data)
-                .map_or(Response::Ignore, Response::Request),
+            WindowEvent::ActionRequested(request)
+                if self.active && request.target_tree == accesskit::TreeId::ROOT =>
+            {
+                bridge
+                    .request(world, request.target_node, request.action, request.data)
+                    .map_or(Response::Ignore, Response::Request)
+            }
             _ => Response::Ignore,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn word_starts_use_character_indices_and_never_wrap() {
+        let mut run = Node::new(Role::TextRun);
+        segment(&mut run, "e\u{301}  👩‍💻 word");
+        assert_eq!(run.character_lengths(), &[3, 1, 1, 11, 1, 1, 1, 1, 1]);
+        assert_eq!(run.word_starts(), &[0, 3, 5]);
+
+        segment(&mut run, &format!("{} a b", "x".repeat(254)));
+        assert_eq!(run.character_lengths().len(), 258);
+        assert_eq!(run.word_starts(), &[0, 255]);
     }
 }

@@ -5,7 +5,7 @@ use {
     },
     proc_macro::TokenStream,
     quote::ToTokens,
-    syn::{Error, Pat, Result, spanned::Spanned},
+    syn::{Error, Result, spanned::Spanned},
     syna_syntax::{
         Expr, Node,
         macros::{Captures, binding as row_binding, node},
@@ -19,11 +19,17 @@ use {
 #[proc_macro]
 pub fn rsx(input: TokenStream) -> TokenStream {
     let mut captures = Captures::default();
-    syn::parse::<CallBody>(input)
+    syn2::parse::<CallBody>(input)
+        .map_err(parser_error)
         .and_then(|call| children(&mut captures, &call.body))
         .and_then(|roots| captures.expand(roots))
         .unwrap_or_else(Error::into_compile_error)
         .into()
+}
+
+// Keep syn 2 at the dioxus-rsx boundary. Shared lowering takes syn 3.
+fn parser_error(error: syn2::Error) -> Error {
+    Error::new(error.span(), error)
 }
 
 fn children(captures: &mut Captures, body: &TemplateBody) -> Result<Vec<Node>> {
@@ -39,7 +45,7 @@ fn children(captures: &mut Captures, body: &TemplateBody) -> Result<Vec<Node>> {
         .diagnostics
         .get(usize::from(key_diagnostic))
     {
-        return Err(error.clone().into());
+        return Err(parser_error(error.clone().into()));
     }
     let mut result = Vec::new();
     for child in &body.roots {
@@ -58,7 +64,7 @@ fn children(captures: &mut Captures, body: &TemplateBody) -> Result<Vec<Node>> {
                     ));
                 }
                 if let Some(error) = component.diagnostics.diagnostics.first() {
-                    return Err(error.clone().into());
+                    return Err(parser_error(error.clone().into()));
                 }
                 let mut properties = vec![];
                 for field in &component.fields {
@@ -101,7 +107,11 @@ fn children(captures: &mut Captures, body: &TemplateBody) -> Result<Vec<Node>> {
                 if branch.else_if_branch.is_some() {
                     return Err(Error::new(branch.if_token.span, "nest if inside else"));
                 }
-                let condition = captures.property("condition", branch.cond.span(), &branch.cond)?;
+                let condition = captures.property(
+                    "condition",
+                    branch.cond.span(),
+                    &syn::parse2(branch.cond.to_token_stream())?,
+                )?;
                 result.push(node(
                     "if",
                     branch.if_token.span,
@@ -118,13 +128,13 @@ fn children(captures: &mut Captures, body: &TemplateBody) -> Result<Vec<Node>> {
                 }
             }
             BodyNode::ForLoop(repeat) => {
-                let Pat::Ident(binding) = &repeat.pat else {
+                let syn2::Pat::Ident(binding) = &repeat.pat else {
                     return Err(Error::new(repeat.pat.span(), "expected a row name"));
                 };
                 let rows = row_binding(
                     &binding.ident.to_string(),
                     binding.ident.span(),
-                    &repeat.expr,
+                    &syn::parse2(repeat.expr.to_token_stream())?,
                 )?;
                 let mut body = children(captures, &repeat.body)?;
                 let [row] = body.as_mut_slice() else {
@@ -171,7 +181,7 @@ mod tests {
             ("Label { text: 1, text: 2 }", "duplicate"),
             (r#"Label { text: "Hello {name}" }"#, "interpolated"),
         ] {
-            let call = syn::parse_str::<CallBody>(source).unwrap();
+            let call = syn2::parse_str::<CallBody>(source).unwrap();
             let error = children(&mut Captures::default(), &call.body).unwrap_err();
             assert!(error.to_string().to_lowercase().contains(reason), "{error}");
         }

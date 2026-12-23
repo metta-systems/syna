@@ -11,7 +11,7 @@ proc-macro = true
 argh.workspace = true
 syna-syntax = { workspace = true, features = ["parser"] }
 quote = "1"
-syn = { version = "2", features = ["full"] }
+syn.workspace = true
 fluent-syntax = "0.12.0"
 proc-macro2 = { version = "1", features = ["span-locations"] }
 

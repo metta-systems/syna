@@ -10,5 +10,7 @@ proc-macro = true
 [dependencies]
 dioxus-rsx = "0.7.10"
 quote = "1"
-syn = { version = "2", features = ["full"] }
+syn.workspace = true
+# dioxus-rsx 0.7 implements syn 2 Parse.
+syn2 = { package = "syn", version = "2", features = ["full"] }
 syna-syntax = { workspace = true, features = ["macros"] }

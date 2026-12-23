@@ -11,20 +11,21 @@
 #![allow(non_upper_case_globals)]
 
 use accesskit::{
-    Action, ActionData, ActionRequest, NodeId, Orientation, Role, TextSelection, Toggled,
+    Action, ActionData, ActionRequest, Orientation, Role, TextAlign, TextSelection, Toggled,
 };
-use accesskit_consumer::{FilterResult, Node};
+use accesskit_consumer::{FilterResult, FullNodeId, NodeRef, Tree};
 use objc2::{
-    declare_class, msg_send_id,
+    ClassType, DeclaredClass, declare_class, msg_send_id,
     mutability::InteriorMutable,
     rc::Id,
     runtime::{AnyObject, Sel},
-    sel, ClassType, DeclaredClass,
+    sel,
 };
 use objc2_app_kit::*;
 use objc2_foundation::{
-    ns_string, NSArray, NSCopying, NSInteger, NSNumber, NSObject, NSObjectProtocol, NSPoint,
-    NSRange, NSRect, NSString,
+    NSArray, NSAttributedString, NSCopying, NSInteger, NSMutableAttributedString,
+    NSMutableDictionary, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRect, NSString,
+    NSURL, ns_string,
 };
 use std::rc::{Rc, Weak};
 
@@ -32,14 +33,14 @@ use crate::{context::Context, filters::filter, util::*};
 
 const SCROLL_TO_VISIBLE_ACTION: &str = "AXScrollToVisible";
 
-fn ns_role(node: &Node) -> &'static NSAccessibilityRole {
+fn ns_role(node: &NodeRef) -> &'static NSAccessibilityRole {
     let role = node.role();
     // TODO: Handle special cases.
     unsafe {
         match role {
             Role::Unknown => NSAccessibilityUnknownRole,
             Role::TextRun => NSAccessibilityUnknownRole,
-            Role::Cell => NSAccessibilityCellRole,
+            Role::Cell | Role::GridCell => NSAccessibilityCellRole,
             Role::Label => NSAccessibilityStaticTextRole,
             Role::Image => NSAccessibilityImageRole,
             Role::Link => NSAccessibilityLinkRole,
@@ -87,7 +88,7 @@ fn ns_role(node: &Node) -> &'static NSAccessibilityRole {
             Role::TimeInput => ns_string!("AXTimeField"),
             Role::Abbr => NSAccessibilityGroupRole,
             Role::Alert => NSAccessibilityGroupRole,
-            Role::AlertDialog => NSAccessibilityGroupRole,
+            Role::AlertDialog => NSAccessibilityWindowRole,
             Role::Application => NSAccessibilityGroupRole,
             Role::Article => NSAccessibilityGroupRole,
             Role::Audio => NSAccessibilityGroupRole,
@@ -107,11 +108,8 @@ fn ns_role(node: &Node) -> &'static NSAccessibilityRole {
             Role::ContentInfo => NSAccessibilityGroupRole,
             Role::Definition => NSAccessibilityGroupRole,
             Role::DescriptionList => NSAccessibilityListRole,
-            Role::DescriptionListDetail => NSAccessibilityGroupRole,
-            Role::DescriptionListTerm => NSAccessibilityGroupRole,
             Role::Details => NSAccessibilityGroupRole,
-            Role::Dialog => NSAccessibilityGroupRole,
-            Role::Directory => NSAccessibilityListRole,
+            Role::Dialog => NSAccessibilityWindowRole,
             Role::DisclosureTriangle => NSAccessibilityButtonRole,
             Role::Document => NSAccessibilityGroupRole,
             Role::EmbeddedObject => NSAccessibilityGroupRole,
@@ -120,12 +118,10 @@ fn ns_role(node: &Node) -> &'static NSAccessibilityRole {
             Role::FigureCaption => NSAccessibilityGroupRole,
             Role::Figure => NSAccessibilityGroupRole,
             Role::Footer => NSAccessibilityGroupRole,
-            Role::FooterAsNonLandmark => NSAccessibilityGroupRole,
             Role::Form => NSAccessibilityGroupRole,
             Role::Grid => NSAccessibilityTableRole,
             Role::Group => NSAccessibilityGroupRole,
             Role::Header => NSAccessibilityGroupRole,
-            Role::HeaderAsNonLandmark => NSAccessibilityGroupRole,
             Role::Heading => ns_string!("Heading"),
             Role::Iframe => NSAccessibilityGroupRole,
             Role::IframePresentational => NSAccessibilityGroupRole,
@@ -147,8 +143,6 @@ fn ns_role(node: &Node) -> &'static NSAccessibilityRole {
             Role::Navigation => NSAccessibilityGroupRole,
             Role::Note => NSAccessibilityGroupRole,
             Role::PluginObject => NSAccessibilityGroupRole,
-            Role::Portal => NSAccessibilityButtonRole,
-            Role::Pre => NSAccessibilityGroupRole,
             Role::ProgressIndicator => NSAccessibilityProgressIndicatorRole,
             Role::RadioGroup => NSAccessibilityRadioGroupRole,
             Role::Region => NSAccessibilityGroupRole,
@@ -159,6 +153,8 @@ fn ns_role(node: &Node) -> &'static NSAccessibilityRole {
             Role::ScrollView => NSAccessibilityUnknownRole,
             Role::Search => NSAccessibilityGroupRole,
             Role::Section => NSAccessibilityGroupRole,
+            Role::SectionFooter => NSAccessibilityGroupRole,
+            Role::SectionHeader => NSAccessibilityGroupRole,
             Role::Slider => NSAccessibilitySliderRole,
             Role::SpinButton => NSAccessibilityIncrementorRole,
             Role::Splitter => NSAccessibilitySplitterRole,
@@ -234,60 +230,72 @@ fn ns_role(node: &Node) -> &'static NSAccessibilityRole {
     }
 }
 
-fn ns_sub_role(node: &Node) -> &'static NSAccessibilitySubrole {
+fn label_is_exposed_in_value(role: Role) -> bool {
+    matches!(
+        role,
+        Role::Label
+            | Role::ListBoxOption
+            | Role::ListMarker
+            | Role::MenuListOption
+            | Role::TitleBar
+    )
+}
+
+fn ns_sub_role(node: &NodeRef) -> Option<&'static NSAccessibilitySubrole> {
     let role = node.role();
 
     unsafe {
         match role {
-            Role::Alert => ns_string!("AXApplicationAlert"),
-            Role::AlertDialog => ns_string!("AXApplicationAlertDialog"),
-            Role::Article => ns_string!("AXDocumentArticle"),
-            Role::Banner => ns_string!("AXLandmarkBanner"),
-            Role::Button if node.toggled().is_some() => NSAccessibilityToggleSubrole,
-            Role::Code => ns_string!("AXCodeStyleGroup"),
-            Role::Complementary => ns_string!("AXLandmarkComplementary"),
-            Role::ContentDeletion => ns_string!("AXDeleteStyleGroup"),
-            Role::ContentInsertion => ns_string!("AXInsertStyleGroup"),
-            Role::ContentInfo => ns_string!("AXLandmarkContentInfo"),
-            Role::Definition => ns_string!("AXDefinition"),
-            Role::Dialog => NSAccessibilityDialogSubrole,
-            Role::Document => ns_string!("AXDocument"),
-            Role::Emphasis => ns_string!("AXEmphasisStyleGroup"),
-            Role::Feed => ns_string!("AXApplicationGroup"),
-            Role::Footer => ns_string!("AXLandmarkContentInfo"),
-            Role::Form => ns_string!("AXLandmarkForm"),
-            Role::GraphicsDocument => ns_string!("AXDocument"),
-            Role::Group => ns_string!("AXApplicationGroup"),
-            Role::Header => ns_string!("AXLandmarkBanner"),
-            Role::LayoutTableCell => NSAccessibilityGroupRole,
-            Role::LayoutTableRow => NSAccessibilityTableRowSubrole,
-            Role::Log => ns_string!("AXApplicationLog"),
-            Role::Main => ns_string!("AXLandmarkMain"),
-            Role::Marquee => ns_string!("AXApplicationMarquee"),
-            Role::Math => ns_string!("AXDocumentMath"),
-            Role::Meter => ns_string!("AXMeter"),
-            Role::Navigation => ns_string!("AXLandmarkNavigation"),
-            Role::Note => ns_string!("AXDocumentNote"),
-            Role::PasswordInput => NSAccessibilitySecureTextFieldSubrole,
-            Role::Region => ns_string!("AXLandmarkRegion"),
-            Role::Search => ns_string!("AXLandmarkSearch"),
-            Role::SearchInput => NSAccessibilitySearchFieldSubrole,
-            Role::Status => ns_string!("AXApplicationStatus"),
-            Role::Strong => ns_string!("AXStrongStyleGroup"),
-            Role::Switch => NSAccessibilitySwitchSubrole,
-            Role::Tab => NSAccessibilityTabButtonSubrole,
-            Role::TabPanel => ns_string!("AXTabPanel"),
-            Role::Term => ns_string!("AXTerm"),
-            Role::Time => ns_string!("AXTimeGroup"),
-            Role::Timer => ns_string!("AXApplicationTimer"),
-            Role::TreeItem => NSAccessibilityOutlineRowSubrole,
-            Role::Tooltip => ns_string!("AXUserInterfaceTooltip"),
-            _ => NSAccessibilityUnknownSubrole,
+            Role::Alert => Some(ns_string!("AXApplicationAlert")),
+            Role::AlertDialog => Some(NSAccessibilityDialogSubrole),
+            Role::Application => Some(ns_string!("AXWebApplication")),
+            Role::Article => Some(ns_string!("AXDocumentArticle")),
+            Role::Banner => Some(ns_string!("AXLandmarkBanner")),
+            Role::Button if node.toggled().is_some() => Some(NSAccessibilityToggleSubrole),
+            Role::Code => Some(ns_string!("AXCodeStyleGroup")),
+            Role::Complementary => Some(ns_string!("AXLandmarkComplementary")),
+            Role::ContentDeletion => Some(ns_string!("AXDeleteStyleGroup")),
+            Role::ContentInsertion => Some(ns_string!("AXInsertStyleGroup")),
+            Role::ContentInfo => Some(ns_string!("AXLandmarkContentInfo")),
+            Role::Definition => Some(ns_string!("AXDefinition")),
+            Role::Dialog => Some(NSAccessibilityDialogSubrole),
+            Role::Document => Some(ns_string!("AXDocument")),
+            Role::Emphasis => Some(ns_string!("AXEmphasisStyleGroup")),
+            Role::Feed => Some(ns_string!("AXApplicationGroup")),
+            Role::Footer => Some(ns_string!("AXLandmarkContentInfo")),
+            Role::Form => Some(ns_string!("AXLandmarkForm")),
+            Role::GraphicsDocument => Some(ns_string!("AXDocument")),
+            Role::Group => Some(ns_string!("AXApplicationGroup")),
+            Role::Header => Some(ns_string!("AXLandmarkBanner")),
+            Role::Log => Some(ns_string!("AXApplicationLog")),
+            Role::Main => Some(ns_string!("AXLandmarkMain")),
+            Role::Marquee => Some(ns_string!("AXApplicationMarquee")),
+            Role::Math => Some(ns_string!("AXDocumentMath")),
+            Role::Meter => Some(ns_string!("AXMeter")),
+            Role::Navigation => Some(ns_string!("AXLandmarkNavigation")),
+            Role::Note => Some(ns_string!("AXDocumentNote")),
+            Role::PasswordInput => Some(NSAccessibilitySecureTextFieldSubrole),
+            Role::Region => Some(ns_string!("AXLandmarkRegion")),
+            Role::Search => Some(ns_string!("AXLandmarkSearch")),
+            Role::SearchInput => Some(NSAccessibilitySearchFieldSubrole),
+            Role::SectionFooter => Some(ns_string!("AXSectionFooter")),
+            Role::SectionHeader => Some(ns_string!("AXSectionHeader")),
+            Role::Status => Some(ns_string!("AXApplicationStatus")),
+            Role::Strong => Some(ns_string!("AXStrongStyleGroup")),
+            Role::Switch => Some(NSAccessibilitySwitchSubrole),
+            Role::Tab => Some(NSAccessibilityTabButtonSubrole),
+            Role::TabPanel => Some(ns_string!("AXTabPanel")),
+            Role::Term => Some(ns_string!("AXTerm")),
+            Role::Time => Some(ns_string!("AXTimeGroup")),
+            Role::Timer => Some(ns_string!("AXApplicationTimer")),
+            Role::TreeItem => Some(NSAccessibilityOutlineRowSubrole),
+            Role::Tooltip => Some(ns_string!("AXUserInterfaceTooltip")),
+            _ => None,
         }
     }
 }
 
-pub(crate) fn can_be_focused(node: &Node) -> bool {
+pub(crate) fn can_be_focused(node: &NodeRef) -> bool {
     filter(node) == FilterResult::Include && node.role() != Role::Window
 }
 
@@ -298,7 +306,7 @@ pub(crate) enum Value {
     String(String),
 }
 
-pub(crate) struct NodeWrapper<'a>(pub(crate) &'a Node<'a>);
+pub(crate) struct NodeWrapper<'a>(pub(crate) &'a NodeRef<'a>);
 
 impl NodeWrapper<'_> {
     fn is_root(&self) -> bool {
@@ -311,7 +319,18 @@ impl NodeWrapper<'_> {
             // includes a title, VoiceOver behavior is broken.
             return None;
         }
+        if label_is_exposed_in_value(self.0.role()) {
+            return None;
+        }
         self.0.label()
+    }
+
+    pub(crate) fn label(&self) -> Option<String> {
+        if self.0.label_comes_from_value() {
+            self.0.value()
+        } else {
+            self.0.label()
+        }
     }
 
     pub(crate) fn description(&self) -> Option<String> {
@@ -330,6 +349,11 @@ impl NodeWrapper<'_> {
             // On Mac, tabs are exposed as radio buttons, and are treated as checkable.
             // Also, `Node::is_selected` is mapped to checked via `accessibilityValue`.
             return Some(Value::Bool(self.0.is_selected().unwrap_or(false)));
+        }
+        if label_is_exposed_in_value(self.0.role()) {
+            if let Some(label) = self.0.label() {
+                return Some(Value::String(label));
+            }
         }
         if let Some(value) = self.0.value() {
             return Some(Value::String(value));
@@ -366,7 +390,7 @@ fn downcast_ref<T: ClassType>(obj: &NSObject) -> Option<&T> {
 
 pub(crate) struct PlatformNodeIvars {
     context: Weak<Context>,
-    node_id: NodeId,
+    node_id: FullNodeId,
 }
 
 declare_class!(
@@ -387,7 +411,7 @@ declare_class!(
     unsafe impl PlatformNode {
         #[method_id(accessibilityParent)]
         fn parent(&self) -> Option<Id<AnyObject>> {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 if let Some(parent) = node.filtered_parent(&filter) {
                     Some(Id::into_super(Id::into_super(Id::into_super(context.get_or_create_platform_node(parent.id())))))
                 } else {
@@ -402,7 +426,7 @@ declare_class!(
 
         #[method_id(accessibilityWindow)]
         fn window(&self) -> Option<Id<AnyObject>> {
-            self.resolve_with_context(|_, context| {
+            self.resolve_with_context(|_, _, context| {
                 context
                     .view
                     .load()
@@ -413,7 +437,7 @@ declare_class!(
 
         #[method_id(accessibilityTopLevelUIElement)]
         fn top_level(&self) -> Option<Id<AnyObject>> {
-            self.resolve_with_context(|_, context| {
+            self.resolve_with_context(|_, _, context| {
                 context
                     .view
                     .load()
@@ -435,7 +459,7 @@ declare_class!(
 
         #[method_id(accessibilitySelectedChildren)]
         fn selected_children(&self) -> Option<Id<NSArray<PlatformNode>>> {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 let wrapper = NodeWrapper(node);
                 if !wrapper.is_container_with_selectable_children() {
                     return None;
@@ -452,7 +476,7 @@ declare_class!(
 
         #[method(accessibilityFrame)]
         fn frame(&self) -> NSRect {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 let view = match context.view.load() {
                     Some(view) => view,
                     None => {
@@ -482,10 +506,9 @@ declare_class!(
         }
 
         #[method_id(accessibilitySubrole)]
-        fn sub_role(&self) -> Id<NSAccessibilitySubrole> {
-            self.resolve(ns_sub_role)
-                .unwrap_or(unsafe { NSAccessibilityUnknownSubrole })
-                .copy()
+        fn sub_role(&self) -> Option<Id<NSAccessibilitySubrole>> {
+            self.resolve(|node| ns_sub_role(node).map(|sub_role| sub_role.copy()))
+                .flatten()
         }
 
         #[method_id(accessibilityRoleDescription)]
@@ -557,20 +580,26 @@ declare_class!(
         #[method(setAccessibilityValue:)]
         fn set_value(&self, value: &NSObject) {
             if let Some(string) = downcast_ref::<NSString>(value) {
-                self.resolve_with_context(|node, context| {
-                    context.do_action(ActionRequest {
-                        action: Action::SetValue,
-                        target: node.id(),
-                        data: Some(ActionData::Value(string.to_string().into())),
-                    });
+                self.resolve_with_context(|node, tree, context| {
+                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                        context.do_action(ActionRequest {
+                            action: Action::SetValue,
+                            target_tree,
+                            target_node,
+                            data: Some(ActionData::Value(string.to_string().into())),
+                        });
+                    }
                 });
             } else if let Some(number) = downcast_ref::<NSNumber>(value) {
-                self.resolve_with_context(|node, context| {
-                    context.do_action(ActionRequest {
-                        action: Action::SetValue,
-                        target: node.id(),
-                        data: Some(ActionData::NumericValue(number.doubleValue())),
-                    });
+                self.resolve_with_context(|node, tree, context| {
+                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                        context.do_action(ActionRequest {
+                            action: Action::SetValue,
+                            target_tree,
+                            target_node,
+                            data: Some(ActionData::NumericValue(number.doubleValue())),
+                        });
+                    }
                 });
             }
         }
@@ -587,6 +616,17 @@ declare_class!(
         fn max_value(&self) -> Option<Id<NSNumber>> {
             self.resolve(|node| {
                 node.max_numeric_value().map(NSNumber::new_f64)
+            })
+            .flatten()
+        }
+
+        #[method_id(accessibilityURL)]
+        fn url(&self) -> Option<Id<NSURL>> {
+            self.resolve(|node| {
+                node.supports_url().then(|| node.url()).flatten().and_then(|url| {
+                    let ns_string = NSString::from_str(url);
+                    unsafe { NSURL::URLWithString(&ns_string) }
+                })
             })
             .flatten()
         }
@@ -622,23 +662,29 @@ declare_class!(
 
         #[method(setAccessibilityFocused:)]
         fn set_focused(&self, focused: bool) {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, tree, context| {
                 if focused {
                     if node.is_focusable(&filter) {
-                        context.do_action(ActionRequest {
-                            action: Action::Focus,
-                            target: node.id(),
-                            data: None,
-                        });
+                        if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                            context.do_action(ActionRequest {
+                                action: Action::Focus,
+                                target_tree,
+                                target_node,
+                                data: None,
+                            });
+                        }
                     }
                 } else {
-                    let root = node.tree_state.root();
+                    let root = tree.state().root();
                     if root.is_focusable(&filter) {
-                        context.do_action(ActionRequest {
-                            action: Action::Focus,
-                            target: root.id(),
-                            data: None,
-                        });
+                        if let Some((target_node, target_tree)) = tree.state().locate_node(root.id()) {
+                            context.do_action(ActionRequest {
+                                action: Action::Focus,
+                                target_tree,
+                                target_node,
+                                data: None,
+                            });
+                        }
                     }
                 }
             });
@@ -646,14 +692,17 @@ declare_class!(
 
         #[method(accessibilityPerformPress)]
         fn press(&self) -> bool {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, tree, context| {
                 let clickable = node.is_clickable(&filter);
                 if clickable {
-                    context.do_action(ActionRequest {
-                        action: Action::Click,
-                        target: node.id(),
-                        data: None,
-                    });
+                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                        context.do_action(ActionRequest {
+                            action: Action::Click,
+                            target_tree,
+                            target_node,
+                            data: None,
+                        });
+                    }
                 }
                 clickable
             })
@@ -662,14 +711,17 @@ declare_class!(
 
         #[method(accessibilityPerformIncrement)]
         fn increment(&self) -> bool {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, tree, context| {
                 let supports_increment = node.supports_increment(&filter);
                 if supports_increment {
-                    context.do_action(ActionRequest {
-                        action: Action::Increment,
-                        target: node.id(),
-                        data: None,
-                    });
+                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                        context.do_action(ActionRequest {
+                            action: Action::Increment,
+                            target_tree,
+                            target_node,
+                            data: None,
+                        });
+                    }
                 }
                 supports_increment
             })
@@ -678,14 +730,17 @@ declare_class!(
 
         #[method(accessibilityPerformDecrement)]
         fn decrement(&self) -> bool {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, tree, context| {
                 let supports_decrement = node.supports_decrement(&filter);
                 if supports_decrement {
-                    context.do_action(ActionRequest {
-                        action: Action::Decrement,
-                        target: node.id(),
-                        data: None,
-                    });
+                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                        context.do_action(ActionRequest {
+                            action: Action::Decrement,
+                            target_tree,
+                            target_node,
+                            data: None,
+                        });
+                    }
                 }
                 supports_decrement
             })
@@ -764,7 +819,7 @@ declare_class!(
 
         #[method(accessibilityRangeForPosition:)]
         fn range_for_position(&self, point: NSPoint) -> NSRange {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 let view = match context.view.load() {
                     Some(view) => view,
                     None => {
@@ -796,9 +851,115 @@ declare_class!(
             .flatten()
         }
 
+        #[method_id(accessibilityAttributedStringForRange:)]
+        fn attributed_string_for_range(&self, range: NSRange) -> Option<Id<NSAttributedString>> {
+            self.resolve(|node| {
+                if node.supports_text_ranges() {
+                    if let Some(range) = from_ns_range(node, range) {
+                        let mut result = NSMutableAttributedString::new();
+                        unsafe { result.beginEditing() };
+                        range.traverse_text::<_, ()>(|node, text| {
+                            let ns_text = NSString::from_str(text);
+                            let mut attrs = NSMutableDictionary::new();
+                            if let Some(color) = node.background_color() {
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityBackgroundColorTextAttribute },
+                                    to_color_attribute(color)
+                                );
+                            }
+                            if let Some(color) = node.foreground_color() {
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityForegroundColorTextAttribute },
+                                    to_color_attribute(color)
+                                );
+                            }
+                            let mut font_attrs = NSMutableDictionary::<NSAccessibilityFontAttributeKey, AnyObject>::new();
+                            if let Some(family) = node.font_family() {
+                                font_attrs.insert_id(
+                                    unsafe { NSAccessibilityFontFamilyKey },
+                                    Id::into_super(Id::into_super(NSString::from_str(family)))
+                                );
+                            }
+                            if let Some(size) = node.font_size() {
+                                font_attrs.insert_id(
+                                    unsafe { NSAccessibilityFontSizeKey },
+                                    Id::into_super(Id::into_super(Id::into_super(NSNumber::new_f32(size))))
+                                );
+                            }
+                            if let Some(weight) = node.font_weight() {
+                                if weight >= 700.0 {
+                                    font_attrs.insert_id(
+                                        ns_string!("AXFontBold"),
+                                        Id::into_super(Id::into_super(Id::into_super(NSNumber::new_bool(true))))
+                                    );
+                                }
+                            }
+                            if node.is_italic() {
+                                font_attrs.insert_id(
+                                    ns_string!("AXFontItalic"),
+                                    Id::into_super(Id::into_super(Id::into_super(NSNumber::new_bool(true))))
+                                );
+                            }
+                            if !font_attrs.is_empty() {
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityFontTextAttribute },
+                                    Id::into_super(Id::into_super(Id::into_super(font_attrs)))
+                                );
+                            }
+                            if let Some(deco) = node.underline() {
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityUnderlineTextAttribute },
+                                    Id::into_super(Id::into_super(Id::into_super(NSNumber::new_bool(true))))
+                                );
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityUnderlineColorTextAttribute },
+                                    to_color_attribute(deco.color)
+                                );
+                            }
+                            if let Some(deco) = node.strikethrough() {
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityStrikethroughTextAttribute },
+                                    Id::into_super(Id::into_super(Id::into_super(NSNumber::new_bool(true))))
+                                );
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityStrikethroughColorTextAttribute },
+                                    to_color_attribute(deco.color)
+                                );
+                            }
+                            if let Some(language) = node.language() {
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityLanguageTextAttribute },
+                                    Id::into_super(Id::into_super(NSString::from_str(language)))
+                                );
+                            }
+                            if let Some(align) = node.text_align() {
+                                let ns_align = match align {
+                                    TextAlign::Left => NSTextAlignment::Left,
+                                    TextAlign::Center => NSTextAlignment::Center,
+                                    TextAlign::Right => NSTextAlignment::Right,
+                                    TextAlign::Justify => NSTextAlignment::Justified,
+                                };
+                                attrs.insert_id(
+                                    unsafe { NSAccessibilityTextAlignmentAttribute },
+                                    Id::into_super(Id::into_super(Id::into_super(NSNumber::new_isize(ns_align.0))))
+                                );
+                            }
+                            let part = unsafe { NSAttributedString::new_with_attributes(&ns_text, &attrs) };
+                            unsafe { result.appendAttributedString(&part) };
+                            None
+                        });
+                        unsafe { result.endEditing() };
+                        return Some(Id::into_super(result));
+                    }
+                }
+                None
+            })
+            .flatten()
+        }
+
         #[method(accessibilityFrameForRange:)]
         fn frame_for_range(&self, range: NSRange) -> NSRect {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 let view = match context.view.load() {
                     Some(view) => view,
                     None => {
@@ -847,16 +1008,39 @@ declare_class!(
             .unwrap_or_else(|| NSRange::new(0, 0))
         }
 
+        #[method(accessibilityStyleRangeForIndex:)]
+        fn style_range_for_index(&self, index: NSInteger) -> NSRange {
+            self.resolve(|node| {
+                if node.supports_text_ranges() && index >= 0 {
+                    if let Some(pos) = node.text_position_from_global_utf16_index(index as _) {
+                        let start = if pos.is_format_start() {
+                            pos
+                        } else {
+                            pos.backward_to_format_start()
+                        };
+                        let mut range = start.to_degenerate_range();
+                        range.set_end(pos.forward_to_format_end());
+                        return to_ns_range(&range);
+                    }
+                }
+                NSRange::new(0, 0)
+            })
+            .unwrap_or_else(|| NSRange::new(0, 0))
+        }
+
         #[method(setAccessibilitySelectedTextRange:)]
         fn set_selected_text_range(&self, range: NSRange) {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, tree, context| {
                 if node.supports_text_ranges() {
                     if let Some(range) = from_ns_range(node, range) {
-                        context.do_action(ActionRequest {
-                            action: Action::SetTextSelection,
-                            target: node.id(),
-                            data: Some(ActionData::SetTextSelection(range.to_text_selection())),
-                        });
+                        if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                            context.do_action(ActionRequest {
+                                action: Action::SetTextSelection,
+                                target_tree,
+                                target_node,
+                                data: Some(ActionData::SetTextSelection(range.to_text_selection())),
+                            });
+                        }
                     }
                 }
             });
@@ -881,7 +1065,7 @@ declare_class!(
 
         #[method(setAccessibilitySelected:)]
         fn set_selected(&self, selected: bool) {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, tree, context| {
                 let wrapper = NodeWrapper(node);
                 if !node.is_clickable(&filter)
                     || !wrapper.is_item_like()
@@ -892,12 +1076,31 @@ declare_class!(
                 if node.is_selected() == Some(selected) {
                     return;
                 }
-                context.do_action(ActionRequest {
-                    action: Action::Click,
-                    target: node.id(),
-                    data: None,
-                });
+                if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                    context.do_action(ActionRequest {
+                        action: Action::Click,
+                        target_tree,
+                        target_node,
+                        data: None,
+                    });
+                }
             });
+        }
+
+        #[method_id(accessibilityAttributeValue:)]
+        fn accessibility_attribute_value(&self, attr: &NSString) -> Option<Id<NSString>> {
+            self.resolve(|node| {
+                if attr == ns_string!("AXBrailleLabel") && node.has_braille_label() {
+                    return Some(NSString::from_str(node.braille_label().unwrap()))
+                } else if attr == ns_string!("AXBrailleRoleDescription") && node.has_braille_role_description() {
+                    return Some(NSString::from_str(node.braille_role_description().unwrap()))
+                } else if attr == ns_string!("AXDOMIdentifier") && node.has_html_id() {
+                    return Some(NSString::from_str(node.html_id().unwrap()))
+                }
+
+                None
+            })
+            .flatten()
         }
 
         // AccessKit and AppKit both use zero-based indices. A cell occupies
@@ -924,7 +1127,7 @@ declare_class!(
 
         #[method_id(accessibilityRows)]
         fn rows(&self) -> Option<Id<NSArray<PlatformNode>>> {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 let wrapper = NodeWrapper(node);
                 if !wrapper.is_container_with_selectable_children() {
                     return None;
@@ -940,7 +1143,7 @@ declare_class!(
 
         #[method_id(accessibilitySelectedRows)]
         fn selected_rows(&self) -> Option<Id<NSArray<PlatformNode>>> {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 let wrapper = NodeWrapper(node);
                 if !wrapper.is_container_with_selectable_children() {
                     return None;
@@ -957,17 +1160,20 @@ declare_class!(
 
         #[method(accessibilityPerformPick)]
         fn pick(&self) -> bool {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, tree, context| {
                 let wrapper = NodeWrapper(node);
                 let selectable = node.is_clickable(&filter)
                     && wrapper.is_item_like()
                     && node.is_selectable();
                 if selectable {
-                    context.do_action(ActionRequest {
-                        action: Action::Click,
-                        target: node.id(),
-                        data: None,
-                    });
+                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                        context.do_action(ActionRequest {
+                            action: Action::Click,
+                            target_tree,
+                            target_node,
+                            data: None,
+                        });
+                    }
                 }
                 selectable
             })
@@ -976,7 +1182,7 @@ declare_class!(
 
         #[method_id(accessibilityLinkedUIElements)]
         fn linked_ui_elements(&self) -> Option<Id<NSArray<PlatformNode>>> {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 let platform_nodes: Vec<Id<PlatformNode>> = node
                     .controls()
                     .filter(|controlled| filter(controlled) == FilterResult::Include)
@@ -993,7 +1199,7 @@ declare_class!(
 
         #[method_id(accessibilityTabs)]
         fn tabs(&self) -> Option<Id<NSArray<PlatformNode>>> {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, _, context| {
                 if node.role() != Role::TabList {
                     return None;
                 }
@@ -1005,6 +1211,12 @@ declare_class!(
                 Some(NSArray::from_vec(platform_nodes))
             })
             .flatten()
+        }
+
+        #[method(isAccessibilityModal)]
+        fn is_modal(&self) -> bool {
+            self.resolve(|node| node.is_modal())
+                .unwrap_or(false)
         }
 
         // We discovered through experimentation that when mixing the newer
@@ -1027,13 +1239,16 @@ declare_class!(
 
         #[method(accessibilityPerformAction:)]
         fn perform_action(&self, action: &NSString) {
-            self.resolve_with_context(|node, context| {
+            self.resolve_with_context(|node, tree, context| {
                 if action == ns_string!(SCROLL_TO_VISIBLE_ACTION) {
-                    context.do_action(ActionRequest {
-                        action: Action::ScrollIntoView,
-                        target: node.id(),
-                        data: None,
-                    });
+                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                        context.do_action(ActionRequest {
+                            action: Action::ScrollIntoView,
+                            target_tree,
+                            target_node,
+                            data: None,
+                        });
+                    }
                 }
             });
         }
@@ -1060,9 +1275,11 @@ declare_class!(
                     || selector == sel!(accessibilityRangeForLine:)
                     || selector == sel!(accessibilityRangeForPosition:)
                     || selector == sel!(accessibilityStringForRange:)
+                    || selector == sel!(accessibilityAttributedStringForRange:)
                     || selector == sel!(accessibilityFrameForRange:)
                     || selector == sel!(accessibilityLineForIndex:)
                     || selector == sel!(accessibilityRangeForIndex:)
+                    || selector == sel!(accessibilityStyleRangeForIndex:)
                     || selector == sel!(setAccessibilitySelectedTextRange:)
                 {
                     return node.supports_text_ranges();
@@ -1077,7 +1294,7 @@ declare_class!(
                 if selector == sel!(accessibilityColumnIndexRange)
                     || selector == sel!(accessibilityRowIndexRange)
                 {
-                    if !matches!(node.role(), Role::Cell | Role::ColumnHeader | Role::RowHeader) {
+                    if !matches!(node.role(), Role::Cell | Role::GridCell | Role::ColumnHeader | Role::RowHeader) {
                         return false;
                     }
                     return if selector == sel!(accessibilityColumnIndexRange) {
@@ -1102,6 +1319,17 @@ declare_class!(
                 }
                 if selector == sel!(accessibilityTabs) {
                     return node.role() == Role::TabList;
+                }
+                if selector == sel!(isAccessibilityModal) {
+                    return node.is_dialog();
+                }
+                if selector == sel!(accessibilityAttributeValue:) {
+                    return node.has_braille_label()
+                        || node.has_braille_role_description()
+                        || node.has_html_id()
+                }
+                if selector == sel!(accessibilityURL) {
+                    return node.supports_url();
                 }
                 selector == sel!(accessibilityParent)
                     || selector == sel!(accessibilityChildren)
@@ -1137,7 +1365,7 @@ declare_class!(
 );
 
 impl PlatformNode {
-    pub(crate) fn new(context: Weak<Context>, node_id: NodeId) -> Id<Self> {
+    pub(crate) fn new(context: Weak<Context>, node_id: FullNodeId) -> Id<Self> {
         let this = Self::alloc().set_ivars(PlatformNodeIvars { context, node_id });
 
         unsafe { msg_send_id![super(this), init] }
@@ -1145,24 +1373,24 @@ impl PlatformNode {
 
     fn resolve_with_context<F, T>(&self, f: F) -> Option<T>
     where
-        F: FnOnce(&Node, &Rc<Context>) -> T,
+        F: FnOnce(&NodeRef, &Tree, &Rc<Context>) -> T,
     {
         let context = self.ivars().context.upgrade()?;
         let tree = context.tree.borrow();
         let state = tree.state();
         let node = state.node_by_id(self.ivars().node_id)?;
-        Some(f(&node, &context))
+        Some(f(&node, &tree, &context))
     }
 
     fn resolve<F, T>(&self, f: F) -> Option<T>
     where
-        F: FnOnce(&Node) -> T,
+        F: FnOnce(&NodeRef) -> T,
     {
-        self.resolve_with_context(|node, _| f(node))
+        self.resolve_with_context(|node, _, _| f(node))
     }
 
     fn children_internal(&self) -> Option<Id<NSArray<PlatformNode>>> {
-        self.resolve_with_context(|node, context| {
+        self.resolve_with_context(|node, _, context| {
             let platform_nodes = node
                 .filtered_children(filter)
                 .map(|child| context.get_or_create_platform_node(child.id()))

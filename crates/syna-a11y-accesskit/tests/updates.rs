@@ -1,5 +1,5 @@
 use {
-    accesskit_consumer::{Node, Tree, TreeChangeHandler},
+    accesskit_consumer::{NodeRef, Tree, TreeChangeHandler},
     core::time::Duration,
     std::sync::Arc,
     syna::{
@@ -13,13 +13,13 @@ use {
 struct Changes;
 
 impl TreeChangeHandler for Changes {
-    fn node_added(&mut self, _: &Node) {}
+    fn node_added(&mut self, _: &NodeRef) {}
 
-    fn node_updated(&mut self, _: &Node, _: &Node) {}
+    fn node_updated(&mut self, _: &NodeRef, _: &NodeRef) {}
 
-    fn focus_moved(&mut self, _: Option<&Node>, _: Option<&Node>) {}
+    fn focus_moved(&mut self, _: Option<&NodeRef>, _: Option<&NodeRef>) {}
 
-    fn node_removed(&mut self, _: &Node) {}
+    fn node_removed(&mut self, _: &NodeRef) {}
 }
 
 #[test]
@@ -104,7 +104,13 @@ fn check_document(repetitions: usize) {
             node.role() == accesskit::Role::TextRun && node.bounds().is_none()
         }));
         for (id, node) in snapshot.nodes {
-            assert_eq!(state.node_by_id(id).unwrap().data(), &node);
+            assert_eq!(
+                state
+                    .node_by_tree_local_id(id, accesskit::TreeId::ROOT)
+                    .unwrap()
+                    .data(),
+                &node
+            );
         }
         let mut fresh = syna_a11y::Window::default();
         ui.accessibility(&mut fresh, "Test", [view.accessibility(&ui)]);
@@ -141,9 +147,15 @@ fn check_document(repetitions: usize) {
         check_nodes(&bridge.window, &fresh, syna_a11y::ROOT, syna_a11y::ROOT);
         bridge.reset();
         let full = bridge.update(scale);
-        assert_eq!(state.focus_id(), Some(full.focus));
+        assert_eq!(state.focus().map(|node| node.locate().0), Some(full.focus));
         for (id, node) in full.nodes {
-            assert_eq!(state.node_by_id(id).unwrap().data(), &node);
+            assert_eq!(
+                state
+                    .node_by_tree_local_id(id, accesskit::TreeId::ROOT)
+                    .unwrap()
+                    .data(),
+                &node
+            );
         }
     }
     let changes = bridge.geometry([(button.0, Rect::default())]);
@@ -189,9 +201,15 @@ fn recycled_virtual_rows_keep_totals_and_retire_old_requests() {
         }
         let state = consumer.as_ref().unwrap().state();
         let full = bridge.snapshot();
-        assert_eq!(state.focus_id(), Some(full.focus));
+        assert_eq!(state.focus().map(|node| node.locate().0), Some(full.focus));
         for (id, node) in full.nodes {
-            assert_eq!(state.node_by_id(id).unwrap().data(), &node);
+            assert_eq!(
+                state
+                    .node_by_tree_local_id(id, accesskit::TreeId::ROOT)
+                    .unwrap()
+                    .data(),
+                &node
+            );
         }
         let current = state.focus().unwrap();
         assert_eq!(current.data().size_of_set(), Some(100_000));
@@ -210,7 +228,7 @@ fn recycled_virtual_rows_keep_totals_and_retire_old_requests() {
                     .is_none()
             );
         } else {
-            old = Some(current.id());
+            old = Some(current.locate().0);
         }
     }
 }
@@ -259,7 +277,7 @@ fn transport_splits_oversized_clusters_but_rejects_partial_selection() {
     let request = |focus| {
         bridge.request(
             &world,
-            field.id(),
+            field.locate().0,
             Action::SetTextSelection,
             Some(ActionData::SetTextSelection(TextSelection {
                 anchor: selection.anchor,
@@ -311,7 +329,7 @@ fn lazy_editor_streams_lines_and_rejects_retired_selection_targets() {
     assert_eq!(bridge.window.nodes.len(), 2);
     let mut tree = Tree::new(initial, true);
     let field = tree.state().focus().unwrap();
-    let target = field.id();
+    let target = field.locate().0;
     let remote = field.data().children()[2];
     let request = |bridge: &Bridge| {
         let anchor = TextPosition {

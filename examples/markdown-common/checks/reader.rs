@@ -858,7 +858,7 @@ mod editing_tests {
             document.document_range().text().matches("Target").count(),
             1
         );
-        reader.request(table.id(), Action::Focus, None);
+        reader.request(table.locate().0, Action::Focus, None);
         reader.frame();
         let step = |reader: &mut Reader, direction, expected| {
             assert!(reader.view.navigate_reading(&reader.ui, direction));
@@ -874,8 +874,8 @@ mod editing_tests {
             .set_screen_reader_override(Some(ScreenReader::Active));
         use Movement::{Down, Left, Right, Up};
         step(&mut reader, Right, "Target");
-        reader.request(first.id(), Action::Focus, None);
-        assert_eq!(reader.tree(1.).focus, label.id());
+        reader.request(first.locate().0, Action::Focus, None);
+        assert_eq!(reader.tree(1.).focus, label.locate().0);
         for (direction, expected) in [
             (Right, "Direction"),
             (Down, "Overhead"),
@@ -892,7 +892,7 @@ mod editing_tests {
             step(&mut reader, direction, expected);
         }
         assert!(!reader.view.navigate_reading(&reader.ui, Right));
-        reader.request(label.id(), Action::Focus, None);
+        reader.request(label.locate().0, Action::Focus, None);
         step(&mut reader, Left, "Before");
     }
 
@@ -916,7 +916,7 @@ mod editing_tests {
         );
         reader.view.replace(&mut reader.ui, "Changed".into());
         reader.frame();
-        reader.request(last.id(), Action::Focus, None);
+        reader.request(last.locate().0, Action::Focus, None);
         let current = reader.tree(1.);
         assert!(
             current
@@ -1416,15 +1416,15 @@ mod editing_tests {
         assert_eq!(children[2].value().as_deref(), Some("Body"));
         for node in [title, children[1], children[2]] {
             assert!(node.supports_action(Action::Focus, &common_filter));
-            reader.request(node.id(), Action::Focus, None);
+            reader.request(node.locate().0, Action::Focus, None);
             let focused = accesskit_consumer::Tree::new(reader.tree(2.), true);
             assert_eq!(focused.state().focus_id(), Some(node.id()));
         }
-        reader.request(document.id(), Action::Focus, None);
+        reader.request(document.locate().0, Action::Focus, None);
         let last = children.last().unwrap();
         assert_eq!(last.value().as_deref(), Some("Last"));
         assert!(last.bounding_box().is_none());
-        reader.request(last.id(), Action::ScrollIntoView, None);
+        reader.request(last.locate().0, Action::ScrollIntoView, None);
         reader.frame();
         let scrolled = accesskit_consumer::Tree::new(reader.tree(2.), true);
         assert!(
@@ -1468,8 +1468,8 @@ mod editing_tests {
             assert_eq!(focus.role(), Role::Label);
             assert_eq!(focus.value().as_ref(), Some(text));
             assert!(focus.bounding_box().is_some());
-            reader.request(focus.id(), Action::ScrollIntoView, None);
-            assert_eq!(reader.tree(1.).focus, focus.id());
+            reader.request(focus.locate().0, Action::ScrollIntoView, None);
+            assert_eq!(reader.tree(1.).focus, focus.locate().0);
         }
     }
 
@@ -1613,7 +1613,7 @@ mod editing_tests {
             focus: position(start + "👩‍💻".encode_utf16().count()),
         };
         reader.request(
-            editor.id(),
+            editor.locate().0,
             Action::SetTextSelection,
             Some(ActionData::SetTextSelection(selection)),
         );
@@ -1630,7 +1630,7 @@ mod editing_tests {
             "👩‍💻"
         );
         reader.request(
-            editor.id(),
+            editor.locate().0,
             Action::ReplaceSelectedText,
             Some(ActionData::Value("✅".into())),
         );
