@@ -48,6 +48,7 @@ pub enum Event<'a> {
     Key(&'a str),
     Text(&'a str),
     Scroll(f64),
+    Magnify { position: [f32; 2], factor: f64 },
     Semantic(Request),
 }
 
@@ -70,6 +71,10 @@ pub enum Step {
     Key(String),
     Text(String),
     Scroll(f64),
+    Magnify {
+        position: [f32; 2],
+        factor: f64,
+    },
     Action(Target, Action),
     ExpectText(String),
     ExpectFocus(Target),
@@ -189,6 +194,18 @@ impl<A: HeadlessApp> Runner<A> {
                     return Err("invalid pointer position".into());
                 }
                 Event::Tap(*position)
+            }
+            Step::Magnify { position, factor } => {
+                if !factor.is_finite()
+                    || *factor <= 0.
+                    || !position.iter().all(|value| value.is_finite())
+                {
+                    return Err("invalid magnification".into());
+                }
+                Event::Magnify {
+                    position: *position,
+                    factor: *factor,
+                }
             }
             Step::Scroll(amount) => {
                 if !amount.is_finite() {

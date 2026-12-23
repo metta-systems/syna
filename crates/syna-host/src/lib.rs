@@ -134,6 +134,11 @@ pub enum Event {
         modifiers: Modifiers,
     },
     Scroll(Scroll),
+    /// Relative scale around a position in logical surface coordinates.
+    Magnify {
+        position: [f32; 2],
+        factor: f64,
+    },
     Preedit(String, Option<(usize, usize)>),
     Commit(String),
     CancelIme,

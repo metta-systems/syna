@@ -42,14 +42,32 @@ impl Input {
                 Ime::Disabled => Event::CancelIme,
                 Ime::Enabled => return None,
             },
-            WindowEvent::MouseWheel { delta, .. } => Event::Scroll(match delta {
-                MouseScrollDelta::LineDelta(horizontal, vertical) => {
-                    Scroll::Lines([horizontal, vertical])
+            WindowEvent::PinchGesture { delta, .. } if delta.is_finite() => Event::Magnify {
+                position: self.cursor,
+                factor: delta.clamp(-2., 2.).exp(),
+            },
+            WindowEvent::MouseWheel { delta, .. } => {
+                let scroll = match delta {
+                    MouseScrollDelta::LineDelta(horizontal, vertical) => {
+                        Scroll::Lines([horizontal, vertical])
+                    }
+                    MouseScrollDelta::PixelDelta(position) => {
+                        Scroll::Pixels(position.to_logical::<f32>(scale).into())
+                    }
+                };
+                if self.modifiers.control || self.modifiers.meta {
+                    let amount = match scroll {
+                        Scroll::Lines([_, vertical]) => vertical / 8.,
+                        Scroll::Pixels([_, vertical]) => vertical / 320.,
+                    };
+                    Event::Magnify {
+                        position: self.cursor,
+                        factor: f64::from(amount.clamp(-2., 2.)).exp(),
+                    }
+                } else {
+                    Event::Scroll(scroll)
                 }
-                MouseScrollDelta::PixelDelta(position) => {
-                    Scroll::Pixels(position.to_logical::<f32>(scale).into())
-                }
-            }),
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = position.to_logical::<f32>(scale).into();
                 pointer(self.cursor, PointerChange::Move)
@@ -75,4 +93,42 @@ impl Input {
             _ => return None,
         })
     }
+}
+
+#[test]
+fn pinch_and_modified_wheel_use_logical_cursor() {
+    use winit::{
+        dpi::PhysicalPosition,
+        event::{DeviceId, TouchPhase},
+    };
+    let mut input = Input::default();
+    let device_id = DeviceId::dummy();
+    input.translate(
+        WindowEvent::CursorMoved {
+            device_id,
+            position: PhysicalPosition::new(120., 80.),
+        },
+        2.,
+    );
+    let pinch = WindowEvent::PinchGesture {
+        device_id,
+        delta: -0.2,
+        phase: TouchPhase::Moved,
+    };
+    assert!(
+        matches!(input.translate(pinch,2.),Some(Event::Magnify{position:[60.,40.],factor}) if factor>0. && factor<1.)
+    );
+    let wheel = WindowEvent::MouseWheel {
+        device_id,
+        delta: MouseScrollDelta::LineDelta(0., 1.),
+        phase: TouchPhase::Moved,
+    };
+    assert!(matches!(
+        input.translate(wheel.clone(), 2.),
+        Some(Event::Scroll(_))
+    ));
+    input.modifiers.control = true;
+    assert!(
+        matches!(input.translate(wheel,2.),Some(Event::Magnify{position:[60.,40.],factor}) if factor>1.)
+    );
 }

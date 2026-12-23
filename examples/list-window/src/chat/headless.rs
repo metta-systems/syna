@@ -25,6 +25,7 @@ impl HeadlessApp for Chat {
     fn input(&mut self, event: Event<'_>, at: Duration) -> Result<(), String> {
         match event {
             Event::Semantic(request) => self.dispatch_access(request),
+            Event::Magnify { .. } => return Err("chat does not support magnification".into()),
             Event::Scroll(amount) => self.action(ListAction::Scroll(amount)),
             Event::Tap(position) => {
                 if self.menu.is_some() {

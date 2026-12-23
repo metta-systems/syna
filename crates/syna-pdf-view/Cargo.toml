@@ -7,9 +7,15 @@ publish.workspace = true
 [dependencies]
 syna-assets.workspace = true
 syna-core.workspace = true
+syna-host.workspace = true
+syna-input.workspace = true
+syna-layout-absolute.workspace = true
 syna-layout-viewport.workspace = true
 syna-messaging.workspace = true
 syna-pdf.workspace = true
+syna-widgets.workspace = true
 
 [dev-dependencies]
 lopdf.workspace = true
+syna-extract.workspace = true
+syna-host-headless.workspace = true

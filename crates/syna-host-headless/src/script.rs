@@ -92,6 +92,10 @@ fn parse_node(node: &KdlNode) -> Result<Step, String> {
                 .ok_or("expected nonnegative integer milliseconds")?,
         )),
         ("tap", [x, y]) => Step::Tap([number(x)? as f32, number(y)? as f32]),
+        ("magnify", [x, y, factor]) => Step::Magnify {
+            position: [number(x)? as f32, number(y)? as f32],
+            factor: number(factor)?,
+        },
         ("scroll", [amount]) => Step::Scroll(number(amount)?),
         ("key", [key]) => Step::Key(string(key)?),
         ("text", [text]) => Step::Text(string(text)?),

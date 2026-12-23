@@ -34,6 +34,6 @@ fn check<A: HeadlessApp>(create: impl FnMut() -> A) -> Result<(), String> {
 
 - Start with `viewport 640 360 scale=1.5`. Dimensions and taps use logical units. Scale defaults to 1. Each physical side is limited to 16,384 pixels and the image to 16,777,216 pixels.
 - Use `advance 100` for 100 simulated milliseconds. `expect-idle` checks one frame at the current time. Looping animations fail this check immediately.
-- Send `tap 210 225`, `scroll 500`, `key Enter` or `text "Hello"`. Adapters decide which inputs they support.
+- Send `tap 210 225`, `scroll 500`, `magnify 210 225 1.25` (logical x, y and positive relative zoom factor), `key Enter` or `text "Hello"`. Adapters decide which inputs they support.
 - Use `focus`, `click`, `context-menu` and `expect-focus` with an exact label or value, or a one-based list position. The target must be unique and mounted. `expect-text "Count: 1"` matches any exact semantic label or value.
 - Use `screenshot "frame.png"`, `dump-world "world.json"` and `dump-accessibility "tree.json"` with plain filenames. Repeated names overwrite earlier files. Treat artifacts as sensitive because pixels and semantic values can contain user text.

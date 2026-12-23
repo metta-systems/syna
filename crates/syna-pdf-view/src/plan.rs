@@ -54,6 +54,12 @@ impl Pages {
         })
     }
 
+    pub fn page_at(&self, y: f64) -> usize {
+        self.heights
+            .index_at(y + GAP / 2.)
+            .min(self.sizes.len() - 1)
+    }
+
     pub fn top(&self, page: usize) -> f64 {
         self.heights.prefix(page)
     }

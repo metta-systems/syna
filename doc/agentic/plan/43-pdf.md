@@ -114,3 +114,41 @@ The budget covers cache entries. Interpreter scratch, page metadata, one
 in-flight result and references held by the renderer are separate. A
 worker thread per viewport is the initial host implementation. Native
 input, ECS presentation and frame-rate measurements remain later checks.
+
+## 43.3 — Interactive view
+
+Mount [PdfView](../../../crates/syna-pdf-view/src/view.rs) under a container
+with a bitmap budget and a thread-safe wake hook. Allocate its `root()`
+through the parent layout. Call `open` with document bytes and `resize`
+with the allocated logical surface rectangle and device scale. On each
+worker wake, call `poll` on the owner and redraw if it returns true.
+Call `unmount` to remove the subtree and retire the worker.
+
+Route focused keys, wheel events and pointer gestures to `input`. Continue
+routing a captured drag until release or cancellation. Use `action` for
+toolbar commands. Page indices start at zero.
+
+- Fit width starts at the top and uses the widest page. Fit page uses
+  the selected page. Scrolling keeps the zoom stable. Explicit navigation
+  in fit-page mode refits the target.
+- Pan with the wheel, arrow keys or a primary or middle button drag.
+  Page Up and Page Down select adjacent pages. Home and End select the
+  first and last pages.
+- Pinch or use Control/Command with the wheel to zoom around the pointer.
+  Control/Command with plus or minus zooms around the center. Zero with
+  the same modifier restores fit width.
+- [PanZoom](../../../crates/syna-layout-viewport/src/pan_zoom.rs) preserves
+  the center document point across resizes within the scroll limits.
+  An axis smaller than the viewport stays centered. A collapsed surface
+  releases layer entities and suspends raster requests.
+
+### Verification
+
+Run `cargo test -p syna-layout-viewport -p syna-host-winit -p syna-pdf-view`.
+The [headless fixture](../../../crates/syna-pdf-view/tests/view.rs) waits
+for worker replies before capturing pixels. Production UI code must keep
+dispatching asynchronously. Replay `magnify 200 130 2` to double the scale
+at logical surface position (200, 130). Check mixed page navigation, drag
+cancellation, offset clipping, display scale changes and resize anchoring.
+Native gesture translation uses synthetic winit events. Physical trackpad
+feel remains a check for the standalone viewer.

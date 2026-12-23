@@ -1,6 +1,8 @@
 //! Axis-independent geometry. Only visible items need an ECS owner.
 mod carousel;
 mod heights;
+mod pan_zoom;
+pub use pan_zoom::PanZoom;
 
 use core::ops::Range;
 pub use {carousel::Carousel, heights::Heights};

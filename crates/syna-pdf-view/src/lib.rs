@@ -3,7 +3,9 @@
 #![forbid(unsafe_code)]
 
 mod plan;
+mod view;
 mod worker;
+pub use view::{PdfAction, PdfView, Zoom};
 
 use {
     plan::{Key, Pages, Placement},

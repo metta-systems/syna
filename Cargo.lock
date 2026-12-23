@@ -4469,9 +4469,15 @@ dependencies = [
  "lopdf",
  "syna-assets",
  "syna-core",
+ "syna-extract",
+ "syna-host",
+ "syna-host-headless",
+ "syna-input",
+ "syna-layout-absolute",
  "syna-layout-viewport",
  "syna-messaging",
  "syna-pdf",
+ "syna-widgets",
 ]
 
 [[package]]

@@ -116,6 +116,9 @@ impl<A: Application> HeadlessApp for Hosted<A> {
                 }
             }
             Event::Text(text) => self.deliver(Input::Commit(text.into()), at),
+            Event::Magnify { position, factor } => {
+                self.deliver(Input::Magnify { position, factor }, at)
+            }
             Event::Scroll(amount) => {
                 self.deliver(Input::Scroll(Scroll::Pixels([0., -amount as f32])), at)
             }
