@@ -197,3 +197,50 @@ fn adjacent_regions_reconstruct_text_and_graphics() {
     }
     assert!(stitched == whole.rgba);
 }
+
+#[test]
+fn glyphs_match_displayed_coordinates() {
+    let index = fixture().page_index(0).unwrap();
+    assert_eq!(index.text, "Syna", "{index:?}");
+    assert_eq!(index.glyphs.len(), 4);
+    let [left, top, right, bottom] = index.glyphs[0].bounds;
+    assert!(
+        (left - 40.).abs() < 0.01
+            && top < 40.
+            && bottom > 40.
+            && (5.0..14.).contains(&(right - left)),
+        "{index:?}"
+    );
+}
+
+#[test]
+fn rotated_glyph_highlight_survives_export_in_display_coordinates() {
+    use syna_pdf::{Annotation, Mark};
+    let rotated = Document::open(fixture().rotate_clockwise(0).unwrap()).unwrap();
+    let index = rotated.page_index(0).unwrap();
+    assert_eq!(index.text, "Syna");
+    let bounds = index.glyphs[0].bounds;
+    assert!((bounds[1] - 40.).abs() < 0.01 && bounds[0] < 60. && bounds[2] > 60.);
+    let mark = Annotation {
+        page: 0,
+        bounds,
+        kind: Mark::Highlight,
+        comment: "✓".into(),
+    };
+    let copy = Document::open(rotated.export(&[mark]).unwrap()).unwrap();
+    assert_eq!(copy.comments(0).unwrap(), ["✓"]);
+    let before = rotated.render(0, 2., 300000).unwrap();
+    let after = copy.render(0, 2., 300000).unwrap();
+    let mut changed = 0;
+    for y in 0..usize::from(before.height) {
+        for x in 0..usize::from(before.width) {
+            if pixel(&before, x, y) != pixel(&after, x, y) {
+                changed += 1;
+                let [left, top, right, bottom] = bounds.map(|value| value * 2.);
+                assert!((left - 1. ..=right + 1.).contains(&(x as f32)));
+                assert!((top - 1. ..=bottom + 1.).contains(&(y as f32)));
+            }
+        }
+    }
+    assert!(changed > 50);
+}

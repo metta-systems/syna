@@ -1,7 +1,13 @@
+mod accessibility;
+mod edits;
 mod input;
+mod overlay;
+mod text;
+pub use text::{TextPoint, TextRange};
 
 use {
     super::{PdfViewport, Viewport, plan::Pages},
+    crate::worker::Reply,
     std::sync::Arc,
     syna_core::{Attached, Entity, PaintStyle, Rect},
     syna_input::{Button, Interactive},
@@ -127,6 +133,10 @@ impl Position {
 pub struct PdfView {
     root: Container,
     layers: Vec<Entity>,
+    overlays: Vec<Entity>,
+    text: text::Text,
+    history: edits::History,
+    gesture: input::Gesture,
     renderer: PdfViewport,
     bounds: Rect,
     density: f64,
@@ -148,6 +158,10 @@ impl PdfView {
             root,
             renderer,
             layers: Vec::new(),
+            overlays: Vec::new(),
+            text: Default::default(),
+            history: Default::default(),
+            gesture: Default::default(),
             bounds: Rect::default(),
             density: 1.,
             position: None,
@@ -165,6 +179,9 @@ impl PdfView {
 
     pub fn open(&mut self, ui: &mut Ui, bytes: Vec<u8>) -> Result<(), String> {
         self.position = None;
+        self.text = Default::default();
+        self.history = Default::default();
+        self.gesture = Default::default();
         self.drag = None;
         self.renderer.open(bytes)?;
         self.renderer.update(Viewport {
@@ -173,7 +190,7 @@ impl PdfView {
             scale: 1.,
         })?;
         self.sync(ui);
-        Ok(())
+        self.index_next()
     }
 
     pub fn page_count(&self) -> usize {
@@ -197,15 +214,79 @@ impl PdfView {
     }
 
     pub fn poll(&mut self, ui: &mut Ui) -> Result<bool, String> {
-        if !self.renderer.poll()? {
-            return Ok(false);
+        let changed = self.renderer.poll()?;
+        if let Some(reply) = self.renderer.completed.take() {
+            match reply {
+                Reply::Found(page, query, result) => {
+                    let current = Arc::ptr_eq(&self.text.query, &query) && page == self.text.next;
+                    if current {
+                        self.text.next += 1;
+                        match result {
+                            Ok(hits) => self.text.hits.extend(hits),
+                            Err(error) => {
+                                self.index_next()?;
+                                return Err(error);
+                            }
+                        }
+                        if self.visible().any(|visible| visible == page) {
+                            self.overlay(ui);
+                        }
+                    }
+                    self.index_next()?;
+                    return Ok(current);
+                }
+                Reply::Indexed(page, result) => {
+                    match result {
+                        Ok(index) => {
+                            self.text.pages.insert(page, Arc::new(index));
+                        }
+                        Err(error) => {
+                            self.text.failed.insert(page);
+                            self.index_next()?;
+                            return Err(error);
+                        }
+                    }
+                    self.index_next()?;
+                    if self.visible().any(|visible| visible == page) {
+                        if let Some(position) = self.gesture.pending.take() {
+                            self.extend(ui, position)?;
+                        }
+                        self.reveal_match(ui)?;
+                        return Ok(true);
+                    }
+                    return Ok(false);
+                }
+                Reply::Exported(result) => {
+                    self.history.exporting = false;
+                    self.history.output = Some(result);
+                }
+                Reply::Rewritten(result) => {
+                    if let Err(error) = self.history.finish(result) {
+                        self.index_next()?;
+                        return Err(error);
+                    }
+                    let query = core::mem::take(&mut self.text.query);
+                    self.text = Default::default();
+                    self.text.query = query;
+                    self.gesture = Default::default();
+                    self.renderer.cache.clear();
+                    self.renderer.update(self.renderer.view)?;
+                    self.sync(ui);
+                }
+                _ => unreachable!(),
+            }
+            self.index_next()?;
+            return Ok(true);
         }
-        if self.position.is_none() {
-            self.resize(ui, self.bounds, self.density)?;
-        } else {
-            self.sync(ui);
+        if changed {
+            if self.position.is_none() {
+                self.resize(ui, self.bounds, self.density)?;
+            } else {
+                self.sync(ui);
+            }
         }
-        Ok(true)
+        self.index_next()?;
+        Ok(changed)
     }
 
     /// The allocated rectangle in logical surface coordinates and pixels per
@@ -242,11 +323,12 @@ impl PdfView {
             };
             self.request(position, extent, density)?;
         }
+        self.gesture.pending = None;
         self.bounds = bounds;
         self.density = density;
         ui.world.set(self.root(), PaintStyle::CLIP, bounds).unwrap();
         self.sync(ui);
-        Ok(())
+        self.index_next()
     }
 
     fn request(
@@ -278,9 +360,12 @@ impl PdfView {
         if extent.contains(&0.) {
             return Ok(false);
         }
+        self.gesture.pending = None;
+        self.text.reveal = false;
         position.apply(self.renderer.pages.as_ref().unwrap(), extent, action)?;
         self.request(position, extent, self.density)?;
         self.sync(ui);
+        self.index_next()?;
         Ok(true)
     }
 
@@ -288,6 +373,10 @@ impl PdfView {
         let mut count = 0;
         self.renderer.visit(|layer| {
             if count == self.layers.len() {
+                // Appended tiles must paint below all interaction overlays.
+                for entity in self.overlays.drain(..) {
+                    ui.world.despawn(entity);
+                }
                 let entity = ui.world.spawn();
                 ui.world.attach(self.root.0, entity).unwrap();
                 self.layers.push(entity);
@@ -329,5 +418,6 @@ impl PdfView {
         for entity in self.layers.drain(count..) {
             ui.world.despawn(entity);
         }
+        self.overlay(ui);
     }
 }

@@ -5,7 +5,7 @@
 mod plan;
 mod view;
 mod worker;
-pub use view::{PdfAction, PdfView, Zoom};
+pub use view::{PdfAction, PdfView, TextPoint, TextRange, Zoom};
 
 use {
     plan::{Key, Pages, Placement},
@@ -43,6 +43,8 @@ pub struct PdfViewport {
     pending: VecDeque<Key>,
     replacement: Option<Vec<u8>>,
     busy: bool,
+    extra: Option<Job>,
+    completed: Option<Reply>,
 }
 
 impl PdfViewport {
@@ -61,12 +63,16 @@ impl PdfViewport {
             pending: VecDeque::new(),
             replacement: None,
             busy: false,
+            extra: None,
+            completed: None,
         })
     }
 
     /// Retire the entire previous document, including queued and in-flight work.
     pub fn open(&mut self, bytes: Vec<u8>) -> Result<(), String> {
         self.pages = None;
+        self.extra = None;
+        self.completed = None;
         self.cache.clear();
         self.plan.clear();
         self.pending.clear();
@@ -126,6 +132,14 @@ impl PdfViewport {
             return Ok(false);
         }
         match reply {
+            reply @ (Reply::Found(..)
+            | Reply::Indexed(..)
+            | Reply::Rewritten(..)
+            | Reply::Exported(..)) => {
+                self.completed = Some(reply);
+                self.schedule()?;
+                Ok(false)
+            }
             Reply::Opened(result) => {
                 self.pages = Some(result?);
                 self.update(self.view)?;
@@ -155,6 +169,7 @@ impl PdfViewport {
             .take()
             .map(Job::Open)
             .or_else(|| self.pending.pop_front().map(Job::Paint))
+            .or_else(|| self.extra.take())
         else {
             return Ok(());
         };

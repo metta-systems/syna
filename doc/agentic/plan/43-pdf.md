@@ -124,14 +124,14 @@ with the allocated logical surface rectangle and device scale. On each
 worker wake, call `poll` on the owner and redraw if it returns true.
 Call `unmount` to remove the subtree and retire the worker.
 
-Route focused keys, wheel events and pointer gestures to `input`. Continue
+Route focused keys, wheel events and pointer gestures to `handle` (43.4). Continue
 routing a captured drag until release or cancellation. Use `action` for
 toolbar commands. Page indices start at zero.
 
 - Fit width starts at the top and uses the widest page. Fit page uses
   the selected page. Scrolling keeps the zoom stable. Explicit navigation
   in fit-page mode refits the target.
-- Pan with the wheel, arrow keys or a primary or middle button drag.
+- Pan with the wheel, arrow keys, middle drag or Space + primary drag.
   Page Up and Page Down select adjacent pages. Home and End select the
   first and last pages.
 - Pinch or use Control/Command with the wheel to zoom around the pointer.
@@ -152,3 +152,52 @@ at logical surface position (200, 130). Check mixed page navigation, drag
 cancellation, offset clipping, display scale changes and resize anchoring.
 Native gesture translation uses synthetic winit events. Physical trackpad
 feel remains a check for the standalone viewer.
+
+## 43.4 — Document interactions
+
+[ADR 0093](../adr/0093-pdf.md#434--document-interactions-accepted-2026-12-23)
+records the interaction model. The [engine](../../../crates/syna-pdf/src/index.rs)
+maps Unicode text to displayed page points. The [worker](../../../crates/syna-pdf-view/src/worker.rs)
+prioritizes rendering and visible text over background search. Search visits
+one page per job and keeps match ranges. Positioned text stays resident for
+visible pages and the current selection. Changing the query retires old
+results. Opening a document clears the previous session.
+
+### Host integration
+
+- Route events through `PdfView::handle` with the host clock and clipboard.
+  Primary drag selects across pages. Double-click selects a word.
+  Control/Command+C copies text. Use `command` for menu copy, undo and redo.
+- Register `view.accessibility()` as a provider in `ui.accessibility`.
+  Visible text and internal links follow content stream order. Pointer and
+  accessibility actions share navigation. Named destinations resolve to
+  pages. Explicit XYZ arrays with both coordinates also position the view.
+- Call `search`, read `matches` after worker wakes and use `show_match`
+  with a zero-based result index. Search is literal, case-sensitive and
+  page-local. An empty query cancels it. Text offsets are UTF-8 bytes.
+- Call `highlight` for a selection or `annotate` for a rectangle. Edit
+  comments or delete marks by index in `annotations()`. These operations
+  affect the session overlay. Existing PDF annotations survive export.
+- `replace_selection` submits a complete-run replacement. Continue polling.
+  A failed verification leaves the previous revision and history intact.
+  Successful changes invalidate the raster and text caches. Undo and redo
+  replay text edits from the immutable source on the worker.
+- Call `export` and collect `take_export()` after polling. Write the result
+  to a separate file. Export batches annotations into one serialization.
+  The reader application owns file dialogs and unsaved-change prompts.
+
+### Verification and limits
+
+Run `cargo test -p syna-pdf -p syna-pdf-view`. The [engine tests](../../../crates/syna-pdf/tests/document.rs)
+check glyph placement and rotated highlight pixels after reopening.
+The [view tests](../../../crates/syna-pdf-view/tests/view.rs) cover Unicode
+search and comments, cancellation, selection during indexing, clipboard
+contents across pages, accessible link actions, keyboard undo, overlay
+placement at 2× and rejected and successful text edits.
+
+Reading order depends on the PDF producer. Glyph hit boxes use font advances
+and estimated heights. Missing Unicode maps, complex columns and scanned
+images can limit extraction. Native speech needs a separate check. History
+stores draft snapshots and replays replacements, so long editing sessions
+need profiling. The 43.1 restrictions on fonts, shared content, signatures,
+reflow and redaction still apply.

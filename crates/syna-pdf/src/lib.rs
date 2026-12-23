@@ -25,6 +25,7 @@ const CONTENT_LIMIT: usize = 32 * 1024 * 1024;
 
 pub struct Document {
     pdf: Pdf,
+    destinations: OnceLock<index::Destinations>,
     objects: OnceLock<Result<lopdf::Document, String>>,
 }
 
@@ -63,6 +64,7 @@ impl Document {
         Ok(Self {
             pdf,
             objects: OnceLock::new(),
+            destinations: OnceLock::new(),
         })
     }
 
@@ -247,12 +249,21 @@ impl Document {
         index: usize,
         edit: impl FnOnce(&mut lopdf::Document, lopdf::ObjectId) -> Result<(), String>,
     ) -> Result<Vec<u8>, String> {
+        self.rewrite(|objects| {
+            let id = objects.page_iter().nth(index).ok_or("Missing page")?;
+            edit(objects, id)
+        })
+    }
+
+    fn rewrite(
+        &self,
+        edit: impl FnOnce(&mut lopdf::Document) -> Result<(), String>,
+    ) -> Result<Vec<u8>, String> {
         let mut objects = self.objects()?.clone();
         if objects.is_encrypted() || objects.was_encrypted() {
             return Err("Cannot edit an encrypted PDF".into());
         }
-        let id = objects.page_iter().nth(index).ok_or("Missing page")?;
-        edit(&mut objects, id)?;
+        edit(&mut objects)?;
         let mut output = Vec::new();
         objects
             .save_to(&mut output)
@@ -285,66 +296,158 @@ impl Document {
         bounds: [f32; 4],
         comment: &str,
     ) -> Result<Vec<u8>, String> {
-        let [left, top, right, bottom] = bounds;
-        let size = self.size(index)?;
-        if !(left >= 0.
+        self.export(&[Annotation {
+            page: index,
+            bounds,
+            comment: comment.into(),
+            kind: Mark::Rectangle,
+        }])
+    }
+
+    /// Save a separate copy. All new marks share a single serialization.
+    pub fn export(&self, annotations: &[Annotation]) -> Result<Vec<u8>, String> {
+        if annotations.is_empty() {
+            return Ok(self.pdf.data().as_ref().to_vec());
+        }
+        self.rewrite(|objects| {
+            let ids: Vec<_> = objects.page_iter().collect();
+            let mut updates = std::collections::BTreeMap::new();
+            for annotation in annotations {
+                let index = annotation.page;
+                let id = *ids.get(index).ok_or("Missing page")?;
+                annotation.validate(self.size(index)?)?;
+                let [left, top, right, bottom] = annotation.bounds;
+                let inverse = self
+                    .page(index)?
+                    .initial_transform(true)
+                    .to_kurbo()
+                    .inverse();
+                let rect = inverse.transform_rect_bbox(Rect::new(
+                    left.into(),
+                    top.into(),
+                    right.into(),
+                    bottom.into(),
+                ));
+                let reference = annotation.write(objects, rect);
+                updates
+                    .entry(id)
+                    .or_insert_with(Vec::new)
+                    .push(Object::Reference(reference));
+            }
+            for (id, mut additions) in updates {
+                let page = objects
+                    .get_dictionary(id)
+                    .map_err(|error| error.to_string())?;
+                if page.has(b"Annots") {
+                    let mut existing = page
+                        .get_deref(b"Annots", objects)
+                        .and_then(Object::as_array)
+                        .map_err(|error| error.to_string())?
+                        .clone();
+                    existing.append(&mut additions);
+                    additions = existing;
+                }
+                objects
+                    .get_dictionary_mut(id)
+                    .map_err(|error| error.to_string())?
+                    .set("Annots", additions);
+            }
+            Ok(())
+        })
+    }
+}
+
+mod index;
+pub use index::{GlyphBox, Link, PageIndex};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Rectangle,
+    Highlight,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Annotation {
+    pub page: usize,
+    /// Left, top, right, bottom in displayed page points.
+    pub bounds: [f32; 4],
+    pub kind: Mark,
+    pub comment: String,
+}
+
+impl Annotation {
+    // Include a normal appearance so readers need no fallback drawing.
+    fn write(&self, objects: &mut lopdf::Document, rect: Rect) -> lopdf::ObjectId {
+        let (mut properties, drawing) = match self.kind {
+            Mark::Rectangle => (
+                dictionary! {
+                    "Subtype" => "Square", "C" => vec![1.into(), 0.into(), 0.into()],
+                    "BS" => dictionary! { "W" => 2 },
+                },
+                format!(
+                    "1 0 0 RG 2 w 1 1 {} {} re S",
+                    rect.width() - 2.,
+                    rect.height() - 2.
+                ),
+            ),
+            Mark::Highlight => {
+                let quad = [
+                    rect.x0, rect.y1, rect.x1, rect.y1, rect.x0, rect.y0, rect.x1, rect.y0,
+                ];
+                (
+                    dictionary! {
+                        "Subtype" => "Highlight", "C" => vec![1.into(), 0.85.into(), 0.into()],
+                        "QuadPoints" => quad.map(Object::from).to_vec(),
+                    },
+                    format!(
+                        "/Tint gs 1 0.85 0 rg 0 0 {} {} re f",
+                        rect.width(),
+                        rect.height()
+                    ),
+                )
+            }
+        };
+        let appearance = objects.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Form",
+                "BBox" => vec![0.into(), 0.into(), rect.width().into(), rect.height().into()],
+                "Resources" => dictionary! { "ExtGState" => dictionary! { "Tint" => dictionary! { "ca" => 0.35 } } },
+            },
+            drawing.into_bytes(),
+        ));
+        properties.set("Type", "Annot");
+        properties.set("F", 4);
+        properties.set(
+            "Rect",
+            vec![
+                rect.x0.into(),
+                rect.y0.into(),
+                rect.x1.into(),
+                rect.y1.into(),
+            ],
+        );
+        properties.set("Contents", text_string(&self.comment));
+        properties.set("AP", dictionary! { "N" => appearance });
+        objects.add_object(properties)
+    }
+
+    pub fn validate(&self, size: PageSize) -> Result<(), String> {
+        let [left, top, right, bottom] = self.bounds;
+        let minimum = if self.kind == Mark::Rectangle {
+            4.
+        } else {
+            f32::EPSILON
+        };
+        if left >= 0.
             && top >= 0.
             && right <= size.width
             && bottom <= size.height
-            && right - left >= 4.
-            && bottom - top >= 4.)
+            && right - left >= minimum
+            && bottom - top >= minimum
         {
-            return Err("Invalid annotation rectangle".into());
-        }
-        let inverse = self
-            .page(index)?
-            .initial_transform(true)
-            .to_kurbo()
-            .inverse();
-        let rect = inverse.transform_rect_bbox(Rect::new(
-            left.into(),
-            top.into(),
-            right.into(),
-            bottom.into(),
-        ));
-        self.edit_page(index, |objects, id| {
-            let page = objects
-                .get_dictionary(id)
-                .map_err(|error| error.to_string())?;
-            let mut annotations = if page.has(b"Annots") {
-                page.get_deref(b"Annots", objects)
-                    .and_then(Object::as_array)
-                    .map_err(|error| error.to_string())?
-                    .clone()
-            } else {
-                Vec::new()
-            };
-            // Include the normal appearance so readers need no fallback drawing.
-            let drawing = format!(
-                "1 0 0 RG 2 w 1 1 {} {} re S",
-                rect.width() - 2.,
-                rect.height() - 2.
-            );
-            let appearance = objects.add_object(Stream::new(
-                dictionary! {
-                    "Type" => "XObject", "Subtype" => "Form",
-                    "BBox" => vec![0.into(),0.into(),rect.width().into(),rect.height().into()],
-                    "Resources" => dictionary!{},
-                },
-                drawing.into_bytes(),
-            ));
-            let annotation = objects.add_object(dictionary! {
-                "Type" => "Annot", "Subtype" => "Square", "F" => 4,
-                "Rect" => vec![rect.x0.into(),rect.y0.into(),rect.x1.into(),rect.y1.into()],
-                "Contents" => text_string(comment), "AP" => dictionary!{"N" => appearance},
-                "C" => vec![1.into(),0.into(),0.into()], "BS" => dictionary!{"W" => 2},
-            });
-            annotations.push(annotation.into());
-            objects
-                .get_dictionary_mut(id)
-                .map_err(|error| error.to_string())?
-                .set("Annots", annotations);
             Ok(())
-        })
+        } else {
+            Err("Invalid annotation rectangle".into())
+        }
     }
 }

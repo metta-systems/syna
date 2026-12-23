@@ -1,21 +1,46 @@
 use {
-    super::plan::{Key, Pages},
+    super::{
+        TextPoint, TextRange,
+        plan::{Key, Pages},
+    },
     std::{
         panic::{AssertUnwindSafe, catch_unwind},
-        sync::mpsc::{SyncSender, sync_channel},
+        sync::{
+            Arc,
+            mpsc::{SyncSender, sync_channel},
+        },
         thread,
     },
     syna_core::Bitmap,
     syna_messaging::{Handler, Looper},
-    syna_pdf::Document,
+    syna_pdf::{Annotation, Document, PageIndex},
 };
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Replacement {
+    pub page: usize,
+    pub original: String,
+    pub replacement: String,
+}
 
 pub(super) enum Job {
     Open(Vec<u8>),
     Paint(Key),
+    Index(usize),
+    Search {
+        page: usize,
+        query: Arc<str>,
+        index: Option<Arc<PageIndex>>,
+    },
+    Rewrite(Vec<Replacement>),
+    Export(Vec<Annotation>),
 }
 
 pub(super) enum Reply {
+    Found(usize, Arc<str>, Result<Vec<TextRange>, String>),
+    Indexed(usize, Result<PageIndex, String>),
+    Rewritten(Result<(), String>),
+    Exported(Result<Vec<u8>, String>),
     Opened(Result<Pages, String>),
     Painted(Key, Result<Bitmap, String>),
 }
@@ -33,22 +58,76 @@ impl Worker {
         thread::Builder::new()
             .name("syna-pdf".into())
             .spawn(move || {
-                let mut document = None;
+                let mut source: Option<Document> = None;
+                let mut edited = None;
                 while let Ok(job) = receiver.recv() {
+                    let current = || {
+                        edited
+                            .as_ref()
+                            .or(source.as_ref())
+                            .ok_or_else(|| String::from("Missing document"))
+                    };
                     let reply = match job {
+                        Job::Search { page, query, index } => {
+                            let hits = attempt(|| {
+                                let extracted;
+                                let text = if let Some(index) = &index {
+                                    &index.text
+                                } else {
+                                    extracted = current()?.page_index(page)?;
+                                    &extracted.text
+                                };
+                                Ok(text
+                                    .match_indices(query.as_ref())
+                                    .map(|(byte, value)| TextRange {
+                                        anchor: TextPoint { page, byte },
+                                        focus: TextPoint {
+                                            page,
+                                            byte: byte + value.len(),
+                                        },
+                                    })
+                                    .collect())
+                            });
+                            Reply::Found(page, query, hits)
+                        }
+                        Job::Index(page) => {
+                            Reply::Indexed(page, attempt(|| current()?.page_index(page)))
+                        }
+                        Job::Export(annotations) => {
+                            Reply::Exported(attempt(|| current()?.export(&annotations)))
+                        }
+                        Job::Rewrite(changes) => Reply::Rewritten(attempt(|| {
+                            // Replay from the immutable source. Publish only after every
+                            // replacement has passed the engine's round-trip check.
+                            let mut draft: Option<Document> = None;
+                            for change in changes {
+                                let document = draft
+                                    .as_ref()
+                                    .or(source.as_ref())
+                                    .ok_or("Missing document")?;
+                                draft = Some(Document::open(document.replace_run(
+                                    change.page,
+                                    &change.original,
+                                    &change.replacement,
+                                )?)?);
+                            }
+                            edited = draft;
+                            Ok(())
+                        })),
                         Job::Open(bytes) => {
-                            document = None;
+                            source = None;
+                            edited = None;
                             Reply::Opened(attempt(|| {
                                 let pdf = Document::open(bytes)?;
                                 let pages = Pages::read(&pdf)?;
-                                document = Some(pdf);
+                                source = Some(pdf);
                                 Ok(pages)
                             }))
                         }
                         Job::Paint(key) => Reply::Painted(
                             key,
                             attempt(|| {
-                                let pdf = document.as_ref().ok_or("Missing document")?;
+                                let pdf = current()?;
                                 let raster = pdf.render_region(
                                     key.page,
                                     f32::from_bits(key.scale_bits),

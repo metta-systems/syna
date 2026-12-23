@@ -5,8 +5,11 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-a11y.workspace = true
 syna-assets.workspace = true
+syna-commands.workspace = true
 syna-core.workspace = true
+syna-edit.workspace = true
 syna-host.workspace = true
 syna-input.workspace = true
 syna-layout-absolute.workspace = true
@@ -14,6 +17,7 @@ syna-layout-viewport.workspace = true
 syna-messaging.workspace = true
 syna-pdf.workspace = true
 syna-widgets.workspace = true
+unicode-segmentation = { version = "1.14", default-features = false }
 
 [dev-dependencies]
 lopdf.workspace = true

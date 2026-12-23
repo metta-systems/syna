@@ -4467,8 +4467,11 @@ name = "syna-pdf-view"
 version = "0.1.0"
 dependencies = [
  "lopdf",
+ "syna-a11y",
  "syna-assets",
+ "syna-commands",
  "syna-core",
+ "syna-edit",
  "syna-extract",
  "syna-host",
  "syna-host-headless",
@@ -4478,6 +4481,7 @@ dependencies = [
  "syna-messaging",
  "syna-pdf",
  "syna-widgets",
+ "unicode-segmentation",
 ]
 
 [[package]]
