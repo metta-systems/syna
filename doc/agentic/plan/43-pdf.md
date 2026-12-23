@@ -201,3 +201,49 @@ images can limit extraction. Native speech needs a separate check. History
 stores draft snapshots and replays replacements, so long editing sessions
 need profiling. The 43.1 restrictions on fonts, shared content, signatures,
 reflow and redaction still apply.
+
+## 43.5 — Standalone viewer
+
+Run `cargo run -p pdf-window` for the four-page observation guide or
+`cargo run -p pdf-window -- document.pdf` for a local file.
+[viewer.syna](../../../examples/pdf-window/src/viewer.syna) composes the
+toolbar, sidebar, prompt and registered `pdf-view`. Desktop and headless
+hosts drive the same application.
+
+The viewer uses [responsive runs](../adr/0083-responsive-layouts.md) for
+both toolbars. The weighted body grid fills the space between the controls
+and footer. Sidebar previews use `fitted-box` to contain each page in its
+grid cell. The resize test covers widths of 520, 740 and 1180 logical
+pixels while retaining the PDF instance and an unfinished comment.
+
+- Use Control or Command with O to open, F to find and S to save a copy.
+  Press Enter in Find to advance. The Sidebar button toggles the panel.
+  Pages shows three previews at a time. Outline follows embedded bookmarks.
+  Use Earlier and Later to page through either list.
+- Select text and choose Annotate. Enter an optional note before Highlight
+  or Box. Mark cycles through session annotations. Comment updates the
+  selected mark. Replace uses the same field for complete-run edits.
+- Save copy requires a new filename. Closing or opening another document
+  with unsaved edits offers Save copy, Discard and Cancel. Escape cancels.
+  A failed open preserves the current draft. Native dialog paths must be
+  valid UTF-8.
+
+### Integration and checks
+
+Enable the `declarative` feature on `syna-pdf-view`, register
+`registry.component::<PdfView>()` and call `connect` once before opening
+bytes. The mount-time `cache_mib` defaults to 64. Use `request_outline`
+and `request_thumbnails(range)` to schedule work. Previews share the main
+bitmap budget and yield to viewport rendering. An empty range suspends
+sidebar requests.
+
+Enable `file-dialogs` on `syna-host-winit` for native pickers. Call
+`HostContext::pick_file` and handle `Event::FileChosen`. Headless hosts
+accept queued results through `Hosted::queue_file` and otherwise cancel.
+Call `cancel_close` during `CloseRequested` to defer closing until the
+user decides.
+
+Run `just pdf-headless` to compare two replays and write captures under
+`target/pdf-window`. Run `cargo test -p pdf-window -p syna-pdf -p syna-pdf-view`
+for picker, history, file, outline and preview checks. Use
+`cargo run -p pdf-window -- --smoke` to close after presentation.

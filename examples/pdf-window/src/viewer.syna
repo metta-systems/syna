@@ -1,0 +1,95 @@
+column align="stretch" {
+    column key="tools" align="stretch" gap=10 top=10 bottom=10 left=14 right=14 {
+        if dialog.open {
+            label key="warning" text="Unsaved edits. Save a copy before continuing?"
+            wrap key="choices" gap=8 run_gap=8 align="center" {
+                button key="saveChanges" text="Save copy" { on click => save() }
+                button key="discard" text="Discard" { on click => discard() }
+                button key="cancel" text="Cancel" { on click => cancel() }
+            }
+        } else {
+            wrap key="primary" gap=8 run_gap=8 align="center" {
+                button key="open" text="Open" { on click => open() }
+                button key="save" text="Save copy" enabled=doc.ready { on click => save() }
+                button key="side" text="Sidebar" { on click => sidebar() }
+                row key="navigation" gap=8 {
+                    button key="previous" text="Previous" { on click => previous() }
+                    button key="next" text="Next" { on click => next() }
+                }
+                row key="zoom" gap=8 {
+                    button key="minus" text="−" { on click => smaller() }
+                    button key="plus" text="+" { on click => larger() }
+                }
+                row key="fit" gap=8 {
+                    button key="width" text="Fit width" { on click => width() }
+                    button key="page" text="Fit page" { on click => fit() }
+                }
+                row key="history" gap=8 {
+                    button key="undo" text="Undo" { on click => undo() }
+                    button key="redo" text="Redo" { on click => redo() }
+                }
+            }
+            wrap key="secondary" gap=8 run_gap=8 align="center" {
+                button key="mode" text=(doc.edit ? "Find" : "Annotate") { on click => toggle() }
+                if doc.edit {
+                    row key="editor" { text-field key="note" name="Comment or replacement" width=212 height=34 }
+                    button key="highlight" text="Highlight" { on click => highlight() }
+                    button key="box" text="Box" { on click => box() }
+                    button key="replace" text="Replace" { on click => replace() }
+                    button key="mark" text=doc.mark { on click => mark() }
+                    button key="comment" text="Comment" { on click => comment() }
+                    button key="delete" text="Delete" { on click => delete() }
+                } else {
+                    label key="findLabel" text="Find"
+                    row key="editor" { text-field key="find" name="Find text" width=252 height=34 }
+                    row key="matches" gap=8 {
+                        button key="priorHit" text="Previous hit" { on click => priorHit() }
+                        button key="nextHit" text="Next hit" { on click => nextHit() }
+                    }
+                    label key="hits" text=doc.hits
+                }
+            }
+        }
+    }
+
+    grid key="body" flex.weight=1 columns=[panel.open ? 210 : 0, 1fr] rows=1 {
+        if panel.open {
+            column key="sidebar" align="stretch" gap=10 left=10 right=10 top=8 bottom=10 {
+                row key="tabs" justify="spaceBetween" {
+                    button key="pages" text="Pages" { on click => pages() }
+                    button key="outline" text="Outline" { on click => outline() }
+                }
+                if panel.outline {
+                    column key="bookmarks" flex.weight=1 gap=6 {
+                        for entry in panel.entries key=entry.id {
+                            button text=entry.title { on click => jump(entry.id) }
+                        }
+                    }
+                } else {
+                    grid key="previews" flex.weight=1 columns=1 rows=3 gap=10 {
+                        for entry in panel.entries key=entry.id {
+                            grid grid.row=entry.slot columns=[1fr, 64] rows=1 {
+                                fitted-box key="preview" {
+                                    row key="source" { stack key="image" {} }
+                                }
+                                column key="number" grid.column=1 center=true {
+                                    button text=entry.title { on click => jump(entry.id) }
+                                }
+                            }
+                        }
+                    }
+                }
+                row key="paging" justify="spaceBetween" {
+                    button key="back" text="Earlier" { on click => earlier() }
+                    button key="more" text="Later" { on click => later() }
+                }
+            }
+        }
+        pdf-view key="document" cache_mib=64 grid.column=1
+    }
+
+    row key="footer" gap=24 left=14 right=14 top=8 bottom=8 align="center" {
+        label key="position" text=doc.position flex.shrink=0
+        label key="status" text=doc.status flex.weight=1
+    }
+}

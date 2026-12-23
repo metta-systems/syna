@@ -21,6 +21,7 @@ enum Change {
 #[derive(Default)]
 pub(super) struct History {
     draft: Draft,
+    saved: Draft,
     undo: Vec<Draft>,
     redo: Vec<Draft>,
     pending: Option<(Draft, Change)>,
@@ -56,6 +57,19 @@ impl History {
 }
 
 impl PdfView {
+    /// Acknowledge only after the exported copy was written successfully.
+    pub fn mark_saved(&mut self) {
+        self.history.saved = self.history.draft.clone();
+    }
+
+    pub fn modified(&self) -> bool {
+        self.history.draft != self.history.saved
+    }
+
+    pub fn exporting(&self) -> bool {
+        self.history.exporting
+    }
+
     pub fn annotations(&self) -> &[Annotation] {
         &self.history.draft.marks
     }
@@ -183,5 +197,41 @@ impl PdfView {
 
     pub fn take_export(&mut self) -> Option<Result<Vec<u8>, String>> {
         self.history.output.take()
+    }
+}
+
+impl PdfView {
+    /// Add one enclosing rectangle per selected page in a single undo step.
+    pub fn box_selection(&mut self, ui: &mut Ui, comment: &str) -> Result<(), String> {
+        let range = self.selection().ok_or("Select text first")?;
+        let (start, end) = range.ordered();
+        if start == end {
+            return Err("Select text first".into());
+        }
+        let mut next = self.history.draft.clone();
+        for page in start.page..=end.page {
+            let index = self.page_text(page).ok_or("Selection is still indexing")?;
+            if let Some(bounds) = boxes(index, range.on(page, index.text.len()).unwrap())
+                .into_iter()
+                .reduce(|first, second| {
+                    [
+                        first[0].min(second[0]),
+                        first[1].min(second[1]),
+                        first[2].max(second[2]),
+                        first[3].max(second[3]),
+                    ]
+                })
+            {
+                let mark = Annotation {
+                    page,
+                    bounds,
+                    kind: Mark::Rectangle,
+                    comment: comment.into(),
+                };
+                mark.validate(self.renderer.sizes()[page])?;
+                next.marks.push(mark);
+            }
+        }
+        self.change(ui, next, Change::Edit)
     }
 }

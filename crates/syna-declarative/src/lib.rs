@@ -85,6 +85,8 @@ pub struct Registry<C> {
 impl<C> Default for Registry<C> {
     fn default() -> Self {
         let mut registry = Self::empty();
+        registry.layout::<syna::wrap::Wrap>();
+        registry.layout::<syna::fit::FittedBox>();
         registry.layout::<Grid>();
         registry.layout::<Stack>();
         registry.layout::<Absolute>();
@@ -181,7 +183,11 @@ pub mod template;
 /// Component types referenced from generated extension traits.
 pub mod exports {
     pub use {
-        syna::prelude::{Absolute, Button, Flex, Grid, LabelHandle, Stack},
+        syna::{
+            fit::FittedBox,
+            prelude::{Absolute, Button, Flex, Grid, LabelHandle, Stack},
+            wrap::Wrap,
+        },
         syna_text_field::TextField,
     };
 }

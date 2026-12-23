@@ -80,6 +80,7 @@ members = [
     "examples/markdown-window-leptos",
     "examples/markdown-window-flutter",
     "examples/markdown-window-syna",
+    "examples/pdf-window",
     "examples/markdown-window-qtdesigner",
     "examples/markdown-window-gtkbuilder",
     "examples/markdown-window-qml",
@@ -132,6 +133,7 @@ syna-riverpod = { path = "crates/syna-riverpod" }
 syna-patch = { path = "crates/syna-patch" }
 lopdf = { version = "0.48.0", default-features = false }
 syna-pdf = { path = "crates/syna-pdf" }
+syna-pdf-view = { path = "crates/syna-pdf-view" }
 syna-assets = { path = "crates/syna-assets" }
 argh = { version = "0.1.19", default-features = false, features = ["help"] }
 markdown-common = { path = "examples/markdown-common" }

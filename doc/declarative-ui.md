@@ -184,6 +184,8 @@ and hyphens. String contents are UTF-8. Dimensions use logical pixels.
 | Control | Registry properties |
 |---|---|
 | `row`, `column` | Flex layout with optional `gap`, `center` and `left`, `top`, `right`, `bottom` padding |
+| `wrap` | Flow children into new rows as needed. Set `gap` between children, `run_gap` between rows and `align` to `start`, `center` or `end`. Group controls in a `row` to keep them together. |
+| `fitted-box` | Center and scale content using its natural size. The default `fit="contain"` preserves aspect ratio. Other fits are `cover`, `fill`, `fitWidth`, `fitHeight`, `none` and `scaleDown`. |
 | `grid` | Required `rows` and `columns` as positive integer counts or lists such as `[224, 1fr]`, optional `gap` |
 | `stack`, `absolute` | Overlapping or positioned children. Absolute children accept `absolute.left`, `absolute.top`, `absolute.right`, `absolute.bottom`, `absolute.width` and `absolute.height` |
 | Grid child | Zero-based `grid.row` and `grid.column`, defaulting to zero. Positive `grid.row_span` and `grid.column_span` must fit the remaining tracks |

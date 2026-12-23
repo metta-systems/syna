@@ -52,7 +52,7 @@ pub fn generate_accessors(document: &Document) -> String {
             let ty = match name {
                 "label" => "::syna_declarative::exports::LabelHandle".into(),
                 "row" | "column" => "::syna_declarative::exports::Flex".into(),
-                "button" | "text-field" | "grid" | "stack" | "absolute" => {
+                "button" | "text-field" | "grid" | "stack" | "absolute" | "wrap" | "fitted-box" => {
                     format!("::syna_declarative::exports::{}", pascal(name))
                 }
                 _ => pascal(name),

@@ -84,3 +84,15 @@ impl LayoutAlgorithm for Wrap {
         )
     }
 }
+
+impl syna_contracts::ComponentContract for Wrap {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("wrap")
+            .children()
+            .optional("gap", 0f32)
+            .range("gap", 0.0..=100000.)
+            .optional("run_gap", 0f32)
+            .range("run_gap", 0.0..=100000.)
+            .property("align", syna_contracts::Kind::Text, false)
+    }
+}

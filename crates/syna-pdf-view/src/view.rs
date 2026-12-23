@@ -136,6 +136,10 @@ pub struct PdfView {
     overlays: Vec<Entity>,
     text: text::Text,
     history: edits::History,
+    outline: Option<Vec<syna_pdf::Bookmark>>,
+    request_outline: bool,
+    #[cfg(feature = "declarative")]
+    pub(crate) wake: Option<super::declarative::Wake>,
     gesture: input::Gesture,
     renderer: PdfViewport,
     bounds: Rect,
@@ -161,6 +165,10 @@ impl PdfView {
             overlays: Vec::new(),
             text: Default::default(),
             history: Default::default(),
+            outline: None,
+            request_outline: false,
+            #[cfg(feature = "declarative")]
+            wake: None,
             gesture: Default::default(),
             bounds: Rect::default(),
             density: 1.,
@@ -181,6 +189,8 @@ impl PdfView {
         self.position = None;
         self.text = Default::default();
         self.history = Default::default();
+        self.outline = None;
+        self.request_outline = false;
         self.gesture = Default::default();
         self.drag = None;
         self.renderer.open(bytes)?;
@@ -217,6 +227,12 @@ impl PdfView {
         let changed = self.renderer.poll()?;
         if let Some(reply) = self.renderer.completed.take() {
             match reply {
+                Reply::Outline(result) => {
+                    self.request_outline = false;
+                    self.index_next()?;
+                    self.outline = Some(result?);
+                    return Ok(true);
+                }
                 Reply::Found(page, query, result) => {
                     let current = Arc::ptr_eq(&self.text.query, &query) && page == self.text.next;
                     if current {
@@ -419,5 +435,45 @@ impl PdfView {
             ui.world.despawn(entity);
         }
         self.overlay(ui);
+    }
+}
+
+impl PdfView {
+    pub fn request_outline(&mut self) -> Result<(), String> {
+        if self.outline.is_none() {
+            self.request_outline = true;
+            self.index_next()?;
+        }
+        Ok(())
+    }
+
+    pub fn outline(&self) -> Option<&[syna_pdf::Bookmark]> {
+        self.outline.as_deref()
+    }
+
+    /// Request just the sidebar's visible range. Main viewport layers have priority.
+    pub fn request_thumbnails(&mut self, range: core::ops::Range<usize>) -> Result<(), String> {
+        if range.start > range.end || range.end > self.page_count() {
+            return Err("Invalid thumbnail range".into());
+        }
+        if self.renderer.thumbnails != range {
+            self.renderer.thumbnails = range;
+            self.renderer.update(self.renderer.view)?;
+        }
+        Ok(())
+    }
+
+    pub fn thumbnail(&self, page: usize) -> Option<&syna_core::Bitmap> {
+        if !self.renderer.thumbnails.contains(&page) {
+            return None;
+        }
+        let key = self
+            .renderer
+            .pages
+            .as_ref()?
+            .preview(page, [0.; 2], 1., false)
+            .ok()?
+            .key;
+        self.renderer.cache.peek(&key)
     }
 }

@@ -2,6 +2,8 @@
 //! Only the worker touches the PDF. The owning UI polls completions after a wake.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "declarative")]
+mod declarative;
 mod plan;
 mod view;
 mod worker;
@@ -40,6 +42,7 @@ pub struct PdfViewport {
     cache: BitmapCache<Key>,
     view: Viewport,
     plan: Vec<Placement>,
+    thumbnails: core::ops::Range<usize>,
     pending: VecDeque<Key>,
     replacement: Option<Vec<u8>>,
     busy: bool,
@@ -60,6 +63,7 @@ impl PdfViewport {
                 scale: 1.,
             },
             plan: Vec::new(),
+            thumbnails: 0..0,
             pending: VecDeque::new(),
             replacement: None,
             busy: false,
@@ -75,6 +79,7 @@ impl PdfViewport {
         self.completed = None;
         self.cache.clear();
         self.plan.clear();
+        self.thumbnails = 0..0;
         self.pending.clear();
         self.replacement = Some(bytes);
         self.schedule()
@@ -103,10 +108,27 @@ impl PdfViewport {
         {
             return Err("Invalid PDF viewport".into());
         }
-        let plan = match &self.pages {
+        let mut plan = match &self.pages {
             Some(pages) => pages.plan(view, self.cache.budget())?,
             None => Vec::new(),
         };
+        if let Some(pages) = &self.pages
+            && !self.thumbnails.is_empty()
+        {
+            let mut remaining =
+                self.cache.budget() - plan.iter().map(|layer| layer.key.bytes()).sum::<usize>();
+            for page in self.thumbnails.clone() {
+                let preview = pages.preview(page, [0.; 2], 1., false)?;
+                if plan.iter().any(|layer| layer.key == preview.key) {
+                    continue;
+                }
+                if preview.key.bytes() > remaining {
+                    break;
+                }
+                remaining -= preview.key.bytes();
+                plan.push(preview);
+            }
+        }
         self.view = view;
         self.pending.clear();
         for placement in &plan {
@@ -132,7 +154,8 @@ impl PdfViewport {
             return Ok(false);
         }
         match reply {
-            reply @ (Reply::Found(..)
+            reply @ (Reply::Outline(..)
+            | Reply::Found(..)
             | Reply::Indexed(..)
             | Reply::Rewritten(..)
             | Reply::Exported(..)) => {
@@ -151,7 +174,7 @@ impl PdfViewport {
                     self.pending.retain(|pending| *pending != key);
                     changed = result.and_then(|bitmap| {
                         self.cache.insert(key, bitmap)?;
-                        Ok(placement.visible)
+                        Ok(placement.visible || self.thumbnails.contains(&key.page))
                     });
                 }
                 self.schedule()?;

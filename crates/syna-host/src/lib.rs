@@ -116,8 +116,24 @@ pub struct Viewport {
     pub scale: f64,
 }
 
+/// One outstanding modal picker per surface. Paths are UTF-8.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileDialog {
+    Open {
+        extension: String,
+    },
+    Save {
+        extension: String,
+        suggested: String,
+    },
+}
+
 #[derive(Debug)]
 pub enum Event {
+    /// Accepted by default. Call cancel_close during dispatch to defer.
+    CloseRequested,
+    /// Ok(None) means the user cancelled the picker.
+    FileChosen(FileDialog, Result<Option<String>, String>),
     Viewport(Viewport),
     Occluded(bool),
     Focus(bool),
@@ -149,6 +165,7 @@ pub enum Event {
 
 #[derive(Default)]
 pub struct Requests {
+    pub file_dialog: Option<FileDialog>,
     pub title: Option<String>,
     pub size: Option<Size>,
     /// None means unchanged. Some(None) disables input.
@@ -188,6 +205,18 @@ impl HostContext<'_> {
 
     pub fn request_size(&mut self, size: Size) {
         self.requests.size = Some(size);
+    }
+
+    pub fn pick_file(&mut self, dialog: FileDialog) -> bool {
+        if self.requests.file_dialog.is_some() {
+            return false;
+        }
+        self.requests.file_dialog = Some(dialog);
+        true
+    }
+
+    pub fn cancel_close(&mut self) {
+        self.requests.close = false;
     }
 
     pub fn close(&mut self) {
@@ -353,6 +382,7 @@ impl<A: Application> Window<A> {
                 self.hidden = hidden;
                 self.requests.redraw |= !hidden;
             }
+            Event::CloseRequested => self.requests.close = true,
             Event::Closing => {
                 #[cfg(feature = "reload")]
                 self.development.take();

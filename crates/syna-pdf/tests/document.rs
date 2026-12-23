@@ -54,6 +54,7 @@ fn pixel(raster: &Raster, x: usize, y: usize) -> &[u8] {
 fn renders_scaled_content_and_extracts_text() {
     let pdf = fixture();
     assert_eq!(pdf.page_count(), 2);
+    assert!(pdf.outline().unwrap().is_empty());
     assert_eq!(
         pdf.size(1).unwrap(),
         PageSize {

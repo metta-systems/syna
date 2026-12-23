@@ -1,35 +1,16 @@
 - Add mcp server to control the UI and read the accessibility tree/visuals?
 - syna-yaru is hardwired to the icons used by app-center :(
-
+- syna-riverpod -> providers
+- 
 
 Developer qol:
-- take a look at some of [rune's](https://github.com/anomalyco/rune) claims (ios/android/web support)
-
-Declarative UI:
-- parsing glade/qt declarative formats and mapping them to our widgets layouts
-- parsing dioxus rsx!/view! macros
+- take a look at some of [rune's](https://github.com/anomalyco/rune) claims (ios/android support)
 
 Portability:
 - map rendering and input to vesper/metta components - see how baldr (the compositor) fits here
 
 GUI requirements list from ogres:
 1. first class keyboard navigation
-
----
-
-## Further work requiring design decisions
-
-I've also included these in the plan as follow-up options.
-
-| Area | Outstanding work |
-|---|---|
-| UI format importers | Glade, Qt Designer and QML |
-| Rust declarative syntax | Dioxus-style rsx!, view! |
-| A2UI | Component catalogs, incremental updates and action routing |
-| Web | WASM rendering, webpage embedding and browser accessibility |
-| Mobile | iOS and Android feasibility |
-| PDF | Potential second substantial reusable document component |
-| Vesper | Metta and Baldr integration, still deferred |
 
 --- outstanding work after phase 28
 

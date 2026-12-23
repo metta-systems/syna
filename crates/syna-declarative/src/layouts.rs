@@ -177,3 +177,43 @@ impl LayoutComponent for Grid {
         Ok(cell)
     }
 }
+
+impl LayoutComponent for syna::wrap::Wrap {
+    fn algorithm(_: &str, fields: &Fields) -> Result<Self, String> {
+        let align = match fields.get("align") {
+            Some(Expr::Text(value)) => match value.as_str() {
+                "start" => Justify::Start,
+                "center" => Justify::Center,
+                "end" => Justify::End,
+                _ => return Err("invalid wrap alignment".into()),
+            },
+            _ => Justify::Start,
+        };
+        Ok(Self {
+            gap: number(fields, "gap").unwrap_or_default(),
+            run_gap: number(fields, "run_gap").unwrap_or_default(),
+            align,
+            ..Self::default()
+        })
+    }
+}
+
+impl LayoutComponent for syna::fit::FittedBox {
+    fn algorithm(_: &str, fields: &Fields) -> Result<Self, String> {
+        use syna::fit::BoxFit;
+        let fit = match fields.get("fit") {
+            Some(Expr::Text(value)) => match value.as_str() {
+                "contain" => BoxFit::Contain,
+                "cover" => BoxFit::Cover,
+                "fill" => BoxFit::Fill,
+                "fitWidth" => BoxFit::FitWidth,
+                "fitHeight" => BoxFit::FitHeight,
+                "none" => BoxFit::None,
+                "scaleDown" => BoxFit::ScaleDown,
+                _ => return Err("invalid box fit".into()),
+            },
+            _ => BoxFit::Contain,
+        };
+        Ok(Self::new(fit))
+    }
+}

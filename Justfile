@@ -34,6 +34,10 @@ fmt-check:
         END { exit failed }
     ' {} +
 
+# Replay the PDF viewer twice without native window or file dialog dependencies.
+pdf-headless:
+    cargo run --locked -p pdf-window --no-default-features --features headless -- --headless examples/pdf-window/reader.kdl
+
 # Build the workspace.
 build:
     cargo build --workspace

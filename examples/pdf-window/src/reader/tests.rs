@@ -1,0 +1,188 @@
+use {
+    super::*,
+    std::fs,
+    syna::headless::{Event as Input, HeadlessApp, Hosted, MemoryClipboard},
+    syna_pdf_view::{TextPoint, TextRange},
+};
+
+fn draw(reader: &mut Hosted<Reader>) {
+    reader.frame(
+        Size {
+            width: 1180.,
+            height: 820.,
+        },
+        Duration::ZERO,
+    );
+}
+
+fn key(reader: &mut Hosted<Reader>, key: &str) {
+    reader.input(Input::Key(key), Duration::ZERO).unwrap();
+    draw(reader);
+}
+
+#[test]
+fn dirty_close_cancel_save_copy_and_reopen() {
+    let mut reader = Hosted::new(Reader::new("Guide".into(), SAMPLE.to_vec(), true, false));
+    draw(&mut reader);
+    let (view, ui) = reader.window.app.parts();
+    let outline = view.outline().unwrap();
+    assert_eq!(outline.len(), 4);
+    assert_eq!(outline[3].page, 3);
+    assert_eq!(outline[3].title, "Before sunrise");
+    for page in 0..3 {
+        assert!(view.thumbnail(page).is_some());
+    }
+    let heading = "The night sky";
+    let start = view.page_text(0).unwrap().text.find(heading).unwrap();
+    view.select(
+        ui,
+        Some(TextRange {
+            anchor: TextPoint {
+                page: 0,
+                byte: start,
+            },
+            focus: TextPoint {
+                page: 0,
+                byte: start + heading.len(),
+            },
+        }),
+    )
+    .unwrap();
+    view.box_selection(ui, "Observe").unwrap();
+    assert_eq!(view.annotations().len(), 1);
+    reader.window.event(
+        Event::CloseRequested,
+        Duration::ZERO,
+        &mut MemoryClipboard::default(),
+    );
+    draw(&mut reader);
+    assert!(!reader.window.closing());
+    assert!(matches!(reader.window.app.pending, Some(Pending::Close)));
+    key(&mut reader, "Escape");
+    assert!(reader.window.app.pending.is_none());
+    key(&mut reader, "Ctrl+s");
+    assert!(reader.window.app.pdf().modified());
+
+    let directory = std::env::temp_dir().join(format!("syna-pdf-window-{}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    let path = directory.join("copy.pdf").to_str().unwrap().to_owned();
+    reader.queue_file(Ok(Some(path.clone())));
+    key(&mut reader, "Meta+s");
+    assert!(
+        !reader.window.app.pdf().modified(),
+        "{}",
+        reader.window.app.status
+    );
+    let saved = fs::read(&path).unwrap();
+    let document = syna_pdf::Document::open(saved.clone()).unwrap();
+    assert!(document.text(0).unwrap().contains(heading));
+    reader.queue_file(Ok(Some(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/reader.kdl").into(),
+    )));
+    key(&mut reader, "Ctrl+o");
+    assert_eq!(reader.window.app.title, "Guide");
+    assert_eq!(reader.window.app.pdf().annotations().len(), 1);
+    let (view, ui) = reader.window.app.parts();
+    view.undo(ui).unwrap();
+    assert!(view.modified());
+    reader.queue_file(Ok(Some(path.clone())));
+    key(&mut reader, "Ctrl+s");
+    assert!(reader.window.app.status.contains("new filename"));
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    let (view, ui) = reader.window.app.parts();
+    view.redo(ui).unwrap();
+    assert!(!view.modified());
+    reader.queue_file(Ok(Some(path.clone())));
+    key(&mut reader, "Ctrl+o");
+    assert_eq!(reader.window.app.title, path);
+    assert_eq!(reader.window.app.pdf().page_count(), 4);
+    reader.window.event(
+        Event::CloseRequested,
+        Duration::ZERO,
+        &mut MemoryClipboard::default(),
+    );
+    assert!(reader.window.closing());
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(directory).unwrap();
+}
+
+#[test]
+fn cancel_restores_comment_field() {
+    let mut reader = Hosted::new(Reader::new("Guide".into(), SAMPLE.to_vec(), true, false));
+    draw(&mut reader);
+    reader
+        .input(Input::Tap([40., 74.]), Duration::ZERO)
+        .unwrap();
+    draw(&mut reader);
+    assert!(reader.window.app.editing);
+    let note = reader
+        .window
+        .app
+        .screen
+        .export::<TextField>("note")
+        .unwrap()
+        .entity;
+    assert_eq!(reader.window.app.ui.input().focus(), Some(note));
+    reader
+        .input(Input::Text("Field note"), Duration::ZERO)
+        .unwrap();
+    draw(&mut reader);
+    assert_eq!(reader.window.app.field("note"), "Field note");
+    reader.window.app.pending = Some(Pending::Close);
+    draw(&mut reader);
+    key(&mut reader, "Escape");
+    assert_eq!(reader.window.app.field("note"), "Field note");
+}
+
+#[test]
+fn resizing_wraps_controls_and_keeps_the_document_and_draft() {
+    let mut reader = Hosted::new(Reader::new("Guide".into(), SAMPLE.to_vec(), true, false));
+    draw(&mut reader);
+    let button = reader
+        .window
+        .app
+        .screen
+        .export::<Button>("mode")
+        .unwrap()
+        .entity;
+    let bounds = reader.window.app.ui.layout.geometry(button).unwrap().0;
+    reader
+        .input(Input::Tap([bounds.x + 5., bounds.y + 5.]), Duration::ZERO)
+        .unwrap();
+    draw(&mut reader);
+    reader.input(Input::Text("Draft"), Duration::ZERO).unwrap();
+    let document = reader.window.app.pdf().root();
+    for width in [520., 740., 1180.] {
+        reader.frame(
+            Size {
+                width,
+                height: 640.,
+            },
+            Duration::ZERO,
+        );
+        let app = &reader.window.app;
+        assert_eq!(app.pdf().root(), document);
+        assert_eq!(app.field("note"), "Draft");
+        let rect = |entity| app.ui.layout.geometry(entity).unwrap().0;
+        let button = |key| rect(app.screen.export::<Button>(key).unwrap().entity);
+        assert_eq!(button("plus").y, button("minus").y);
+        assert_eq!(button("open").y < button("redo").y, width < 800.);
+        let page = rect(document);
+        let footer = rect(app.screen.entity(&["footer"]).unwrap());
+        assert!(page.size.height > 300.);
+        assert!(page.y + page.size.height <= footer.y);
+        for key in ["open", "redo", "mode", "highlight", "delete"] {
+            let bounds = button(key);
+            assert!(bounds.x >= 0. && bounds.x + bounds.size.width <= width);
+            assert!(bounds.y + bounds.size.height <= page.y);
+        }
+        let (_, row) = app.preview_rows().nth(1).unwrap();
+        let preview = rect(
+            app.screen
+                .export_under::<syna::fit::FittedBox>(row, "preview")
+                .unwrap()
+                .entity,
+        );
+        assert!(preview.size.height > 0. && preview.x + preview.size.width <= page.x);
+    }
+}

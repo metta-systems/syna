@@ -160,7 +160,7 @@ impl Pages {
         Ok(plan)
     }
 
-    fn preview(
+    pub(super) fn preview(
         &self,
         page: usize,
         position: [f64; 2],

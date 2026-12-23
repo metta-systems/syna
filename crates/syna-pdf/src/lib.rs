@@ -451,3 +451,39 @@ impl Annotation {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bookmark {
+    pub title: String,
+    /// Zero-based page and nesting depth.
+    pub page: usize,
+    pub depth: usize,
+}
+
+impl Document {
+    pub fn outline(&self) -> Result<Vec<Bookmark>, String> {
+        let objects = self.objects()?;
+        if !objects
+            .catalog()
+            .map_err(|error| error.to_string())?
+            .has(b"Outlines")
+        {
+            return Ok(Vec::new());
+        }
+        let toc = match objects.get_toc() {
+            Ok(toc) => toc,
+            Err(lopdf::Error::NoOutline) => return Ok(Vec::new()),
+            Err(error) => return Err(error.to_string()),
+        };
+        Ok(toc
+            .toc
+            .into_iter()
+            .filter(|entry| (1..=self.page_count()).contains(&entry.page))
+            .map(|entry| Bookmark {
+                title: entry.title,
+                page: entry.page - 1,
+                depth: entry.level.saturating_sub(1),
+            })
+            .collect())
+    }
+}

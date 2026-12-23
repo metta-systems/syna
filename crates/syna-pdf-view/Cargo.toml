@@ -4,7 +4,13 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+declarative = ["dep:syna-declarative", "dep:syna-components", "dep:syna-animation"]
+
 [dependencies]
+syna-declarative = { workspace = true, optional = true }
+syna-components = { workspace = true, optional = true }
+syna-animation = { workspace = true, optional = true }
 syna-a11y.workspace = true
 syna-assets.workspace = true
 syna-commands.workspace = true

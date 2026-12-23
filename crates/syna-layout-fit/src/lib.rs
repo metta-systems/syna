@@ -132,3 +132,11 @@ impl LayoutAlgorithm for FittedBox {
         }
     }
 }
+
+impl syna_contracts::ComponentContract for FittedBox {
+    fn describe() -> syna_contracts::Descriptor {
+        syna_contracts::Descriptor::new("fitted-box")
+            .children()
+            .property("fit", syna_contracts::Kind::Text, false)
+    }
+}

@@ -21,3 +21,8 @@ syna-text = { workspace = true, optional = true }
 [features]
 reload = ["syna-live-inspector?/syna-reload"]
 live-inspector = ["dep:syna-live-inspector", "dep:syna-inspect", "syna-host/inspect", "dep:syna-text"]
+file-dialogs = ["dep:rfd"]
+
+[dependencies.rfd]
+version = "0.18"
+optional = true

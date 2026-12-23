@@ -33,6 +33,7 @@ pub fn replay_key(name: &str) -> Result<(Key, Modifiers), String> {
 pub struct Hosted<A: Application> {
     pub window: Window<A>,
     clipboard: MemoryClipboard,
+    files: std::collections::VecDeque<Result<Option<String>, String>>,
     scale: f64,
 }
 
@@ -41,8 +42,14 @@ impl<A: Application> Hosted<A> {
         Self {
             window: Window::new(app, || {}),
             clipboard: MemoryClipboard::default(),
+            files: Default::default(),
             scale: 1.,
         }
+    }
+
+    /// Queue the next picker result. Unscripted dialogs cancel.
+    pub fn queue_file(&mut self, result: Result<Option<String>, String>) {
+        self.files.push_back(result);
     }
 
     fn deliver(&mut self, event: Input, at: Duration) {
@@ -136,6 +143,10 @@ impl<A: Application> HeadlessApp for Hosted<A> {
             at,
         );
         self.window.dispatch(at, &mut self.clipboard);
+        if let Some(dialog) = self.window.requests.file_dialog.take() {
+            let result = self.files.pop_front().unwrap_or(Ok(None));
+            self.deliver(Input::FileChosen(dialog, result), at);
+        }
         let transaction = self.window.frame(at, &mut self.clipboard).transaction;
         let next_deadline = if self.window.pending() || self.window.due(at) {
             Some(at)

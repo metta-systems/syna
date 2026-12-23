@@ -89,6 +89,8 @@ impl PdfView {
             .find(|page| !self.text.pages.contains_key(page) && !self.text.failed.contains(page));
         let job = if let Some(page) = missing {
             Job::Index(page)
+        } else if self.request_outline && self.page_count() > 0 {
+            Job::Outline
         } else if self.searching() {
             let page = self.text.next;
             Job::Search {

@@ -355,6 +355,20 @@ fn reading(height: f32) -> Reader {
     reader
 }
 
+#[test]
+fn sidebar_previews_follow_the_requested_range_without_navigating() {
+    let mut reader = reading(100.);
+    assert!(reader.view.request_thumbnails(2..4).is_err());
+    reader.view.request_thumbnails(2..3).unwrap();
+    reader.settle();
+    assert!(reader.view.thumbnail(2).is_some());
+    assert!(reader.view.thumbnail(0).is_none());
+    assert_eq!(reader.view.page(), Some(0));
+    assert!(reader.view.page_text(2).is_none());
+    reader.view.request_thumbnails(0..0).unwrap();
+    assert!(reader.view.thumbnail(2).is_none());
+}
+
 fn span(page: usize, end: usize) -> TextRange {
     TextRange {
         anchor: TextPoint { page, byte: 0 },

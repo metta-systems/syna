@@ -405,7 +405,8 @@ impl<A: Application> Runner<A> {
             &mut self.window.app.ui_mut().system_accessibility,
         );
         match event {
-            WindowEvent::CloseRequested | WindowEvent::Destroyed => self.stop(),
+            WindowEvent::CloseRequested => self.emit(Event::CloseRequested),
+            WindowEvent::Destroyed => self.stop(),
             WindowEvent::Occluded(hidden) if surface.shown => {
                 self.emit(Event::Occluded(hidden));
                 self.resize();
@@ -496,6 +497,15 @@ impl<A: Application> Runner<A> {
                 );
             }
         }
+        if let Some(dialog) = self.window.requests.file_dialog.take() {
+            #[cfg(feature = "file-dialogs")]
+            let result = pick_file(&dialog, &self.surface.as_ref().unwrap().native);
+            #[cfg(not(feature = "file-dialogs"))]
+            let result = Err("Native file dialogs are disabled".into());
+            self.emit(Event::FileChosen(dialog, result));
+            events.set_control_flow(ControlFlow::Poll);
+            return Ok(());
+        }
         if self.window.visible() {
             let now = self.renderer.as_ref().unwrap().worker.elapsed();
             let surface = self.surface.as_ref().unwrap();
@@ -553,4 +563,23 @@ impl<A: Application> ApplicationHandler<Wake> for Runner<A> {
         let result = self.wait(events);
         self.check(events, result);
     }
+}
+
+#[cfg(feature = "file-dialogs")]
+fn pick_file(dialog: &syna_host::FileDialog, parent: &Native) -> Result<Option<String>, String> {
+    use syna_host::FileDialog;
+    let (FileDialog::Open { extension } | FileDialog::Save { extension, .. }) = dialog;
+    let picker = rfd::FileDialog::new()
+        .set_parent(parent)
+        .add_filter(extension.to_uppercase(), &[extension]);
+    let path = match dialog {
+        FileDialog::Open { .. } => picker.pick_file(),
+        FileDialog::Save { suggested, .. } => picker.set_file_name(suggested).save_file(),
+    };
+    path.map(|path| {
+        path.into_os_string()
+            .into_string()
+            .map_err(|_| String::from("Path is not valid UTF-8"))
+    })
+    .transpose()
 }

@@ -27,6 +27,7 @@ pub(super) enum Job {
     Open(Vec<u8>),
     Paint(Key),
     Index(usize),
+    Outline,
     Search {
         page: usize,
         query: Arc<str>,
@@ -37,6 +38,7 @@ pub(super) enum Job {
 }
 
 pub(super) enum Reply {
+    Outline(Result<Vec<syna_pdf::Bookmark>, String>),
     Found(usize, Arc<str>, Result<Vec<TextRange>, String>),
     Indexed(usize, Result<PageIndex, String>),
     Rewritten(Result<(), String>),
@@ -90,6 +92,7 @@ impl Worker {
                             });
                             Reply::Found(page, query, hits)
                         }
+                        Job::Outline => Reply::Outline(attempt(|| current()?.outline())),
                         Job::Index(page) => {
                             Reply::Indexed(page, attempt(|| current()?.page_index(page)))
                         }
