@@ -39,7 +39,7 @@ SECTIONS = [
     ("Accessibility", "a11y a11y-accesskit a11y-web", "edit core"),
     ("Hosts", "host host-winit host-web host-headless", "a11y-accesskit a11y-web wgpu"),
     ("Widgets and composition", "widgets widget-datetime components declarative contracts a2ui", ""),
-    ("Documents", "markdown markdown-view pdf pdf-view", "components"),
+    ("Documents", "markdown markdown-view mermaid pdf pdf-view", "components"),
     ("UI adapters", "ui-dioxus ui-gtkbuilder ui-leptos ui-qml ui-qtdesigner ui-slint flutters", "syntax providers"),
     ("Localization and syntax", "l10n l10n-macros syntax", ""),
     ("Inspection and reload", "inspect live-inspector reload patch patch-macros messaging", ""),

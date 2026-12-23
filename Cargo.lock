@@ -3129,6 +3129,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pele-rs"
+version = "0.1.0"
+dependencies = [
+ "roxmltree",
+ "serde_json",
+]
+
+[[package]]
 name = "peniko"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4605,17 +4613,37 @@ dependencies = [
  "syna-core",
  "syna-declarative",
  "syna-edit",
+ "syna-extract",
  "syna-input",
  "syna-l10n",
  "syna-layout",
  "syna-layout-flex",
  "syna-layout-grid",
  "syna-markdown",
+ "syna-mermaid",
+ "syna-scene",
  "syna-text",
  "syna-text-field",
  "syna-theme",
  "syna-widgets",
  "syna-world",
+]
+
+[[package]]
+name = "syna-mermaid"
+version = "0.1.0"
+dependencies = [
+ "kurbo",
+ "pele-rs",
+ "serde_json",
+ "syna-core",
+ "syna-layout-absolute",
+ "syna-render",
+ "syna-scene",
+ "syna-style-css",
+ "syna-text",
+ "syna-wgpu",
+ "syna-widgets",
 ]
 
 [[package]]

@@ -37,6 +37,16 @@ seconds = 10
 iso = 1600
 ```
 
+```mermaid
+flowchart TD
+    accTitle: Exposure check
+    accDescr: Inspect a test frame. If the stars trail, shorten the exposure and retry.
+    Test[Take a frame] --> Check{Stars trailing?}
+    Check -->|Yes| Shorten[Shorten exposure]
+    Shorten --> Test
+    Check -->|No| Shoot[Start sequence]
+```
+
 ## After midnight
 
 The wind has dropped. A bank of cloud covers the towns below, and the horizon looks like the edge of the ocean.

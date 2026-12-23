@@ -9,6 +9,13 @@
 - Exercise the [Markdown viewer and editor](adr/0025-markdown-demo.md), counter and chat timeline. Follow the [validation procedure](plan/README.md#validation-across-phases).
 - Target 120 Hz (8.33 ms per frame). Report UI, GPU completion and presentation separately. Record startup, memory and binary size before adding new dependencies.
 
+## Mermaid diagrams
+
+Follow the [Pele port plan](plan/pele.md) and [ADR 0096](adr/0096-pele.md).
+All six batches have initial SVG and native renderers covering 33 families.
+The [shared Markdown view](plan/pele.md#markdown-integration) renders Mermaid
+fences in reading mode, retains editable source and falls back to code on errors.
+
 ## Vector images
 
 Pending under [ADR 0095](adr/0095-svg.md). Keep SVG image support opt-in.

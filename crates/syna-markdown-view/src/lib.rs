@@ -4,6 +4,7 @@ extern crate alloc;
 mod accessibility;
 #[cfg(feature = "declarative")]
 mod declarative;
+mod diagrams;
 mod editing;
 mod projection;
 mod services;
@@ -70,7 +71,7 @@ impl DocumentStyle {
             Kind::Heading(1) => (34., 34., 14., colors.text, colors.surface),
             Kind::Heading(_) => (24., 22., 10., colors.accent, colors.surface),
             Kind::Quote => (17., 15., 15., colors.accent, colors.tint),
-            Kind::Code => (15., 12., 12., colors.code_text, colors.code_surface),
+            Kind::Code | Kind::Mermaid => (15., 12., 12., colors.code_text, colors.code_surface),
             Kind::Table { .. } => (15., 4., 15., colors.text, colors.surface),
             Kind::Item { .. } => (16., 4., 5., colors.text, colors.surface),
             Kind::Footnote | Kind::Rule => (14., 14., 14., colors.emphasis, colors.surface),
@@ -127,7 +128,7 @@ impl DocumentStyle {
 }
 
 fn styles(block: &Block) -> Vec<StyledRange> {
-    if block.kind == Kind::Code {
+    if matches!(block.kind, Kind::Code | Kind::Mermaid) {
         return vec![StyledRange {
             range: 0..block.text.len(),
             style: FaceStyle::Monospace,
@@ -159,6 +160,7 @@ pub struct MarkdownView {
     catalog: Option<alloc::sync::Arc<syna_l10n::Catalog>>,
     reading_focus: Option<syna_a11y::NodeId>,
     list: KeyedList,
+    diagrams: diagrams::Diagrams,
     style: DocumentStyle,
     viewport: Size,
     pending_scroll: f64,
@@ -178,6 +180,7 @@ pub struct MarkdownView {
     outputs: Option<(Signal<f32>, Signal<bool>)>,
     state: Snapshot,
     history: History<Snapshot>,
+    has_mermaid: bool,
     editing: bool,
     composition: Option<Composition>,
     link: Option<Range<usize>>,
@@ -199,6 +202,7 @@ impl MarkdownView {
             reading_focus: None,
             style: DocumentStyle::resolve(ui, list.root.0),
             list,
+            diagrams: Default::default(),
             heights: vec![],
             viewport: Size::default(),
             pending_scroll: 0.,
@@ -215,6 +219,7 @@ impl MarkdownView {
             outputs: None,
             state: Snapshot::new(&source),
             history: History::default(),
+            has_mermaid: false,
             editing: false,
             composition: None,
             link: None,
@@ -228,7 +233,12 @@ impl MarkdownView {
             .ime_target()
             .command_target::<syna_edit::Edit>()
             .after_layout();
-        view.reconcile(ui, Document::parse(source));
+        let parsed = Document::parse(source);
+        view.has_mermaid = parsed
+            .blocks
+            .iter()
+            .any(|block| block.kind == Kind::Mermaid);
+        view.reconcile(ui, parsed);
         view
     }
 
@@ -347,6 +357,7 @@ impl MarkdownView {
             .enumerate()
             .map(|(index, &key)| (key, index))
             .collect();
+        self.diagrams.retain(&self.indices);
         self.semantic_revision += 1;
         self.drag_anchor = None;
         self.document = document;
@@ -358,8 +369,13 @@ impl MarkdownView {
         for (index, height) in self.heights.iter_mut().enumerate() {
             if *height == 0. {
                 *height = if self.viewport.width > 0. && self.keys.len() <= 32 {
-                    self.style
-                        .height(ui, &self.document.blocks[index], self.viewport)
+                    self.diagrams.height(
+                        self.keys[index],
+                        self.style,
+                        ui,
+                        &self.document.blocks[index],
+                        self.viewport,
+                    )
                 } else {
                     40.
                 };
@@ -378,7 +394,9 @@ impl MarkdownView {
         let overscan = if self.keys.len() <= 32 { 32 } else { 2 };
         let mut measure = |ui: &mut Ui, key| {
             let index = self.indices[&key];
-            let height = self.style.height(ui, &self.document.blocks[index], size);
+            let height =
+                self.diagrams
+                    .height(key, self.style, ui, &self.document.blocks[index], size);
             if self.heights[index] != height {
                 self.headings.take();
             }
@@ -590,6 +608,17 @@ impl MarkdownView {
             if matches!(block.kind, Kind::Table { .. }) {
                 return row;
             }
+            if self.diagrams.get(key).is_some() {
+                let canvas = row.child(ui, Flex::default());
+                ui.world
+                    .set(
+                        canvas.0,
+                        Attached::<FlexItem>::VALUE,
+                        FlexItem::weighted(1.),
+                    )
+                    .unwrap();
+                return row;
+            }
             let entity = row.label(ui, &block.text).0;
             let spans = styles(block);
             if !spans.is_empty() {
@@ -608,6 +637,9 @@ impl MarkdownView {
         for (key, row) in self.list.rows() {
             let index = self.indices[&key];
             let block = &self.document.blocks[index];
+            if self.diagrams.update(key, style, ui, row, viewport) {
+                continue;
+            }
             let is_table = matches!(block.kind, Kind::Table { .. });
             let (anchor, focus) = self.selection_in(index);
             let mut marks = Decorations::default();
@@ -679,7 +711,7 @@ impl MarkdownView {
             } else {
                 let entity = ui.world.children(row).next().unwrap();
                 let (_, size, color, background) = style.block(&block.kind, viewport.width);
-                if matches!(block.kind, Kind::Quote | Kind::Code) {
+                if matches!(block.kind, Kind::Quote | Kind::Code | Kind::Mermaid) {
                     fill(ui, row, background);
                 }
                 ui.world.set_style(entity, TextStyle::SIZE, size).unwrap();

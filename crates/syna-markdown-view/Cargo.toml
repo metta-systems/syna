@@ -21,6 +21,7 @@ syna-layout.workspace = true
 syna-layout-flex.workspace = true
 syna-layout-grid.workspace = true
 syna-markdown.workspace = true
+syna-mermaid.workspace = true
 syna-text.workspace = true
 syna-theme.workspace = true
 syna-widgets.workspace = true
@@ -28,5 +29,7 @@ syna-world.workspace = true
 ropey = "1.6.1"
 
 [dev-dependencies]
+syna-extract.workspace = true
+syna-scene.workspace = true
 syna-text-field.workspace = true
 dejavu = "2.37.0"

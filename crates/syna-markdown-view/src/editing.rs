@@ -70,7 +70,7 @@ impl MarkdownView {
         self.semantic_revision += 1;
         self.link = None;
         self.focus(ui);
-        if composing || !self.reproject(ui) {
+        if composing || self.has_mermaid || !self.reproject(ui) {
             self.refresh(ui, false);
         }
     }
@@ -147,7 +147,16 @@ impl MarkdownView {
                 Selection::after_splice(&source, self.state.selection.focus.byte);
         }
         let mut parsed = Document::parse(source);
+        self.has_mermaid = parsed
+            .blocks
+            .iter()
+            .any(|block| block.kind == Kind::Mermaid);
         self.overlay = if self.editing {
+            for block in &mut parsed.blocks {
+                if block.kind == Kind::Mermaid {
+                    block.kind = Kind::Code;
+                }
+            }
             projection::reveal(&mut parsed, self.display_selection().1.byte)
         } else {
             Overlay::Clean

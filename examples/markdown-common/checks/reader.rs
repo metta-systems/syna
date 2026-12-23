@@ -718,6 +718,35 @@ mod editing_tests {
     }
 
     #[test]
+    fn mermaid_fence_replaces_native_layers_with_editable_source_and_back() {
+        let source = "```mermaid\nflowchart LR\nStart --> Finish\n```";
+        let mut reader = setup(source);
+        let layers = |reader: &Reader| {
+            reader
+                .extractor
+                .scene()
+                .items()
+                .iter()
+                .filter(|item| matches!(item.visual.paint, syna::scene::Paint::Layer(_)))
+                .count()
+        };
+        let initial = layers(&reader);
+        reader.toggle();
+        let start = source.find("Finish").unwrap();
+        select(&mut reader, start, start + "Finish".len());
+        assert!(reader.edit(Command::Custom(Edit::Insert("Done".into()))));
+        reader.frame();
+        assert!(layers(&reader) < initial);
+        reader.toggle();
+        reader.frame();
+        assert_eq!(layers(&reader), initial);
+        assert_eq!(
+            reader.view.source().to_string(),
+            source.replace("Finish", "Done")
+        );
+    }
+
+    #[test]
     fn grid_columns_align_wrap_and_recycle_as_one_block() {
         let table = crate::SAMPLE
             .split_once("| Target")

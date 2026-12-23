@@ -1,0 +1,11 @@
+[package]
+name = "pele-rs"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+license = "MIT"
+description = "Native Rust port of Pele's Mermaid diagram renderer"
+
+[dev-dependencies]
+serde_json = "1"
+roxmltree = "0.21"

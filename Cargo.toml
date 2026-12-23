@@ -1,5 +1,7 @@
 [workspace]
 members = [
+    "crates/pele-rs",
+    "crates/syna-mermaid",
     "crates/syna-widget-datetime",
     "crates/syna-a2ui",
     "examples/a2ui-search",
@@ -170,6 +172,7 @@ syna-edit = { path = "crates/syna-edit" }
 syna-extract = { path = "crates/syna-extract" }
 syna-input = { path = "crates/syna-input" }
 syna-layout = { path = "crates/syna-layout" }
+syna-mermaid = { path = "crates/syna-mermaid" }
 syna-markdown-view = { path = "crates/syna-markdown-view" }
 syna-markdown = { path = "crates/syna-markdown" }
 syna-layout-absolute = { path = "crates/syna-layout-absolute" }

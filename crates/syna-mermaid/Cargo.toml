@@ -1,0 +1,20 @@
+[package]
+name = "syna-mermaid"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-core.workspace = true
+syna-layout-absolute.workspace = true
+syna-widgets.workspace = true
+pele-rs = { path = "../pele-rs" }
+kurbo = { version = "0.13.2", default-features = false, features = ["libm"] }
+syna-scene.workspace = true
+syna-text.workspace = true
+syna-style-css.workspace = true
+
+[dev-dependencies]
+syna-render.workspace = true
+serde_json = "1"
+syna-wgpu.workspace = true

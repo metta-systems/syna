@@ -363,7 +363,7 @@ impl MarkdownView {
             let mut node = Node::new(match block.kind {
                 Kind::Heading(_) => Role::Heading,
                 Kind::Item { .. } => Role::ListItem,
-                Kind::Code => Role::Code,
+                Kind::Code | Kind::Mermaid if self.diagrams.get(key).is_none() => Role::Code,
                 // Plain paragraphs should be consecutive static text stops,
                 // without an extra unnamed group around each one.
                 _ => Role::GenericContainer,
@@ -482,7 +482,26 @@ impl MarkdownView {
                 // macOS filters TextRun nodes. Give each block a static text child.
                 let label_id = NodeId(STATIC | u128::from(key));
                 let mut label = Node::new(Role::Label);
-                label.set_value(block.text.as_str());
+                let description = self.diagrams.get(key).map(|diagram| {
+                    let metadata = &diagram.drawing().metadata;
+                    let title = if metadata.acc_title.is_empty() {
+                        &metadata.title
+                    } else {
+                        &metadata.acc_title
+                    };
+                    [title, &metadata.acc_descr]
+                        .into_iter()
+                        .filter(|part| !part.is_empty())
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join(". ")
+                });
+                label.set_value(
+                    description
+                        .as_deref()
+                        .filter(|text| !text.is_empty())
+                        .unwrap_or(&block.text),
+                );
                 label.add_action(Action::Focus);
                 label.add_action(Action::ScrollIntoView);
                 if self.reading_focus == Some(label_id) {

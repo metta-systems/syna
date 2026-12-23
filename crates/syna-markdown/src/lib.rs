@@ -19,6 +19,7 @@ pub enum Kind {
     Heading(u8),
     Paragraph,
     Code,
+    Mermaid,
     Quote,
     Item {
         depth: usize,
@@ -182,6 +183,13 @@ impl Document {
                     let kind = match tag {
                         Tag::Heading { level, .. } => Kind::Heading(level as u8),
 
+                        Tag::CodeBlock(pulldown_cmark::CodeBlockKind::Fenced(info))
+                            if info.split_whitespace().next().is_some_and(|language| {
+                                language.eq_ignore_ascii_case("mermaid")
+                            }) =>
+                        {
+                            Kind::Mermaid
+                        }
                         _ => Kind::Code,
                     };
                     current = Some(Block::new(kind, range));

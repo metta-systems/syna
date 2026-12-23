@@ -1,4 +1,6 @@
 //! Strict CSS adapter. Compile once, then install the complete typed sheet.
+pub mod vector;
+
 use {
     cssparser::{ParseError, ParseErrorKind, Parser, Token},
     syna_style::{Color, Declarations, Selector, Sheet, Timing},

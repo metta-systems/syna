@@ -290,6 +290,7 @@ flowchart TD
 flowchart LR
     syna-markdown["syna-markdown"]:::local
     syna-markdown-view["syna-markdown-view"]:::local
+    syna-mermaid["syna-mermaid"]:::local
     syna-pdf["syna-pdf"]:::local
     syna-pdf-view["syna-pdf-view"]:::local
     syna-components["syna-components"]:::reference
@@ -297,6 +298,7 @@ flowchart LR
     classDef reference fill:#f8fafc,stroke:#94a3b8,color:#334155
     syna-markdown-view --> syna-components
     syna-markdown-view --> syna-markdown
+    syna-markdown-view --> syna-mermaid
     syna-pdf-view -.-> syna-components
     syna-pdf-view --> syna-pdf
 ```
@@ -305,7 +307,9 @@ flowchart LR
 |---|---|---|
 | `syna-markdown-view` | required | `a11y`, `commands`, `core`, `edit`, `input`, `l10n`, `layout`, `layout-flex`, `layout-grid`, `text`, `theme`, `widgets`, `world` |
 | `syna-markdown-view` | optional | `animation`, `declarative` |
-| `syna-markdown-view` | dev | `text-field` |
+| `syna-markdown-view` | dev | `extract`, `scene`, `text-field` |
+| `syna-mermaid` | required | `core`, `layout-absolute`, `scene`, `style-css`, `text`, `widgets` |
+| `syna-mermaid` | dev | `render`, `wgpu` |
 | `syna-pdf-view` | required | `a11y`, `assets`, `commands`, `core`, `edit`, `host`, `input`, `layout-absolute`, `layout-viewport`, `messaging`, `widgets` |
 | `syna-pdf-view` | optional | `animation`, `declarative` |
 | `syna-pdf-view` | dev | `extract`, `host-headless` |
