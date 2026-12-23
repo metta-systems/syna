@@ -1,16 +1,19 @@
 use {
     core::time::Duration,
     std::sync::Arc,
-    syna::{
-        a11y::{self, Action, ActionData, TextPosition, TextSelection, Window},
-        edit::{Edit, Lines, Outcome},
-        headless::MemoryClipboard,
-        inspect::Graph,
-        l10n::Catalog,
-        prelude::*,
-        text::Text,
-    },
+    syna_a11y::{self as a11y, Action, ActionData, TextPosition, TextSelection, Window},
+    syna_commands::Command,
+    syna_core::Attached,
+    syna_edit::{Edit, Lines, Outcome},
+    syna_host_headless::MemoryClipboard,
+    syna_inspect::Graph,
+    syna_l10n::{Catalog, tr},
+    syna_layout::{Rect, Size},
+    syna_layout_absolute::{Absolute, AbsolutePlacement},
+    syna_text::Text,
     syna_text_field::{MountedField, TextField},
+    syna_theme::Theme,
+    syna_widgets::{Container, Localization, Ui},
 };
 
 const SIZE: Size = Size {

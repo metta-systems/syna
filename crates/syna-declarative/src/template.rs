@@ -4,7 +4,8 @@
 use {
     super::syntax::{self, Diagnostic, Document, Expr, Node, Span},
     std::collections::{BTreeMap, BTreeSet},
-    syna::{l10n::Message, prelude::*},
+    syna_l10n::Message,
+    syna_layout_grid::Track,
 };
 
 pub use syna_contracts::Kind;
@@ -451,7 +452,7 @@ impl Resolver<'_> {
 
 #[cfg(all(test, feature = "runtime"))]
 mod tests {
-    use super::*;
+    use {super::*, syna_widgets::Ui};
 
     fn row(id: u64) -> Fields {
         [

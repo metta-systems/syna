@@ -58,7 +58,7 @@ impl Instance for MarkdownView {
         }
     }
 
-    fn update(&mut self, ui: &mut Ui, _: &Properties, frame: &mut syna::animation::Frame) {
+    fn update(&mut self, ui: &mut Ui, _: &Properties, frame: &mut syna_animation::Frame) {
         self.update_at(ui, frame.now).expect("document bindings");
     }
 

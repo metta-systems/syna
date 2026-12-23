@@ -1,10 +1,10 @@
 use {
     super::*,
-    syna::widgets::form::{Selection, Slider, icon_text as icon},
     syna_declarative::{
         controls::*,
         syntax::{Expr, Node},
     },
+    syna_widgets::form::{Selection, Slider, icon_text as icon},
 };
 
 pub type Address = Vec<String>;
@@ -120,7 +120,7 @@ impl Plan {
         let kind = string(component, "component")?;
         let key = address.last().map_or(id, String::as_str);
         if let Some(contract) = model.custom.get(id) {
-            use syna::contracts::Kind;
+            use syna_contracts::Kind;
             let mut custom = node(contract.name, key);
             for (&name, property) in &contract.inputs {
                 if let Some(raw) = component.get(name) {

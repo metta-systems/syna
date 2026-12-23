@@ -1,8 +1,8 @@
 use {
     super::*,
     std::collections::BTreeSet,
-    syna::edit::Lines,
     syna_contracts::Literal,
+    syna_edit::Lines,
     syntax::{Diagnostic, Document, Expr, Node, Span},
     template::{Fields, Resolver},
 };
@@ -33,7 +33,7 @@ pub(super) struct Plan {
     pub mounted_rows: usize,
     pub version: Rc<()>,
     pub source: usize,
-    outer: Option<syna::style::Sheet>,
+    outer: Option<syna_style::Sheet>,
     has_scope: bool,
     dependencies: Fields,
     collections: BTreeSet<String>,
@@ -44,7 +44,7 @@ pub(super) struct Plan {
     pub events: BTreeMap<String, (String, Vec<Expr>)>,
     pub placement: Option<layouts::ApplyPlacement>,
     pub opacity: Option<Expr>,
-    pub animation: Option<syna::animation::Timing>,
+    pub animation: Option<syna_animation::Timing>,
     pub styling: styles::Styling,
     pub children: Rc<Vec<Plan>>,
     slot: String,
@@ -132,7 +132,7 @@ impl<C> Check<'_, C> {
         identity: Option<String>,
         parent: Option<(&Descriptor, &Kind)>,
         previous: Option<&Plan>,
-        outer: Option<&syna::style::Sheet>,
+        outer: Option<&syna_style::Sheet>,
     ) -> Result<Plan> {
         let parent_layout = match parent {
             Some((_, Kind::Layout(layout))) => Some(layout.algorithm.clone()),

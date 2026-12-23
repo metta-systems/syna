@@ -57,7 +57,10 @@ impl Store {
                 let placement = self.scrolls.contains_key(&parent.0).then(|| {
                     (
                         ui.world
-                            .resolve(old, Attached::<syna::AbsolutePlacement>::VALUE)
+                            .resolve(
+                                old,
+                                Attached::<syna_layout_absolute::AbsolutePlacement>::VALUE,
+                            )
                             .map(|property| property.value),
                         self.positions.get(&old).copied(),
                     )
@@ -68,7 +71,11 @@ impl Store {
                     replaced = true;
                     if let Some((Some(slot), position)) = placement {
                         ui.world
-                            .set(current, Attached::<syna::AbsolutePlacement>::VALUE, slot)
+                            .set(
+                                current,
+                                Attached::<syna_layout_absolute::AbsolutePlacement>::VALUE,
+                                slot,
+                            )
                             .unwrap();
                         if let Some(position) = position {
                             self.positions.insert(current, position);

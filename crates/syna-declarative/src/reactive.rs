@@ -1,7 +1,7 @@
 use {
     super::*,
     std::rc::Rc,
-    syna::world::{BindingError, Property, ReadContext},
+    syna_world::{BindingError, Property, ReadContext},
     syntax::{Diagnostic, Document, Expr, Node},
     template::{Fields, Model, Resolver},
 };
@@ -149,7 +149,7 @@ impl Outputs {
         );
     }
 
-    pub fn property<C: syna::world::Component, T: Scalar>(
+    pub fn property<C: syna_world::Component, T: Scalar>(
         &mut self,
         port: Output<T>,
         owner: Entity,

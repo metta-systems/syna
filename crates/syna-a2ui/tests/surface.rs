@@ -1,8 +1,12 @@
 use {
     core::time::Duration,
     serde_json::{Value, json},
-    syna::{animation::Frame, prelude::*, text::Text},
     syna_a2ui::{BASIC, Catalog, Dispatch, Surface, Type},
+    syna_animation::Frame,
+    syna_core::Entity,
+    syna_layout::{Rect, Size},
+    syna_text::Text,
+    syna_widgets::{Container, LabelHandle, Ui},
 };
 
 fn setup() -> (Ui, Surface) {
@@ -275,7 +279,7 @@ fn registered_component_uses_native_contract() {
                 panic!()
             };
             ui.world
-                .set(self.root(), syna::core::Label::TEXT, title.clone())
+                .set(self.root(), syna_core::Label::TEXT, title.clone())
                 .unwrap();
         }
     }

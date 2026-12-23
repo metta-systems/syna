@@ -17,11 +17,12 @@ use {
         collections::{BTreeMap, BTreeSet},
         sync::Arc,
     },
-    syna::{
-        core::{Label, PaintStyle, TextStyle},
-        prelude::*,
-    },
+    syna_core::{Attached, Entity, Label, PaintStyle, Signal, TextStyle},
     syna_declarative::{Registry, Screen, syntax::Document},
+    syna_input::{Button as PointerButton, PointerChange},
+    syna_layout::Rect,
+    syna_layout_flex::FlexItem,
+    syna_widgets::{Action, Button, Container, Ui},
 };
 
 type Result<T> = core::result::Result<T, String>;
@@ -38,7 +39,7 @@ pub struct Surface {
     signals: BTreeMap<Address, Signal<String>>,
     drag: Option<Entity>,
     pointer: Option<[f32; 2]>,
-    lists: BTreeMap<Address, syna::widgets::form::ScrollGroup>,
+    lists: BTreeMap<Address, syna_widgets::form::ScrollGroup>,
 }
 
 fn screen(parent: Container, catalog: &Catalog) -> Screen<()> {
@@ -88,7 +89,7 @@ impl Surface {
     pub fn after_layout(
         &mut self,
         ui: &mut Ui,
-    ) -> core::result::Result<bool, syna::core::UpdateError> {
+    ) -> core::result::Result<bool, syna_core::UpdateError> {
         let mut changed = self.screen.after_layout(ui)?;
         for (address, list) in &mut self.lists {
             if let Some(owner) = self.screen.entity(&refs(address)) {
@@ -103,8 +104,8 @@ impl Surface {
         &mut self,
         ui: &mut Ui,
         bounds: Rect,
-        mut frame: syna::animation::Frame,
-    ) -> core::result::Result<syna::core::FrameStats, syna_declarative::FrameError> {
+        mut frame: syna_animation::Frame,
+    ) -> core::result::Result<syna_core::FrameStats, syna_declarative::FrameError> {
         use syna_declarative::FrameError;
         self.screen
             .update(ui, &mut frame)

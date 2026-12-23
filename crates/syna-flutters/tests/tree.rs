@@ -1,16 +1,20 @@
 use {
     core::{cell::Cell, time::Duration},
     std::rc::Rc,
-    syna::{
-        Align, Command, FlexItem, Insets, Rect, Size, Ui, edit::Edit, host::MemoryClipboard, tr,
-    },
+    syna_commands::Command,
+    syna_edit::Edit,
     syna_flutters::{column, *},
+    syna_host::MemoryClipboard,
+    syna_l10n::tr,
+    syna_layout::{Align, Insets, Rect, Size},
+    syna_layout_flex::FlexItem,
+    syna_widgets::Ui,
 };
 
 fn setup() -> (Ui, Tree) {
     let mut ui = Ui::default();
     ui.layout.set_text(
-        syna::text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
+        syna_text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
         1.,
     );
     let tree = Tree::new(ui.column());
@@ -29,7 +33,7 @@ fn update(tree: &mut Tree, ui: &mut Ui, width: f32) {
         .update_frame(
             ui,
             bounds,
-            syna::animation::Frame::new(Duration::ZERO, false),
+            syna_animation::Frame::new(Duration::ZERO, false),
         )
         .unwrap();
 }
@@ -167,41 +171,43 @@ fn wrapping_card_matches_plain_ecs_at_two_scales() {
         .padding(Insets::all(8.));
         tree.rebuild(&mut ui, card);
         let root = ui.world.roots().next().unwrap();
-        ui.world.set(root, syna::Theme::SCALE, size / 16.).unwrap();
+        ui.world
+            .set(root, syna_theme::Theme::SCALE, size / 16.)
+            .unwrap();
         let mut plain = Ui::default();
         plain.layout.set_text(
-            syna::text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
+            syna_text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
             1.,
         );
         let root = plain.column();
         let row = root.child(
             &mut plain,
-            syna::Flex {
-                axis: syna::Axis::Row,
+            syna_layout_flex::Flex {
+                axis: syna_layout_flex::Axis::Row,
                 gap: 12.,
                 align: Align::Center,
                 padding: Insets::all(8.),
                 ..Default::default()
             },
         );
-        let column = row.child(&mut plain, syna::Flex::default());
+        let column = row.child(&mut plain, syna_layout_flex::Flex::default());
         plain
             .world
             .set(
                 column.0,
-                syna::Attached::<FlexItem>::VALUE,
+                syna_core::Attached::<FlexItem>::VALUE,
                 FlexItem::weighted(1.),
             )
             .unwrap();
         let text = column.label(&mut plain, summary);
         plain
             .world
-            .set(text.0, syna::TextStyle::SIZE, size)
+            .set(text.0, syna_core::TextStyle::SIZE, size)
             .unwrap();
         let action = row.label(&mut plain, "Open");
         plain
             .world
-            .set(action.0, syna::TextStyle::SIZE, size)
+            .set(action.0, syna_core::TextStyle::SIZE, size)
             .unwrap();
         let mut heights = Vec::new();
         for width in [720., 260.] {
@@ -231,7 +237,10 @@ fn wrapping_card_matches_plain_ecs_at_two_scales() {
 
 #[test]
 fn expanded_row_shrink_wraps_until_allocated_and_overflow_stays_finite() {
-    use syna::{Axis, Flex, layout::Measurement};
+    use {
+        syna_layout::Measurement,
+        syna_layout_flex::{Axis, Flex},
+    };
     let row = Flex {
         axis: Axis::Row,
         ..Default::default()
@@ -336,7 +345,8 @@ fn mixed_sections_build_only_the_viewport_and_release_old_watches() {
 #[test]
 fn native_field_retains_its_draft_and_services_when_grid_placement_changes() {
     use {
-        syna::{Grid, GridPlacement, Track, edit::Lines},
+        syna_edit::Lines,
+        syna_layout_grid::{Grid, GridPlacement, Track},
         syna_text_field::MountedField,
     };
     let (mut ui, mut tree) = setup();
@@ -388,9 +398,9 @@ fn native_field_retains_its_draft_and_services_when_grid_placement_changes() {
         draft
     );
     assert_eq!(ui.layout.allocated_slot(owner).unwrap().x, 110.);
-    let mut window = syna::a11y::Window::default();
+    let mut window = syna_a11y::Window::default();
     tree.semantics(&ui, &mut window, "Demo");
-    assert!(window.id(owner, syna::a11y::ROOT).is_some());
+    assert!(window.id(owner, syna_a11y::ROOT).is_some());
     tree.rebuild(&mut ui, Widget::label("removed"));
     assert!(!ui.world.contains(owner));
     assert!(tree.component::<MountedField>("draft").is_none());
@@ -399,9 +409,9 @@ fn native_field_retains_its_draft_and_services_when_grid_placement_changes() {
 
 #[test]
 fn native_teardown_precedes_page_removal_and_clears_old_callbacks() {
-    struct Probe(syna::Entity, Rc<Cell<usize>>);
-    impl syna::components::Owner for Probe {
-        fn owner(&self) -> syna::Entity {
+    struct Probe(syna_core::Entity, Rc<Cell<usize>>);
+    impl syna_components::Owner for Probe {
+        fn owner(&self) -> syna_core::Entity {
             self.0
         }
     }
@@ -435,7 +445,12 @@ fn native_teardown_precedes_page_removal_and_clears_old_callbacks() {
 
 #[test]
 fn layout_builder_tracks_a_local_slot_without_rebuilding_its_parent() {
-    use syna::{Absolute, AbsolutePlacement, Attached, Stack, animation::Frame};
+    use {
+        syna_animation::Frame,
+        syna_core::Attached,
+        syna_layout_absolute::{Absolute, AbsolutePlacement},
+        syna_layout_stack::Stack,
+    };
 
     let mut ui = Ui::default();
     let mut tree = Tree::new(ui.container(Stack::default()));
@@ -488,7 +503,10 @@ fn layout_builder_tracks_a_local_slot_without_rebuilding_its_parent() {
         let label = tree.entity("title").unwrap();
         assert_eq!(label, *retained.get_or_insert(label));
         assert_eq!(
-            ui.world.resolve(label, syna::Label::TEXT).unwrap().value,
+            ui.world
+                .resolve(label, syna_core::Label::TEXT)
+                .unwrap()
+                .value,
             title
         );
         assert_eq!(
@@ -505,7 +523,7 @@ fn layout_builder_tracks_a_local_slot_without_rebuilding_its_parent() {
 #[test]
 fn nested_builder_defers_new_allocation_and_returns_to_idle() {
     let mut ui = Ui::default();
-    let mut tree = Tree::new(ui.container(syna::Stack::default()));
+    let mut tree = Tree::new(ui.container(syna_layout_stack::Stack::default()));
     tree.rebuild(
         &mut ui,
         LayoutBuilder::new(|_, _| {
@@ -526,7 +544,7 @@ fn nested_builder_defers_new_allocation_and_returns_to_idle() {
     let update = |tree: &mut Tree, ui: &mut Ui| {
         ui.update_frame_with_layout(
             bounds,
-            syna::animation::Frame::new(Duration::ZERO, true),
+            syna_animation::Frame::new(Duration::ZERO, true),
             |ui| tree.after_layout(ui),
         )
         .unwrap()
@@ -546,7 +564,7 @@ fn sizing_composition_matches_direct_ecs_at_both_text_scales() {
     fn snapshot(adapter: bool, scale: f32) -> Vec<(Rect, Option<Rect>)> {
         let mut ui = Ui::default();
         ui.layout.set_text(
-            syna::text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
+            syna_text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
             scale,
         );
         let root = ui.column();
@@ -597,11 +615,11 @@ fn sizing_composition_matches_direct_ecs_at_both_text_scales() {
 
 #[test]
 fn pinned_and_padded_slots_match_native_geometry_at_both_scales() {
-    use syna::viewport::{Padding, Run, Section, Viewport};
+    use syna_layout_viewport::{Padding, Run, Section, Viewport};
     for scale in [1., 1.5] {
         let (mut ui, mut tree) = setup();
         ui.layout.set_text(
-            syna::text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
+            syna_text::Text::new([dejavu::sans::regular().into()], 1024 * 1024).unwrap(),
             scale,
         );
         let padding = Padding {
@@ -703,7 +721,7 @@ fn weighted_carousel_recycles_providers_across_large_jumps() {
             &mut ui,
             CarouselView::builder(
                 size,
-                syna::viewport::Carousel::weighted(size.width, 10., 100000, 1., 4.),
+                syna_layout_viewport::Carousel::weighted(size.width, 10., 100000, 1., 4.),
                 "Gallery",
                 |index| index.to_string(),
                 |index| Widget::consumer(Slide).key(format!("slide-{index}")),

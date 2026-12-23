@@ -7,14 +7,14 @@ extern crate alloc;
 
 use {
     alloc::sync::Arc,
-    syna::{
-        core::Node,
-        extract::Extractor,
-        inspect::{Formats, Graph, History, Key, Subscription, identity, node_name, origin, rect},
-        prelude::*,
-        text::Text,
-        wgpu::Gpu,
-    },
+    syna_core::{Attached, Background, Entity, Label, Layout, Node, PaintStyle, TextStyle, World},
+    syna_extract::Extractor,
+    syna_inspect::{Formats, Graph, History, Key, Subscription, identity, node_name, origin, rect},
+    syna_layout::{Rect, Size},
+    syna_layout_absolute::{Absolute, AbsolutePlacement},
+    syna_text::Text,
+    syna_wgpu::Gpu,
+    syna_widgets::{Container, Ui},
     winit::{
         dpi::LogicalSize,
         event::{MouseButton, MouseScrollDelta, WindowEvent},
@@ -858,7 +858,7 @@ mod tests {
                 .is_some_and(|text| text.value.starts_with("Value   A field guide"))
         }));
         if let Some(directory) = std::env::var_os("SYNA_INSPECT_PREVIEW") {
-            let image = syna::render::cpu_frame(canvas.extractor.scene(), 960, 540);
+            let image = syna_render::cpu_frame(canvas.extractor.scene(), 960, 540);
             std::fs::write(
                 std::path::PathBuf::from(directory).join("accessibility.png"),
                 image.into_png().unwrap(),
@@ -940,7 +940,7 @@ mod tests {
                 browser.choose(Pick::Entity(label.0));
             }
             if let Some(directory) = std::env::var_os("SYNA_INSPECT_PREVIEW") {
-                let image = syna::render::cpu_frame(canvas.extractor.scene(), 960, 540);
+                let image = syna_render::cpu_frame(canvas.extractor.scene(), 960, 540);
                 std::fs::write(
                     std::path::PathBuf::from(directory).join(format!("panel-{tab}.png")),
                     image.into_png().unwrap(),

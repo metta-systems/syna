@@ -4107,11 +4107,13 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
- "syna",
  "syna-a11y",
  "syna-core",
  "syna-edit",
+ "syna-layout",
  "syna-markdown-view",
+ "syna-text",
+ "syna-widgets",
  "winit",
 ]
 
@@ -4136,9 +4138,17 @@ dependencies = [
  "dejavu",
  "regex",
  "serde_json",
- "syna",
+ "syna-animation",
+ "syna-contracts",
+ "syna-core",
  "syna-declarative",
+ "syna-host",
+ "syna-input",
+ "syna-layout",
+ "syna-layout-flex",
+ "syna-text",
  "syna-widget-datetime",
+ "syna-widgets",
 ]
 
 [[package]]
@@ -4191,11 +4201,29 @@ dependencies = [
 name = "syna-declarative"
 version = "0.1.0"
 dependencies = [
- "syna",
+ "syna-a11y",
+ "syna-animation",
+ "syna-components",
  "syna-contracts",
+ "syna-core",
+ "syna-edit",
+ "syna-extract",
+ "syna-host",
+ "syna-input",
+ "syna-l10n",
+ "syna-layout",
+ "syna-layout-absolute",
+ "syna-layout-fit",
+ "syna-layout-flex",
+ "syna-layout-grid",
+ "syna-layout-stack",
+ "syna-layout-wrap",
  "syna-reload",
+ "syna-style",
  "syna-syntax",
  "syna-text-field",
+ "syna-widgets",
+ "syna-world",
 ]
 
 [[package]]
@@ -4222,9 +4250,31 @@ name = "syna-flutters"
 version = "0.1.0"
 dependencies = [
  "dejavu",
- "syna",
+ "syna-a11y",
+ "syna-animation",
+ "syna-commands",
+ "syna-components",
+ "syna-core",
+ "syna-edit",
+ "syna-extract",
+ "syna-host",
+ "syna-input",
+ "syna-l10n",
+ "syna-layout",
+ "syna-layout-absolute",
+ "syna-layout-fit",
+ "syna-layout-flex",
+ "syna-layout-grid",
+ "syna-layout-intrinsic",
+ "syna-layout-sizing",
+ "syna-layout-stack",
+ "syna-layout-viewport",
+ "syna-paint",
  "syna-providers",
+ "syna-text",
  "syna-text-field",
+ "syna-theme",
+ "syna-widgets",
 ]
 
 [[package]]
@@ -4451,8 +4501,16 @@ dependencies = [
  "accesskit",
  "accesskit_consumer",
  "dejavu",
- "syna",
+ "syna-core",
+ "syna-extract",
+ "syna-inspect",
+ "syna-layout",
+ "syna-layout-absolute",
  "syna-reload",
+ "syna-render",
+ "syna-text",
+ "syna-wgpu",
+ "syna-widgets",
  "winit",
 ]
 
@@ -4469,10 +4527,24 @@ version = "0.1.0"
 dependencies = [
  "dejavu",
  "ropey",
- "syna",
+ "syna-a11y",
+ "syna-animation",
+ "syna-commands",
+ "syna-components",
+ "syna-core",
  "syna-declarative",
+ "syna-edit",
+ "syna-input",
+ "syna-l10n",
+ "syna-layout",
+ "syna-layout-flex",
+ "syna-layout-grid",
  "syna-markdown",
+ "syna-text",
  "syna-text-field",
+ "syna-theme",
+ "syna-widgets",
+ "syna-world",
 ]
 
 [[package]]
@@ -4637,8 +4709,21 @@ name = "syna-text-field"
 version = "0.1.0"
 dependencies = [
  "dejavu",
- "syna",
+ "syna-a11y",
+ "syna-commands",
+ "syna-components",
  "syna-contracts",
+ "syna-core",
+ "syna-edit",
+ "syna-host-headless",
+ "syna-input",
+ "syna-inspect",
+ "syna-l10n",
+ "syna-layout",
+ "syna-layout-absolute",
+ "syna-text",
+ "syna-theme",
+ "syna-widgets",
 ]
 
 [[package]]
@@ -4746,9 +4831,15 @@ dependencies = [
 name = "syna-yaru"
 version = "0.1.0"
 dependencies = [
- "syna",
  "syna-assets",
+ "syna-core",
  "syna-flutters",
+ "syna-layout",
+ "syna-paint",
+ "syna-style",
+ "syna-text",
+ "syna-theme",
+ "syna-widgets",
 ]
 
 [[package]]

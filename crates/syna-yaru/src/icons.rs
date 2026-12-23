@@ -6,7 +6,8 @@ use {
         path::{Path, PathBuf},
         sync::{Arc, Mutex},
     },
-    syna::{assets::decode_png, core::Bitmap},
+    syna_assets::decode_png,
+    syna_core::Bitmap,
 };
 
 #[derive(Clone)]

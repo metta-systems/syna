@@ -1,13 +1,13 @@
 use {
     core::time::Duration,
     std::sync::Arc,
-    syna::{
-        edit::{Caret, Clipboard, Edit, Lines, Operation, Selection},
-        prelude::*,
-        text::Text,
-    },
+    syna_commands::Command,
+    syna_edit::{Caret, Clipboard, Edit, Lines, Operation, Selection},
+    syna_layout::{Rect, Size},
     syna_markdown_view::MarkdownView,
+    syna_text::Text,
     syna_text_field::TextField,
+    syna_widgets::Ui,
 };
 
 #[derive(Default)]

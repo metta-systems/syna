@@ -1,7 +1,9 @@
 //! Reuse native layout algorithms and retained component owners without a wrapper entity.
 use {
     super::*,
-    syna::{Attached, Container, components::Owner, core::LayoutAlgorithm},
+    syna_components::Owner,
+    syna_core::{Attached, LayoutAlgorithm},
+    syna_widgets::Container,
 };
 
 pub(crate) type Placement = std::rc::Rc<dyn Fn(&mut Ui, Entity)>;

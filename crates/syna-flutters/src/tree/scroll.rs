@@ -1,11 +1,10 @@
 use {
     super::*,
-    syna::{
-        Absolute, AbsolutePlacement, PointerButton, PointerChange,
-        animation::{Frame, Timing, Transition},
-        host::NamedKey,
-        viewport::{Carousel, Geometry, Padding, Run, Section, Viewport},
-    },
+    syna_animation::{Frame, Timing, Transition},
+    syna_host::NamedKey,
+    syna_input::{Button as PointerButton, PointerChange},
+    syna_layout_absolute::{Absolute, AbsolutePlacement},
+    syna_layout_viewport::{Carousel, Geometry, Padding, Run, Section, Viewport},
 };
 
 pub struct Sliver {
@@ -270,16 +269,16 @@ impl Store {
                 scroll.snap = None;
             }
             scroll.carousel = Some(carousel);
-            if ui.world.get::<syna::input::Interactive>(entity).is_none() {
+            if ui.world.get::<syna_input::Interactive>(entity).is_none() {
                 ui.world
-                    .insert(entity, syna::input::Interactive::default())
+                    .insert(entity, syna_input::Interactive::default())
                     .unwrap();
             }
             ui.world
                 .insert(
                     entity,
-                    syna::Semantics {
-                        role: syna::Role::Group,
+                    syna_widgets::Semantics {
+                        role: syna_widgets::Role::Group,
                         name,
                         enabled: true,
                         focused: false,
@@ -294,8 +293,8 @@ impl Store {
                 scroll.labels = None;
                 scroll.offset = 0.;
                 scroll.snap = None;
-                ui.world.remove::<syna::input::Interactive>(entity);
-                ui.world.remove::<syna::Semantics>(entity);
+                ui.world.remove::<syna_input::Interactive>(entity);
+                ui.world.remove::<syna_widgets::Semantics>(entity);
             }
         }
         let old_clips = core::mem::take(&mut scroll.clips);
@@ -377,7 +376,7 @@ impl Store {
                 let geometry = Geometry {
                     position,
                     extent,
-                    constraints: syna::viewport::Constraints {
+                    constraints: syna_layout_viewport::Constraints {
                         offset: (-position).max(0.),
                         remaining: (length - position.max(0.)).max(0.),
                         cross,
@@ -631,7 +630,7 @@ impl Tree {
     pub(super) fn carousel_subtrees<'a>(
         &'a self,
         ui: &'a Ui,
-    ) -> impl Iterator<Item = syna::a11y::Subtree> + 'a {
+    ) -> impl Iterator<Item = syna_a11y::Subtree> + 'a {
         self.store
             .scrolls
             .iter()
@@ -658,7 +657,7 @@ impl Tree {
     pub(crate) fn carousel_access(
         &mut self,
         ui: &mut Ui,
-        request: &syna::a11y::Request,
+        request: &syna_a11y::Request,
         now: core::time::Duration,
     ) -> bool {
         let Some(state) = self.store.scrolls.get_mut(&request.owner) else {
@@ -667,7 +666,7 @@ impl Tree {
         let Some(carousel) = &state.carousel else {
             return false;
         };
-        if request.target != syna::a11y::ROOT {
+        if request.target != syna_a11y::ROOT {
             let index = (request.target.0 - 1) as usize;
             if index >= carousel.count() {
                 return false;

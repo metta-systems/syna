@@ -2,7 +2,8 @@
 //! before the visible subtree has been mounted or laid out.
 use {
     super::*,
-    syna::{edit::Movement, layout::Measurement},
+    syna_edit::Movement,
+    syna_layout::{LayoutAlgorithm, Measurement},
     syna_markdown::Alignment,
 };
 

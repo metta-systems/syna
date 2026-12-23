@@ -1,7 +1,8 @@
 //! Yaru theme tokens, Ubuntu typography and optional icon and Flutter integrations.
-use syna::{
-    Colors, World,
-    style::{Color, Declarations, Selector, Sheet, State},
+use {
+    syna_core::World,
+    syna_style::{Color, Declarations, Selector, Sheet, State},
+    syna_theme::Colors,
 };
 
 #[cfg(feature = "flutters")]

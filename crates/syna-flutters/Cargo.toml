@@ -5,13 +5,35 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna.workspace = true
-syna-text-field.workspace = true
+syna-a11y.workspace = true
+syna-animation.workspace = true
+syna-components.workspace = true
+syna-core.workspace = true
+syna-edit.workspace = true
+syna-extract.workspace = true
+syna-host.workspace = true
+syna-input.workspace = true
+syna-l10n.workspace = true
+syna-layout.workspace = true
+syna-layout-absolute.workspace = true
+syna-layout-fit.workspace = true
+syna-layout-flex.workspace = true
+syna-layout-intrinsic.workspace = true
+syna-layout-sizing.workspace = true
+syna-layout-stack.workspace = true
+syna-layout-viewport.workspace = true
+syna-paint.workspace = true
 syna-providers = { workspace = true, optional = true }
+syna-text-field.workspace = true
+syna-theme.workspace = true
+syna-widgets.workspace = true
 
 [features]
 default = ["providers"]
 providers = ["dep:syna-providers"]
 
 [dev-dependencies]
+syna-commands.workspace = true
+syna-layout-grid.workspace = true
+syna-text.workspace = true
 dejavu = "2.37.0"

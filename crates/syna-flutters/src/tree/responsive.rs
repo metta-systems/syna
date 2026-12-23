@@ -21,7 +21,7 @@ impl From<LayoutBuilder> for Widget {
 }
 
 pub(super) struct Responsive {
-    size: syna::Signal<Option<Size>>,
+    size: syna_core::Signal<Option<Size>>,
     last: Option<Size>,
     context: BuildContext,
     build: Builder,
@@ -80,7 +80,7 @@ impl Store {
 
 impl Tree {
     /// Use with Ui::update_frame_with_layout when driving a tree without Tree::frame.
-    pub fn after_layout(&mut self, ui: &mut Ui) -> Result<bool, syna::core::UpdateError> {
+    pub fn after_layout(&mut self, ui: &mut Ui) -> Result<bool, syna_core::UpdateError> {
         let rebuilt = self
             .store
             .builders

@@ -1,13 +1,10 @@
 use {
     super::*,
-    syna::{
-        a11y::{Request, Subtree, Window},
-        components::{
-            AccessResult, Accessible, AfterLayout, CommandTarget, Editable, Focusable, ImeTarget,
-            Owner,
-        },
-        edit::{Clipboard, Edit, Operation, Outcome, Status},
+    syna_a11y::{Request, Subtree, Window},
+    syna_components::{
+        AccessResult, Accessible, AfterLayout, CommandTarget, Editable, Focusable, ImeTarget, Owner,
     },
+    syna_edit::{Clipboard, Edit, Operation, Outcome, Status},
 };
 
 impl Owner for MarkdownView {
@@ -137,12 +134,12 @@ impl CommandTarget for MarkdownView {
 }
 
 impl AfterLayout for MarkdownView {
-    fn after_layout(&mut self, ui: &mut Ui, slot: Rect) -> Result<bool, syna::core::UpdateError> {
+    fn after_layout(&mut self, ui: &mut Ui, slot: Rect) -> Result<bool, syna_core::UpdateError> {
         if self.viewport == slot.size {
             return Ok(false);
         }
         self.resize(ui, slot.size);
-        self.update(ui).map_err(syna::core::UpdateError::Binding)?;
+        self.update(ui).map_err(syna_core::UpdateError::Binding)?;
         Ok(true)
     }
 }

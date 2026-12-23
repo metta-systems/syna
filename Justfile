@@ -38,8 +38,16 @@ fmt-check:
 build:
     cargo build --workspace
 
+# Keep the umbrella crate at the application boundary.
+check-deps:
+    python3 doc/crates.py
+
+# Refresh the dependency arrows in doc/crates.md.
+crates:
+    python3 doc/crates.py --write
+
 # Check all workspace targets.
-clippy:
+clippy: check-deps
     cargo clippy --workspace --all-targets
 
 # Run workspace tests.

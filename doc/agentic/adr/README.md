@@ -93,6 +93,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0091 — Imported Markdown readers](0091-imported-readers.md) — Accepted.
 - [0092 — Rust declarative macros](0092-rust-macros.md) — Accepted.
 - [0093 — PDF component](0093-pdf.md) — Accepted.
+- [0094 — Keep the Syna facade at the application boundary](0094-crate-dependencies.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

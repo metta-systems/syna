@@ -1,7 +1,7 @@
 use {
     crate::Icons,
-    syna::Insets,
     syna_flutters::{BuildContext, StatelessWidget, Widget, column},
+    syna_layout::Insets,
 };
 
 pub struct YaruCard<W>(pub W);
@@ -13,11 +13,9 @@ impl<W: Clone + Into<Widget> + 'static> StatelessWidget for YaruCard<W> {
 }
 
 use {
-    syna::{
-        Align, Size,
-        paint::{Brush, Layer, Rect, Shape},
-    },
     syna_flutters::{EventContext, Expanded, Image, Text, row},
+    syna_layout::{Align, Size},
+    syna_paint::{Brush, Layer, Rect, Shape},
 };
 
 pub fn panel(child: impl Into<Widget>, size: Size, fill: Brush, border: u32) -> Widget {

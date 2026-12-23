@@ -5,12 +5,26 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-declarative = ["dep:syna-declarative"]
+declarative = ["dep:syna-animation", "dep:syna-declarative"]
 
 [dependencies]
+syna-a11y.workspace = true
+syna-animation = { workspace = true, optional = true }
+syna-commands.workspace = true
+syna-components.workspace = true
+syna-core.workspace = true
 syna-declarative = { workspace = true, optional = true }
-syna.workspace = true
+syna-edit.workspace = true
+syna-input.workspace = true
+syna-l10n.workspace = true
+syna-layout.workspace = true
+syna-layout-flex.workspace = true
+syna-layout-grid.workspace = true
 syna-markdown.workspace = true
+syna-text.workspace = true
+syna-theme.workspace = true
+syna-widgets.workspace = true
+syna-world.workspace = true
 ropey = "1.6.1"
 
 [dev-dependencies]

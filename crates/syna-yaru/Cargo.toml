@@ -6,10 +6,16 @@ publish.workspace = true
 
 [features]
 default = ["flutters"]
-flutters = ["dep:syna-flutters", "icons"]
+flutters = ["dep:syna-flutters", "dep:syna-layout", "dep:syna-paint", "icons"]
 icons = ["dep:syna-assets"]
 
 [dependencies]
-syna-flutters = { workspace = true, optional = true }
-syna.workspace = true
 syna-assets = { workspace = true, features = ["png"], optional = true }
+syna-core.workspace = true
+syna-flutters = { workspace = true, optional = true }
+syna-layout = { workspace = true, optional = true }
+syna-paint = { workspace = true, optional = true }
+syna-style.workspace = true
+syna-text.workspace = true
+syna-theme.workspace = true
+syna-widgets.workspace = true

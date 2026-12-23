@@ -36,7 +36,7 @@ pub struct Catalog {
     pub(crate) register: BTreeMap<&'static str, fn(&mut Registry<()>)>,
     events: BTreeMap<String, Signature>,
     functions: BTreeMap<String, Signature>,
-    pub(crate) images: BTreeMap<String, syna::core::Bitmap>,
+    pub(crate) images: BTreeMap<String, syna_core::Bitmap>,
 }
 
 impl Catalog {
@@ -84,7 +84,7 @@ impl Catalog {
     }
 
     /// Resolve only exact host-supplied assets. No URI parsing or network access.
-    pub fn image(&mut self, key: &str, image: syna::core::Bitmap) {
+    pub fn image(&mut self, key: &str, image: syna_core::Bitmap) {
         self.images.insert(key.into(), image);
     }
 

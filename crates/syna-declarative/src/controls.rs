@@ -68,7 +68,7 @@ pub fn field(key: &str, name: &str, multiline: bool) -> Node {
 pub fn slider(
     key: &str,
     title: String,
-    range: syna::widgets::form::Slider,
+    range: syna_widgets::form::Slider,
     value: f64,
     command: &str,
 ) -> Node {
@@ -93,7 +93,7 @@ pub fn tabs(
     let mut layout = group(key, false, 8.);
     let mut headers = group("headers", true, 6.);
     for (index, title) in titles.into_iter().enumerate() {
-        let caption = syna::widgets::form::Selection::Tab.caption(&title, active == index);
+        let caption = syna_widgets::form::Selection::Tab.caption(&title, active == index);
         headers.children.push(button(
             &index.to_string(),
             Expr::Text(caption),
@@ -110,12 +110,12 @@ pub fn tabs(
 pub fn choices(
     key: &str,
     title: String,
-    style: syna::widgets::form::Selection,
+    style: syna_widgets::form::Selection,
     filter: Option<&str>,
     options: Vec<(String, bool)>,
     command: &str,
 ) -> Node {
-    let mut layout = group(key, style == syna::widgets::form::Selection::Chip, 6.);
+    let mut layout = group(key, style == syna_widgets::form::Selection::Chip, 6.);
     if !title.is_empty() {
         layout.children.push(label("label", Expr::Text(title)))
     }

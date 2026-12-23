@@ -1,11 +1,11 @@
 use {
     super::MarkdownView,
-    syna::{
-        a11y::*,
-        edit::{Caret, Clipboard, Movement},
-        prelude::{Command, Rect, Size, Ui},
-    },
+    syna_a11y::*,
+    syna_commands::Command,
+    syna_edit::{Caret, Clipboard, Movement},
+    syna_layout::{Rect, Size},
     syna_markdown::{InlineKind, Kind},
+    syna_widgets::Ui,
 };
 
 fn union(left: Rect, right: Rect) -> Rect {
@@ -261,14 +261,14 @@ impl MarkdownView {
         } else {
             Role::Document
         });
-        let localized = |message: syna::l10n::Message| {
+        let localized = |message: syna_l10n::Message| {
             ui.translate(self.root(), &message)
                 .unwrap_or_else(|_| message.source.into())
         };
         document.set_label(localized(if editing {
-            syna::tr!("Markdown source")
+            syna_l10n::tr!("Markdown source")
         } else {
-            syna::tr!("Markdown document")
+            syna_l10n::tr!("Markdown document")
         }));
         let placement = ui.input().placement(self.root());
         document.bounds = ui.accessible_bounds(self.root());
@@ -439,7 +439,7 @@ impl MarkdownView {
                             text.set_label(
                                 ui.translate(
                                     self.root(),
-                                    &syna::tr!("Blank"; context = "empty table cell"),
+                                    &syna_l10n::tr!("Blank"; context = "empty table cell"),
                                 )
                                 .unwrap_or_else(|_| "Blank".into()),
                             );
@@ -571,7 +571,7 @@ impl MarkdownView {
         clipboard: &mut dyn Clipboard,
     ) -> Option<String> {
         match self.route_access(ui, request, clipboard) {
-            syna::components::AccessResult::Open(url) => Some(url),
+            syna_components::AccessResult::Open(url) => Some(url),
             _ => None,
         }
     }
@@ -581,8 +581,8 @@ impl MarkdownView {
         ui: &mut Ui,
         request: Request,
         clipboard: &mut dyn Clipboard,
-    ) -> syna::components::AccessResult {
-        use syna::components::AccessResult;
+    ) -> syna_components::AccessResult {
+        use syna_components::AccessResult;
         if request.owner != self.root() || !ui.world.contains(self.root()) {
             return AccessResult::Unhandled;
         }

@@ -6,7 +6,7 @@ See [phase 31.1](31.1-shared-editing.md) for the application authoring and share
 
 ## Component contract
 
-[ADR 0045](../adr/0045-text-field.md) selects a separate [text field](../../../crates/syna-text-field/src/lib.rs) using only the public Syna facade. The [authoring guide](../../component-authoring.md) is compiled as a doctest. The existing public API supported mounting, placement, inherited properties and teardown. We added shared editor semantics to avoid duplicating selection conversion.
+[ADR 0045](../adr/0045-text-field.md) selects a separate [text field](../../../crates/syna-text-field/src/lib.rs) using public subcrate APIs directly under [ADR 0094](../adr/0094-crate-dependencies.md). The [authoring guide](../../component-authoring.md) is compiled as a doctest. The existing public API supported mounting, placement, inherited properties and teardown. We added shared editor semantics to avoid duplicating selection conversion.
 
 ## Ownership audit
 

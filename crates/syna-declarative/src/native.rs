@@ -2,7 +2,7 @@
 use {
     super::{reactive::Reader, *},
     std::rc::Rc,
-    syna::world::{BindingError, ReadContext},
+    syna_world::{BindingError, ReadContext},
     syntax::{Document, Expr},
 };
 

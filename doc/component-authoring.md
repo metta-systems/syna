@@ -7,6 +7,10 @@ compose existing controls or use lower-level APIs directly. Give the caller a ro
 entity for placement and keep instance state in a Rust value. The ECS owns the
 subtree and property bindings. Extract a crate when another app needs the code.
 
+In a reusable `syna-*` crate,
+declare each dependency directly, including those used in examples and tests.
+The field examples below compile as part of `syna-text-field` and use those imports.
+
 ## Compose an application component
 
 [Chat's animated avatar](../examples/common/avatar.rs) combines a
@@ -29,12 +33,20 @@ when resizing. Commit layout before requesting focus.
 
 ```rust
 use core::time::Duration;
-use syna::{a11y::Window, edit::{Edit, Lines}, prelude::*};
+use syna_a11y::Window;
+use syna_commands::Command;
+use syna_core::Attached;
+use syna_edit::{Edit, Lines};
+use syna_l10n::tr;
+use syna_layout::{Rect, Size};
+use syna_layout_absolute::{Absolute, AbsolutePlacement};
+use syna_theme::Theme;
+use syna_widgets::Ui;
 use syna_text_field::TextField;
 # use std::sync::Arc;
 # let mut ui = Ui::default();
-# ui.layout.set_text(syna::text::Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024*1024).unwrap(), 1.);
-# let mut clipboard = syna::headless::MemoryClipboard::default();
+# ui.layout.set_text(syna_text::Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024*1024).unwrap(), 1.);
+# let mut clipboard = syna_host_headless::MemoryClipboard::default();
 let parent = ui.container(Absolute::default());
 let size = Size { width: 240., height: 80. };
 let viewport = Rect { size, ..Default::default() };
@@ -90,7 +102,7 @@ Register them once at mount, as in the [field](../crates/syna-text-field/src/ser
 and [Markdown view](../crates/syna-markdown-view/src/services.rs).
 
 ```rust
-# use syna::{edit::Edit, prelude::*};
+# use {syna_edit::Edit, syna_components::Registration, syna_widgets::Ui};
 # fn register(ui: &mut Ui, field: &syna_text_field::MountedField) {
 Registration::new(ui, field)
     .accessible()
@@ -112,9 +124,9 @@ For imperative components, borrow the instances for the duration of a request.
 Declarative screens supply the same router through `screen.services()`.
 
 ```rust
-# use syna::{edit::{Edit, Clipboard}, components::Owner, prelude::*};
+# use {syna_edit::Edit, syna_commands::Command, syna_components::{Owner, Services}, syna_widgets::Ui};
 # fn paste(mut ui: Ui, mut notes: syna_text_field::MountedField, mut document: impl Owner) {
-# let mut clipboard = syna::headless::MemoryClipboard::default();
+# let mut clipboard = syna_host_headless::MemoryClipboard::default();
 let owner = notes.root();
 let mut services = Services::default();
 services.add(&mut notes);
@@ -149,8 +161,9 @@ resolve commands against a borrowed source snapshot. This example applies a
 replacement to a custom draft and records one undo unit.
 
 ```rust
-use syna::{edit::{Change, Edit, History, Selection}, prelude::Command};
-# let mut clipboard = syna::headless::MemoryClipboard::default();
+use syna_edit::{Change, Edit, History, Selection};
+use syna_commands::Command;
+# let mut clipboard = syna_host_headless::MemoryClipboard::default();
 let mut source = String::from("Title");
 let mut selection = Selection::default();
 let mut history = History::default();
@@ -188,7 +201,7 @@ For a large custom control, read the previous accessibility window's
 item. The provider calls your builder in logical order, once per requested item.
 
 ```rust
-use syna::a11y::{LazyProvider, Materialization, Node, Role};
+use syna_a11y::{LazyProvider, Materialization, Node, Role};
 
 let mut rows = LazyProvider::new(100_000, 30..40, Materialization::default());
 rows.pin(7);

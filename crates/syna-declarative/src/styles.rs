@@ -5,10 +5,11 @@ use {
         template::{Fields, Resolver},
     },
     std::sync::Arc,
-    syna::{
-        prelude::*,
-        style::{Color, Declarations, NamedState, Selector, Sheet, StateTransition, Style, Timing},
+    syna_core::Entity,
+    syna_style::{
+        Color, Declarations, NamedState, Selector, Sheet, StateTransition, Style, Timing,
     },
+    syna_widgets::Ui,
 };
 
 #[derive(Clone, Default)]
@@ -28,7 +29,7 @@ impl Styling {
                     } else if ui
                         .world
                         .resolve(root, $property)
-                        .is_some_and(|resolved| resolved.source == syna::core::Source::Styled(root))
+                        .is_some_and(|resolved| resolved.source == syna_core::Source::Styled(root))
                     {
                         ui.world.clear(root, $property).unwrap();
                     }
@@ -97,7 +98,7 @@ pub(super) fn declarations(file: &str, fields: &[Property]) -> Result<Declaratio
                         return Err(error("expected easing name"));
                     };
                     timing.easing =
-                        syna::style::easing(name).ok_or_else(|| error("unsupported easing"))?;
+                        syna_style::easing(name).ok_or_else(|| error("unsupported easing"))?;
                 } else if let Expr::Number(duration) = field.value
                     && duration.fract() == 0.
                     && (0.0..=60000.).contains(&duration)

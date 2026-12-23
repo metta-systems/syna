@@ -2,12 +2,11 @@ use {
     accesskit_consumer::{NodeRef, Tree, TreeChangeHandler},
     core::time::Duration,
     std::sync::Arc,
-    syna::{
-        prelude::{Rect, Size, Ui},
-        text::Text,
-    },
     syna_a11y_accesskit::Bridge,
+    syna_layout::{Rect, Size},
     syna_markdown_view::MarkdownView,
+    syna_text::Text,
+    syna_widgets::Ui,
 };
 
 struct Changes;
@@ -166,7 +165,7 @@ fn check_document(repetitions: usize) {
 
 #[test]
 fn recycled_virtual_rows_keep_totals_and_retire_old_requests() {
-    use syna::{KeyedList, ListAction};
+    use syna_widgets::list::{KeyedList, ListAction};
     let mut ui = Ui::default();
     let mut list = KeyedList::new(&mut ui);
     let size = Size {

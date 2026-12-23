@@ -9,24 +9,32 @@ mod projection;
 mod services;
 mod table;
 
+#[cfg(feature = "declarative")]
+use syna_core::Signal;
+
 use {
     alloc::collections::BTreeMap,
     core::ops::Range,
-    table::{Shape, TableLayout},
-};
-
-use {
     editing::Snapshot,
-    syna::{
-        core::Decorations,
-        edit::{
-            Caret, Change, Composition, History, Selection, Shaped, next_boundary,
-            previous_boundary,
-        },
-        prelude::*,
-        text::{FaceStyle, StyledRange},
+    syna_commands::Command,
+    syna_components::Registration,
+    syna_core::{
+        Attached, Background, Decorations, Entity, Label, LayoutStyle, PaintStyle, TextStyle,
     },
+    syna_edit::{
+        Caret, Change, Composition, History, Selection, Shaped, next_boundary, previous_boundary,
+    },
+    syna_layout::{Align, Constraints, Insets, Rect, Size},
+    syna_layout_flex::{Flex, FlexItem},
+    syna_layout_grid::{Grid, GridPlacement, Track},
     syna_markdown::{Block, Document, InlineKind, Kind},
+    syna_text::{FaceStyle, StyledRange},
+    syna_theme::{Colors, Theme},
+    syna_widgets::{
+        Container, Localization, Ui,
+        list::{KeyedList, ListAction, ListAnchor},
+    },
+    table::{Shape, TableLayout},
 };
 
 fn fill(ui: &mut Ui, entity: Entity, color: u32) {
@@ -148,8 +156,8 @@ fn styles(block: &Block) -> Vec<StyledRange> {
 pub struct MarkdownView {
     font_revision: u64,
     semantic_revision: u64,
-    catalog: Option<alloc::sync::Arc<syna::l10n::Catalog>>,
-    reading_focus: Option<syna::a11y::NodeId>,
+    catalog: Option<alloc::sync::Arc<syna_l10n::Catalog>>,
+    reading_focus: Option<syna_a11y::NodeId>,
     list: KeyedList,
     style: DocumentStyle,
     viewport: Size,
@@ -182,7 +190,7 @@ impl MarkdownView {
         let list = KeyedList::new(ui);
         ui.world.attach(parent.0, list.root.0).unwrap();
         ui.world
-            .insert(list.root.0, syna::input::Interactive::default())
+            .insert(list.root.0, syna_input::Interactive::default())
             .unwrap();
         let mut view = Self {
             semantic_revision: 0,
@@ -218,7 +226,7 @@ impl MarkdownView {
             .focusable()
             .editable()
             .ime_target()
-            .command_target::<syna::edit::Edit>()
+            .command_target::<syna_edit::Edit>()
             .after_layout();
         view.reconcile(ui, Document::parse(source));
         view
@@ -540,13 +548,13 @@ impl MarkdownView {
         &mut self,
         ui: &mut Ui,
         now: core::time::Duration,
-    ) -> Result<(), syna::world::BindingError> {
+    ) -> Result<(), syna_world::BindingError> {
         self.now = now;
         self.update(ui)
     }
 
     /// Commit token bindings before resolving document metrics and paint.
-    pub fn update(&mut self, ui: &mut Ui) -> Result<(), syna::world::BindingError> {
+    pub fn update(&mut self, ui: &mut Ui) -> Result<(), syna_world::BindingError> {
         ui.world.commit()?;
         // A new catalog can change even offscreen empty-cell descriptions.
         let catalog = ui
@@ -688,7 +696,7 @@ fn decorate(ui: &mut Ui, entity: Entity, marks: Decorations) {
         if ui
             .world
             .resolve(entity, TextStyle::DECORATIONS)
-            .is_some_and(|resolved| resolved.source == syna::world::Source::Styled(entity))
+            .is_some_and(|resolved| resolved.source == syna_world::Source::Styled(entity))
         {
             ui.world.clear(entity, TextStyle::DECORATIONS).unwrap();
         }

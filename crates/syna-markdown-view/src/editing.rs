@@ -2,7 +2,7 @@ use {
     super::*,
     projection::Overlay,
     ropey::Rope,
-    syna::edit::{Clipboard, Edit, Movement, Operation, UnicodeSegmentation},
+    syna_edit::{Clipboard, Edit, Movement, Operation, UnicodeSegmentation},
 };
 
 #[derive(Clone)]
@@ -338,7 +338,7 @@ impl MarkdownView {
         command: Operation,
         clipboard: &mut dyn Clipboard,
     ) -> bool {
-        self.command_outcome(ui, command, clipboard) == syna::edit::Outcome::Changed
+        self.command_outcome(ui, command, clipboard) == syna_edit::Outcome::Changed
     }
 
     pub(super) fn command_outcome(
@@ -346,8 +346,8 @@ impl MarkdownView {
         ui: &mut Ui,
         command: Operation,
         clipboard: &mut dyn Clipboard,
-    ) -> syna::edit::Outcome {
-        use syna::edit::Outcome;
+    ) -> syna_edit::Outcome {
+        use syna_edit::Outcome;
         if ui.input().focus() != Some(self.root())
             || !ui.world.contains(self.root())
             || self.composing()

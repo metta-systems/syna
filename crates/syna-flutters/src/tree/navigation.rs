@@ -1,9 +1,7 @@
 use {
     super::*,
-    syna::{
-        Stack,
-        animation::{Frame, Timing, Transition},
-    },
+    syna_animation::{Frame, Timing, Transition},
+    syna_layout_stack::Stack,
 };
 
 type Builder = Box<dyn Fn() -> Widget>;
@@ -91,7 +89,7 @@ impl Tree {
                 .unwrap();
             let covered = self.navigator.history.last().unwrap().parent;
             ui.world
-                .set(covered.0, PaintStyle::CLIP, syna::Rect::default())
+                .set(covered.0, PaintStyle::CLIP, syna_layout::Rect::default())
                 .unwrap();
         }
     }

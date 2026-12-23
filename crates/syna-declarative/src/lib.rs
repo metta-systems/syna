@@ -18,7 +18,16 @@ pub use {
 
 use {
     std::collections::BTreeMap,
-    syna::{animation::Frame, prelude::*},
+    syna_animation::Frame,
+    syna_components::Services,
+    syna_core::{Algorithm, Attached, Entity, Label, LayoutStyle, PaintStyle, Signal},
+    syna_extract::Transitions,
+    syna_layout::{Align, Insets, LayoutAlgorithm, Rect, Size},
+    syna_layout_absolute::{Absolute, AbsolutePlacement},
+    syna_layout_flex::{Axis, Flex, FlexItem, Justify},
+    syna_layout_grid::{Grid, GridPlacement, Track},
+    syna_layout_stack::Stack,
+    syna_widgets::{Action, Button, ButtonStyle, Container, LabelHandle, Ui},
 };
 
 /// Host-owned inputs. Register signals from the same UI that mounts the screen.
@@ -85,8 +94,8 @@ pub struct Registry<C> {
 impl<C> Default for Registry<C> {
     fn default() -> Self {
         let mut registry = Self::empty();
-        registry.layout::<syna::wrap::Wrap>();
-        registry.layout::<syna::fit::FittedBox>();
+        registry.layout::<syna_layout_wrap::Wrap>();
+        registry.layout::<syna_layout_fit::FittedBox>();
         registry.layout::<Grid>();
         registry.layout::<Stack>();
         registry.layout::<Absolute>();
@@ -183,12 +192,14 @@ pub mod template;
 /// Component types referenced from generated extension traits.
 pub mod exports {
     pub use {
-        syna::{
-            fit::FittedBox,
-            prelude::{Absolute, Button, Flex, Grid, LabelHandle, Stack},
-            wrap::Wrap,
-        },
+        syna_layout_absolute::Absolute,
+        syna_layout_fit::FittedBox,
+        syna_layout_flex::Flex,
+        syna_layout_grid::Grid,
+        syna_layout_stack::Stack,
+        syna_layout_wrap::Wrap,
         syna_text_field::TextField,
+        syna_widgets::{Button, LabelHandle},
     };
 }
 

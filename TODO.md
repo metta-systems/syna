@@ -1,11 +1,12 @@
-- Add mcp server to control the UI and read the accessibility tree/visuals?
-- add syna-ui-* viewer/editor
 - add svg rendering and svg icons support, add svg icons to pdf-window
+- add mermaid rendering to markdown-window using [`pele`](https://github.com/obsidianmd/pele)
+- add syna-ui-* viewer/editor
+- mobile research
+- Add mcp server to control the UI and read the accessibility tree/visuals?
+- loose ends
+- metta integration, software rendering, how to even implement that
 
-Developer qol:
-- take a look at some of [rune's](https://github.com/anomalyco/rune) claims (ios/android support)
-
-Portability:
+Research:
 - map rendering and input to vesper/metta components - see how baldr (the compositor) fits here
 
 GUI requirements list from ogres:

@@ -1,5 +1,5 @@
 //! Candidate validation and identity matching are separate from live mutation.
-use {super::*, std::collections::BTreeSet, syna_reload::Policy};
+use {super::*, std::collections::BTreeSet, syna_core::World, syna_reload::Policy};
 
 #[derive(Default, Debug)]
 pub struct ReloadReport {

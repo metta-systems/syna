@@ -1,13 +1,12 @@
 use {
     core::time::Duration,
     std::sync::Arc,
-    syna::{
-        a11y::{Action, ActionData, Role, TextPosition, TextSelection, Window},
-        edit::{Clipboard, Movement},
-        prelude::{Rect, ScreenReader, Size, Ui},
-        text::Text,
-    },
+    syna_a11y::{Action, ActionData, Role, ScreenReader, TextPosition, TextSelection, Window},
+    syna_edit::{Clipboard, Movement},
+    syna_layout::{Rect, Size},
     syna_markdown_view::MarkdownView,
+    syna_text::Text,
+    syna_widgets::Ui,
 };
 
 struct NoClipboard;
@@ -60,8 +59,8 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
         };
     refresh(&mut ui, &mut window, &mut first, &mut second);
     assert_eq!(first.key(0), second.key(0));
-    assert_eq!(window.nodes[&syna::a11y::ROOT].children.len(), 3);
-    let document = &window.nodes[&window.nodes[&syna::a11y::ROOT].children[0]];
+    assert_eq!(window.nodes[&syna_a11y::ROOT].children.len(), 3);
+    let document = &window.nodes[&window.nodes[&syna_a11y::ROOT].children[0]];
     let paragraph = &window.nodes[&document.children[0]];
     assert_eq!(paragraph.role, Role::Label);
     assert_eq!(paragraph.value.as_deref(), Some("a👩‍💻b"));
@@ -126,7 +125,7 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
     first.accessible_request(&mut ui, selection, &mut NoClipboard);
     let selected = first.selection();
     first.preedit(&mut ui, "אב".into(), None);
-    let catalog = syna::l10n::Catalog::new(
+    let catalog = syna_l10n::Catalog::new(
         "he",
         "source = מקור",
         &[("Markdown source", None, "source")],
@@ -135,7 +134,7 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
     ui.world
         .set(
             first.root(),
-            syna::prelude::Localization::CATALOG,
+            syna_widgets::Localization::CATALOG,
             Some(Arc::new(catalog)),
         )
         .unwrap();
@@ -196,13 +195,13 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
         .unwrap();
     assert_eq!(
         ui.accessible_action(&click),
-        Some(syna::Action::Activate(button))
+        Some(syna_widgets::Action::Activate(button))
     );
 }
 
 #[test]
 fn lazy_reading_reveals_neighbors_pins_focus_and_retires_old_actions() {
-    use syna::a11y::Materialization;
+    use syna_a11y::Materialization;
     let mut ui = Ui::default();
     ui.layout.set_text(
         Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024 * 1024).unwrap(),

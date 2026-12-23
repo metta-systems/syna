@@ -8,11 +8,12 @@ pub mod scroll;
 
 use {
     std::collections::{HashMap, HashSet},
-    syna::{
-        Attached, Background, Container, Label, LayoutStyle, PaintStyle, Services, Size, TextStyle,
-        edit::Lines,
-    },
+    syna_components::Services,
+    syna_core::{Attached, Background, Label, LayoutStyle, PaintStyle, TextStyle},
+    syna_edit::Lines,
+    syna_layout::Size,
     syna_text_field::MountedField,
+    syna_widgets::Container,
 };
 
 pub(super) struct Element {
@@ -188,7 +189,7 @@ impl Tree {
         )
     }
 
-    pub fn component<T: syna::components::Owner>(&self, key: &str) -> Option<&T> {
+    pub fn component<T: syna_components::Owner>(&self, key: &str) -> Option<&T> {
         self.store
             .components
             .get(&self.entity(key)?)?
@@ -196,7 +197,7 @@ impl Tree {
             .downcast_ref()
     }
 
-    pub fn component_mut<T: syna::components::Owner>(&mut self, key: &str) -> Option<&mut T> {
+    pub fn component_mut<T: syna_components::Owner>(&mut self, key: &str) -> Option<&mut T> {
         let owner = self.entity(key)?;
         self.store
             .components
@@ -218,7 +219,7 @@ impl Tree {
             .any(|entity| entity == self.parent.0)
     }
 
-    pub fn semantics(&self, ui: &Ui, window: &mut syna::a11y::Window, title: &str) {
+    pub fn semantics(&self, ui: &Ui, window: &mut syna_a11y::Window, title: &str) {
         let fields = self
             .store
             .fields
@@ -248,7 +249,7 @@ impl Tree {
                 if !self.active(ui, owner) {
                     return None;
                 }
-                syna::components::lookup::<dyn syna::components::Accessible>(
+                syna_components::lookup::<dyn syna_components::Accessible>(
                     ui,
                     owner,
                     mounted.instance.as_ref(),
@@ -303,15 +304,15 @@ impl Tree {
     pub fn frame(
         &mut self,
         ui: &mut Ui,
-        extractor: &mut syna::extract::Extractor,
-        host: &mut syna::host::HostContext,
+        extractor: &mut syna_extract::Extractor,
+        host: &mut syna_host::HostContext,
         rebuild: bool,
         build: impl FnOnce() -> Widget,
-    ) -> syna::host::Frame {
+    ) -> syna_host::Frame {
         #[cfg(feature = "providers")]
         ui.world.commit().unwrap();
 
-        let mut frame = syna::animation::Frame::new(host.now, ui.reduced_motion);
+        let mut frame = syna_animation::Frame::new(host.now, ui.reduced_motion);
         let resized = self.store.size != host.viewport.size;
         self.store.size = host.viewport.size;
         let scrolling = self.animate_scroll(&mut frame);
@@ -323,7 +324,7 @@ impl Tree {
             self.refresh_consumers(ui);
         }
 
-        let bounds = syna::Rect {
+        let bounds = syna_layout::Rect {
             size: host.viewport.size,
             ..Default::default()
         };
@@ -349,16 +350,20 @@ impl Tree {
                         }
                         continue;
                     }
-                    let color = ui.world.resolve(owner, syna::Theme::FOCUS).unwrap().value;
-                    let rect = syna::paint::Rect::new(
+                    let color = ui
+                        .world
+                        .resolve(owner, syna_theme::Theme::FOCUS)
+                        .unwrap()
+                        .value;
+                    let rect = syna_paint::Rect::new(
                         1.,
                         1.,
                         slot.size.width as f64 - 1.,
                         slot.size.height as f64 - 1.,
                     );
-                    let border = syna::paint::Layer::Stroke {
-                        shape: syna::paint::Shape::Rounded { rect, radius: 5. },
-                        brush: syna::paint::Brush::Solid(color),
+                    let border = syna_paint::Layer::Stroke {
+                        shape: syna_paint::Shape::Rounded { rect, radius: 5. },
+                        brush: syna_paint::Brush::Solid(color),
                         width: thickness,
                     };
                     ui.world
@@ -374,12 +379,12 @@ impl Tree {
         }
         let caret = ui.input().focus().and_then(|owner| {
             self.services()
-                .get::<dyn syna::components::ImeTarget>(ui, owner)?
+                .get::<dyn syna_components::ImeTarget>(ui, owner)?
                 .caret(ui)
         });
         host.set_ime_area(caret);
         let transaction = extractor.extract(&ui.world, &ui.layout, &stats).unwrap();
-        syna::host::Frame { transaction, stats }
+        syna_host::Frame { transaction, stats }
     }
 
     pub fn restore_focus(&mut self, ui: &mut Ui) -> bool {
@@ -497,7 +502,7 @@ impl Store {
             viewport: self.size,
             catalog: ui
                 .world
-                .resolve(parent.0, syna::Localization::CATALOG)
+                .resolve(parent.0, syna_widgets::Localization::CATALOG)
                 .and_then(|resolved| resolved.value),
         };
         let mut item = widget.item.unwrap_or_default();
@@ -556,7 +561,7 @@ impl Store {
             Description::Responsive(builder) => {
                 let owner = *element
                     .owner
-                    .get_or_insert_with(|| parent.child(ui, syna::Stack::default()).0);
+                    .get_or_insert_with(|| parent.child(ui, syna_layout_stack::Stack::default()).0);
                 self.builders.insert(
                     owner,
                     responsive::Responsive::new(ui, owner, context, builder),
@@ -566,7 +571,7 @@ impl Store {
             Description::Layout(layout, children) => {
                 let entity = *element
                     .owner
-                    .get_or_insert_with(|| parent.child(ui, syna::Stack::default()).0);
+                    .get_or_insert_with(|| parent.child(ui, syna_layout_stack::Stack::default()).0);
                 ui.world
                     .set(entity, LayoutStyle::CONTAINER, layout)
                     .unwrap();
@@ -580,36 +585,38 @@ impl Store {
             Description::Image(bitmap) => {
                 let entity = *element
                     .owner
-                    .get_or_insert_with(|| parent.child(ui, syna::Stack::default()).0);
+                    .get_or_insert_with(|| parent.child(ui, syna_layout_stack::Stack::default()).0);
                 ui.world.set(entity, PaintStyle::BITMAP, bitmap).unwrap();
                 None
             }
             Description::Surface(child, action, layers) => {
                 let entity = *element
                     .owner
-                    .get_or_insert_with(|| parent.child(ui, syna::Stack::default()).0);
+                    .get_or_insert_with(|| parent.child(ui, syna_layout_stack::Stack::default()).0);
                 if let Some(layers) = layers {
                     ui.world.set(entity, PaintStyle::LAYERS, layers).unwrap();
                 }
                 if let Some((name, tap)) = action {
                     self.taps.insert(entity, tap);
                     self.targets.insert(entity);
-                    if ui.world.get::<syna::input::Interactive>(entity).is_none() {
+                    if ui.world.get::<syna_input::Interactive>(entity).is_none() {
                         ui.world
-                            .insert(entity, syna::input::Interactive::default())
+                            .insert(entity, syna_input::Interactive::default())
                             .unwrap();
                     }
                     ui.world
                         .insert(
                             entity,
-                            syna::Semantics {
-                                role: syna::Role::Button,
+                            syna_widgets::Semantics {
+                                role: syna_widgets::Role::Button,
                                 name,
                                 enabled: true,
                                 focused: false,
                                 pressed: false,
                                 hovered: false,
-                                action: Some(syna::Action::Activate(syna::Button(entity))),
+                                action: Some(syna_widgets::Action::Activate(syna_widgets::Button(
+                                    entity,
+                                ))),
                             },
                         )
                         .unwrap();
@@ -629,7 +636,7 @@ impl Store {
                 if element.font_size != Some(size) {
                     ui.world
                         .bind(entity, TextStyle::SIZE, move |context| {
-                            Ok(size * context.property(entity, syna::Theme::SCALE)?)
+                            Ok(size * context.property(entity, syna_theme::Theme::SCALE)?)
                         })
                         .unwrap();
                     element.font_size = Some(size);
@@ -638,7 +645,7 @@ impl Store {
             }
             Description::Button(label, tap) => {
                 let entity = *element.owner.get_or_insert_with(|| parent.button(ui, "").0);
-                let caption = syna::Button(entity).label(ui).unwrap().0;
+                let caption = syna_widgets::Button(entity).label(ui).unwrap().0;
                 ui.world.set(caption, Label::TEXT, label).unwrap();
                 self.taps.insert(entity, tap);
                 None
@@ -672,8 +679,8 @@ impl Store {
                     ui.world
                         .set(
                             label,
-                            Attached::<syna::AbsolutePlacement>::VALUE,
-                            syna::AbsolutePlacement {
+                            Attached::<syna_layout_absolute::AbsolutePlacement>::VALUE,
+                            syna_layout_absolute::AbsolutePlacement {
                                 left: Some(5.),
                                 top: Some(9.),
                                 right: Some(4.),

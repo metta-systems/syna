@@ -1,13 +1,18 @@
 #![doc = include_str!("../../../doc/component-authoring.md")]
 mod services;
 
-use syna::{
-    a11y::{self, Request, Subtree},
-    edit::{Clipboard, Edit, Editor, Lines, Operation, Outcome},
-    input::Interactive,
-    l10n::Message,
-    prelude::*,
-    widgets::{EditorView, accessibility::EditorSemantics},
+use {
+    syna_a11y::{self as a11y, Request, Subtree},
+    syna_commands::Command,
+    syna_components::Registration,
+    syna_core::{Attached, Background, Entity, PaintStyle, TextStyle},
+    syna_edit::{Clipboard, Edit, Editor, Lines, Operation, Outcome},
+    syna_input::Interactive,
+    syna_l10n::Message,
+    syna_layout::{Rect, Size},
+    syna_layout_absolute::{Absolute, AbsolutePlacement},
+    syna_theme::Theme,
+    syna_widgets::{Container, EditorView, LabelHandle, Ui, accessibility::EditorSemantics},
 };
 
 /// A draft and the geometry used to edit and paint it. Independent of row lifetime.

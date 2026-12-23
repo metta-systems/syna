@@ -1,5 +1,8 @@
 //! Build retained interfaces with a single Syna dependency.
 //!
+//! Applications should prefer this crate alone when its re-exports suffice.
+//! Reusable `syna-*` libraries depend directly on the subcrates they use.
+//!
 //! Import [`prelude`] for application code or select individual types such
 //! as [`Ui`] and [`Flex`] from the crate root. Each subsystem is also
 //! available under its short name, for example [`animation::Transition`]

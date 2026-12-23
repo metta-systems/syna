@@ -1,7 +1,9 @@
 //! XDG data directories may point at content snaps. Keep host paths out of screens.
 use {
     std::{env, fs, path::PathBuf, sync::Arc},
-    syna::{Colors, Ui, text::Text},
+    syna_text::Text,
+    syna_theme::Colors,
+    syna_widgets::Ui,
 };
 
 #[derive(Default)]

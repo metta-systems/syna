@@ -5,12 +5,20 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna.workspace = true
+syna-animation.workspace = true
+syna-contracts.workspace = true
+syna-core.workspace = true
 syna-declarative = { workspace = true, default-features = false }
-serde_json = "1"
-chrono.workspace = true
+syna-host.workspace = true
+syna-input.workspace = true
+syna-layout.workspace = true
+syna-layout-flex.workspace = true
 syna-widget-datetime.workspace = true
+syna-widgets.workspace = true
+chrono.workspace = true
 regex = "1"
+serde_json = "1"
 
 [dev-dependencies]
+syna-text.workspace = true
 dejavu = "2.37.0"

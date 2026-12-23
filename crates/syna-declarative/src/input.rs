@@ -1,11 +1,10 @@
 use {
     crate::Screen,
-    syna::{
-        components::Editable,
-        edit::{Edit, Lines},
-        host::{Event, HostContext, Key as HostKey, NamedKey, editor_key},
-        prelude::*,
-    },
+    syna_components::Editable,
+    syna_edit::{Edit, Lines},
+    syna_host::{Event, HostContext, Key as HostKey, NamedKey, editor_key},
+    syna_input::{Button as PointerButton, Event as InputEvent, Input, Key, PointerChange},
+    syna_widgets::{Action, Ui},
 };
 
 impl<C> Screen<C> {

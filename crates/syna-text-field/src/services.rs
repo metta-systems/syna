@@ -1,11 +1,9 @@
 use {
     super::*,
-    syna::{
-        components::{
-            AccessResult, Accessible, CommandTarget, Editable, Focusable, ImeTarget, Owner,
-        },
-        edit::{Caret, Status},
+    syna_components::{
+        AccessResult, Accessible, CommandTarget, Editable, Focusable, ImeTarget, Owner,
     },
+    syna_edit::{Caret, Status},
 };
 
 impl Owner for MountedField {
@@ -99,8 +97,8 @@ impl CommandTarget for MountedField {
     }
 }
 
-impl syna::components::AfterLayout for MountedField {
-    fn after_layout(&mut self, ui: &mut Ui, slot: Rect) -> Result<bool, syna::core::UpdateError> {
+impl syna_components::AfterLayout for MountedField {
+    fn after_layout(&mut self, ui: &mut Ui, slot: Rect) -> Result<bool, syna_core::UpdateError> {
         if self.size == slot.size || slot.size.width <= 0. || slot.size.height <= 0. {
             return Ok(false);
         }

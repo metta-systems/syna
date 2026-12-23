@@ -1,14 +1,20 @@
 //! Flutter-style descriptions reconciled onto ordinary Syna owners.
 
-pub use syna::{
-    AspectRatio, BoxFit, Constraints as BoxConstraints, FittedBox, FractionallySizedBox,
-    IntrinsicHeight, IntrinsicWidth,
-};
 #[cfg(feature = "providers")]
 pub use syna_providers as providers;
 use {
     core::any::{Any, TypeId},
-    syna::{Align, Axis, Entity, Flex, FlexItem, Insets, Ui, l10n::Message},
+    syna_core::Entity,
+    syna_l10n::Message,
+    syna_layout::{Align, Insets},
+    syna_layout_flex::{Axis, Flex, FlexItem},
+    syna_widgets::Ui,
+};
+pub use {
+    syna_layout::Constraints as BoxConstraints,
+    syna_layout_fit::{BoxFit, FittedBox},
+    syna_layout_intrinsic::{IntrinsicHeight, IntrinsicWidth},
+    syna_layout_sizing::{AspectRatio, FractionallySizedBox},
 };
 
 mod tree;
@@ -21,12 +27,12 @@ mod native;
 pub use native::{Component, Layout};
 
 #[cfg(feature = "providers")]
-use syna::World;
+use syna_core::World;
 
 #[derive(Clone)]
 pub struct BuildContext {
-    pub viewport: syna::Size,
-    catalog: Option<std::sync::Arc<syna::l10n::Catalog>>,
+    pub viewport: syna_layout::Size,
+    catalog: Option<std::sync::Arc<syna_l10n::Catalog>>,
 }
 
 impl BuildContext {
@@ -122,18 +128,18 @@ type Consume = std::rc::Rc<dyn Fn(&BuildContext, &providers::ProviderRef) -> Wid
 enum Description {
     Responsive(LayoutBuilder),
     Scroll(CustomScrollView),
-    Image(syna::core::Bitmap),
+    Image(syna_core::Bitmap),
     Surface(
         Box<Widget>,
         Option<(String, Tap)>,
-        Option<std::sync::Arc<[syna::paint::Layer]>>,
+        Option<std::sync::Arc<[syna_paint::Layer]>>,
     ),
     Build(Build),
     #[cfg(feature = "providers")]
     Consume(Consume),
     #[cfg(feature = "providers")]
     Scope(ProviderScope),
-    Layout(syna::core::Algorithm, Vec<Widget>),
+    Layout(syna_core::Algorithm, Vec<Widget>),
     Component(native::Mount),
     Text(String, f32, u32),
     Label(String),
@@ -181,7 +187,7 @@ pub struct Widget {
     key: Option<String>,
     description: Description,
     placement: Option<native::Placement>,
-    flow: Option<syna::Flow>,
+    flow: Option<syna_widgets::Flow>,
     activation: Option<Tap>,
     item: Option<FlexItem>,
     background: Option<u32>,
@@ -203,7 +209,7 @@ impl Widget {
 
     /// Plain label inheriting Syna text style and theme bindings.
     pub fn label(text: impl Into<String>) -> Self {
-        Self::new::<syna::Label>(Description::Label(text.into()))
+        Self::new::<syna_core::Label>(Description::Label(text.into()))
     }
 
     pub fn key(mut self, key: impl Into<String>) -> Self {
@@ -217,7 +223,7 @@ impl Widget {
         self
     }
 
-    pub fn flow(mut self, flow: syna::Flow) -> Self {
+    pub fn flow(mut self, flow: syna_widgets::Flow) -> Self {
         self.flow = Some(flow);
         self
     }
@@ -264,8 +270,8 @@ pub struct Image;
 
 impl Image {
     /// Keep the bitmap's natural pixel dimensions as the source canvas.
-    pub fn fitted(bitmap: syna::core::Bitmap, fit: BoxFit) -> Widget {
-        let source = syna::Size {
+    pub fn fitted(bitmap: syna_core::Bitmap, fit: BoxFit) -> Widget {
+        let source = syna_layout::Size {
             width: bitmap.width.into(),
             height: bitmap.height.into(),
         };
@@ -274,7 +280,7 @@ impl Image {
             .into()
     }
 
-    pub fn bitmap(bitmap: syna::core::Bitmap) -> Widget {
+    pub fn bitmap(bitmap: syna_core::Bitmap) -> Widget {
         Widget::new::<Self>(Description::Image(bitmap))
     }
 }
@@ -295,7 +301,7 @@ impl Widget {
         ))
     }
 
-    pub fn painted(self, layers: impl Into<std::sync::Arc<[syna::paint::Layer]>>) -> Widget {
+    pub fn painted(self, layers: impl Into<std::sync::Arc<[syna_paint::Layer]>>) -> Widget {
         Widget::new::<Surface>(Description::Surface(
             Box::new(self),
             None,
@@ -308,7 +314,7 @@ impl Widget {
     }
 
     pub fn sized(self, width: f32, height: f32) -> Self {
-        let size = syna::Size { width, height };
+        let size = syna_layout::Size { width, height };
         self.flex(FlexItem {
             min: size,
             max: size,

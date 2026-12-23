@@ -1,6 +1,6 @@
 use {
     super::*,
-    syna::host::{Event, HostContext, Key as HostKey, NamedKey},
+    syna_host::{Event, HostContext, Key as HostKey, NamedKey},
 };
 
 impl Surface {
@@ -17,7 +17,7 @@ impl Surface {
         };
         match &event {
             Event::Scroll(scroll) => {
-                use syna::host::Scroll;
+                use syna_host::Scroll;
                 let delta = match scroll {
                     Scroll::Pixels(delta) => *delta,
                     Scroll::Lines(lines) => lines.map(|value| value * 40.),

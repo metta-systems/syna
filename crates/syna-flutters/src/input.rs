@@ -1,10 +1,9 @@
 use {
     super::*,
-    syna::{
-        Action, Input, InputEvent, Key, PointerButton, PointerChange,
-        edit::Edit,
-        host::{Event, HostContext, Key as HostKey, NamedKey, editor_key},
-    },
+    syna_edit::Edit,
+    syna_host::{Event, HostContext, Key as HostKey, NamedKey, editor_key},
+    syna_input::{Button as PointerButton, Event as InputEvent, Input, Key, PointerChange},
+    syna_widgets::Action,
 };
 
 impl Tree {
@@ -100,13 +99,13 @@ impl Tree {
             ) && self.active(ui, *owner)
                 && self
                     .services()
-                    .get::<dyn syna::components::ImeTarget>(ui, *owner)
+                    .get::<dyn syna_components::ImeTarget>(ui, *owner)
                     .is_some_and(|target| target.accepts_ime())
         });
         let composing = matches!(&event, Event::Preedit(..) | Event::CancelIme);
         let action = match event {
             Event::Scroll(scroll) => {
-                use syna::host::Scroll;
+                use syna_host::Scroll;
                 let delta = match scroll {
                     Scroll::Pixels(delta) => delta,
                     Scroll::Lines(delta) => delta.map(|value| value * 44.),

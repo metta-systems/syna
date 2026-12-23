@@ -1,4 +1,4 @@
-use {super::*, syntax::Expr, template::Fields};
+use {super::*, syna_layout::Placement, syntax::Expr, template::Fields};
 
 /// Conversion happens during validation, before any entity is modified.
 pub trait LayoutComponent: ComponentContract + LayoutAlgorithm + Clone {
@@ -178,7 +178,7 @@ impl LayoutComponent for Grid {
     }
 }
 
-impl LayoutComponent for syna::wrap::Wrap {
+impl LayoutComponent for syna_layout_wrap::Wrap {
     fn algorithm(_: &str, fields: &Fields) -> Result<Self, String> {
         let align = match fields.get("align") {
             Some(Expr::Text(value)) => match value.as_str() {
@@ -198,9 +198,9 @@ impl LayoutComponent for syna::wrap::Wrap {
     }
 }
 
-impl LayoutComponent for syna::fit::FittedBox {
+impl LayoutComponent for syna_layout_fit::FittedBox {
     fn algorithm(_: &str, fields: &Fields) -> Result<Self, String> {
-        use syna::fit::BoxFit;
+        use syna_layout_fit::BoxFit;
         let fit = match fields.get("fit") {
             Some(Expr::Text(value)) => match value.as_str() {
                 "contain" => BoxFit::Contain,

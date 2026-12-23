@@ -10,8 +10,26 @@ default = ["runtime"]
 runtime = ["syna-syntax/parser"]
 
 [dependencies]
-syna-reload = { workspace = true, optional = true }
+syna-a11y.workspace = true
+syna-animation.workspace = true
+syna-components.workspace = true
 syna-contracts.workspace = true
-syna.workspace = true
-syna-text-field.workspace = true
+syna-core.workspace = true
+syna-edit.workspace = true
+syna-extract.workspace = true
+syna-host.workspace = true
+syna-input.workspace = true
+syna-l10n.workspace = true
+syna-layout.workspace = true
+syna-layout-absolute.workspace = true
+syna-layout-fit.workspace = true
+syna-layout-flex.workspace = true
+syna-layout-grid.workspace = true
+syna-layout-stack.workspace = true
+syna-layout-wrap.workspace = true
+syna-reload = { workspace = true, optional = true }
+syna-style.workspace = true
 syna-syntax.workspace = true
+syna-text-field.workspace = true
+syna-widgets.workspace = true
+syna-world.workspace = true
