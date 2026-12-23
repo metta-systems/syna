@@ -128,7 +128,8 @@ cycling controls for filters. Search shares the shell and uses inline results. T
 paths in the inventory remain open. Typography, brand imagery and spacing still differ.
 
 [syna-yaru](../../../crates/syna-yaru/src/resources.rs) searches XDG data roots, Snap mounts
-and system paths before using [bundled assets](../../../crates/syna-yaru/assets/README.md).
+and system paths. App Center supplies its own [offline icons](../../../examples/app-center/assets/icons/README.md).
+The [resource guide](../../../crates/syna-yaru/README.md) covers theme-only use and icon lookup.
 On Ubuntu expose dependencies through `XDG_DATA_DIRS` or the snap's `data-dir`, `usr/share`
 or `gnome-platform/usr/share`. Color lookup handles direct six-digit hex GTK
 `@define-color` values only. Imported styles, GResources and symbolic SVG rendering

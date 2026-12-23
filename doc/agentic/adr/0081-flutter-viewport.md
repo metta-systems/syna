@@ -9,3 +9,11 @@ Accepted 2026-12-21 for [37.2](../plan/37-flutter-catalog.md#372--ubuntu-screen-
 **3A.** Use authentic Ubuntu assets and Syna painting. Prefer installed Yaru resources on Ubuntu, including Snap dependency mounts. Support bundled offline fixtures for other hosts and deterministic checks. Keep theme discovery in syna-yaru and screens independent of filesystem paths. Track missing theme and resource coverage.
 
 Prefer Syna semantics. Translate Flutter-style authoring into existing ECS owners, placement properties, input scopes, subscriptions and animation tracks. Keep adapter state only for description identity and lifetime information that those mechanisms do not express. Document behavioral differences in the phase record.
+
+## Resource ownership update, 2026-12-23
+
+Keep Yaru theme discovery, font installation, styles and named icon lookup
+in `syna-yaru`. Make Flutter controls optional so the declarative PDF reader
+can use the same theme without the adapter. App Center owns its catalog and
+navigation icon assets, attribution and offline lookup. Each application can
+supply its own fallback icons. An unknown name never selects a product logo.

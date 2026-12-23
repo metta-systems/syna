@@ -210,6 +210,10 @@ Run `cargo run -p pdf-window` for the four-page observation guide or
 toolbar, sidebar, prompt and registered `pdf-view`. Desktop and headless
 hosts drive the same application.
 
+The viewer installs [Yaru](../../../crates/syna-yaru/README.md) colors,
+toolbar styles and Ubuntu typography without the Flutter adapter. Replay uses
+the bundled font and palette. Desktop builds prefer installed resources.
+
 The viewer uses [responsive runs](../adr/0083-responsive-layouts.md) for
 both toolbars. The weighted body grid fills the space between the controls
 and footer. Sidebar previews use `fitted-box` to contain each page in its

@@ -69,14 +69,15 @@ pub struct Reader {
 impl Reader {
     pub fn new(title: String, bytes: Vec<u8>, replay: bool, smoke: bool) -> Self {
         let mut ui = Ui::default();
-        ui.layout.set_text(
-            syna::text::Text::new(
-                [dejavu::sans::regular().into(), dejavu::sans::bold().into()],
-                4 << 20,
-            )
-            .unwrap(),
-            1.,
-        );
+        let resources = if replay || cfg!(test) {
+            syna_yaru::Resources::default()
+        } else {
+            syna_yaru::Resources::installed()
+        };
+        let colors = resources.install_theme(&mut ui, dejavu::sans::regular().into());
+        ui.world
+            .set_theme(syna::style::Style::SHEET, Some(syna_yaru::toolbar(colors)))
+            .unwrap();
         let (screen, model) = Model::mount(&mut ui);
         let mut reader = Self {
             ui,

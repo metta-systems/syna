@@ -186,3 +186,24 @@ fn resizing_wraps_controls_and_keeps_the_document_and_draft() {
         assert!(preview.size.height > 0. && preview.x + preview.size.width <= page.x);
     }
 }
+
+#[test]
+fn ubuntu_toolbar_captions_fit_their_natural_width() {
+    let mut reader = Hosted::new(Reader::new("Guide".into(), SAMPLE.to_vec(), true, false));
+    draw(&mut reader);
+    let app = &reader.window.app;
+    let mut wrapped = Vec::new();
+    for key in [
+        "open", "save", "side", "previous", "next", "width", "page", "outline", "pages", "mode",
+        "priorHit", "nextHit",
+    ] {
+        let entity = app.screen.export::<Button>(key).unwrap().entity;
+        let label = Button(entity).label(&app.ui).unwrap();
+        let output = app.ui.layout.label(label.0).unwrap();
+        let paragraph = output.paragraph.as_ref().unwrap();
+        if paragraph.lines.len() != 1 {
+            wrapped.push((key, output.bounds.size.width, paragraph.size.width));
+        }
+    }
+    assert!(wrapped.is_empty(), "{wrapped:?}");
+}

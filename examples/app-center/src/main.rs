@@ -16,6 +16,10 @@ use {
     syna_providers::{AsyncValue, Request},
 };
 
+fn bundled_icon(name: &str) -> Option<&'static [u8]> {
+    include!(concat!(env!("OUT_DIR"), "/icons.rs"))
+}
+
 struct AppCenter {
     ui: Ui,
     tree: Tree,
@@ -37,7 +41,8 @@ impl AppCenter {
         } else {
             syna_yaru::Resources::installed()
         };
-        let icons = resources.install(&mut ui, dejavu::sans::regular().into());
+        let colors = resources.install_theme(&mut ui, dejavu::sans::regular().into());
+        let icons = resources.icons_with_fallback(bundled_icon);
         let gallery = [
             include_bytes!("../assets/writer.png").as_slice(),
             include_bytes!("../assets/calc.png"),
@@ -48,7 +53,7 @@ impl AppCenter {
         let art = Rc::new(Art {
             icons,
             gallery,
-            colors: resources.colors(),
+            colors,
         });
         let root = ui.column();
         ui.world

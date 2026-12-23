@@ -1,6 +1,6 @@
 - Add mcp server to control the UI and read the accessibility tree/visuals?
-- syna-yaru is hardwired to the icons used by app-center :(
-- 
+- add syna-ui-* viewer/editor
+- add svg rendering and svg icons support, add svg icons to pdf-window
 
 Developer qol:
 - take a look at some of [rune's](https://github.com/anomalyco/rune) claims (ios/android support)

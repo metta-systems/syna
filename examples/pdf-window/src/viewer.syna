@@ -3,14 +3,14 @@ column align="stretch" {
         if dialog.open {
             label key="warning" text="Unsaved edits. Save a copy before continuing?"
             wrap key="choices" gap=8 run_gap=8 align="center" {
-                button key="saveChanges" text="Save copy" { on click => save() }
-                button key="discard" text="Discard" { on click => discard() }
+                button key="saveChanges" class="suggested-action" text="Save copy" { on click => save() }
+                button key="discard" class="destructive-action" text="Discard" { on click => discard() }
                 button key="cancel" text="Cancel" { on click => cancel() }
             }
         } else {
             wrap key="primary" gap=8 run_gap=8 align="center" {
                 button key="open" text="Open" { on click => open() }
-                button key="save" text="Save copy" enabled=doc.ready { on click => save() }
+                button key="save" class="suggested-action" text="Save copy" enabled=doc.ready { on click => save() }
                 button key="side" text="Sidebar" { on click => sidebar() }
                 row key="navigation" gap=8 {
                     button key="previous" text="Previous" { on click => previous() }
@@ -33,12 +33,12 @@ column align="stretch" {
                 button key="mode" text=(doc.edit ? "Find" : "Annotate") { on click => toggle() }
                 if doc.edit {
                     row key="editor" { text-field key="note" name="Comment or replacement" width=212 height=34 }
-                    button key="highlight" text="Highlight" { on click => highlight() }
+                    button key="highlight" class="suggested-action" text="Highlight" { on click => highlight() }
                     button key="box" text="Box" { on click => box() }
                     button key="replace" text="Replace" { on click => replace() }
                     button key="mark" text=doc.mark { on click => mark() }
                     button key="comment" text="Comment" { on click => comment() }
-                    button key="delete" text="Delete" { on click => delete() }
+                    button key="delete" class="destructive-action" text="Delete" { on click => delete() }
                 } else {
                     label key="findLabel" text="Find"
                     row key="editor" { text-field key="find" name="Find text" width=252 height=34 }

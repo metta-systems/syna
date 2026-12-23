@@ -7,7 +7,7 @@ publish.workspace = true
 [dependencies]
 syna.workspace = true
 syna-flutters.workspace = true
-syna-yaru.workspace = true
+syna-yaru = { workspace = true, features = ["flutters"] }
 syna-providers.workspace = true
 syna-host-winit.workspace = true
 dejavu = "2.37.0"

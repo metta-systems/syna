@@ -340,9 +340,18 @@ impl Insets {
     }
 
     pub fn outer(self, size: Size) -> Size {
+        // A padded natural size must still fit its child after deflation.
+        fn padded(length: f32, start: f32, end: f32) -> f32 {
+            let outer = length + start + end;
+            if outer - start - end < length {
+                outer.next_up()
+            } else {
+                outer
+            }
+        }
         Size {
-            width: size.width + self.left + self.right,
-            height: size.height + self.top + self.bottom,
+            width: padded(size.width, self.left, self.right),
+            height: padded(size.height, self.top, self.bottom),
         }
     }
 }
@@ -498,6 +507,19 @@ pub trait LayoutAlgorithm: PartialEq + 'static {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn padding_preserves_fractional_natural_sizes() {
+        let insets = Insets::all(10.);
+        for length in [31.472, 39.956, 61.334, 63.999996, 100.] {
+            let size = Size {
+                width: length,
+                height: length,
+            };
+            let inner = insets.inner(insets.outer(size));
+            assert!(inner.width >= length && inner.height >= length);
+        }
+    }
 
     #[test]
     fn measure_reuses_distinct_constraints_until_revision_changes() {

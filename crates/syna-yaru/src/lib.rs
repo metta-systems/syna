@@ -1,8 +1,17 @@
-//! Ubuntu controls used by Flutter-style screens.
-use {
-    syna::{Colors, Insets, World},
-    syna_flutters::{BuildContext, StatelessWidget, Widget, column},
+//! Yaru theme tokens, Ubuntu typography and optional icon and Flutter integrations.
+use syna::{
+    Colors, World,
+    style::{Color, Declarations, Selector, Sheet, State},
 };
+
+#[cfg(feature = "flutters")]
+mod flutters;
+#[cfg(feature = "flutters")]
+pub use flutters::*;
+#[cfg(feature = "icons")]
+mod icons;
+#[cfg(feature = "icons")]
+pub use icons::Icons;
 
 mod resources;
 
@@ -17,6 +26,12 @@ pub const LIGHT: Colors = Colors {
     pressed: 0x963208ff,
     focus: 0xe95420ff,
     accent: 0xe95420ff,
+    subtle: 0xe9e9e9ff,
+    tint: 0xd7d7d7ff,
+    disabled: 0xe4e4e4ff,
+    on_disabled: 0x797979ff,
+    on_control: 0xffffffff,
+    selection: 0xffc7afff,
     ..Colors::LIGHT
 };
 
@@ -24,83 +39,100 @@ pub fn light(world: &mut World) {
     LIGHT.apply(world).unwrap();
 }
 
-pub struct YaruCard<W>(pub W);
-
-impl<W: Clone + Into<Widget> + 'static> StatelessWidget for YaruCard<W> {
-    fn build(&self, _: &BuildContext) -> Widget {
-        Widget::from(column![self.0.clone()].padding(Insets::all(18.))).background(0xffffffff)
-    }
-}
-
-use {
-    syna::{
-        Align, Size,
-        paint::{Brush, Layer, Rect, Shape},
-    },
-    syna_flutters::{EventContext, Expanded, Image, Text, row},
-};
-
-pub fn panel(child: impl Into<Widget>, size: Size, fill: Brush, border: u32) -> Widget {
-    let shape = Shape::Rounded {
-        rect: Rect::new(
-            0.6,
-            0.6,
-            (size.width as f64 - 0.6).max(1.),
-            (size.height as f64 - 0.6).max(1.),
+/// Neutral toolbar buttons with a contrasting suggested action.
+/// Install on a subtree with Style::SCOPE or globally with Style::SHEET.
+pub fn toolbar(colors: Colors) -> Sheet {
+    let mut rules = Vec::new();
+    for (class, normal, hover, pressed, text) in [
+        (None, colors.subtle, colors.tint, 0xc5c5c5ff, colors.text),
+        (
+            Some("suggested-action"),
+            colors.control,
+            colors.hover,
+            colors.pressed,
+            colors.on_control,
         ),
-        radius: 7.,
-    };
-    child.into().painted([
-        Layer::Fill {
-            shape: shape.clone(),
-            brush: fill,
-        },
-        Layer::Stroke {
-            shape,
-            brush: Brush::Solid(border),
-            width: 1.,
-        },
-    ])
-}
-
-pub fn navigation_tile(
-    icons: &Icons,
-    icon: &str,
-    label: String,
-    active: bool,
-    compact: bool,
-    action: impl Fn(&mut EventContext) + 'static,
-) -> Widget {
-    let mut tile = row![Image::bitmap(icons.get(icon)).sized(20., 20.)]
-        .align(Align::Center)
-        .gap(16.)
-        .padding(Insets::all(12.));
-    if !compact {
-        tile = tile.child(Expanded::new(Text::new(&label).size(15.)))
+        (
+            Some("destructive-action"),
+            0xc01c28ff,
+            0xd22936ff,
+            0xa51d2dff,
+            colors.on_control,
+        ),
+    ] {
+        for (state, background, foreground) in [
+            (State::default(), normal, text),
+            (
+                State {
+                    hovered: true,
+                    ..Default::default()
+                },
+                hover,
+                text,
+            ),
+            (
+                State {
+                    active: true,
+                    ..Default::default()
+                },
+                pressed,
+                text,
+            ),
+            (
+                State {
+                    disabled: true,
+                    ..Default::default()
+                },
+                colors.disabled,
+                colors.on_disabled,
+            ),
+        ] {
+            rules.push((
+                Selector {
+                    class: class.map(Into::into),
+                    state,
+                    ..Selector::component("button")
+                },
+                Declarations {
+                    background: Some(Color::Literal(background)),
+                    color: Some(Color::Literal(foreground)),
+                    ..Default::default()
+                },
+            ));
+        }
     }
-    Widget::from(tile)
-        .background(if active { 0xe7e7e7ff } else { 0x00000000 })
-        .on_tap(label, action)
-        .fixed(44.)
+    Sheet::new(rules)
 }
 
-pub fn action(
-    label: String,
-    primary: bool,
-    callback: impl Fn(&mut EventContext) + 'static,
-) -> Widget {
-    let text = Text::new(&label)
-        .size(14.)
-        .color(if primary { 0xffffffff } else { 0x393939ff });
-    let width = label.chars().count() as f32 * 7.7 + 30.;
-    let surface =
-        row![Expanded::new(column![]), text, Expanded::new(column![])].align(Align::Center);
-    panel(
-        surface,
-        Size { width, height: 36. },
-        Brush::Solid(if primary { 0x147e22ff } else { 0xffffffff }),
-        if primary { 0x147e22ff } else { 0xccccccff },
-    )
-    .on_tap(label, callback)
-    .sized(width, 36.)
+#[test]
+fn toolbar_distinguishes_actions_and_disables_every_variant() {
+    let sheet = toolbar(LIGHT);
+    let background = |class, state| {
+        sheet
+            .resolve("button", class, state)
+            .background
+            .unwrap()
+            .resolve(&LIGHT)
+    };
+    assert_eq!(background("", State::default()), LIGHT.subtle);
+    assert_eq!(
+        background("suggested-action", State::default()),
+        LIGHT.control
+    );
+    assert_ne!(
+        background("destructive-action", State::default()),
+        LIGHT.control
+    );
+    for class in ["", "suggested-action", "destructive-action"] {
+        assert_eq!(
+            background(
+                class,
+                State {
+                    disabled: true,
+                    ..Default::default()
+                }
+            ),
+            LIGHT.disabled
+        );
+    }
 }

@@ -570,3 +570,27 @@ fn install_progress_refreshes_the_button_without_rebuilding_details() {
     assert!(partial > 0 && partial < full, "{partial} vs {full}");
     println!("full {full} descriptions, progress {partial}");
 }
+
+#[test]
+fn catalog_icons_are_local_fallbacks_for_installed_theme_resources() {
+    let root = std::env::temp_dir().join(format!("app-center-icons-{}", std::process::id()));
+    let actions = root.join("icons/Yaru/32x32/actions");
+    std::fs::create_dir_all(&actions).unwrap();
+    let icon = bundled_icon("edit-find-symbolic").unwrap();
+    std::fs::write(actions.join("document-open.png"), icon).unwrap();
+    std::fs::write(actions.join("music-app.png"), icon).unwrap();
+    std::fs::write(actions.join("games-app.png"), b"broken").unwrap();
+    let resources = syna_yaru::Resources::from_roots([root.clone()]);
+    let installed = resources.icons();
+    assert!(installed.lookup("app-center").is_none());
+    assert!(installed.lookup("../actions/document-open").is_none());
+    assert_eq!(installed.lookup("document-open").unwrap().width, 32);
+    let icons = resources.icons_with_fallback(bundled_icon);
+    assert_eq!(icons.lookup("music-app").unwrap().width, 32);
+    assert_eq!(icons.lookup("games-app").unwrap().width, 96);
+    assert!(icons.lookup("unknown").is_none());
+    for entry in fixtures() {
+        assert!(bundled_icon(entry.icon).is_some(), "{}", entry.icon);
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}

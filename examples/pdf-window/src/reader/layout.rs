@@ -23,7 +23,8 @@ fn fill(ui: &mut Ui, entity: Entity, color: u32) {
 impl Model {
     pub(super) fn mount(ui: &mut Ui) -> (Screen<&'static str>, Self) {
         let parent = ui.container(Stack::default());
-        fill(ui, parent.0, 0x35434fff);
+        let colors = Colors::resolve(&ui.world, parent.0);
+        fill(ui, parent.0, colors.tint);
         let mut registry = Registry::default();
         registry.component::<PdfView>();
         let flags = [
@@ -198,10 +199,11 @@ impl Reader {
     }
 
     fn decorate(&mut self) {
+        let colors = Colors::resolve(&self.ui.world, self.pdf().root());
         for (path, color) in [
-            (&["body", "sidebar"][..], 0xdce6eaff),
-            (&["tools"], 0xf4f7faff),
-            (&["footer"], 0xf4f7faff),
+            (&["body", "sidebar"][..], colors.subtle),
+            (&["tools"], colors.surface),
+            (&["footer"], colors.surface),
         ] {
             if let Some(entity) = self.screen.entity(path) {
                 fill(&mut self.ui, entity, color);
@@ -209,7 +211,7 @@ impl Reader {
         }
         for key in ["find", "note"] {
             if let Ok(handle) = self.screen.export::<TextField>(key) {
-                fill(&mut self.ui, handle.entity, 0xffffffff);
+                fill(&mut self.ui, handle.entity, colors.panel);
             }
         }
         for (page, row) in self.preview_rows() {

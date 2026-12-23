@@ -3107,6 +3107,7 @@ dependencies = [
  "syna-pdf",
  "syna-pdf-view",
  "syna-text-field",
+ "syna-yaru",
 ]
 
 [[package]]

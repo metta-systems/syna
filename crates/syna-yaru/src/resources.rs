@@ -1,15 +1,22 @@
 //! XDG data directories may point at content snaps. Keep host paths out of screens.
 use {
-    std::{collections::HashMap, env, fs, path::PathBuf, sync::Arc},
-    syna::{Colors, Ui, assets::decode_png, core::Bitmap, text::Text},
+    std::{env, fs, path::PathBuf, sync::Arc},
+    syna::{Colors, Ui, text::Text},
 };
 
 #[derive(Default)]
 pub struct Resources {
-    roots: Vec<PathBuf>,
+    pub(super) roots: Vec<PathBuf>,
 }
 
 impl Resources {
+    /// Search data roots in priority order, then use the bundled resources.
+    pub fn from_roots(roots: impl IntoIterator<Item = PathBuf>) -> Self {
+        Self {
+            roots: roots.into_iter().collect(),
+        }
+    }
+
     pub fn installed() -> Self {
         let mut roots = Vec::new();
         if let Some(value) = env::var_os("XDG_DATA_HOME") {
@@ -30,14 +37,20 @@ impl Resources {
 
     fn read<T>(&self, names: &[&str], parse: impl Fn(&[u8]) -> Option<T>) -> Option<T> {
         self.roots.iter().find_map(|root| {
-            names.iter().find_map(|name| {
-                let path = root.join(name);
-                if fs::metadata(&path).ok()?.len() > 16 * 1024 * 1024 {
-                    return None;
-                }
-                parse(&fs::read(path).ok()?)
-            })
+            names
+                .iter()
+                .find_map(|name| Self::read_file(&root.join(name), &parse))
         })
+    }
+
+    pub(super) fn read_file<T>(
+        path: &std::path::Path,
+        parse: impl Fn(&[u8]) -> Option<T>,
+    ) -> Option<T> {
+        if fs::metadata(path).ok()?.len() > 16 * 1024 * 1024 {
+            return None;
+        }
+        parse(&fs::read(path).ok()?)
     }
 
     pub fn colors(&self) -> Colors {
@@ -64,7 +77,11 @@ impl Resources {
                 };
                 let value = rgb << 8 | 255;
                 match name {
-                    Some("theme_selected_bg_color" | "accent_bg_color") => colors.accent = value,
+                    Some("theme_selected_bg_color" | "accent_bg_color") => {
+                        colors.accent = value;
+                        colors.control = value;
+                        colors.focus = value;
+                    }
                     Some("theme_bg_color" | "window_bg_color") => colors.surface = value,
                     Some("theme_fg_color" | "window_fg_color") => colors.text = value,
                     Some("theme_base_color" | "view_bg_color") => colors.panel = value,
@@ -75,8 +92,10 @@ impl Resources {
         colors
     }
 
-    pub fn install(&self, ui: &mut Ui, fallback: Arc<[u8]>) -> Icons {
-        self.colors().apply(&mut ui.world).unwrap();
+    /// Install colors and typography without loading icons or requiring an adapter.
+    pub fn install_theme(&self, ui: &mut Ui, fallback: Arc<[u8]>) -> Colors {
+        let colors = self.colors();
+        colors.apply(&mut ui.world).unwrap();
         let fonts =
             |bytes: &[u8]| Text::new([Arc::from(bytes), fallback.clone()], 4 * 1024 * 1024).ok();
         let text = self
@@ -91,57 +110,13 @@ impl Resources {
             .or_else(|| fonts(include_bytes!("../assets/Ubuntu-Regular.ttf")))
             .unwrap();
         ui.layout.set_text(text, 1.);
-        let mut icons = HashMap::new();
-        macro_rules! load {
-            ($($name:literal),*) => {
-                $(
-                    let paths = [
-                        concat!("icons/Yaru/96x96/apps/", $name, ".png"),
-                        concat!("icons/Yaru/48x48@2x/apps/", $name, ".png"),
-                        concat!("icons/Yaru/48x48/apps/", $name, ".png"),
-                    ];
-                    let bitmap = self.read(&paths, |bytes| decode_png(bytes).ok())
-                        .unwrap_or_else(|| {
-                            decode_png(include_bytes!(concat!("../assets/", $name, ".png")))
-                                .expect(concat!("invalid bundled Yaru icon ", $name))
-                        });
-                    icons.insert($name, bitmap);
-                )*
-            };
-        }
-        load!(
-            "webbrowser-app",
-            "libreoffice-main",
-            "clock-app",
-            "music-app",
-            "calendar-app",
-            "camera-app",
-            "games-app",
-            "gallery-app",
-            "weather-app",
-            "mail-app",
-            "terminal-app",
-            "app-center",
-            "applications-development-symbolic",
-            "applications-games-symbolic",
-            "applications-office-symbolic",
-            "edit-find-symbolic",
-            "explore-symbolic",
-            "go-previous-symbolic",
-            "help-about-symbolic",
-            "non-starred-symbolic",
-            "view-list-symbolic"
-        );
-        Icons(Arc::new(icons))
+        colors
     }
-}
 
-#[derive(Clone)]
-pub struct Icons(Arc<HashMap<&'static str, Bitmap>>);
-
-impl Icons {
-    pub fn get(&self, name: &str) -> Bitmap {
-        self.0.get(name).unwrap_or(&self.0["app-center"]).clone()
+    #[cfg(feature = "icons")]
+    pub fn install(&self, ui: &mut Ui, fallback: Arc<[u8]>) -> crate::Icons {
+        self.install_theme(ui, fallback);
+        self.icons()
     }
 }
 
@@ -150,38 +125,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn data_roots_override_individual_theme_colors_and_fallback_per_asset() {
+    fn theme_install_uses_individual_overrides_and_bundled_font() {
         let root = env::temp_dir().join(format!("syna-yaru-{}", std::process::id()));
         let theme = root.join("themes/Yaru/gtk-3.0");
-        let icons = root.join("icons/Yaru/48x48/apps");
+
         fs::create_dir_all(&theme).unwrap();
-        fs::create_dir_all(&icons).unwrap();
+
         fs::write(
             theme.join("gtk.css"),
             "@define-color theme_bg_color #123456; @define-color theme_fg_color @other;",
         )
         .unwrap();
-        fs::write(
-            icons.join("music-app.png"),
-            include_bytes!("../assets/calendar-app.png"),
-        )
-        .unwrap();
-        fs::write(icons.join("games-app.png"), b"broken").unwrap();
         let resources = Resources {
             roots: vec![root.clone()],
         };
         assert_eq!(resources.colors().surface, 0x123456ff);
         assert_eq!(resources.colors().text, super::super::LIGHT.text);
         let mut ui = Ui::default();
-        let icons = resources.install(
+        let colors = resources.install_theme(
             &mut ui,
             Arc::from(include_bytes!("../assets/Ubuntu-Regular.ttf").as_slice()),
         );
-        assert_eq!(
-            icons.get("music-app").pixels,
-            icons.get("calendar-app").pixels
-        );
-        assert_eq!(icons.get("games-app").width, 96);
+        let owner = ui.world.spawn();
+        assert_eq!(Colors::resolve(&ui.world, owner), colors);
         fs::remove_dir_all(root).unwrap();
     }
 }

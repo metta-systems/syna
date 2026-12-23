@@ -127,7 +127,7 @@ syn = { version = "3", features = ["full"] }
 syna-widget-datetime = { path = "crates/syna-widget-datetime" }
 chrono = { version = "0.4", default-features = false, features = ["now", "wasmbind"] }
 syna-a2ui = { path = "crates/syna-a2ui" }
-syna-yaru = { path = "crates/syna-yaru" }
+syna-yaru = { path = "crates/syna-yaru", default-features = false }
 syna-flutters = { path = "crates/syna-flutters" }
 syna-providers = { path = "crates/syna-providers" }
 syna-patch = { path = "crates/syna-patch" }
