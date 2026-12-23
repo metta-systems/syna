@@ -1,0 +1,13 @@
+viewport 1280 820
+advance 40
+expect-text "A night on the ridge"
+tap 119 151
+screenshot "caret.png"
+advance 500
+screenshot "off.png"
+advance 500
+screenshot "on.png"
+viewport 1800 950
+advance 40
+expect-text "Item 1"
+screenshot "wide.png"

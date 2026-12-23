@@ -1,0 +1,30 @@
+column align="stretch" {
+    row key="toolbar" gap=8 left=14 right=14 top=10 bottom=10 align="center" {
+        button key="format" text="New" tooltip="Choose markup for a new file" { on click => menu() }
+        button key="open" text="Open…" { on click => open() }
+        button key="save" text="Save" class="suggested-action" { on click => save() }
+        button key="saveAs" text="Save as…" { on click => saveAs() }
+        label key="file" text="" flex.weight=1
+        button key="blink" text="Blink caret" { on click => blink() }
+    }
+    grid key="body" columns=[1fr, 1fr] rows=1 flex.weight=1 {
+        column key="left" grid.column=0 align="stretch" gap=8 top=12 left=14 right=14 bottom=12 {
+            label key="heading" text="Source"
+            column key="editor" top=12 bottom=12 left=12 right=12 {
+                text-field key="source" name="Source" multiline=true width=400 height=300
+            }
+            row key="data" align="center" gap=8 {
+                button key="toggle" text="Test data" { on click => toggle() }
+                label key="page" text=""
+            }
+            column key="samples" gap=6
+        }
+        column key="right" grid.column=1 align="stretch" gap=8 top=12 left=14 right=14 bottom=12 {
+            label key="heading" text="Preview"
+            column key="canvas" flex.weight=1 align="stretch" top=16 left=16 right=16 bottom=16
+        }
+    }
+    row key="footer" gap=8 top=8 bottom=8 left=14 right=14 {
+        label key="status" text="" flex.weight=1
+    }
+}

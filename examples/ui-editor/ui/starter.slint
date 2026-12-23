@@ -1,0 +1,9 @@
+import { Button } from "std-widgets.slint";
+
+export component Books inherits Window {
+    VerticalLayout {
+        spacing: 16px;
+        title := Text { text: "Reading list"; }
+        add := Button { text: "Add a book"; }
+    }
+}

@@ -111,6 +111,10 @@ run-markdown-window-syna:
 run-pdf-window *args:
   cargo run --release -p pdf-window -- "$@"
 
+[positional-arguments]
+run-ui-editor *args:
+  cargo run --release -p ui-editor -- "$@"
+
 # Install the matching WASM packager locally, outside the served directory.
 web-tools:
     cargo install wasm-bindgen-cli --locked --version 0.2.130 --bin wasm-bindgen --root target/web-tools

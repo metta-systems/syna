@@ -251,3 +251,73 @@ fn single_line_ime_clipboard_and_accessible_graphemes() {
     field.command(&mut ui, Command::Paste, &mut clipboard);
     assert!(field.editor().text().starts_with("aok👩‍💻b"));
 }
+
+#[test]
+fn caret_tracks_the_theme_and_blinks_only_for_idle_insertion() {
+    use syna_core::TextStyle;
+    let (mut ui, parent) = setup();
+    let mut field = mount(&mut ui, parent, 0., Lines::Multiple);
+    let mut window = Window::default();
+    commit(&mut ui, &mut window, &mut [&mut field]);
+    assert!(field.focus(&mut ui));
+    let label = ui.world.children(field.root()).next().unwrap();
+    let marks = |ui: &Ui| {
+        ui.world
+            .resolve(label, TextStyle::DECORATIONS)
+            .unwrap()
+            .value
+            .marks
+    };
+    let tick = |ui: &mut Ui, field: &mut MountedField, millis| {
+        field.update(ui, SIZE);
+        ui.update(
+            Rect {
+                size: Size {
+                    width: 300.,
+                    height: 180.,
+                },
+                ..Default::default()
+            },
+            Duration::from_millis(millis),
+        )
+        .unwrap()
+    };
+    assert_eq!(tick(&mut ui, &mut field, 0).next_deadline, None);
+    assert_eq!(marks(&ui)[0].0.size.width, 2.);
+    assert_eq!(
+        marks(&ui)[0].1,
+        ui.world.resolve(label, Theme::TEXT).unwrap().value
+    );
+    ui.world.set_theme(Theme::TEXT, Some(0xfffcf5ff)).unwrap();
+    ui.blink_caret = true;
+    assert_eq!(
+        tick(&mut ui, &mut field, 10).next_deadline,
+        Some(Duration::from_millis(510))
+    );
+    assert_eq!(marks(&ui)[0].1, 0xfffcf5ff);
+    let caret = field.caret(&ui);
+    let hidden = tick(&mut ui, &mut field, 510);
+    assert_eq!(hidden.measured, 0);
+    assert!(marks(&ui).is_empty());
+    assert_eq!(field.caret(&ui), caret);
+    let mut clipboard = MemoryClipboard::default();
+    field.command(
+        &mut ui,
+        Command::Custom(Edit::Insert("X".into())),
+        &mut clipboard,
+    );
+    assert_eq!(
+        tick(&mut ui, &mut field, 650).next_deadline,
+        Some(Duration::from_millis(1150))
+    );
+    assert_eq!(marks(&ui).len(), 1);
+    tick(&mut ui, &mut field, 1150);
+    assert!(marks(&ui).is_empty());
+    ui.reduced_motion = true;
+    assert_eq!(tick(&mut ui, &mut field, 1160).next_deadline, None);
+    assert_eq!(marks(&ui).len(), 1);
+    ui.reduced_motion = false;
+    field.command(&mut ui, Command::SelectAll, &mut clipboard);
+    assert_eq!(tick(&mut ui, &mut field, 1200).next_deadline, None);
+    assert!(marks(&ui).len() > 1);
+}

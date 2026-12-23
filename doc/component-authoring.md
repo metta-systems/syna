@@ -82,6 +82,11 @@ The text color override applies only to this instance. Panel color, scale and
 the localized accessible name still follow ancestors. Include translation sources
 in catalog extraction.
 
+The insertion caret follows `Theme::TEXT`. Set `ui.blink_caret = true` to
+blink a focused field every 500 ms. Honor `FrameStats::next_deadline` so
+the host wakes for each change. Reduced motion keeps the caret steady.
+Blinking leaves IME geometry and selection unchanged.
+
 ## Tooltips
 
 Attach `Tooltip::TEXT` to the entity that owns the visible hit area.

@@ -1,5 +1,7 @@
 # Importing UI descriptions
 
+[Edit and preview markup with test data](../examples/ui-editor/README.md)
+
 Choose one frontend. Each importer returns a `syna_syntax::Document` for the
 same registry and ECS mounting path used by Syna markup. The parsers consume
 strings. They do not load external components or run toolkit code.

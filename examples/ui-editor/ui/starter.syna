@@ -1,0 +1,7 @@
+column gap=16 {
+    label key="title" text="Reading list"
+    for book in library.books key=book.id {
+        label text=book.title
+    }
+    button key="add" text="Add a book"
+}

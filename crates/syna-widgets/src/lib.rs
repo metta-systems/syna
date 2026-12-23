@@ -176,6 +176,9 @@ fn button_color(style: &Declarations, tokens: &Colors, enabled: bool) -> u32 {
 pub struct Ui {
     icons: icon::Icons,
     tooltips: tooltip::Tooltips,
+    caret: Option<editor::ActiveCaret>,
+    /// Blink the focused text insertion caret every 500 ms unless motion is reduced.
+    pub blink_caret: bool,
     flows: alloc::collections::BTreeMap<Entity, Flow>,
     pub assets: syna_assets::Assets,
     pub world: World,
@@ -544,6 +547,7 @@ impl Ui {
                 self.dirty.push(entity);
             }
         }
+        let caret_deadline = self.update_caret(now);
         let tooltip_deadline = self.update_tooltip(bounds, now);
         self.layout.set_animation_deadline(frame.deadline());
         // Commit presentation changes and any tooltip overlay before extraction.
@@ -552,6 +556,7 @@ impl Ui {
             .next_deadline
             .into_iter()
             .chain(tooltip_deadline)
+            .chain(caret_deadline)
             .min();
         merge_pass(&mut stats, paint);
         // A follow-up may mount another observer or change a nested allocation.

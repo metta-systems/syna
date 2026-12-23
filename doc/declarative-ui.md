@@ -1,5 +1,7 @@
 # Authoring Syna markup
 
+[Edit and preview markup with test data](../examples/ui-editor/README.md)
+
 [Import Slint layouts](slint.md)
 
 [Enable hot reload and automatic restart in your application](hot-reload.md)

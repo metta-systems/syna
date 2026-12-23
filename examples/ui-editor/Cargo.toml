@@ -1,0 +1,23 @@
+[package]
+name = "ui-editor"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["desktop"]
+desktop = ["dep:syna-host-winit"]
+headless = ["syna/headless"]
+
+[dependencies]
+argh.workspace = true
+dejavu = "2.37.0"
+syna = { workspace = true, features = ["gtkbuilder", "qml", "qtdesigner", "slint"] }
+syna-declarative = { workspace = true, features = ["runtime"] }
+syna-host-winit = { workspace = true, features = ["file-dialogs"], optional = true }
+syna-markdown-view = { workspace = true, features = ["declarative"] }
+syna-yaru.workspace = true
+tempfile = "3.27"
+
+[dev-dependencies]
+syna = { workspace = true, features = ["headless"] }

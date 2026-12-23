@@ -569,9 +569,12 @@ impl<A: Application> ApplicationHandler<Wake> for Runner<A> {
 fn pick_file(dialog: &syna_host::FileDialog, parent: &Native) -> Result<Option<String>, String> {
     use syna_host::FileDialog;
     let (FileDialog::Open { extension } | FileDialog::Save { extension, .. }) = dialog;
-    let picker = rfd::FileDialog::new()
-        .set_parent(parent)
-        .add_filter(extension.to_uppercase(), &[extension]);
+    let picker = rfd::FileDialog::new().set_parent(parent);
+    let picker = if extension.is_empty() {
+        picker
+    } else {
+        picker.add_filter(extension.to_uppercase(), &[extension])
+    };
     let path = match dialog {
         FileDialog::Open { .. } => picker.pick_file(),
         FileDialog::Save { suggested, .. } => picker.set_file_name(suggested).save_file(),

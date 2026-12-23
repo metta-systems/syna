@@ -1,4 +1,3 @@
-- add syna-ui-* viewer/editor
 - add mermaid rendering to markdown-window using [`pele`](https://github.com/obsidianmd/pele)
 - mobile research
 - Add mcp server to control the UI and read the accessibility tree/visuals?

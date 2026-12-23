@@ -1,0 +1,18 @@
+viewport 1280 820
+advance 20
+expect-text "Reading list"
+screenshot "editor.png"
+tap 566 663
+expect-text "Item 4"
+tap 370 705
+screenshot "generated.png"
+dump-accessibility "tree.json"
+key "Meta+n"
+screenshot "menu.png"
+click "QML"
+expect-text "Source    /    QML"
+tap 100 140
+key "Meta+a"
+text "ColumnLayout {"
+expect-text "Reading list"
+screenshot "diagnostic.png"

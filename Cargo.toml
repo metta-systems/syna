@@ -81,6 +81,7 @@ members = [
     "examples/markdown-window-flutter",
     "examples/markdown-window-syna",
     "examples/pdf-window",
+    "examples/ui-editor",
     "examples/markdown-window-qtdesigner",
     "examples/markdown-window-gtkbuilder",
     "examples/markdown-window-qml",
