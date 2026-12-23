@@ -26,11 +26,11 @@ impl Tree {
         {
             return false;
         }
-        #[cfg(feature = "riverpod")]
+        #[cfg(feature = "providers")]
         let mut providers = states
             .iter()
             .rev()
-            .find_map(|state| state.downcast_ref::<riverpod::ProviderScope>())
+            .find_map(|state| state.downcast_ref::<providers::ProviderScope>())
             .unwrap_or(&self.store.providers)
             .clone();
         let mut context = EventContext {
@@ -39,9 +39,9 @@ impl Tree {
             states,
             navigation: &mut self.store.navigation,
             focus: &mut self.store.focus,
-            #[cfg(feature = "riverpod")]
+            #[cfg(feature = "providers")]
             world: &mut ui.world,
-            #[cfg(feature = "riverpod")]
+            #[cfg(feature = "providers")]
             providers: &mut providers,
         };
         if let Some(value) = value {

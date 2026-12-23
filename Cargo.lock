@@ -251,7 +251,7 @@ dependencies = [
  "syna",
  "syna-flutters",
  "syna-host-winit",
- "syna-riverpod",
+ "syna-providers",
  "syna-yaru",
 ]
 
@@ -4222,7 +4222,7 @@ version = "0.1.0"
 dependencies = [
  "dejavu",
  "syna",
- "syna-riverpod",
+ "syna-providers",
  "syna-text-field",
 ]
 
@@ -4545,6 +4545,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-providers"
+version = "0.1.0"
+dependencies = [
+ "syna-providers-macros",
+ "syna-world",
+]
+
+[[package]]
+name = "syna-providers-macros"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "syna-reactive"
 version = "0.1.0"
 
@@ -4564,22 +4580,6 @@ dependencies = [
  "syna-animation",
  "syna-scene",
  "vello_cpu",
-]
-
-[[package]]
-name = "syna-riverpod"
-version = "0.1.0"
-dependencies = [
- "syna-riverpod-macros",
- "syna-world",
-]
-
-[[package]]
-name = "syna-riverpod-macros"
-version = "0.1.0"
-dependencies = [
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]

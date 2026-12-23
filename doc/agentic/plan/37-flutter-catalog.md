@@ -1,6 +1,6 @@
 # Phase 37 — Flutter authoring and App Center
 
-Planned under [ADR 0039](../adr/0039-flutter-adapter.md), [independent layout](../adr/0029-independent-layouts.md) and [phase order](../adr/0075-follow-up-order.md). [ADR 0078](../adr/0078-flutter-crates.md) assigns widget behavior to `syna-flutters`, Ubuntu controls to `syna-yaru` and portable providers to `syna-riverpod`.
+Planned under [ADR 0039](../adr/0039-flutter-adapter.md), [independent layout](../adr/0029-independent-layouts.md) and [phase order](../adr/0075-follow-up-order.md). [ADR 0078](../adr/0078-flutter-crates.md) assigns widget behavior to `syna-flutters`, Ubuntu controls to `syna-yaru` and portable providers to `syna-providers`.
 
 ## Compatibility target
 
@@ -60,9 +60,9 @@ Run `cargo run -p app-center` and type `fir` in Search. Use Tab and Enter to ope
 
 - [Widget tests](../../../crates/syna-flutters/tests/tree.rs) retained focus, selected text and state over 20 keyed reorders. Four descriptions shared a stable entity count. Same-key type replacement disposed the counter once and rejected an old action. Sixteen consumer rebuilds retained one watch, then released its graph edges.
 - Wrapped label slots matched plain ECS at 260 and 720 logical pixels with 1× and 1.5× type. The [shared flex algorithm](../../../crates/syna-layout-flex/src/lib.rs) uses natural size on an unbounded axis and finite overflow for fixed children. The adapter exposes this policy. Flutter-specific flex diagnostics and sliver behavior remain unverified.
-- [Provider tests](../../../crates/syna-riverpod/tests/scope.rs) cover separate family members, scope identity, late completion and disposal. Derived reads collect transitive revision signals in one World computation per watcher. The initial implementation rebuilt the root descriptions on a change and kept all entries until scope disposal. [Phase 38](38-providers.md#results) added memoization, selective rebuilds and family eviction.
+- [Provider tests](../../../crates/syna-providers/tests/scope.rs) cover separate family members, scope identity, late completion and disposal. Derived reads collect transitive revision signals in one World computation per watcher. The initial implementation rebuilt the root descriptions on a change and kept all entries until scope disposal. [Phase 38](38-providers.md#results) added memoization, selective rebuilds and family eviction.
 - The portable host test checked CPU output, accessible labels, keyboard search, loading, failure, retry, data and return focus. A localized empty search verified a translated field name and status. `just l10n` regenerates the source template and keys. The macOS replay passed with synthetic key events after presentation. It requires a visible, focused window. Native speech and human input remain unverified.
-- Run `cargo test -p syna-flutters --no-default-features` to exercise widgets independently of Riverpod. No new external dependencies were introduced. This small flow supplies no large-tree performance or 120 Hz claim.
+- Run `cargo test -p syna-flutters --no-default-features` to exercise widgets independently of providers. No new external dependencies were introduced. This small flow supplies no large-tree performance or 120 Hz claim.
 
 ## 37.2 — Ubuntu screen fidelity
 

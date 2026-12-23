@@ -30,11 +30,11 @@ impl Element {
 }
 
 impl Store {
-    pub(super) fn enter_scope(&mut self, element: &Element) -> Option<riverpod::ProviderScope> {
+    pub(super) fn enter_scope(&mut self, element: &Element) -> Option<providers::ProviderScope> {
         let scope = element
             .state
             .as_ref()?
-            .downcast_ref::<riverpod::ProviderScope>()?;
+            .downcast_ref::<providers::ProviderScope>()?;
         Some(core::mem::replace(&mut self.providers, scope.clone()))
     }
 

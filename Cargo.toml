@@ -7,8 +7,8 @@ members = [
     "examples/app-center",
     "crates/syna-yaru",
     "crates/syna-flutters",
-    "crates/syna-riverpod/macros",
-    "crates/syna-riverpod",
+    "crates/syna-providers/macros",
+    "crates/syna-providers",
     "crates/syna-patch",
     "crates/syna-patch/macros",
     "crates/syna-assets",
@@ -129,7 +129,7 @@ chrono = { version = "0.4", default-features = false, features = ["now", "wasmbi
 syna-a2ui = { path = "crates/syna-a2ui" }
 syna-yaru = { path = "crates/syna-yaru" }
 syna-flutters = { path = "crates/syna-flutters" }
-syna-riverpod = { path = "crates/syna-riverpod" }
+syna-providers = { path = "crates/syna-providers" }
 syna-patch = { path = "crates/syna-patch" }
 lopdf = { version = "0.48.0", default-features = false }
 syna-pdf = { path = "crates/syna-pdf" }

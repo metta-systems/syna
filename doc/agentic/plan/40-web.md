@@ -35,7 +35,7 @@ replay. At 440 × 240, Space changed Count from 0 to 1, the CPU images
 differed and the host returned to idle. The WASM module had no imports.
 The replay uses embedded resources and runs without the threaded render worker.
 
-- Declarative UI, Markdown, A2UI, Flutters and Riverpod passed compilation.
+- Declarative UI, Markdown, A2UI, Flutters and `syna-providers` passed compilation.
   A2UI and the date widget use Chrono's JS clock on web targets. Exercise
   those bindings when packaging the browser app.
 - The optional wgpu path compiled. Blocking initialization, device polling,

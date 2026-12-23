@@ -1,11 +1,11 @@
 # Syna providers
 
-Use `syna-riverpod` with a Syna World. Each provider function declares a
+Use `syna-providers` with a Syna World. Each provider function declares a
 typed key. Its arguments identify a family member. A scope and all of its
 children belong to one World.
 
 ```rust
-use syna_riverpod::{ProviderRef, ProviderScope, provider};
+use syna_providers::{ProviderRef, ProviderScope, provider};
 use syna_world::World;
 
 #[provider(keep_alive)]

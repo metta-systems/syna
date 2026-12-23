@@ -46,7 +46,7 @@ build:
 wasm-check:
     cargo check --target wasm32-unknown-unknown -p syna
     cargo check --target wasm32-unknown-unknown -p syna -p syna-a2ui -p syna-markdown -p syna-markdown-view \
-        -p syna-flutters -p syna-riverpod -p syna-declarative \
+        -p syna-flutters -p syna-providers -p syna-declarative \
         --features syna/render,syna-declarative/runtime,syna-markdown-view/declarative
     cargo check --target wasm32-unknown-unknown -p syna --features wgpu
     cargo check --target wasm32-unknown-unknown --no-default-features \

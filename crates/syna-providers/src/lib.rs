@@ -2,7 +2,7 @@
 
 //! Single-world provider scopes. Function arguments identify a family member.
 //! Watches flatten derived reads into the existing World dependency graph.
-pub use syna_riverpod_macros::provider;
+pub use syna_providers_macros::provider;
 use {
     core::{
         any::{Any, TypeId},

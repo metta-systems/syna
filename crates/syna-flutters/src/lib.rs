@@ -4,8 +4,8 @@ pub use syna::{
     AspectRatio, BoxFit, Constraints as BoxConstraints, FittedBox, FractionallySizedBox,
     IntrinsicHeight, IntrinsicWidth,
 };
-#[cfg(feature = "riverpod")]
-pub use syna_riverpod as riverpod;
+#[cfg(feature = "providers")]
+pub use syna_providers as providers;
 use {
     core::any::{Any, TypeId},
     syna::{Align, Axis, Entity, Flex, FlexItem, Insets, Ui, l10n::Message},
@@ -20,7 +20,7 @@ mod native;
 
 pub use native::{Component, Layout};
 
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 use syna::World;
 
 #[derive(Clone)]
@@ -53,9 +53,9 @@ pub trait State<W>: 'static {
     fn dispose(&mut self) {}
 }
 
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 pub trait ConsumerWidget: 'static {
-    fn build(&self, context: &BuildContext, reference: &riverpod::ProviderRef) -> Widget;
+    fn build(&self, context: &BuildContext, reference: &providers::ProviderRef) -> Widget;
 }
 
 struct Stored<W: StatefulWidget>(W::State);
@@ -72,10 +72,10 @@ pub struct EventContext<'a> {
     states: Vec<&'a mut dyn Any>,
     focus: &'a mut Option<String>,
     navigation: &'a mut Option<tree::navigation::Navigation>,
-    #[cfg(feature = "riverpod")]
+    #[cfg(feature = "providers")]
     world: &'a mut World,
-    #[cfg(feature = "riverpod")]
-    providers: &'a mut riverpod::ProviderScope,
+    #[cfg(feature = "providers")]
+    providers: &'a mut providers::ProviderScope,
 }
 
 impl EventContext<'_> {
@@ -95,19 +95,19 @@ impl EventContext<'_> {
         *self.focus = Some(key.into());
     }
 
-    #[cfg(feature = "riverpod")]
-    pub fn read<T: Clone + 'static>(&mut self, provider: riverpod::Provider<T>) -> T {
+    #[cfg(feature = "providers")]
+    pub fn read<T: Clone + 'static>(&mut self, provider: providers::Provider<T>) -> T {
         self.providers.read(self.world, provider)
     }
 
-    #[cfg(feature = "riverpod")]
-    pub fn set<T: 'static>(&mut self, provider: riverpod::Provider<T>, value: T) {
+    #[cfg(feature = "providers")]
+    pub fn set<T: 'static>(&mut self, provider: providers::Provider<T>, value: T) {
         self.provider_write = true;
         self.providers.set(self.world, provider, value)
     }
 
-    #[cfg(feature = "riverpod")]
-    pub fn invalidate<T: 'static>(&mut self, provider: riverpod::Provider<T>) {
+    #[cfg(feature = "providers")]
+    pub fn invalidate<T: 'static>(&mut self, provider: providers::Provider<T>) {
         self.provider_write = true;
         self.providers.invalidate(self.world, provider)
     }
@@ -116,8 +116,8 @@ impl EventContext<'_> {
 type Tap = std::rc::Rc<dyn Fn(&mut EventContext)>;
 type Change = Box<dyn Fn(&mut EventContext, String)>;
 type Build = Box<dyn FnOnce(&BuildContext, &mut Option<Box<dyn Any>>) -> Widget>;
-#[cfg(feature = "riverpod")]
-type Consume = std::rc::Rc<dyn Fn(&BuildContext, &riverpod::ProviderRef) -> Widget>;
+#[cfg(feature = "providers")]
+type Consume = std::rc::Rc<dyn Fn(&BuildContext, &providers::ProviderRef) -> Widget>;
 
 enum Description {
     Responsive(LayoutBuilder),
@@ -129,9 +129,9 @@ enum Description {
         Option<std::sync::Arc<[syna::paint::Layer]>>,
     ),
     Build(Build),
-    #[cfg(feature = "riverpod")]
+    #[cfg(feature = "providers")]
     Consume(Consume),
-    #[cfg(feature = "riverpod")]
+    #[cfg(feature = "providers")]
     Scope(ProviderScope),
     Layout(syna::core::Algorithm, Vec<Widget>),
     Component(native::Mount),
@@ -143,16 +143,16 @@ enum Description {
 
 /// Initializes overrides once for each mounted scope. Change its key to
 /// replace the scope and dispose its local resources.
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 pub struct ProviderScope {
     child: Box<Widget>,
     initialize: Vec<Initialize>,
 }
 
-#[cfg(feature = "riverpod")]
-type Initialize = Box<dyn FnOnce(&riverpod::ProviderScope, &mut World)>;
+#[cfg(feature = "providers")]
+type Initialize = Box<dyn FnOnce(&providers::ProviderScope, &mut World)>;
 
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 impl ProviderScope {
     pub fn new(child: impl Into<Widget>) -> Self {
         Self {
@@ -161,7 +161,7 @@ impl ProviderScope {
         }
     }
 
-    pub fn override_with<T: 'static>(mut self, provider: riverpod::Provider<T>, value: T) -> Self {
+    pub fn override_with<T: 'static>(mut self, provider: providers::Provider<T>, value: T) -> Self {
         self.initialize.push(Box::new(move |scope, world| {
             scope.override_with(world, provider, value)
         }));
@@ -169,7 +169,7 @@ impl ProviderScope {
     }
 }
 
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 impl From<ProviderScope> for Widget {
     fn from(scope: ProviderScope) -> Self {
         Self::new::<ProviderScope>(Description::Scope(scope))
@@ -243,7 +243,7 @@ impl Widget {
         })))
     }
 
-    #[cfg(feature = "riverpod")]
+    #[cfg(feature = "providers")]
     pub fn consumer<W: ConsumerWidget>(widget: W) -> Self {
         struct Consumer<W>(W);
         Self::new::<Consumer<W>>(Description::Consume(std::rc::Rc::new(

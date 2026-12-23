@@ -1,8 +1,8 @@
 use super::*;
 
+#[cfg(feature = "providers")]
+mod consumers;
 pub(crate) mod navigation;
-#[cfg(feature = "riverpod")]
-mod providers;
 pub mod responsive;
 pub mod scroll;
 
@@ -24,9 +24,9 @@ pub(super) struct Element {
     hint: Option<Entity>,
     state: Option<Box<dyn Any>>,
     children: Vec<Element>,
-    #[cfg(feature = "riverpod")]
-    subscription: Option<riverpod::Subscription>,
-    #[cfg(feature = "riverpod")]
+    #[cfg(feature = "providers")]
+    subscription: Option<providers::Subscription>,
+    #[cfg(feature = "providers")]
     consumer: Option<Widget>,
 }
 
@@ -66,7 +66,7 @@ impl Element {
         false
     }
 
-    #[cfg(feature = "riverpod")]
+    #[cfg(feature = "providers")]
     fn changed(&self, world: &World) -> bool {
         self.subscription
             .as_ref()
@@ -78,16 +78,16 @@ impl Element {
         for child in self.children {
             child.dispose(ui, store)
         }
-        #[cfg(feature = "riverpod")]
+        #[cfg(feature = "providers")]
         if let Some(watch) = self.subscription {
             watch.dispose(&mut ui.world)
         }
 
-        #[cfg(feature = "riverpod")]
+        #[cfg(feature = "providers")]
         if let Some(scope) = self
             .state
             .as_deref()
-            .and_then(|state| state.downcast_ref::<riverpod::ProviderScope>())
+            .and_then(|state| state.downcast_ref::<providers::ProviderScope>())
         {
             scope.dispose(&mut ui.world);
         }
@@ -125,8 +125,8 @@ pub(super) struct Store {
     pub taps: HashMap<Entity, Tap>,
     pub fields: HashMap<Entity, (MountedField, Change)>,
     pub focus: Option<String>,
-    #[cfg(feature = "riverpod")]
-    pub providers: riverpod::ProviderScope,
+    #[cfg(feature = "providers")]
+    pub providers: providers::ProviderScope,
     stats: Stats,
     size: Size,
     pub pointer: Option<[f32; 2]>,
@@ -264,13 +264,13 @@ impl Tree {
         ui.accessibility_from(window, title, [self.parent.0], providers);
     }
 
-    #[cfg(feature = "riverpod")]
-    pub fn providers(&mut self) -> &mut riverpod::ProviderScope {
+    #[cfg(feature = "providers")]
+    pub fn providers(&mut self) -> &mut providers::ProviderScope {
         &mut self.store.providers
     }
 
     /// Check after committing World signals.
-    #[cfg(feature = "riverpod")]
+    #[cfg(feature = "providers")]
     pub fn changed(&self, world: &World) -> bool {
         self.roots.iter().any(|root| root.changed(world))
     }
@@ -308,7 +308,7 @@ impl Tree {
         rebuild: bool,
         build: impl FnOnce() -> Widget,
     ) -> syna::host::Frame {
-        #[cfg(feature = "riverpod")]
+        #[cfg(feature = "providers")]
         ui.world.commit().unwrap();
 
         let mut frame = syna::animation::Frame::new(host.now, ui.reduced_motion);
@@ -319,7 +319,7 @@ impl Tree {
         {
             self.rebuild(ui, self.describe(build))
         } else {
-            #[cfg(feature = "riverpod")]
+            #[cfg(feature = "providers")]
             self.refresh_consumers(ui);
         }
 
@@ -402,7 +402,7 @@ impl Tree {
 
     pub fn unmount(mut self, ui: &mut Ui) {
         self.clear_pages(ui);
-        #[cfg(feature = "riverpod")]
+        #[cfg(feature = "providers")]
         self.store.providers.dispose(&mut ui.world);
     }
 }
@@ -467,9 +467,9 @@ impl Store {
                 hint: None,
                 state: None,
                 children: Vec::new(),
-                #[cfg(feature = "riverpod")]
+                #[cfg(feature = "providers")]
                 subscription: None,
-                #[cfg(feature = "riverpod")]
+                #[cfg(feature = "providers")]
                 consumer: None,
             });
             self.update(ui, parent, &mut element, widget);
@@ -505,7 +505,7 @@ impl Store {
             self.taps.remove(&owner);
         }
 
-        #[cfg(feature = "riverpod")]
+        #[cfg(feature = "providers")]
         if let Description::Consume(build) = &widget.description {
             element.consumer = Some(Widget {
                 kind: widget.kind,
@@ -521,7 +521,7 @@ impl Store {
 
         let child = match widget.description {
             Description::Build(build) => Some(build(&context, &mut element.state)),
-            #[cfg(feature = "riverpod")]
+            #[cfg(feature = "providers")]
             Description::Consume(build) => {
                 let (child, watch) = self
                     .providers
@@ -533,7 +533,7 @@ impl Store {
                 element.subscription = watch;
                 Some(child)
             }
-            #[cfg(feature = "riverpod")]
+            #[cfg(feature = "providers")]
             Description::Scope(scope) => {
                 element.state.get_or_insert_with(|| {
                     let nested = self.providers.child();
@@ -704,10 +704,10 @@ impl Store {
             child.activation = widget.activation.or(child.activation);
             child.item = widget.item.or(child.item);
             child.background = widget.background.or(child.background);
-            #[cfg(feature = "riverpod")]
+            #[cfg(feature = "providers")]
             let previous = self.enter_scope(element);
             self.reconcile(ui, parent, &mut element.children, vec![child]);
-            #[cfg(feature = "riverpod")]
+            #[cfg(feature = "providers")]
             if let Some(previous) = previous {
                 self.providers = previous;
             }

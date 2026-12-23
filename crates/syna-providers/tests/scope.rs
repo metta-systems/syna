@@ -1,4 +1,4 @@
-use {syna_riverpod::*, syna_world::World};
+use {syna_providers::*, syna_world::World};
 
 #[provider]
 fn result(_reference: &ProviderRef, id: u32) -> AsyncValue<u32> {

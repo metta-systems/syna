@@ -15,7 +15,7 @@ use {
         LayoutBuilder, SliverFillRemaining, SliverGrid, SliverList, SliverPadding,
         SliverPersistentHeader, SliverToBoxAdapter, Text, TextField, Widget, column, row,
     },
-    syna_riverpod::{AsyncValue, ProviderRef},
+    syna_providers::{AsyncValue, ProviderRef},
     syna_yaru::{Icons, action, navigation_tile, panel},
 };
 
@@ -611,7 +611,7 @@ fn manage(
 }
 
 // The mock package backend supplies screenshots only to this details route.
-#[syna_riverpod::provider]
+#[syna_providers::provider]
 fn previews(_reference: &ProviderRef) -> Vec<Bitmap> {
     Vec::new()
 }

@@ -109,7 +109,7 @@ impl Replay {
         self.advance(1);
     }
 
-    fn state<T: Clone + 'static>(&mut self, provider: syna_riverpod::Provider<T>) -> T {
+    fn state<T: Clone + 'static>(&mut self, provider: syna_providers::Provider<T>) -> T {
         let app = &mut self.window.app;
         app.tree.providers().read(&mut app.ui.world, provider)
     }

@@ -1,11 +1,11 @@
 # Phase 38 — Riverpod-style providers
 
 Accepted in [ADR 0086](../adr/0086-provider-scopes.md) under [ADR 0078](../adr/0078-flutter-crates.md). Keep
-[syna-riverpod](../../../crates/syna-riverpod/src/lib.rs) independent of the
+[syna-providers](../../../crates/syna-providers/src/lib.rs) independent of the
 widget adapter. Use World signals and the existing reactive graph.
 
 Phase 37 started with independent roots, transitive revision watches and
-a full tree rebuild on provider changes. See the [provider guide](../../../crates/syna-riverpod/README.md)
+a full tree rebuild on provider changes. See the [provider guide](../../../crates/syna-providers/README.md)
 for the current lifecycle and adapter API.
 
 ## 38.1 — Nested scopes and overrides
@@ -43,7 +43,7 @@ branch. Measure retained family entries after scrolling through 1k, 10k and
 2. Compare provider-driven updates against a full rebuild. Preserve owner
    identity, focus, pending edits, scroll anchors and covered routes.
 3. Verify ordinary ECS observation independently and run the Flutter adapter
-   without its default Riverpod feature.
+   without its default `providers` feature.
 
 **Check** Count rebuilt consumers, live watches and graph edges. Test late
 search results, retry, navigation and disposal. Run workspace build, tests,
@@ -52,7 +52,7 @@ separately from rendering and presentation.
 
 ## Results
 
-[Scope tests](../../../crates/syna-riverpod/tests/scope.rs) cover owner writes,
+[Scope tests](../../../crates/syna-providers/tests/scope.rs) cover owner writes,
 late overrides, inheritance after removal, sibling and snapshot isolation,
 diamond evaluation, cycle rejection and stale requests. A projection can
 switch branches without changing its value. Refresh acquires the new branch
@@ -70,12 +70,12 @@ screenshot collection in the Details scope. An install progress change
 described seven widgets versus 89 for a full rebuild while preserving button
 focus and gallery identity. Native macOS search, retry and Back passed.
 All six Markdown configurations matched across 19 captures and the command
-trace. The adapter tests passed with Riverpod disabled.
+trace. The adapter tests passed with `providers` disabled.
 
 ### Measurements
 
 Apple M3, macOS, release build, working change `tkmyyuuqxzkm`. Run
-`cargo test --release -p syna-riverpod -p syna-flutters profile_provider -- --ignored --nocapture`.
+`cargo test --release -p syna-providers -p syna-flutters profile_provider -- --ignored --nocapture`.
 Each family run kept 32 subscriptions, 34 entries, 66 graph nodes and 96
 edges. After unmount, zero entries and zero nodes remained.
 

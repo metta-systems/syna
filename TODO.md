@@ -1,6 +1,5 @@
 - Add mcp server to control the UI and read the accessibility tree/visuals?
 - syna-yaru is hardwired to the icons used by app-center :(
-- syna-riverpod -> providers
 - 
 
 Developer qol:

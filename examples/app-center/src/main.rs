@@ -13,7 +13,7 @@ use {
         messaging::Handler,
     },
     syna_flutters::{Tree, Widget},
-    syna_riverpod::{AsyncValue, Request},
+    syna_providers::{AsyncValue, Request},
 };
 
 struct AppCenter {

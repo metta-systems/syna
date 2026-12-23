@@ -192,7 +192,7 @@ pub(super) struct ScrollState {
 }
 
 impl ScrollState {
-    #[cfg(feature = "riverpod")]
+    #[cfg(feature = "providers")]
     pub(super) fn replace_clip_owner(&mut self, old: Entity, current: Entity) {
         if let Some((owner, _)) = self.clips.iter_mut().find(|(owner, _)| *owner == old) {
             *owner = current;

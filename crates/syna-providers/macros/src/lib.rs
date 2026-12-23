@@ -48,9 +48,9 @@ pub fn provider(options: TokenStream, input: TokenStream) -> TokenStream {
     let body = &function.block;
     quote! {
         #(#attributes)*
-        #visibility fn #name(#(#parameters),*) -> ::syna_riverpod::Provider<#output> {
+        #visibility fn #name(#(#parameters),*) -> ::syna_providers::Provider<#output> {
             struct Declaration;
-            ::syna_riverpod::Provider::new::<Declaration, _>(
+            ::syna_providers::Provider::new::<Declaration, _>(
                 (#(#names,)*),
                 |#reference, (#(#names,)*)| #body
             ) #lifetime

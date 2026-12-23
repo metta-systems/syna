@@ -7,11 +7,11 @@ publish.workspace = true
 [dependencies]
 syna.workspace = true
 syna-text-field.workspace = true
-syna-riverpod = { workspace = true, optional = true }
+syna-providers = { workspace = true, optional = true }
 
 [features]
-default = ["riverpod"]
-riverpod = ["dep:syna-riverpod"]
+default = ["providers"]
+providers = ["dep:syna-providers"]
 
 [dev-dependencies]
 dejavu = "2.37.0"

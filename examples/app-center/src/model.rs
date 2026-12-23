@@ -1,7 +1,7 @@
 use {
     core::time::Duration,
     syna_flutters::EventContext,
-    syna_riverpod::{AsyncValue, ProviderRef, provider},
+    syna_providers::{AsyncValue, ProviderRef, provider},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -315,7 +315,7 @@ pub struct Installer {
 impl Installer {
     pub fn advance(
         &mut self,
-        providers: &mut syna_riverpod::ProviderScope,
+        providers: &mut syna_providers::ProviderScope,
         world: &mut syna::World,
         host: &mut syna::host::HostContext,
     ) {
@@ -364,13 +364,13 @@ pub fn search_request(_reference: &ProviderRef) -> AsyncValue<Vec<Entry>> {
 #[derive(Default)]
 pub struct Search {
     last: Option<(String, usize, bool)>,
-    pending: Vec<(Duration, syna_riverpod::Request<Vec<Entry>>, Vec<Entry>)>,
+    pending: Vec<(Duration, syna_providers::Request<Vec<Entry>>, Vec<Entry>)>,
 }
 
 impl Search {
     pub fn advance(
         &mut self,
-        providers: &mut syna_riverpod::ProviderScope,
+        providers: &mut syna_providers::ProviderScope,
         world: &mut syna::World,
         host: &mut syna::host::HostContext,
     ) {

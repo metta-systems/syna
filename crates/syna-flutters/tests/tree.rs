@@ -116,10 +116,10 @@ fn reorder_retains_field_and_state_then_replacement_disposes_once() {
     assert_eq!(ui.world.traversal().preorder().len(), 1);
 }
 
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 #[test]
 fn watched_subtree_releases_graph_edges() {
-    use riverpod::{ProviderRef, provider};
+    use providers::{ProviderRef, provider};
     #[provider]
     fn count(_reference: &ProviderRef) -> usize {
         0
@@ -270,9 +270,9 @@ fn expanded_row_shrink_wraps_until_allocated_and_overflow_stays_finite() {
 }
 
 #[test]
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 fn mixed_sections_build_only_the_viewport_and_release_old_watches() {
-    use riverpod::{ProviderRef, provider};
+    use providers::{ProviderRef, provider};
     #[provider]
     fn selected(_reference: &ProviderRef) -> usize {
         0
@@ -676,10 +676,10 @@ fn pinned_and_padded_slots_match_native_geometry_at_both_scales() {
     }
 }
 
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 #[test]
 fn weighted_carousel_recycles_providers_across_large_jumps() {
-    use riverpod::{ProviderRef, provider};
+    use providers::{ProviderRef, provider};
     #[provider]
     fn caption(_reference: &ProviderRef) -> usize {
         1
@@ -719,10 +719,10 @@ fn weighted_carousel_recycles_providers_across_large_jumps() {
     assert_eq!(tree.stats().subscriptions, 0);
 }
 
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 #[test]
 fn scoped_events_rebuild_only_the_consumer_with_a_changed_projection() {
-    use riverpod::{ProviderRef, provider};
+    use providers::{ProviderRef, provider};
 
     #[provider]
     fn score(_reference: &ProviderRef) -> usize {
@@ -780,12 +780,12 @@ fn scoped_events_rebuild_only_the_consumer_with_a_changed_projection() {
     assert_eq!(ui.world.binding_stats().nodes, 0);
 }
 
-#[cfg(feature = "riverpod")]
+#[cfg(feature = "providers")]
 #[test]
 #[ignore = "release comparison of consumer reconciliation and full rebuild"]
 fn profile_provider_updates() {
     use {
-        riverpod::{ProviderRef, provider},
+        providers::{ProviderRef, provider},
         std::time::Instant,
     };
 

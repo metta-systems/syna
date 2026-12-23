@@ -1,9 +1,12 @@
 [package]
-name = "syna-riverpod"
+name = "syna-providers-macros"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna-world.workspace = true
-syna-riverpod-macros = { path = "macros" }
+syn.workspace = true
+quote = "1"
+
+[lib]
+proc-macro = true
