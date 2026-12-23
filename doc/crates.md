@@ -225,6 +225,8 @@ flowchart LR
         syna-host-winit["..-winit"]:::local
         syna-host-web["..-web"]:::local
         syna-host-headless["..-headless"]:::local
+        syna-host-android["..-android"]:::local
+        syna-host-ios["..-ios"]:::local
     end
     style family_host fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
     syna-a11y-accesskit["syna-a11y-accesskit"]:::reference
@@ -238,12 +240,15 @@ flowchart LR
     syna-host-web --> syna-a11y-web
     syna-host-web --> syna-host
     syna-host-headless --> syna-host
+    syna-host-android --> syna-host
+    syna-host-ios --> syna-host
+    syna-host-ios --> syna-wgpu
 ```
 
 | Crate | Kind | Other dependencies |
 |---|---|---|
 | `syna-host` | required | `a11y`, `assets`, `core`, `edit`, `extract`, `input`, `messaging`, `scene`, `widgets` |
-| `syna-host` | optional | `inspect`, `l10n`, `patch`, `reload`, `style`, `style-css` |
+| `syna-host` | optional | `inspect`, `l10n`, `patch`, `reload`, `render`, `style`, `style-css` |
 | `syna-host-winit` | required | `core`, `edit`, `input`, `render` |
 | `syna-host-winit` | optional | `inspect`, `live-inspector`, `text` |
 | `syna-host-web` | required | `core`, `input`, `render`, `scene` |

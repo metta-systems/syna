@@ -37,7 +37,7 @@ SECTIONS = [
     ("Style and themes", "style style-css theme yaru", "world animation"),
     ("Text and input", "text text-field edit input", "commands widgets core"),
     ("Accessibility", "a11y a11y-accesskit a11y-web", "edit core"),
-    ("Hosts", "host host-winit host-web host-headless", "a11y-accesskit a11y-web wgpu"),
+    ("Hosts", "host host-winit host-web host-headless host-android host-ios", "a11y-accesskit a11y-web wgpu"),
     ("Widgets and composition", "widgets widget-datetime components declarative contracts a2ui", ""),
     ("Documents", "markdown markdown-view mermaid pdf pdf-view", "components"),
     ("UI adapters", "ui-dioxus ui-gtkbuilder ui-leptos ui-qml ui-qtdesigner ui-slint flutters", "syntax providers"),

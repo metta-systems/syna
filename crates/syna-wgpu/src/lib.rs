@@ -249,7 +249,60 @@ fn message(error: impl core::fmt::Display) -> String {
     error.to_string()
 }
 
+#[cfg(any(target_os = "ios", test))]
+fn check_vello_support(limits: &Limits, flags: DownlevelFlags) -> Result<(), String> {
+    if !flags.contains(DownlevelFlags::INDIRECT_EXECUTION) {
+        return Err("Vello requires indirect execution".into());
+    }
+    let mut result = Ok(());
+    Limits::default().check_limits_with_fail_fn(limits, true, |name, required, available| {
+        result = Err(format!(
+            "{name} requires {required}, adapter allows {available}"
+        ));
+    });
+    result
+}
+
 impl Gpu {
+    /// Attach to a UIKit-owned Metal layer on the main thread.
+    ///
+    /// # Safety
+    /// The caller must keep the CAMetalLayer alive until this renderer is dropped.
+    #[cfg(target_os = "ios")]
+    pub unsafe fn metal_layer(
+        layer: *mut core::ffi::c_void,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, String> {
+        let mut context = RenderContext::new();
+        // SAFETY: the native view owns the layer for the renderer's lifetime.
+        let surface = unsafe {
+            context
+                .instance
+                .create_surface_unsafe(SurfaceTargetUnsafe::CoreAnimationLayer(layer))
+        }
+        .map_err(message)?;
+        // Match Vello's adapter choice. Renderer::new alone succeeds on some
+        // simulators that reject the first indirect buffer at draw time.
+        let adapter = pollster::block_on(util::initialize_adapter_from_env_or_default(
+            &context.instance,
+            Some(&surface),
+        ))
+        .map_err(message)?;
+        check_vello_support(
+            &adapter.limits(),
+            adapter.get_downlevel_capabilities().flags,
+        )?;
+        let surface = pollster::block_on(context.create_render_surface(
+            surface,
+            width,
+            height,
+            PresentMode::AutoVsync,
+        ))
+        .map_err(message)?;
+        Self::new(context, Some(surface), width, height)
+    }
+
     pub fn offscreen(width: u32, height: u32) -> Result<Self, String> {
         let mut context = RenderContext::new();
         pollster::block_on(context.device(None)).ok_or("no compatible wgpu adapter")?;
@@ -550,6 +603,20 @@ mod tests {
         super::*,
         syna_scene::{Ids, Op, Size, Transaction, Visual},
     };
+
+    #[test]
+    fn vello_requires_both_device_limits_and_indirect_execution() {
+        let mut limits = Limits::default();
+        let indirect = DownlevelFlags::INDIRECT_EXECUTION;
+        assert!(check_vello_support(&limits, indirect).is_ok());
+        assert!(check_vello_support(&limits, DownlevelFlags::empty()).is_err());
+        limits.max_inter_stage_shader_variables = 15;
+        assert!(
+            check_vello_support(&limits, indirect)
+                .unwrap_err()
+                .contains("max_inter_stage_shader_variables")
+        );
+    }
 
     fn pair(scene: &mut Scene, step: u64, side: u16) -> (Vec<Rect>, std::sync::Weak<[u8]>) {
         let mut ids = Ids::default();

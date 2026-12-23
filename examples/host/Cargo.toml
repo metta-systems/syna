@@ -41,3 +41,22 @@ wasm-bindgen.workspace = true
 name = "web-counter"
 crate-type = ["cdylib"]
 path = "web/counter.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+syna-host-android.workspace = true
+
+[[example]]
+name = "android-counter"
+crate-type = ["cdylib"]
+path = "mobile/android.rs"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+syna-host-ios.workspace = true
+
+[[example]]
+name = "ios-counter"
+crate-type = ["staticlib"]
+path = "mobile/ios.rs"
+
+[dev-dependencies]
+syna-host = { workspace = true, features = ["cpu"] }

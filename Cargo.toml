@@ -30,6 +30,8 @@ members = [
     "crates/syna-messaging",
     "crates/syna-reload",
     "crates/syna-host",
+    "crates/syna-host-android",
+    "crates/syna-host-ios",
     "crates/syna-host-winit",
     "crates/syna-host-web",
     "crates/syna-host-headless",
@@ -156,6 +158,8 @@ syna-reload = { path = "crates/syna-reload" }
 syna-host = { path = "crates/syna-host" }
 wasm-bindgen = "0.2.130"
 syna-host-web = { path = "crates/syna-host-web" }
+syna-host-android = { path = "crates/syna-host-android" }
+syna-host-ios = { path = "crates/syna-host-ios" }
 syna-host-winit = { path = "crates/syna-host-winit" }
 syna-host-headless = { path = "crates/syna-host-headless" }
 syna-l10n = { path = "crates/syna-l10n" }

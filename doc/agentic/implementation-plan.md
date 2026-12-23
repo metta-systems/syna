@@ -124,7 +124,8 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 | [41](plan/41-ui-importers.md) | Qt Designer, Glade and QML | All four toolbar fixtures and eight [reader configurations](plan/41-ui-importers.md#414--reader-parity-and-delivery) matched ECS. |
 | 42 | [Rust declarative macros](plan/42-rust-macros.md) | Both macro readers matched ECS. See [measurements and tradeoffs](plan/42-rust-macros.md#425--reader-comparison). |
 | 43 | [PDF viewer](plan/43-pdf.md) | [Document operations](plan/43-pdf.md#431--document-engine), [tiled rendering](plan/43-pdf.md#432--viewport-and-rendering), [interactive view](plan/43-pdf.md#433--interactive-view), [document interactions](plan/43-pdf.md#434--document-interactions) and the [standalone viewer](plan/43-pdf.md#435--standalone-viewer) passed focused checks. Next is 43.6, fidelity and performance verification. |
-| 44 | Mobile feasibility | Compare [Rune’s platform claims](https://github.com/anomalyco/rune) with reproducible builds. Require a running example on each claimed target, testing iOS and Android separately. |
+| [44](plan/44-mobile.md) | Mobile feasibility | CPU counter verified on Android Emulator and iOS Simulator. Native services and physical Android checks remain open. See 44.1 for iPhone results. |
+| [44.1](plan/44-mobile.md#441--ios-metal-investigation) | iOS Metal | Vello verified on iPhone Air. Automatic CPU fallback integrated. Compare device frame times and power. |
 
 [Vesper, Metta and Baldr integration](future-plan.md#vesper-surfaces-input-and-composition) remains unscheduled under [ADR 0011](adr/0011-host-ui.md).
 

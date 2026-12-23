@@ -6,8 +6,11 @@ mod keys;
 
 pub use keys::editor_key;
 
-#[cfg(feature = "reload")]
+#[cfg(any(feature = "reload", feature = "cpu"))]
 extern crate std;
+
+#[cfg(feature = "cpu")]
+pub mod cpu;
 
 #[cfg(feature = "reload")]
 mod development;

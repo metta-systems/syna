@@ -1,0 +1,11 @@
+[package]
+name = "syna-host-ios"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-host = { workspace = true, features = ["cpu"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+syna-wgpu.workspace = true

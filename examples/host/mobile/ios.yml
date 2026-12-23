@@ -1,0 +1,16 @@
+name: ${SYNA_PRODUCT}
+targets:
+  ${SYNA_PRODUCT}:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [native]
+    dependencies:
+      - framework: libios_app.a
+        embed: false
+    settings:
+      LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)"
+      CODE_SIGN_STYLE: Automatic
+      INFOPLIST_FILE: Info.plist
+      TARGETED_DEVICE_FAMILY: "1"
+      OTHER_LDFLAGS: "$(inherited) -framework Metal -framework QuartzCore -framework Security -framework CoreFoundation -framework CoreGraphics -framework UIKit -framework Foundation"

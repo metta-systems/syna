@@ -1131,3 +1131,28 @@ impl Reader {
 #[cfg(all(test, feature = "profile-heap"))]
 #[path = "reader/profile.rs"]
 mod profile;
+
+#[test]
+fn mobile_pan_scrolls_the_compact_reader_and_returns_to_the_top() {
+    use syna::host::cpu::{self, Status};
+    let mut reader = Reader::with_gender(
+        markdown_common::SAMPLE.to_owned(),
+        markdown_common::EDITOR_GENDER,
+    );
+    reader.reduced = true;
+    let id = cpu::mount(reader);
+    cpu::active(id, true);
+    let frame = || {
+        let mut pixels = vec![0; 420 * 810 * 4];
+        assert_eq!(cpu::tick(id, 420, 810, 1., &mut pixels), Status::Drawn);
+        cpu::presented(id);
+        pixels
+    };
+    let top = frame();
+    cpu::scroll(id, [0., -320.]);
+    let scrolled = frame();
+    assert!(top != scrolled);
+    cpu::scroll(id, [0., 320.]);
+    assert!(frame() == top);
+    cpu::close(id);
+}

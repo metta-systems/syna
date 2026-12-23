@@ -1,6 +1,6 @@
-- mobile research
-
 - Add mcp server to control the UI and read the accessibility tree/visuals?
+- linux support
+- windows support
 - loose ends
 - metta integration, software rendering, how to even implement that
 

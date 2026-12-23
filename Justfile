@@ -146,3 +146,28 @@ web-dom-build: (_web-module "a2ui-search" "a2ui-search" "release")
 
 web-dom port="8080": web-dom-build
     python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web
+
+# Build the counter or Markdown reader for the ARM64 iOS simulator.
+ios-build app="counter":
+    bash examples/host/mobile/build-ios.sh {{quote(app)}}
+
+ios-run device="booted" app="counter": (ios-build app)
+    xcrun simctl install {{quote(device)}} target/mobile/Syna{{capitalize(app)}}.app
+    xcrun simctl launch --terminate-running-process {{quote(device)}} dev.syna.{{app}}
+
+# Sign and run the counter or Markdown reader on a paired iPhone.
+ios-device device team bundle app="counter":
+    bash examples/host/mobile/build-ios.sh {{quote(app)}} {{quote(device)}} {{quote(team)}} {{quote(bundle)}}
+
+# Build a debug-signed ARM64 APK with the installed SDK and NDK.
+android-build:
+    bash examples/host/mobile/build-android.sh
+
+android-run: android-build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+    if [[ -z "${ANDROID_HOME:-}" && "$(uname -s)" == Linux ]]; then sdk="$HOME/Android/Sdk"; fi
+    adb_bin="$sdk/platform-tools/adb"
+    "$adb_bin" install --no-incremental -r target/mobile/counter.apk
+    "$adb_bin" shell am start -W -n dev.syna.counter/dev.syna.host.SynaActivity

@@ -1685,6 +1685,9 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "serde",
  "syna",
+ "syna-host",
+ "syna-host-android",
+ "syna-host-ios",
  "syna-host-web",
  "syna-host-winit",
  "syna-text-field",
@@ -2270,6 +2273,8 @@ dependencies = [
  "serde",
  "serde_json",
  "syna",
+ "syna-host",
+ "syna-host-ios",
  "syna-host-web",
  "syna-host-winit",
  "syna-markdown",
@@ -4372,10 +4377,19 @@ dependencies = [
  "syna-messaging",
  "syna-patch",
  "syna-reload",
+ "syna-render",
  "syna-scene",
  "syna-style",
  "syna-style-css",
  "syna-widgets",
+]
+
+[[package]]
+name = "syna-host-android"
+version = "0.1.0"
+dependencies = [
+ "jni-sys 0.3.1",
+ "syna-host",
 ]
 
 [[package]]
@@ -4396,6 +4410,14 @@ dependencies = [
  "syna-scene",
  "syna-widgets",
  "vello_cpu",
+]
+
+[[package]]
+name = "syna-host-ios"
+version = "0.1.0"
+dependencies = [
+ "syna-host",
+ "syna-wgpu",
 ]
 
 [[package]]

@@ -1,3 +1,4 @@
+#[cfg(any(feature = "desktop", feature = "headless"))]
 use host_demo::Counter;
 
 /// Run the portable counter.

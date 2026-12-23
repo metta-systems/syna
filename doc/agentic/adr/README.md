@@ -96,6 +96,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0094 — Keep the Syna facade at the application boundary](0094-crate-dependencies.md) — Accepted.
 - [0095 — SVG icons and vector images](0095-svg.md) — Accepted.
 - [0096 — Port Pele to Rust before integrating Mermaid](0096-pele.md) — Accepted.
+- [0097 — Separate mobile hosts](0097-mobile.md) — Accepted. iOS prefers Metal with CPU fallback. Android uses CPU presentation.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

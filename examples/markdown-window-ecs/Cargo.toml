@@ -35,6 +35,7 @@ live-inspector = ["desktop","inspect", "syna-host-winit/live-inspector"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 fastrand = "2.5.0"
+syna-host = { workspace = true, features = ["cpu"] }
 syna = {workspace=true, features=["accesskit","render"]}
 accesskit_consumer.workspace = true
 accesskit.workspace = true
@@ -59,3 +60,11 @@ wasm-bindgen.workspace = true
 name = "web-markdown-window-ecs"
 path = "src/web.rs"
 crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "ios")'.dependencies]
+syna-host-ios.workspace = true
+
+[[example]]
+name = "ios-markdown"
+path = "src/ios.rs"
+crate-type = ["staticlib"]

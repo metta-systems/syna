@@ -1,6 +1,6 @@
-//! One application, desktop, browser and headless schedulers. No native types cross into Counter.
+//! One application, desktop, mobile, browser and headless schedulers. No native types cross into Counter.
 use syna::{
-    Rect, Ui,
+    Align, Flex, Insets, Justify, Rect, Ui,
     core::{Background, Entity, Label, PaintStyle, TextStyle},
     extract::Extractor,
     host::{Application, Event, Frame, HostContext, Key, NamedKey},
@@ -37,9 +37,27 @@ impl Counter {
     }
 
     pub fn new(smoke: bool) -> Self {
+        Self::build(smoke, Flex::default(), "Click or press Space to increment")
+    }
+
+    pub fn touch() -> Self {
+        Self::build(
+            false,
+            Flex {
+                align: Align::Center,
+                justify: Justify::Center,
+                padding: Insets::all(20.),
+                gap: 12.,
+                ..Default::default()
+            },
+            "Tap anywhere to increment",
+        )
+    }
+
+    fn build(smoke: bool, layout: Flex, instruction: &str) -> Self {
         let mut ui = Ui::default();
         ui.layout.set_text(fonts(), 1.);
-        let panel = ui.column();
+        let panel = ui.container(layout);
         ui.world
             .set(
                 panel.0,
@@ -53,7 +71,7 @@ impl Counter {
         let label = panel.label(&mut ui, "Count: 0").0;
         ui.world.set(label, TextStyle::SIZE, 32.).unwrap();
         ui.world.set(label, TextStyle::COLOR, 0xe4f6ffff).unwrap();
-        let hint = panel.label(&mut ui, "Click or press Space to increment");
+        let hint = panel.label(&mut ui, instruction);
         ui.world.set(hint.0, TextStyle::COLOR, 0x80e4caff).unwrap();
         Self {
             ui,

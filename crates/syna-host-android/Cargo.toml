@@ -1,0 +1,9 @@
+[package]
+name = "syna-host-android"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-host = { workspace = true, features = ["cpu"] }
+jni-sys = "0.3.1"
