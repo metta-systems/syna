@@ -5,14 +5,17 @@
 
 use {
     hayro::{
-        PixmapSettings, RenderCache,
+        RenderCache,
         hayro_interpret::util::TransformExt,
         hayro_syntax::{
             Pdf,
             page::{Page, Rotation},
         },
-        kurbo::Rect,
-        vello_cpu::color::palette::css::WHITE,
+        kurbo::{Affine, Rect},
+        vello_cpu::{
+            PixmapMut, RasterizerSettings, RenderContext, Resources, TargetInit,
+            color::palette::css::WHITE,
+        },
     },
     lopdf::{Object, Stream, decode_text_string, dictionary, text_string},
     std::sync::OnceLock,
@@ -29,6 +32,20 @@ pub struct Document {
 pub struct PageSize {
     pub width: f32,
     pub height: f32,
+}
+
+impl PageSize {
+    /// Round down as in Hayro, keeping a single pixel for thin page previews.
+    pub fn pixels(self, scale: f32) -> Result<[u32; 2], String> {
+        let dimensions = [self.width * scale, self.height * scale];
+        if !dimensions
+            .iter()
+            .all(|value| *value > 0. && *value < u32::MAX as f32)
+        {
+            return Err("Invalid raster dimensions".into());
+        }
+        Ok(dimensions.map(|value| (value as u32).max(1)))
+    }
 }
 
 pub struct Raster {
@@ -73,31 +90,66 @@ impl Document {
 
     /// Reject requests outside the caller's RGBA budget before rasterizing.
     pub fn render(&self, index: usize, scale: f32, max_bytes: usize) -> Result<Raster, String> {
-        let size = self.size(index)?;
-        let width = size.width * scale;
-        let height = size.height * scale;
-        if ![width, height]
-            .iter()
-            .all(|value| (1.0..=u16::MAX as f32).contains(value))
-            || width as usize * height as usize > max_bytes / 4
-        {
-            return Err("Page raster exceeds budget or has invalid dimensions".into());
+        let [width, height] = self.size(index)?.pixels(scale)?;
+        let extent = [
+            u16::try_from(width).map_err(|_| "page too wide")?,
+            u16::try_from(height).map_err(|_| "page too tall")?,
+        ];
+        self.render_region(index, scale, [0, 0], extent, max_bytes)
+    }
+
+    /// Rasterize a rectangle directly in scaled page pixels. The origin is
+    /// relative to the top left of the displayed (cropped and rotated) page.
+    pub fn render_region(
+        &self,
+        index: usize,
+        scale: f32,
+        origin: [u32; 2],
+        extent: [u16; 2],
+        max_bytes: usize,
+    ) -> Result<Raster, String> {
+        let dimensions = self.size(index)?.pixels(scale)?;
+        for axis in 0..2 {
+            if extent[axis] == 0
+                || origin[axis]
+                    .checked_add(u32::from(extent[axis]))
+                    .is_none_or(|end| end > dimensions[axis])
+            {
+                return Err("Region outside page".into());
+            }
         }
-        let pixels = hayro::render(
-            self.page(index)?,
+        let [width, height] = extent;
+        let bytes = (usize::from(width) * usize::from(height))
+            .checked_mul(4)
+            .filter(|&bytes| bytes <= max_bytes)
+            .ok_or("Raster exceeds budget")?;
+        let page = self.page(index)?;
+        let transform = Affine::translate((-f64::from(origin[0]), -f64::from(origin[1])))
+            * Affine::scale(f64::from(scale))
+            * page.initial_transform(true).to_kurbo();
+        let mut context = RenderContext::new(width, height);
+        hayro::render_into(
+            page,
             &RenderCache::new(),
             &Default::default(),
             &Default::default(),
-            &PixmapSettings {
-                x_scale: scale,
-                y_scale: scale,
-                bg_color: WHITE,
+            &mut context,
+            transform,
+        );
+        context.flush();
+        let mut rgba = vec![0; bytes];
+        context.render_with(
+            PixmapMut::new(width, height, &mut rgba).unwrap(),
+            &mut Resources::default(),
+            RasterizerSettings {
+                target_init: TargetInit::Clear(WHITE),
+                ..Default::default()
             },
         );
         Ok(Raster {
-            width: pixels.width(),
-            height: pixels.height(),
-            rgba: pixels.data_as_u8_slice().to_vec(),
+            width,
+            height,
+            rgba,
         })
     }
 

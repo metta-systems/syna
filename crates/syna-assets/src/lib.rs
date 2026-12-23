@@ -3,6 +3,10 @@
 #![no_std]
 extern crate alloc;
 
+mod cache;
+
+pub use cache::BitmapCache;
+
 use {
     alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec},
     syna_core::{Bitmap, Entity, Layout, PaintStyle, PropertyError, Signal, World},

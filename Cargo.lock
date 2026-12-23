@@ -4463,6 +4463,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "syna-pdf-view"
+version = "0.1.0"
+dependencies = [
+ "lopdf",
+ "syna-assets",
+ "syna-core",
+ "syna-layout-viewport",
+ "syna-messaging",
+ "syna-pdf",
+]
+
+[[package]]
 name = "syna-reactive"
 version = "0.1.0"
 

@@ -6,4 +6,4 @@ publish.workspace = true
 
 [dependencies]
 hayro = "0.10.0"
-lopdf = { version = "0.48.0", default-features = false }
+lopdf.workspace = true

@@ -48,6 +48,7 @@ members = [
     "crates/syna-layout",
     "crates/syna-markdown",
     "crates/syna-pdf",
+    "crates/syna-pdf-view",
     "crates/syna-markdown-view",
     "crates/syna-layout-absolute",
     "crates/syna-layout-stack",
@@ -129,6 +130,8 @@ syna-yaru = { path = "crates/syna-yaru" }
 syna-flutters = { path = "crates/syna-flutters" }
 syna-riverpod = { path = "crates/syna-riverpod" }
 syna-patch = { path = "crates/syna-patch" }
+lopdf = { version = "0.48.0", default-features = false }
+syna-pdf = { path = "crates/syna-pdf" }
 syna-assets = { path = "crates/syna-assets" }
 argh = { version = "0.1.19", default-features = false, features = ["help"] }
 markdown-common = { path = "examples/markdown-common" }

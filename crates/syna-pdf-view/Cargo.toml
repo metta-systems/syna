@@ -1,0 +1,15 @@
+[package]
+name = "syna-pdf-view"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+syna-assets.workspace = true
+syna-core.workspace = true
+syna-layout-viewport.workspace = true
+syna-messaging.workspace = true
+syna-pdf.workspace = true
+
+[dev-dependencies]
+lopdf.workspace = true

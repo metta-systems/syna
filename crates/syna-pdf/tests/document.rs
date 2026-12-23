@@ -8,14 +8,25 @@ fn fixture() -> Document {
     let pages = pdf.new_object_id();
     let font =
         pdf.add_object(dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>"Helvetica"});
+    let image = pdf.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 1,
+            "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+        },
+        vec![255, 0, 0, 0, 255, 0],
+    ));
     let contents = pdf.add_object(Stream::new(
         dictionary! {},
-        b"0 0 1 rg 0 0 20 20 re f BT /F1 14 Tf 40 60 Td (Syna) Tj ET".to_vec(),
+        b"0 0 1 rg 0 0 20 20 re f q 100 0 0 20 30 10 cm /Picture Do Q q /Half gs 0 0 1 rg 40 15 80 10 re f Q BT /F1 14 Tf 40 60 Td (Syna) Tj ET".to_vec(),
     ));
     let first = pdf.add_object(dictionary! {
         "Type"=>"Page","Parent"=>pages,"Contents"=>contents,
         "MediaBox"=>vec![0.into(),0.into(),160.into(),100.into()],
-        "Resources"=>dictionary!{"Font"=>dictionary!{"F1"=>font}},
+        "Resources" => dictionary!{
+            "Font" => dictionary!{"F1" => font},
+            "XObject" => dictionary!{"Picture" => image},
+            "ExtGState" => dictionary!{"Half" => dictionary!{"ca" => 0.5}},
+        },
     });
     let annotations = pdf.add_object(Vec::<lopdf::Object>::new());
     let second = pdf.add_object(dictionary! {
@@ -136,57 +147,53 @@ fn replacing_one_run_preserves_shared_content_and_rejects_lossy_text() {
     assert!(original.replace_run(0, "Syna", "தமிழ்").is_err());
 }
 
-/// Check the backend's clipped rendering path before choosing a viewer cache.
 #[test]
 fn scaled_region_matches_the_same_pixels_on_a_rotated_annotated_page() {
-    use hayro::{
-        RenderCache,
-        hayro_interpret::util::TransformExt,
-        hayro_syntax::Pdf,
-        kurbo::Affine,
-        vello_cpu::{
-            Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit,
-            color::palette::css::WHITE,
-        },
-    };
-
-    let bytes = fixture().annotate(1, [20., 30., 70., 80.], "tile").unwrap();
-    let whole = Document::open(bytes.clone())
-        .unwrap()
-        .render(1, 2., 600000)
+    let document =
+        Document::open(fixture().annotate(1, [20., 30., 70., 80.], "tile").unwrap()).unwrap();
+    let whole = document.render(1, 2., 600000).unwrap();
+    let tile = document
+        .render_region(1, 2., [32, 48], [64, 64], 16384)
         .unwrap();
-    let pdf = Pdf::new(bytes).unwrap();
-    let page = &pdf.pages()[1];
-    let mut context = RenderContext::new(64, 64);
-    let transform = Affine::translate((-32., -48.))
-        * Affine::scale(2.)
-        * page.initial_transform(true).to_kurbo();
-    hayro::render_into(
-        page,
-        &RenderCache::new(),
-        &Default::default(),
-        &Default::default(),
-        &mut context,
-        transform,
-    );
-    context.flush();
-    let mut tile = Pixmap::new(64, 64);
-    context.render_with(
-        &mut tile,
-        &mut Resources::default(),
-        RasterizerSettings {
-            target_init: TargetInit::Clear(WHITE),
-            ..Default::default()
-        },
-    );
-    for (row, pixels) in tile
-        .data_as_u8_slice()
-        .as_chunks::<{ 64 * 4 }>()
-        .0
-        .iter()
-        .enumerate()
-    {
+    for (row, pixels) in tile.rgba.as_chunks::<256>().0.iter().enumerate() {
         let start = ((48 + row) * whole.width as usize + 32) * 4;
         assert_eq!(pixels, &whole.rgba[start..start + pixels.len()]);
     }
+    assert!(
+        document
+            .render_region(1, 2., [32, 48], [64, 64], 16383)
+            .is_err()
+    );
+    assert!(
+        document
+            .render_region(1, 2., [u32::MAX, 0], [64, 64], 16384)
+            .is_err()
+    );
+    assert!(
+        document
+            .render_region(1, 2., [279, 479], [2, 1], 8)
+            .is_err()
+    );
+    assert!(document.render_region(1, 2., [279, 479], [1, 1], 4).is_ok());
+}
+
+#[test]
+fn adjacent_regions_reconstruct_text_and_graphics() {
+    let document = fixture();
+    let whole = document.render(0, 1.5, 160000).unwrap();
+    assert_eq!(pixel(&whole, 75, 108), [255, 0, 0, 255]);
+    let blended = pixel(&whole, 75, 120);
+    assert!(blended[0].abs_diff(128) <= 1 && blended[2].abs_diff(128) <= 1);
+    let mut stitched = vec![0; whole.rgba.len()];
+    for x in (0..240).step_by(32) {
+        let width = (240 - x).min(32);
+        let region = document
+            .render_region(0, 1.5, [x, 0], [width as u16, 150], 19200)
+            .unwrap();
+        for (row, bytes) in region.rgba.chunks_exact(width as usize * 4).enumerate() {
+            let start = (row * 240 + x as usize) * 4;
+            stitched[start..start + bytes.len()].copy_from_slice(bytes);
+        }
+    }
+    assert!(stitched == whole.rgba);
 }

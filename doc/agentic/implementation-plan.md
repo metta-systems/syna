@@ -104,7 +104,7 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 | [40](plan/40-web.md) | WebAssembly and webpage embedding | See [browser checks](plan/40-web.md#404-results) and the [HTML comparison](plan/40-web.md#405-results). Track Markdown resize cost, narrow buttons and heading and status roles. |
 | [41](plan/41-ui-importers.md) | Qt Designer, Glade and QML | All four toolbar fixtures and eight [reader configurations](plan/41-ui-importers.md#414--reader-parity-and-delivery) matched ECS. |
 | 42 | [Rust declarative macros](plan/42-rust-macros.md) | Both macro readers matched ECS. See [measurements and tradeoffs](plan/42-rust-macros.md#425--reader-comparison). |
-| 43 | [PDF viewer](plan/43-pdf.md) | Exercise rendering, navigation, zoom, accessible text, annotations and saved edits. |
+| 43 | [PDF viewer](plan/43-pdf.md) | [Document operations](plan/43-pdf.md#431--document-engine) and [tiled rendering](plan/43-pdf.md#432--viewport-and-rendering) passed focused checks. Next is 43.3, the interactive view. |
 | 44 | Mobile feasibility | Compare [Rune’s platform claims](https://github.com/anomalyco/rune) with reproducible builds. Require a running example on each claimed target, testing iOS and Android separately. |
 
 [Vesper, Metta and Baldr integration](future-plan.md#vesper-surfaces-input-and-composition) remains unscheduled under [ADR 0011](adr/0011-host-ui.md).

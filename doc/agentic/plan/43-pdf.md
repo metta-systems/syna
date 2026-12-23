@@ -70,3 +70,47 @@ Reuse [viewport prefix sums](../../../crates/syna-layout-viewport/src/heights.rs
 and [window-local dispatch](../adr/0063-window-loopers.md). Named assets
 currently live for the lifetime of the window. Avoid registering a new
 permanent image for every page and zoom level.
+
+## 43.2 — Viewport and rendering
+
+[PdfViewport](../../../crates/syna-pdf-view/src/lib.rs) takes a bitmap budget
+in bytes and a wake hook. Call `open(bytes)` and `update(viewport)` on its
+owner. The worker opens the PDF and builds the page index. Schedule `poll()`
+on the owner after each wake. A true result requests a redraw. Call `visit`
+to obtain drawable layers in paint order. Clip them to the viewport.
+Scroll offsets and output rectangles use physical pixels. Page sizes,
+page tops and the 12-point gap use PDF points.
+
+[Planning](../../../crates/syna-pdf-view/src/plan.rs) finds the visible
+range with `Heights` in document coordinates. It reserves previews with
+a 256-pixel long edge, then visible 512 × 512 tiles, then at most one
+neighbor preview on either side. Detail stops when the budget runs out.
+An update that cannot fit all visible previews returns an error. Reuse
+the current previews across zoom changes.
+
+The [worker](../../../crates/syna-pdf-view/src/worker.rs) accepts one job
+at a time. New scroll and zoom requests replace pending work. A result
+must still match the active page, scale and region. Opening another
+document retires even an identical tile key. Cancellation cannot interrupt
+a running Hayro call. Dropping the owner closes its mailbox without
+waiting for that call.
+
+### Checks and limits
+
+Run `cargo test -p syna-assets -p syna-pdf -p syna-pdf-view`.
+
+- [Cache tests](../../../crates/syna-assets/src/cache.rs) check LRU eviction,
+  invalid replacements, accounting and pixels held by a retained scene.
+- [Region tests](../../../crates/syna-pdf/tests/document.rs) reconstruct a
+  full page exactly from adjacent strips at 1.5×, including text, an image
+  and a translucent overlay. A cropped and rotated annotation matches at 2×.
+- [Viewport tests](../../../crates/syna-pdf-view/tests/viewport.rs) cover
+  1,000 pages, 100 rapid zoom changes, offscreen exclusion, mixed page
+  sizes, edge tiles, cancellation, replacement and recovery. A 131,072²
+  pixel page at 128× needed one preview and one detail tile for the tested
+  20 × 20 viewport, totaling 1.25 MiB of cached RGBA.
+
+The budget covers cache entries. Interpreter scratch, page metadata, one
+in-flight result and references held by the renderer are separate. A
+worker thread per viewport is the initial host implementation. Native
+input, ECS presentation and frame-rate measurements remain later checks.
