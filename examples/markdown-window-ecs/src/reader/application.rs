@@ -1,3 +1,6 @@
+#[path = "../../../markdown-common/checks/smoke.rs"]
+mod smoke;
+
 use {
     super::*,
     syna::{
@@ -121,12 +124,9 @@ impl Application for Reader {
                     assert!(self.view.source().to_string().starts_with("日本"));
                 }
                 // A late compositor configure can restore the initial window size.
-                if self.size.width != 520. {
+                if !smoke::resized(host.viewport.size, host.viewport.scale) {
                     self.start_epoch = epoch;
-                    host.request_size(Size {
-                        width: 520.,
-                        height: 600.,
-                    });
+                    host.request_size(smoke::TARGET);
                 } else if epoch > self.start_epoch {
                     println!("Presented after resize and IME");
                     self.smoke = false;

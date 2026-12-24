@@ -249,6 +249,11 @@ impl MarkdownView {
         if !self.editing || ui.input().focus() != Some(self.root()) {
             return;
         }
+        // Wayland can clear preedit after a cursor-area update. Revealing the
+        // caret for a redundant clear would undo a scroll away from it.
+        if text.is_empty() && self.composition.is_none() {
+            return;
+        }
         self.composition = Composition::new(self.state.selection, &text, cursor, None);
         self.refresh(ui, true);
     }

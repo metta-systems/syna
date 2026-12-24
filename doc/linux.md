@@ -5,6 +5,18 @@ Wayland or X11 desktop. Install a Vulkan loader and a Vulkan driver for the
 GPU. The desktop builds use winit, xkbcommon and the Wayland or X11 client
 libraries. The smoke recipe also uses Just, Bash, Python 3 and GNU timeout.
 
+On Fedora-based Nobara 44, the `rustup` RPM provides `rustup-init`.
+For a new Rust installation, initialize the toolchain as your regular user
+and load Cargo into the current Bash session.
+
+```sh
+sudo dnf install rustup just
+rustup-init -y --profile minimal --component clippy,rustfmt
+source "$HOME/.cargo/env"
+```
+
+To launch a demo with Vulkan, run either command below.
+
 ```sh
 WGPU_BACKEND=vulkan cargo run -p host-demo
 WGPU_BACKEND=vulkan cargo run -p markdown-window-ecs
@@ -56,6 +68,16 @@ GNOME reported 2560×1440 at 59.95 Hz and 1× scaling. The optional
 page and exited on stdin EOF on both paths.
 The counter exercised scripted input and resizing. All nine readers
 reported presentation after resizing and a simulated IME edit.
+
+The same 19 demos passed on Nobara 44 (Fedora 44 based) with KDE Plasma
+6.8.4 at 170% scaling on Wayland and XWayland. Both runs used Vulkan on
+an NVIDIA GeForce RTX 5080 with driver 620.85.02. The MCP reader returned
+80 nodes and exited on stdin EOF on each path.
+
+On XWayland the Markdown readers initially timed out waiting for an exact
+520 logical pixel width. The compositor returned 883×1019 physical pixels
+for a 520×600 logical request. The smoke check now allows one physical
+pixel of rounding on each axis and still waits for a new frame.
 
 Native Xorg, manual clipboard and IME interaction, Orca and
 [120 Hz pacing](agentic/adr/0072-windows-baselines.md) remain unverified.

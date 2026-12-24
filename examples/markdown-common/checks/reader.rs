@@ -718,6 +718,24 @@ mod editing_tests {
     }
 
     #[test]
+    fn empty_preedit_without_composition_keeps_the_editor_scrolled_away_from_the_caret() {
+        let mut reader = setup(crate::SAMPLE);
+        reader.toggle();
+        let byte = crate::SAMPLE.find("seconds = 10").unwrap();
+        select(&mut reader, byte, byte);
+        reader.frame();
+        assert!(reader.offset() > 0.);
+        reader.scroll(-f32::MAX);
+        reader.frame();
+        assert_eq!(reader.offset(), 0.);
+
+        reader.preedit(String::new(), None);
+        reader.frame();
+        assert_eq!(reader.offset(), 0.);
+        assert_eq!(reader.view.selection(), (Caret::at(byte), Caret::at(byte)));
+    }
+
+    #[test]
     fn mermaid_fence_replaces_native_layers_with_editable_source_and_back() {
         let source = "```mermaid\nflowchart LR\nStart --> Finish\n```";
         let mut reader = setup(source);
