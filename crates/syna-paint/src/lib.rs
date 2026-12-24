@@ -3,6 +3,12 @@
 #![no_std]
 extern crate alloc;
 
+mod vector;
+pub use {
+    kurbo::{Cap, Join},
+    vector::{Spread, VectorImage, VectorOp},
+};
+
 pub use kurbo::{Affine, PathEl, Point, Rect};
 use {
     alloc::sync::Arc,

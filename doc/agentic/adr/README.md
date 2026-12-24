@@ -102,6 +102,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0100 — Cargo developer tasks](0100-xtask.md) — Accepted. Share developer tasks through one workspace member.
 - [0101 — Desktop Uvvy and Metta testing](0101-uvvy-metta.md) — Scheduling superseded by ADR 0102.
 - [0102 — Order the remaining implementation work](0102-roadmap-order.md) — Accepted. Follow phases 46–55 in priority order.
+- [0103 — Retained vector images](0103-vector-images.md) — Accepted. Share portable geometry through one image source API.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

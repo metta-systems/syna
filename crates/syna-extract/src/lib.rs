@@ -381,8 +381,15 @@ fn collect(
             order += 1;
         }
     }
-    if let Some(bitmap) = world.resolve(entity, PaintStyle::BITMAP) {
-        let image = bitmap.value;
+    if let Some(source) = world
+        .resolve(entity, PaintStyle::IMAGE)
+        .map(|property| property.value)
+        .or_else(|| {
+            world
+                .resolve(entity, PaintStyle::BITMAP)
+                .map(|bitmap| bitmap.value.into())
+        })
+    {
         visuals.push((
             VisualRole::Image,
             Visual {
@@ -392,10 +399,13 @@ fn collect(
                 clip,
                 translation,
                 color: tint(0xffffffff),
-                paint: Paint::Image {
-                    width: image.width,
-                    height: image.height,
-                    pixels: image.pixels,
+                paint: match source {
+                    syna_core::ImageSource::Vector(image) => Paint::Vector(image),
+                    syna_core::ImageSource::Bitmap(image) => Paint::Image {
+                        width: image.width,
+                        height: image.height,
+                        pixels: image.pixels,
+                    },
                 },
             },
         ));

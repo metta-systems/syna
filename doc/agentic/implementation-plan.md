@@ -5,17 +5,6 @@ Before starting each phase, agree on unresolved interfaces and write
 [focused steps](plan/README.md). Carry platform gaps found in Uvvy into
 the relevant host phase with a reproducible example.
 
-## 46. General SVG image support
-
-Implement the [vector image path](adr/0095-svg.md) behind an optional feature.
-Parse self-contained SVG into reusable paint geometry. Support fills, strokes,
-gradients, transforms, clips, intrinsic sizing and viewBox fitting. Bound input
-complexity and diagnose unsupported content. Keep the button icon cache separate.
-
-**Check** Compare CPU and GPU output with references at fractional zoom and
-multiple display scales. Verify clipping, damage after edits, geometry reuse
-and the frame and binary size costs of enabling SVG.
-
 ## 47. App Center completion and Linux backend
 
 Finish the [remaining routes](plan/37-flutter-catalog.md#372-results-and-limits)

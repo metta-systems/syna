@@ -1,7 +1,7 @@
 //! Selection and range controls composed with ordinary Syna buttons.
 use {
     crate::{Attached, Button, Container, FlexItem, Theme, Ui},
-    syna_core::{Background, Bitmap, PaintStyle, Size},
+    syna_core::{Background, Bitmap, ImageSource, PaintStyle, Size},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,14 +143,13 @@ impl Container {
     }
 
     pub fn image(self, ui: &mut Ui, image: Option<&Bitmap>) {
-        if let Some(bitmap) = image {
-            let size = Size {
-                width: f32::from(bitmap.width),
-                height: f32::from(bitmap.height),
-            };
-            ui.world
-                .set(self.0, PaintStyle::BITMAP, bitmap.clone())
-                .unwrap();
+        self.image_source(ui, image.cloned().map(Into::into));
+    }
+
+    pub fn image_source(self, ui: &mut Ui, source: Option<ImageSource>) {
+        if let Some(source) = source {
+            let size = source.size();
+            ui.world.set(self.0, PaintStyle::IMAGE, source).unwrap();
             ui.world
                 .set(
                     self.0,
@@ -162,7 +161,7 @@ impl Container {
                 )
                 .unwrap();
         } else {
-            ui.world.clear(self.0, PaintStyle::BITMAP).unwrap();
+            ui.world.clear(self.0, PaintStyle::IMAGE).unwrap();
             ui.world.clear(self.0, Attached::<FlexItem>::VALUE).unwrap();
         }
     }

@@ -15,7 +15,7 @@ use alloc::{
 };
 pub use {
     syna_layout::{Rect, Size},
-    syna_paint::{Affine, Brush, Layer, PathEl, Shape},
+    syna_paint::{Affine, Brush, Layer, PathEl, Shape, Spread, VectorImage, VectorOp},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -82,6 +82,7 @@ pub enum Paint {
     /// A non-drawing subtree anchor.
     Clip(Arc<Shape>),
     Solid,
+    Vector(Arc<VectorImage>),
     /// Straight-alpha sRGB RGBA8 stretched over the visual bounds.
     Image {
         width: u16,
@@ -162,6 +163,7 @@ impl Paint {
             }
             Self::Glyphs { glyphs, .. } => size_of_val(glyphs.as_ref()),
             Self::Image { pixels, .. } => pixels.len(),
+            Self::Vector(image) => size_of::<VectorImage>() + size_of_val(image.commands.as_ref()),
             Self::Solid => 0,
         }
     }
@@ -254,6 +256,15 @@ impl Scene {
             || transaction.base.is_some_and(|base| base != self.epoch)
         {
             return Err(Error::Epoch);
+        }
+        // Validate new command streams once, never during frame traversal.
+        for operation in &transaction.ops {
+            if let Op::Create(_, visual) | Op::Set(_, visual) = operation
+                && let Paint::Vector(image) = &visual.paint
+                && !image.valid()
+            {
+                return Err(Error::Resource);
+            }
         }
         // Edits confined to the payload or bounds cannot change descendant
         // geometry. Validate every edit before writing any of them.

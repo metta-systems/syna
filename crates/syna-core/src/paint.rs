@@ -19,6 +19,36 @@ pub struct Bitmap {
     pub pixels: alloc::sync::Arc<[u8]>,
 }
 
+/// Shared source for a naturally sized image leaf.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ImageSource {
+    Bitmap(Bitmap),
+    Vector(Arc<syna_paint::VectorImage>),
+}
+
+impl From<Bitmap> for ImageSource {
+    fn from(bitmap: Bitmap) -> Self {
+        Self::Bitmap(bitmap)
+    }
+}
+
+impl ImageSource {
+    pub fn size(&self) -> crate::Size {
+        let (width, height) = match self {
+            Self::Bitmap(image) => (image.width.into(), image.height.into()),
+            Self::Vector(image) => (image.width, image.height),
+        };
+        crate::Size { width, height }
+    }
+
+    pub fn bitmap(&self) -> Option<&Bitmap> {
+        match self {
+            Self::Bitmap(bitmap) => Some(bitmap),
+            Self::Vector(_) => None,
+        }
+    }
+}
+
 /// The clip applies before translation. Both affect the logical subtree.
 #[derive(Default, Clone, Debug)]
 pub struct PaintStyle {
@@ -26,6 +56,7 @@ pub struct PaintStyle {
     pub group_opacity: Local<f32>,
     pub layers: Local<Arc<[Layer]>>,
     pub shape_clip: Local<Arc<Shape>>,
+    pub image: Local<ImageSource>,
     pub bitmap: Local<Bitmap>,
     pub background: Local<Background>,
     pub clip: Local<Rect>,
@@ -46,6 +77,7 @@ impl Component for PaintStyle {
         registry.register(Self::TRANSFORM);
         registry.register(Self::GROUP_OPACITY);
         registry.register(Self::BITMAP);
+        registry.register(Self::IMAGE);
         registry.register(Self::LAYERS);
         registry.register(Self::SHAPE_CLIP);
         registry.register(Self::BACKGROUND);
@@ -126,6 +158,19 @@ static OPACITY: Property<PaintStyle, f32> = Property {
     equal: PartialEq::eq,
     affects: passes::EXTRACT,
 };
+static IMAGE: Property<PaintStyle, ImageSource> = Property {
+    name: "image",
+    read: |style| &style.image,
+    write: |style| &mut style.image,
+    inherit: false,
+    default: None,
+    validate: |source| match source {
+        ImageSource::Bitmap(bitmap) => (BITMAP.validate)(bitmap),
+        ImageSource::Vector(image) => image.valid(),
+    },
+    equal: PartialEq::eq,
+    affects: passes::MEASURE | passes::EXTRACT,
+};
 static BITMAP: Property<PaintStyle, Bitmap> = Property {
     name: "bitmap",
     read: |style| &style.bitmap,
@@ -172,6 +217,9 @@ impl PaintStyle {
     /// Local to the arranged box. Applies to this entity and its descendants.
     pub const SHAPE_CLIP: &'static Property<Self, Arc<Shape>> = &SHAPE_CLIP;
 
+    /// A naturally sized leaf. Vectors fit inside the arranged box.
+    /// This source takes precedence over BITMAP when both are set.
+    pub const IMAGE: &'static Property<Self, ImageSource> = &IMAGE;
     /// Stretch a bitmap over this entity's arranged background.
     pub const BITMAP: &'static Property<Self, Bitmap> = &BITMAP;
     /// Presentation offset added to the authored translation.

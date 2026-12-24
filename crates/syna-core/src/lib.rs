@@ -8,7 +8,7 @@ pub use container::*;
 mod paint;
 
 pub use {
-    paint::{Background, Bitmap, PaintGeometry, PaintStyle},
+    paint::{Background, Bitmap, ImageSource, PaintGeometry, PaintStyle},
     syna_paint as painting,
 };
 

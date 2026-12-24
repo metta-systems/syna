@@ -89,8 +89,8 @@ pub mod prelude {
         commands::{Command, Responder},
         components::{Registration, Services},
         core::{
-            Algorithm, Attached, Background, Component, Direction, Entity, Label, Layout,
-            LayoutStyle, PaintStyle, Signal, TextStyle, Tooltip, WindowSize, World,
+            Algorithm, Attached, Background, Component, Direction, Entity, ImageSource, Label,
+            Layout, LayoutStyle, PaintStyle, Signal, TextStyle, Tooltip, WindowSize, World,
         },
         extract::Transitions,
         fit::{BoxFit, FittedBox},

@@ -564,7 +564,7 @@ impl State {
             };
             return Intrinsic::leaf(metric);
         }
-        Intrinsic::leaf(Measurement::default())
+        Intrinsic::leaf(image_metric(world, entity).unwrap_or_default())
     }
 
     fn geometry(&self, entity: Entity) -> Option<(Rect, Rect)> {
@@ -890,7 +890,9 @@ impl State {
         } else if world.get::<Label>(entity).is_some() {
             self.measure(world, entity, constraints, stats)
         } else {
-            Measurement::default()
+            // The source supplies a preferred size. Arrangement still owns
+            // the entire allocated slot, including any letterboxing.
+            image_metric(world, entity).unwrap_or_default()
         };
         let cache = &mut self.nodes.get_mut(&entity).unwrap().preferred;
         if cache.len() == 2 {
@@ -1018,6 +1020,14 @@ impl State {
         }
         node.measured
     }
+}
+
+fn image_metric(world: &World, entity: Entity) -> Option<Measurement> {
+    let source = world.resolve(entity, crate::PaintStyle::IMAGE)?;
+    Some(Measurement {
+        size: source.value.size(),
+        baseline: None,
+    })
 }
 
 /// Retain only visible fixed-height labels, preserving identity across overlapping scrolls.

@@ -111,6 +111,40 @@ fn encode(
         let brush = color(item.visual.color);
         match &item.visual.paint {
             Paint::Group(_) | Paint::Clip(_) => unreachable!(),
+            Paint::Vector(image) => {
+                use syna_render::VectorDraw;
+                output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+                syna_render::replay_vector(&item, image, scale, |operation| match operation {
+                    VectorDraw::Push {
+                        path,
+                        transform,
+                        fill,
+                        opacity,
+                    } => output.push_layer(
+                        fill,
+                        vello::peniko::Mix::Normal,
+                        opacity,
+                        transform,
+                        path,
+                    ),
+                    VectorDraw::Pop => output.pop_layer(),
+                    VectorDraw::Paint {
+                        path,
+                        transform,
+                        brush,
+                        space,
+                        fill,
+                        stroke,
+                    } => {
+                        if let Some(stroke) = stroke {
+                            output.stroke(&stroke, transform, brush, Some(space), path);
+                        } else {
+                            output.fill(fill, transform, brush, Some(space), path);
+                        }
+                    }
+                });
+                output.pop_layer();
+            }
             Paint::Layer(layer) => {
                 output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
                 let transform = syna_render::layer_transform(&item, scale);

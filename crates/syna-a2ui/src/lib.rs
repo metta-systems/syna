@@ -293,7 +293,7 @@ impl Surface {
                             ui.world.clear(owner, PaintStyle::BACKGROUND).unwrap();
                             ui.world.clear(owner, Attached::<FlexItem>::VALUE).unwrap();
                         }
-                        Decoration::Image(_) => Container(owner).image(ui, None),
+                        Decoration::Image(_) => Container(owner).image_source(ui, None),
                     }
                 }
             }
@@ -315,7 +315,9 @@ impl Surface {
                 .world
                 .set(entity, TextStyle::SIZE, f32::from(*size))
                 .unwrap(),
-            Decoration::Image(key) => container.image(ui, self.catalog.images.get(key)),
+            Decoration::Image(key) => {
+                container.image_source(ui, self.catalog.images.get(key).cloned())
+            }
             Decoration::Card => container.card(ui),
             Decoration::Divider(vertical) => container.divider(ui, *vertical),
         }

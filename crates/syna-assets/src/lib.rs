@@ -4,8 +4,12 @@
 extern crate alloc;
 
 mod cache;
+#[cfg(feature = "svg")]
+mod svg;
+#[cfg(feature = "svg")]
+pub use svg::decode_svg;
 
-pub use cache::BitmapCache;
+pub use {cache::BitmapCache, syna_core::ImageSource};
 
 use {
     alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec},
@@ -20,17 +24,23 @@ pub struct Assets {
 }
 
 #[derive(Clone, Copy)]
-pub struct Image(Signal<(u64, Bitmap)>);
+pub struct Image(Signal<(u64, ImageSource)>);
 
 impl Assets {
     /// Register the default once. Later mounts with the same name see the live version.
-    pub fn image(&mut self, world: &mut World, name: &str, bitmap: Bitmap) -> Image {
+    pub fn image(
+        &mut self,
+        world: &mut World,
+        name: &str,
+        source: impl Into<ImageSource>,
+    ) -> Image {
         *self.images.entry(name.into()).or_insert_with(|| {
+            let source = source.into();
             assert!(
-                (PaintStyle::BITMAP.validate)(&bitmap),
-                "invalid initial bitmap"
+                (PaintStyle::IMAGE.validate)(&source),
+                "invalid initial image"
             );
-            Image(world.signal((1, bitmap)))
+            Image(world.signal((1, source)))
         })
     }
 }
@@ -40,26 +50,36 @@ impl Image {
         world.signal_value(self.0).expect("image owner").0
     }
 
-    pub fn bitmap(self, world: &World) -> &Bitmap {
+    pub fn source(self, world: &World) -> &ImageSource {
         &world.signal_value(self.0).expect("image owner").1
     }
 
+    /// Only bitmap sources have pixels. Vector sources are never implicitly rasterized.
+    pub fn bitmap(self, world: &World) -> Option<&Bitmap> {
+        self.source(world).bitmap()
+    }
+
     pub fn bind(self, world: &mut World, entity: Entity) -> Result<(), PropertyError> {
-        world.bind(entity, PaintStyle::BITMAP, move |context| {
+        world.bind(entity, PaintStyle::IMAGE, move |context| {
             Ok(context.read(self.0)?.1)
         })
     }
 
-    pub fn replace(self, world: &mut World, bitmap: Bitmap) -> Result<u64, &'static str> {
-        if !(PaintStyle::BITMAP.validate)(&bitmap) {
-            return Err("invalid bitmap");
+    pub fn replace(
+        self,
+        world: &mut World,
+        source: impl Into<ImageSource>,
+    ) -> Result<u64, &'static str> {
+        let source = source.into();
+        if !(PaintStyle::IMAGE.validate)(&source) {
+            return Err("invalid image");
         }
         let revision = self.revision(world);
-        if self.bitmap(world) == &bitmap {
+        if self.source(world) == &source {
             return Ok(revision);
         }
         world
-            .set_signal(self.0, (revision + 1, bitmap))
+            .set_signal(self.0, (revision + 1, source))
             .map_err(|_| "missing image")?;
         Ok(revision + 1)
     }
@@ -177,7 +197,7 @@ fn duplicate_names_reuse_the_handle_and_invalid_replacements_preserve_bytes() {
         ..initial.clone()
     };
     let alias = assets.image(&mut world, "logo", other.clone());
-    assert_eq!(alias.bitmap(&world), &initial);
+    assert_eq!(alias.bitmap(&world).unwrap(), &initial);
     assert_eq!(image.replace(&mut world, other.clone()), Ok(2));
     assert_eq!(alias.replace(&mut world, other.clone()), Ok(2));
     assert!(
@@ -192,11 +212,21 @@ fn duplicate_names_reuse_the_handle_and_invalid_replacements_preserve_bytes() {
             .is_err()
     );
     assert_eq!(alias.revision(&world), 2);
-    assert_eq!(image.bitmap(&world), &other);
+    assert_eq!(image.bitmap(&world), Some(&other));
 }
 
 #[cfg(feature = "png")]
 extern crate std;
+
+/// Decode a watched asset without changing its live revision on failure.
+#[cfg(feature = "png")]
+pub fn decode_image(bytes: &[u8]) -> Result<ImageSource, String> {
+    #[cfg(feature = "svg")]
+    if !bytes.starts_with(b"\x89PNG") {
+        return decode_svg(bytes);
+    }
+    decode_png(bytes).map(Into::into)
+}
 
 #[cfg(feature = "png")]
 pub fn decode_png(bytes: &[u8]) -> Result<Bitmap, String> {
@@ -243,24 +273,30 @@ pub fn decode_png(bytes: &[u8]) -> Result<Bitmap, String> {
     })
 }
 
-/// Fit a self-contained SVG icon into a transparent square at physical resolution.
-/// Only vector shapes are supported. Images, external resources and fonts are disabled.
 #[cfg(feature = "svg")]
-pub fn decode_svg_icon(bytes: &[u8], pixels: u16) -> Result<Bitmap, String> {
-    use {
-        alloc::{boxed::Box, string::ToString},
-        resvg::{tiny_skia, usvg},
-    };
-    if !(1..=1024).contains(&pixels) || bytes.len() > 1024 * 1024 {
-        return Err("invalid SVG icon size".into());
-    }
-    let options = usvg::Options {
+fn svg_options() -> resvg::usvg::Options<'static> {
+    use {alloc::boxed::Box, resvg::usvg};
+    usvg::Options {
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_data: Box::new(|_, _, _| None),
             resolve_string: Box::new(|_, _| None),
         },
         ..Default::default()
+    }
+}
+
+/// Fit a self-contained SVG icon into a transparent square at physical resolution.
+/// Only vector shapes are supported. Images, external resources and fonts are disabled.
+#[cfg(feature = "svg")]
+pub fn decode_svg_icon(bytes: &[u8], pixels: u16) -> Result<Bitmap, String> {
+    use {
+        alloc::string::ToString,
+        resvg::{tiny_skia, usvg},
     };
+    if !(1..=1024).contains(&pixels) || bytes.len() > 1024 * 1024 {
+        return Err("invalid SVG icon size".into());
+    }
+    let options = svg_options();
     let tree = usvg::Tree::from_str(
         core::str::from_utf8(bytes).map_err(|error| error.to_string())?,
         &options,

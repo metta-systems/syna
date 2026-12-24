@@ -582,11 +582,13 @@ impl Store {
                 self.scroll_view(ui, parent, element, view);
                 None
             }
-            Description::Image(bitmap) => {
-                let entity = *element
-                    .owner
-                    .get_or_insert_with(|| parent.child(ui, syna_layout_stack::Stack::default()).0);
-                ui.world.set(entity, PaintStyle::BITMAP, bitmap).unwrap();
+            Description::Image(source) => {
+                let entity = *element.owner.get_or_insert_with(|| {
+                    let child = ui.world.spawn();
+                    ui.world.attach(parent.0, child).unwrap();
+                    child
+                });
+                ui.world.set(entity, PaintStyle::IMAGE, source).unwrap();
                 None
             }
             Description::Surface(child, action, layers) => {

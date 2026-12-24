@@ -124,7 +124,7 @@ impl State {
                 }
             }
         } else {
-            Measurement::default()
+            super::image_metric(world, entity).unwrap_or_default()
         };
         let entries = self.queries.cache.entry(entity).or_default();
         if entries.len() == 8 {

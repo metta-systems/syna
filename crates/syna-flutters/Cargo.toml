@@ -33,6 +33,7 @@ default = ["providers"]
 providers = ["dep:syna-providers"]
 
 [dev-dependencies]
+syna-assets = { workspace = true, features = ["svg"] }
 syna-commands.workspace = true
 syna-layout-grid.workspace = true
 syna-text.workspace = true

@@ -851,3 +851,30 @@ fn profile_provider_updates() {
     tree.unmount(&mut ui);
     assert_eq!(ui.world.binding_stats().nodes, 0);
 }
+
+#[test]
+fn fitted_vector_and_bitmap_share_the_same_image_leaf() {
+    use syna_core::{ImageSource, PaintStyle};
+    let (mut ui, mut tree) = setup();
+    let bytes = include_bytes!("../../../doc/icons/open-lift.svg");
+    let source = syna_assets::decode_svg(bytes).unwrap();
+    let bitmap = syna_assets::decode_svg_icon(bytes, 64).unwrap();
+    let mut previous = None;
+    for source in [source, ImageSource::Bitmap(bitmap)] {
+        tree.rebuild(
+            &mut ui,
+            Image::fitted(source.clone(), BoxFit::Contain)
+                .key("gallery")
+                .sized(180., 90.),
+        );
+        update(&mut tree, &mut ui, 320.);
+        let gallery = tree.entity("gallery").unwrap();
+        let child = ui.world.children(gallery).next().unwrap();
+        assert_eq!(previous.get_or_insert(child), &child);
+        assert_eq!(
+            ui.world.resolve(child, PaintStyle::IMAGE).unwrap().value,
+            source
+        );
+        assert_eq!(ui.layout.geometry(child).unwrap().0.size, source.size());
+    }
+}

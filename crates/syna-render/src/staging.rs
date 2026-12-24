@@ -1,7 +1,9 @@
 //! Private, ordered transfer. Only a complete transaction reaches Scene::apply.
 use {
     alloc::{sync::Arc, vec::IntoIter},
-    syna_scene::{Glyph, Layer, Op, Paint, PathEl, Shape, Transaction, Visual},
+    syna_scene::{
+        Glyph, Layer, Op, Paint, PathEl, Shape, Transaction, VectorImage, VectorOp, Visual,
+    },
 };
 
 pub(super) struct Chunk {
@@ -54,6 +56,7 @@ impl Transfer {
             .iter()
             .map(|op| match op {
                 Op::Create(_, visual) | Op::Set(_, visual) => match &visual.paint {
+                    Paint::Vector(_) => size_of::<VectorImage>() + size_of::<VectorOp>(),
                     Paint::Group(_) => size_of::<syna_scene::Group>(),
                     paint @ (Paint::Layer(_) | Paint::Clip(_)) => {
                         let header = rich_header(paint);
@@ -133,6 +136,24 @@ impl Transfer {
                         ..
                     },
                 ) => split(glyphs, &mut self.offset, space),
+                Op::Create(
+                    _,
+                    Visual {
+                        paint: Paint::Vector(image),
+                        ..
+                    },
+                )
+                | Op::Set(
+                    _,
+                    Visual {
+                        paint: Paint::Vector(image),
+                        ..
+                    },
+                ) => split(
+                    &mut Arc::make_mut(image).commands,
+                    &mut self.offset,
+                    space - size_of::<VectorImage>(),
+                ),
                 Op::Create(_, visual) | Op::Set(_, visual) => {
                     let header = rich_header(&visual.paint);
                     split(
@@ -186,6 +207,7 @@ pub(super) struct Assembly {
     bytes: Vec<u8>,
     glyphs: Vec<Glyph>,
     path: Vec<PathEl>,
+    commands: Vec<VectorOp>,
 }
 
 impl Assembly {
@@ -195,6 +217,7 @@ impl Assembly {
             && self.bytes.is_empty()
             && self.glyphs.is_empty()
             && self.path.is_empty()
+            && self.commands.is_empty()
         {
             return Some(chunk.journal);
         }
@@ -202,6 +225,7 @@ impl Assembly {
             || !self.bytes.is_empty()
             || !self.glyphs.is_empty()
             || !self.path.is_empty()
+            || !self.commands.is_empty()
         {
             match &mut chunk.journal.ops[0] {
                 Op::Create(
@@ -233,6 +257,24 @@ impl Assembly {
                         ..
                     },
                 ) => append(&mut self.glyphs, glyphs, chunk.remaining),
+                Op::Create(
+                    _,
+                    Visual {
+                        paint: Paint::Vector(image),
+                        ..
+                    },
+                )
+                | Op::Set(
+                    _,
+                    Visual {
+                        paint: Paint::Vector(image),
+                        ..
+                    },
+                ) => append(
+                    &mut self.commands,
+                    &mut Arc::make_mut(image).commands,
+                    chunk.remaining,
+                ),
                 Op::Create(_, visual) | Op::Set(_, visual) => append(
                     &mut self.path,
                     visual.paint.path_mut().unwrap(),
@@ -306,6 +348,17 @@ fn mixed_payloads_round_trip_at_uneven_chunk_boundaries() {
                     ..visual.clone()
                 },
             ),
+            Op::Set(
+                id,
+                Visual {
+                    paint: Paint::Vector(Arc::new(VectorImage {
+                        width: 24.,
+                        height: 24.,
+                        commands: (0..99).map(VectorOp::Solid).collect(),
+                    })),
+                    ..visual.clone()
+                },
+            ),
             Op::Animate(id, 17),
             Op::Set(id, visual),
             Op::Animate(id, 23),
@@ -330,7 +383,7 @@ fn mixed_payloads_round_trip_at_uneven_chunk_boundaries() {
 }
 
 #[test]
-fn oversized_paths_and_clips_restart_without_publishing_a_prefix() {
+fn oversized_vectors_paths_and_clips_restart_without_publishing_a_prefix() {
     use syna_scene::{Brush, Ids, Scene};
     let mut ids = Ids::default();
     let parent = ids.allocate();
@@ -340,6 +393,10 @@ fn oversized_paths_and_clips_restart_without_publishing_a_prefix() {
         (0..4000).map(|index| PathEl::LineTo(((index % 100) as f64, (index / 100) as f64).into())),
     );
     elements.push(PathEl::ClosePath);
+    let commands = core::iter::once(VectorOp::Solid(255))
+        .chain(elements.iter().copied().map(VectorOp::Path))
+        .chain([VectorOp::Fill { even_odd: false }])
+        .collect();
     let shape = Shape::Path(elements.into());
     let clip = Visual {
         parent: None,
@@ -361,10 +418,23 @@ fn oversized_paths_and_clips_restart_without_publishing_a_prefix() {
         ),
         ..clip.clone()
     };
+    let image = Visual {
+        paint: Paint::Vector(Arc::new(VectorImage {
+            width: 100.,
+            height: 40.,
+            commands,
+        })),
+        order: 1,
+        ..clip.clone()
+    };
     let journal = Transaction {
         epoch: 3,
         base: None,
-        ops: vec![Op::Create(parent, clip), Op::Create(child, layer)],
+        ops: vec![
+            Op::Create(ids.allocate(), image),
+            Op::Create(parent, clip),
+            Op::Create(child, layer),
+        ],
     };
     let limit = 1024;
     assert!(journal.bytes() > 100 * limit);

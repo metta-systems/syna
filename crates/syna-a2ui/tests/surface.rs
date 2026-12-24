@@ -370,3 +370,50 @@ fn incremental_and_fresh_trees_agree_and_idle_work_stops() {
         assert_eq!(ui.binding_evaluations(), 0);
     }
 }
+
+#[test]
+fn image_resolves_only_host_registered_vector_geometry() {
+    use syna_core::{
+        ImageSource, PaintStyle,
+        painting::{PathEl, VectorImage, VectorOp},
+    };
+    let mut ui = Ui::default();
+    let mut catalog = Catalog::default();
+    let source = ImageSource::Vector(
+        VectorImage {
+            width: 16.,
+            height: 16.,
+            commands: [
+                VectorOp::Solid(0xff0000ff),
+                VectorOp::Path(PathEl::MoveTo((0., 0.).into())),
+                VectorOp::Path(PathEl::LineTo((16., 0.).into())),
+                VectorOp::Path(PathEl::LineTo((0., 16.).into())),
+                VectorOp::Path(PathEl::ClosePath),
+                VectorOp::Fill { even_odd: false },
+            ]
+            .into(),
+        }
+        .into(),
+    );
+    catalog.image("brand", source.clone());
+    let mut surface = Surface::new(ui.column(), catalog);
+    send(
+        &mut ui,
+        &mut surface,
+        "createSurface",
+        json!({"components":[
+            {"id":"root","component":"Column","children":["logo","missing"]},
+            {"id":"logo","component":"Image","url":"brand"},
+            {"id":"missing","component":"Image","url":"unknown"}
+        ]}),
+    )
+    .unwrap();
+    frame(&mut ui, &mut surface);
+    let resolve = |key| {
+        ui.world
+            .resolve(surface.entity(key).unwrap(), PaintStyle::IMAGE)
+            .map(|property| property.value)
+    };
+    assert_eq!(resolve("logo"), Some(source));
+    assert_eq!(resolve("missing"), None);
+}

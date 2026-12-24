@@ -2,6 +2,8 @@
 extern crate alloc;
 
 mod cpu;
+mod vector;
+pub use vector::{VectorDraw, replay_vector};
 
 pub use syna_scene::Presentation;
 

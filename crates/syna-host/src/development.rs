@@ -13,7 +13,7 @@ use {
     },
     core::{cell::RefCell, fmt::Write},
     std::path::{Path, PathBuf},
-    syna_assets::{Font, Fonts, Image, decode_png},
+    syna_assets::{Font, Fonts, Image, decode_image},
     syna_core::Entity,
     syna_l10n::{Catalog, Mapping},
     syna_messaging::{Handler, Looper},
@@ -173,7 +173,7 @@ impl<A: 'static> Development<A> {
         }));
     }
 
-    /// Bind one PNG override to all current and future users of the image.
+    /// Bind one PNG or feature-enabled SVG override to all current and future users of the image.
     pub fn image(&mut self, path: impl Into<PathBuf>, image: Image) {
         let ui = self.ui;
         let sources = self.configure();
@@ -181,8 +181,8 @@ impl<A: 'static> Development<A> {
         sources.paths.push(path.into());
         sources.loaders.push(Box::new(move |snapshot| {
             let (path, bytes) = binary(snapshot, index)?;
-            let bitmap =
-                decode_png(bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+            let source =
+                decode_image(bytes).map_err(|error| format!("{}: {error}", path.display()))?;
             let name = path
                 .file_name()
                 .unwrap_or_default()
@@ -190,8 +190,8 @@ impl<A: 'static> Development<A> {
                 .into_owned();
             Ok(Box::new(move |app, details| {
                 let revision = image
-                    .replace(&mut ui(app).world, bitmap)
-                    .expect("validated PNG");
+                    .replace(&mut ui(app).world, source)
+                    .expect("validated image");
                 let _ = write!(details, ", {name} r{revision}");
             }))
         }));
@@ -607,7 +607,8 @@ fn binary_watcher_replaces_pixels_and_recovers_without_publishing_bad_data() {
         assert_eq!(event.outcome, expected);
         assert!(event.details.contains("test.png"));
         assert_eq!(image.revision(&ui.world), revision);
-        let bitmap = ui.world.resolve(root, PaintStyle::BITMAP).unwrap().value;
+        let bitmap = ui.world.resolve(root, PaintStyle::IMAGE).unwrap().value;
+        let bitmap = bitmap.bitmap().unwrap();
         assert_eq!(&*bitmap.pixels, &[red, 20, 30, 255]);
     }
     drop(dev);

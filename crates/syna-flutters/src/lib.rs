@@ -128,7 +128,7 @@ type Consume = std::rc::Rc<dyn Fn(&BuildContext, &providers::ProviderRef) -> Wid
 enum Description {
     Responsive(LayoutBuilder),
     Scroll(CustomScrollView),
-    Image(syna_core::Bitmap),
+    Image(syna_core::ImageSource),
     Surface(
         Box<Widget>,
         Option<(String, Tap)>,
@@ -269,19 +269,20 @@ impl<W: StatelessWidget> From<W> for Widget {
 pub struct Image;
 
 impl Image {
-    /// Keep the bitmap's natural pixel dimensions as the source canvas.
-    pub fn fitted(bitmap: syna_core::Bitmap, fit: BoxFit) -> Widget {
-        let source = syna_layout::Size {
-            width: bitmap.width.into(),
-            height: bitmap.height.into(),
-        };
-        Layout::new(FittedBox::new(fit).source(source))
-            .child(Self::bitmap(bitmap))
+    /// Fit the image using its intrinsic source dimensions.
+    pub fn fitted(source: impl Into<syna_core::ImageSource>, fit: BoxFit) -> Widget {
+        let source = source.into();
+        Layout::new(FittedBox::new(fit).source(source.size()))
+            .child(Self::source(source))
             .into()
     }
 
     pub fn bitmap(bitmap: syna_core::Bitmap) -> Widget {
-        Widget::new::<Self>(Description::Image(bitmap))
+        Self::source(bitmap.into())
+    }
+
+    pub fn source(source: syna_core::ImageSource) -> Widget {
+        Widget::new::<Self>(Description::Image(source))
     }
 }
 

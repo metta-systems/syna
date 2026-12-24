@@ -78,17 +78,18 @@ pub fn raster_clip(item: &syna_scene::Item<'_>, scale: f32) -> Option<vello_cpu:
         return None;
     }
     let area = item.bounds.intersect(item.clip)?;
-    let pixels = if transformed(item) || matches!(item.visual.paint, Paint::Layer(_)) {
-        vello_cpu::kurbo::Rect::new(
-            (area.x * scale).floor().into(),
-            (area.y * scale).floor().into(),
-            ((area.x + area.size.width) * scale).ceil().into(),
-            ((area.y + area.size.height) * scale).ceil().into(),
-        )
-        .intersect(raster_rect(item.clip, scale))
-    } else {
-        raster_rect(area, scale)
-    };
+    let pixels =
+        if transformed(item) || matches!(item.visual.paint, Paint::Layer(_) | Paint::Vector(_)) {
+            vello_cpu::kurbo::Rect::new(
+                (area.x * scale).floor().into(),
+                (area.y * scale).floor().into(),
+                ((area.x + area.size.width) * scale).ceil().into(),
+                ((area.y + area.size.height) * scale).ceil().into(),
+            )
+            .intersect(raster_rect(item.clip, scale))
+        } else {
+            raster_rect(area, scale)
+        };
     (!pixels.is_zero_area()).then_some(pixels)
 }
 
@@ -125,6 +126,50 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
         context.set_paint(color(item.visual.color));
         match &item.visual.paint {
             Paint::Clip(_) | Paint::Group(_) => unreachable!(),
+            Paint::Vector(image) => {
+                use crate::VectorDraw;
+                context.push_clip_layer(&clip.to_path(0.1));
+                crate::replay_vector(&item, image, scale, |operation| match operation {
+                    VectorDraw::Push {
+                        path,
+                        transform,
+                        fill,
+                        opacity,
+                    } => {
+                        context.set_transform(transform);
+                        context.set_fill_rule(fill);
+                        context.push_layer(Some(path), None, Some(opacity), None, None);
+                    }
+                    VectorDraw::Pop => context.pop_layer(),
+                    VectorDraw::Paint {
+                        path,
+                        transform,
+                        brush,
+                        space,
+                        fill,
+                        stroke,
+                    } => {
+                        context.set_transform(transform);
+                        context.set_paint_transform(space);
+                        context.set_fill_rule(fill);
+                        match brush {
+                            Brush::Solid(color) => context.set_paint(*color),
+                            Brush::Gradient(gradient) => context.set_paint(gradient.clone()),
+                            _ => unreachable!(),
+                        }
+                        if let Some(stroke) = stroke {
+                            context.set_stroke(stroke);
+                            context.stroke_path(path);
+                        } else {
+                            context.fill_path(path);
+                        }
+                    }
+                });
+                context.set_transform(Affine::IDENTITY);
+                context.set_paint_transform(Affine::IDENTITY);
+                context.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+                context.pop_layer();
+            }
             Paint::Layer(layer) => {
                 context.push_clip_layer(&clip.to_path(0.1));
                 context.set_transform(layer_transform(&item, scale));

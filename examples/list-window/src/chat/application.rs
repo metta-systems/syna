@@ -376,14 +376,14 @@ fn shared_image_reload_recycles_and_retires_after_both_fences() {
     let mut frames = Retirement::default();
     let mut retired = 0;
     for step in 1..=16 {
-        let old = Arc::downgrade(&image.bitmap(&chat.ui.world).pixels);
+        let old = Arc::downgrade(&image.bitmap(&chat.ui.world).unwrap().pixels);
         frames.submit(step, chat.extractor.scene().clone());
         let mut bitmap = crate::landscape::postcard(false);
         Arc::make_mut(&mut bitmap.pixels)[0] = step as u8;
         assert_eq!(image.replace(&mut chat.ui.world, bitmap).unwrap(), 1 + step);
         let frame = chat.frame_at(Duration::ZERO);
         assert_eq!((frame.stats.measured, frame.stats.arranged), (0, 0));
-        let current = &image.bitmap(&chat.ui.world).pixels;
+        let current = &image.bitmap(&chat.ui.world).unwrap().pixels;
         let users = chat
             .extractor
             .scene()
@@ -411,7 +411,10 @@ fn shared_image_reload_recycles_and_retires_after_both_fences() {
     let mut fresh = Chat::new(100);
     fresh.ui.reduced_motion = true;
     fresh.images[0]
-        .replace(&mut fresh.ui.world, image.bitmap(&chat.ui.world).clone())
+        .replace(
+            &mut fresh.ui.world,
+            image.bitmap(&chat.ui.world).unwrap().clone(),
+        )
         .unwrap();
     fresh.resize(size);
     fresh.frame(Duration::ZERO);
