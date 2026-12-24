@@ -147,6 +147,10 @@ web-dom-build: (_web-module "a2ui-search" "a2ui-search" "release")
 web-dom port="8080": web-dom-build
     python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web
 
+# Build the opt-in Markdown MCP application and local attachment bridge.
+mcp-build:
+    cargo build --locked -p markdown-window-ecs --features mcp --bin markdown-mcp -p syna-mcp --bin syna-mcp
+
 # Build the counter or Markdown reader for the ARM64 iOS simulator.
 ios-build app="counter":
     bash examples/host/mobile/build-ios.sh {{quote(app)}}

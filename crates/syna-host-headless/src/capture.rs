@@ -16,12 +16,25 @@ fn bounds(area: Rect) -> [f32; 4] {
 }
 
 impl<A: HeadlessApp> Runner<A> {
-    /// Observe the committed state without advancing time or consuming a journal.
-    pub fn capture(&self) -> Result<Capture, String> {
+    pub fn viewport(&self) -> syna_core::Size {
+        self.size
+    }
+
+    /// Sample only pixels without inspecting the world or expanding text providers.
+    pub fn image(&self) -> Result<vello_cpu::Pixmap, String> {
         let [width, height] = self.pixels;
         if width == 0 {
             return Err("no viewport".into());
         }
+        let sampled = self.scene.sample(self.now);
+        let scene = sampled.as_ref().map_or(&self.scene, |(scene, _)| scene);
+        Ok(syna_render::cpu_frame_scaled(
+            scene, width, height, self.scale,
+        ))
+    }
+
+    /// Observe the committed state without advancing time or consuming a journal.
+    pub fn capture(&self) -> Result<Capture, String> {
         let ui = self.app.ui();
         let formats = Formats::default();
         let mut entities = Vec::new();
@@ -116,9 +129,7 @@ impl<A: HeadlessApp> Runner<A> {
             "nodes": nodes
         });
 
-        let sampled = self.scene.sample(self.now);
-        let scene = sampled.as_ref().map_or(&self.scene, |(scene, _)| scene);
-        let image = syna_render::cpu_frame_scaled(scene, width, height, self.scale);
+        let image = self.image()?;
         Ok(Capture {
             world,
             accessibility,

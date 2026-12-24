@@ -2,7 +2,7 @@
 mod capture;
 mod hosted;
 
-pub use hosted::{Hosted, replay_key};
+pub use hosted::{Hosted, dispatch_input, replay_key};
 
 mod script;
 

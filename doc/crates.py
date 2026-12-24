@@ -42,7 +42,7 @@ SECTIONS = [
     ("Documents", "markdown markdown-view mermaid pdf pdf-view", "components"),
     ("UI adapters", "ui-dioxus ui-gtkbuilder ui-leptos ui-qml ui-qtdesigner ui-slint flutters", "syntax providers"),
     ("Localization and syntax", "l10n l10n-macros syntax", ""),
-    ("Inspection and reload", "inspect live-inspector reload patch patch-macros messaging", ""),
+    ("Inspection and reload", "inspect live-inspector mcp reload patch patch-macros messaging", ""),
 ]
 
 

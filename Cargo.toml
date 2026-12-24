@@ -42,6 +42,7 @@ members = [
     "crates/syna-a11y",
     "crates/syna-live-inspector",
     "crates/syna-inspect",
+    "crates/syna-mcp",
     "crates/syna",
     "crates/syna-animation",
     "crates/syna-commands",
@@ -168,6 +169,7 @@ syna-a11y-accesskit = { path = "crates/syna-a11y-accesskit" }
 syna-a11y = { path = "crates/syna-a11y" }
 syna-live-inspector = { path = "crates/syna-live-inspector" }
 syna-inspect = { path = "crates/syna-inspect" }
+syna-mcp = { path = "crates/syna-mcp" }
 syna = { path = "crates/syna" }
 syna-animation = { path = "crates/syna-animation" }
 syna-commands = { path = "crates/syna-commands" }

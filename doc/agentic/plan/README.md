@@ -1,6 +1,6 @@
 # Syna implementation steps
 
-See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 33–35. The [follow-up sequence](../implementation-plan.md#follow-up-sequence) covers phases 37.4–44. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
+See the [active plan](../implementation-plan.md) for open checks and the [host sequence](../implementation-plan.md#host-sequence) for phases 33–35. The [follow-up sequence](../implementation-plan.md#follow-up-sequence) covers phases 37.4–45. The [research review](../research-coverage.md) explains the original gaps. [Vesper integration](../future-plan.md) remains unscheduled.
 
 ## Acceptance review
 

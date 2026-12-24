@@ -82,56 +82,7 @@ impl<A: Application> HeadlessApp for Hosted<A> {
     }
 
     fn input(&mut self, event: Event<'_>, at: Duration) -> Result<(), String> {
-        match event {
-            Event::Tap(position) => {
-                for change in [
-                    PointerChange::Down(Button::Primary),
-                    PointerChange::Up(Button::Primary),
-                ] {
-                    self.deliver(
-                        Input::Pointer {
-                            position,
-                            change,
-                            modifiers: Modifiers::default(),
-                        },
-                        at,
-                    );
-                }
-            }
-            Event::Key(name) => {
-                let (key, modifiers) = replay_key(name)?;
-                for pressed in [true, false] {
-                    let text = match &key {
-                        Key::Character(value)
-                            if pressed && !modifiers.control && !modifiers.meta =>
-                        {
-                            Some(value.clone())
-                        }
-                        Key::Named(NamedKey::Space) if pressed => Some(" ".into()),
-                        _ => None,
-                    };
-                    self.deliver(
-                        Input::Key {
-                            key: key.clone(),
-                            text,
-                            modifiers,
-                            pressed,
-                            repeat: false,
-                        },
-                        at,
-                    );
-                }
-            }
-            Event::Text(text) => self.deliver(Input::Commit(text.into()), at),
-            Event::Magnify { position, factor } => {
-                self.deliver(Input::Magnify { position, factor }, at)
-            }
-            Event::Scroll(amount) => {
-                self.deliver(Input::Scroll(Scroll::Pixels([0., -amount as f32])), at)
-            }
-            Event::Semantic(request) => self.deliver(Input::Access(request), at),
-        }
-        Ok(())
+        dispatch_input(event, |input| self.deliver(input, at))
     }
 
     fn frame(&mut self, size: Size, at: Duration) -> Frame<'_> {
@@ -159,6 +110,48 @@ impl<A: Application> HeadlessApp for Hosted<A> {
             extractor: self.window.app.extractor(),
         }
     }
+}
+
+/// Translate a replay event using the same key and pointer policy on any host.
+pub fn dispatch_input(event: Event<'_>, mut deliver: impl FnMut(Input)) -> Result<(), String> {
+    match event {
+        Event::Tap(position) => {
+            for change in [
+                PointerChange::Down(Button::Primary),
+                PointerChange::Up(Button::Primary),
+            ] {
+                deliver(Input::Pointer {
+                    position,
+                    change,
+                    modifiers: Modifiers::default(),
+                });
+            }
+        }
+        Event::Key(name) => {
+            let (key, modifiers) = replay_key(name)?;
+            for pressed in [true, false] {
+                let text = match &key {
+                    Key::Character(value) if pressed && !modifiers.control && !modifiers.meta => {
+                        Some(value.clone())
+                    }
+                    Key::Named(NamedKey::Space) if pressed => Some(" ".into()),
+                    _ => None,
+                };
+                deliver(Input::Key {
+                    key: key.clone(),
+                    text,
+                    modifiers,
+                    pressed,
+                    repeat: false,
+                });
+            }
+        }
+        Event::Text(text) => deliver(Input::Commit(text.into())),
+        Event::Magnify { position, factor } => deliver(Input::Magnify { position, factor }),
+        Event::Scroll(amount) => deliver(Input::Scroll(Scroll::Pixels([0., -amount as f32]))),
+        Event::Semantic(request) => deliver(Input::Access(request)),
+    }
+    Ok(())
 }
 
 #[test]

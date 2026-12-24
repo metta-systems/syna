@@ -250,7 +250,7 @@ flowchart LR
 | `syna-host` | required | `a11y`, `assets`, `core`, `edit`, `extract`, `input`, `messaging`, `scene`, `widgets` |
 | `syna-host` | optional | `inspect`, `l10n`, `patch`, `reload`, `render`, `style`, `style-css` |
 | `syna-host-winit` | required | `core`, `edit`, `input`, `render` |
-| `syna-host-winit` | optional | `inspect`, `live-inspector`, `text` |
+| `syna-host-winit` | optional | `inspect`, `live-inspector`, `mcp`, `text` |
 | `syna-host-web` | required | `core`, `input`, `render`, `scene` |
 | `syna-host-headless` | required | `a11y`, `core`, `edit`, `extract`, `input`, `inspect`, `render`, `scene`, `widgets` |
 
@@ -372,6 +372,7 @@ flowchart LR
 flowchart LR
     syna-inspect["syna-inspect"]:::local
     syna-live-inspector["syna-live-inspector"]:::local
+    syna-mcp["syna-mcp"]:::local
     syna-messaging["syna-messaging"]:::local
     syna-patch["syna-patch"]:::local
     syna-patch-macros["syna-patch-macros"]:::local
@@ -391,6 +392,7 @@ flowchart LR
 | `syna-inspect` | dev | `text` |
 | `syna-live-inspector` | required | `core`, `extract`, `layout`, `layout-absolute`, `text`, `wgpu`, `widgets` |
 | `syna-live-inspector` | dev | `render` |
+| `syna-mcp` | required | `a11y`, `core`, `edit`, `host`, `host-headless`, `render` |
 | `syna-reload` | required | `world` |
 
 ## Application facade

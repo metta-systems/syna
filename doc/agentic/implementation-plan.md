@@ -126,6 +126,7 @@ Address the [authoring gaps](plan/32.1-markdown-comparison.md#findings-for-the-n
 | 43 | [PDF viewer](plan/43-pdf.md) | [Document operations](plan/43-pdf.md#431--document-engine), [tiled rendering](plan/43-pdf.md#432--viewport-and-rendering), [interactive view](plan/43-pdf.md#433--interactive-view), [document interactions](plan/43-pdf.md#434--document-interactions) and the [standalone viewer](plan/43-pdf.md#435--standalone-viewer) passed focused checks. Next is 43.6, fidelity and performance verification. |
 | [44](plan/44-mobile.md) | Mobile feasibility | CPU counter verified on Android Emulator and iOS Simulator. Native services and physical Android checks remain open. See 44.1 for iPhone results. |
 | [44.1](plan/44-mobile.md#441--ios-metal-investigation) | iOS Metal | Vello verified on iPhone Air. Automatic CPU fallback integrated. Compare device frame times and power. |
+| [45](plan/45-mcp.md) | MCP control | Verified native and headless launch and repeated local attachment on macOS. |
 
 [Vesper, Metta and Baldr integration](future-plan.md#vesper-surfaces-input-and-composition) remains unscheduled under [ADR 0011](adr/0011-host-ui.md).
 

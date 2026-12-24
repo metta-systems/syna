@@ -73,6 +73,8 @@ impl syna_edit::Clipboard for SystemClipboard {
 }
 
 enum Wake {
+    #[cfg(feature = "mcp")]
+    Mcp(Option<syna_mcp::Request>),
     Messages,
     Credit,
     Show,
@@ -112,9 +114,34 @@ struct Runner<A: Application> {
     renderer: Option<Renderer>,
     clipboard: SystemClipboard,
     error: Option<String>,
+    #[cfg(feature = "mcp")]
+    mcp: Option<syna_mcp::Live>,
 }
 
 pub fn run<A: Application>(app: A, options: Options) -> Result<(), String> {
+    run_inner(
+        app,
+        options,
+        #[cfg(feature = "mcp")]
+        None,
+    )
+}
+
+/// Expose only this window to an explicitly selected MCP transport.
+#[cfg(feature = "mcp")]
+pub fn run_with_mcp<A: Application>(
+    app: A,
+    options: Options,
+    endpoint: syna_mcp::Endpoint,
+) -> Result<(), String> {
+    run_inner(app, options, Some(endpoint))
+}
+
+fn run_inner<A: Application>(
+    app: A,
+    options: Options,
+    #[cfg(feature = "mcp")] endpoint: Option<syna_mcp::Endpoint>,
+) -> Result<(), String> {
     let events = EventLoop::<Wake>::with_user_event()
         .build()
         .map_err(|error| error.to_string())?;
@@ -123,7 +150,18 @@ pub fn run<A: Application>(app: A, options: Options) -> Result<(), String> {
     let window = Window::new(app, move || {
         let _ = messages.send_event(Wake::Messages);
     });
+    #[cfg(feature = "mcp")]
+    let _server = endpoint
+        .map(|endpoint| {
+            let wake = proxy.clone();
+            syna_mcp::Server::start(endpoint, move |request| {
+                let _ = wake.send_event(Wake::Mcp(request));
+            })
+        })
+        .transpose()?;
     let mut runner = Runner {
+        #[cfg(feature = "mcp")]
+        mcp: _server.as_ref().map(|_| syna_mcp::Live::default()),
         window,
         options,
         proxy,
@@ -289,6 +327,36 @@ impl<A: Application> Runner<A> {
         let now = renderer.worker.elapsed();
         match wake {
             // Drain once before sleeping so a self-post cannot starve the frame.
+            #[cfg(feature = "mcp")]
+            Wake::Mcp(None) => self.stop(),
+            #[cfg(feature = "mcp")]
+            Wake::Mcp(Some(request)) => {
+                if !self.window.visible() || self.window.closing() {
+                    request.reject("window unavailable");
+                    return Ok(());
+                }
+                let logical = surface
+                    .native
+                    .inner_size()
+                    .to_logical::<f32>(surface.native.scale_factor());
+                let size = Size {
+                    width: logical.width,
+                    height: logical.height,
+                };
+                self.mcp.as_mut().unwrap().handle(
+                    request,
+                    &mut self.window,
+                    &mut self.clipboard,
+                    size,
+                    now,
+                );
+                if self.window.pending() {
+                    self.window.dispatch(now, &mut self.clipboard);
+                }
+                if self.window.due(now) {
+                    return self.draw(false);
+                }
+            }
             Wake::Messages => {}
             Wake::Credit => {
                 renderer.poll(&mut self.window)?;

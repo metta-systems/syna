@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-mcp = { workspace = true, optional = true }
 syna-host.workspace = true
 syna-core.workspace = true
 syna-input.workspace = true
@@ -19,6 +20,7 @@ syna-inspect = { workspace = true, optional = true }
 syna-text = { workspace = true, optional = true }
 
 [features]
+mcp = ["dep:syna-mcp"]
 reload = ["syna-live-inspector?/syna-reload"]
 live-inspector = ["dep:syna-live-inspector", "dep:syna-inspect", "syna-host/inspect", "dep:syna-text"]
 file-dialogs = ["dep:rfd"]

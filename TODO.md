@@ -1,4 +1,8 @@
-- Add mcp server to control the UI and read the accessibility tree/visuals?
+- ✅ Add an opt-in MCP server to Syna so external models can inspect and control running applications.
+  - ✅ Expose the accessibility tree, element bounds and screenshots so models can identify targets and verify results.
+  - ✅ Support actions such as focusing or activating an element, typing, scrolling and sending pointer or keyboard input.
+  - ✅ Evaluate `rmcp` for the server implementation.
+
 - linux support
 - windows support
 - loose ends
