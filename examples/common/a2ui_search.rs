@@ -17,6 +17,7 @@ mod catalog;
 use catalog::APPS;
 
 struct Search {
+    smoke: bool,
     ui: Ui,
     surface: Surface,
     extractor: Extractor,
@@ -61,6 +62,7 @@ impl Search {
         let mut surface = Surface::new(parent, catalog);
         surface.receive(&mut ui, &initial).unwrap();
         Self {
+            smoke: false,
             ui,
             surface,
             extractor: Extractor::default(),
@@ -142,6 +144,10 @@ impl Application for Search {
     }
 
     fn event(&mut self, event: Event, host: &mut HostContext) {
+        if self.smoke && matches!(event, Event::Presented(_)) {
+            host.close();
+            return;
+        }
         match self.surface.event(&mut self.ui, event, host) {
             Ok(Some(action)) => self.respond(action, host),
             Ok(None) => {}
@@ -199,13 +205,19 @@ pub fn mount(
 #[cfg(not(target_arch = "wasm32"))]
 /// Search a local catalog with a streamed A2UI form.
 #[derive(argh::FromArgs)]
-struct Options {}
+struct Options {
+    /// close after the first presented frame
+    #[argh(switch)]
+    smoke: bool,
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run() -> Result<(), String> {
-    let _: Options = argh::from_env();
+    let options: Options = argh::from_env();
+    let mut app = Search::new();
+    app.smoke = options.smoke;
     syna_host_winit::run(
-        Search::new(),
+        app,
         #[allow(clippy::needless_update)] // live-inspector adds optional host fields
         syna_host_winit::Options {
             title: "Syna · App search".into(),

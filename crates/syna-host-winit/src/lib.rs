@@ -543,14 +543,19 @@ impl<A: Application> Runner<A> {
             self.stop();
             return Ok(());
         }
-        let surface = self.surface.as_ref().unwrap();
         if let Some(size) = self.window.requests.size.take() {
-            let _ = surface
-                .native
-                .request_inner_size(LogicalSize::new(size.width, size.height));
+            let native = &self.surface.as_ref().unwrap().native;
+            // Wayland can apply the request synchronously without a Resized event.
+            // Read back the actual size since the compositor may constrain it.
+            if native
+                .request_inner_size(LogicalSize::new(size.width, size.height))
+                .is_some()
+            {
+                self.resize();
+            }
         }
         if let Some(title) = self.window.requests.title.take() {
-            surface.native.set_title(&title);
+            self.surface.as_ref().unwrap().native.set_title(&title);
         }
         if let Some(area) = self.window.requests.ime.take() {
             let surface = self.surface.as_mut().unwrap();

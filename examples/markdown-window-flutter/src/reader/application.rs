@@ -118,17 +118,21 @@ impl Application for Reader {
                 if self.start_epoch == 0 {
                     self.start_epoch = epoch;
                     println!("Presented before input at {:?}", host.now);
-                    host.request_size(Size {
-                        width: 520.,
-                        height: 600.,
-                    });
                     self.switch_colors();
                     self.switch_type();
                     self.toggle();
                     self.preedit("日本".into(), Some((3, 3)));
                     self.commit_ime("日本");
                     assert!(self.view.source().to_string().starts_with("日本"));
-                } else if epoch > self.start_epoch && self.size.width == 520. {
+                }
+                // A late compositor configure can restore the initial window size.
+                if self.size.width != 520. {
+                    self.start_epoch = epoch;
+                    host.request_size(Size {
+                        width: 520.,
+                        height: 600.,
+                    });
+                } else if epoch > self.start_epoch {
                     println!("Presented after resize and IME");
                     self.smoke = false;
                     host.close();

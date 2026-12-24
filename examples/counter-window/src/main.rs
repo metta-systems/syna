@@ -560,6 +560,8 @@ impl ApplicationHandler<Action> for App {
                 self.limits = None;
                 self.send(true)
             }
+            // Only the replay drives input while the smoke window has focus.
+            _ if self.smoke => {}
             _ => {
                 let scale = self.window.as_ref().unwrap().scale_factor();
                 if let Some(event) = self.input.translate(&event, scale, self.start.elapsed()) {

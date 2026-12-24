@@ -86,6 +86,8 @@ impl Application for Chat {
         match event {
             Event::Viewport(viewport) => self.resize(viewport.size),
             Event::Focus(focused) => self.window_focus(focused, host.now),
+            // Desktop input can arrive between the scripted edit and its presentation.
+            _ if self.smoke.is_some() && !matches!(event, Event::Presented(_)) => return,
             Event::Key {
                 key,
                 text,
@@ -193,6 +195,37 @@ impl Application for Chat {
         );
         frame
     }
+}
+
+#[cfg(test)]
+#[test]
+fn desktop_input_cannot_change_a_pending_smoke_edit() {
+    use syna::host::{MemoryClipboard, Window};
+    let mut chat = Chat::new(10);
+    chat.resize(Size {
+        width: 640.,
+        height: 760.,
+    });
+    chat.begin_edit(0);
+    chat.edit(Command::SelectAll);
+    chat.smoke = Some(Smoke::Edit);
+    let mut window = Window::new(chat, || {});
+    let mut clipboard = MemoryClipboard::default();
+    let text = |chat: &Chat| {
+        chat.session
+            .as_ref()
+            .unwrap()
+            .field
+            .editor()
+            .text()
+            .to_owned()
+    };
+    let original = text(&window.app);
+    window.event(Event::Commit("m".into()), Duration::ZERO, &mut clipboard);
+    assert_eq!(text(&window.app), original);
+    window.app.smoke = None;
+    window.event(Event::Commit("m".into()), Duration::ZERO, &mut clipboard);
+    assert_eq!(text(&window.app), "m");
 }
 
 #[cfg(test)]

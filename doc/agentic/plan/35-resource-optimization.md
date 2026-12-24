@@ -282,7 +282,7 @@ The local move still compares preorder across the tree. Moves across many siblin
 [ADR 0072](../adr/0072-windows-baselines.md) allows any verified path to proceed to 35.6. Keep platform fixes in shared adapters.
 
 - **macOS Metal**. Verified with `just display-modes`. LG ULTRAGEAR+ initially ran at 3840×2160 30 Hz with 1920×1080 logical resolution. Switching to native 1920×1080 enabled 120 Hz over HDMI. The internal panel stayed at 60 Hz.
-- **Linux Vulkan**. Use the same PC, GPU, monitor and resolution as Windows. Verify native rendering, input and resize. Record driver, compositor, Wayland or X11 session, active output rate and scaling.
+- **Linux Vulkan**. See the [Linux launch checks](../../linux.md). Use the same PC, GPU, monitor and resolution as Windows. Verify native rendering, input and resize. Record driver, compositor, Wayland or X11 session, active output rate and scaling.
 - **Windows DX12 and Vulkan**. Complete the native checks below independently of the first display run.
 
 1. Build and test the workspace on Windows. Check the shipping feature sets for counter, chat, ECS Markdown and generated Markdown. Audit platform-specific dependencies and replace macOS-only measurement commands with Windows equivalents for this run.

@@ -38,6 +38,21 @@ fmt-check:
 build:
     cargo build --workspace
 
+# Launch every desktop demo on Linux Vulkan and run both console demos.
+linux-smoke: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export WGPU_BACKEND=vulkan
+    target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+    for demo in counter declarative host-demo counter-window list-window app-center \
+                a2ui-search a2ui-search-syna pdf-window ui-editor \
+                markdown-window-{ecs,syna,flutter,dioxus,leptos,gtkbuilder,qml,qtdesigner,slint}; do
+        echo "Running $demo"
+        args=(--smoke)
+        case "$demo" in counter|declarative) args=() ;; esac
+        timeout --kill-after=5s 60s "$target/debug/$demo" "${args[@]}"
+    done
+
 # Keep the umbrella crate at the application boundary.
 check-deps:
     python3 doc/crates.py

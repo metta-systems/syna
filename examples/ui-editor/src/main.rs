@@ -24,6 +24,9 @@ use {
 #[derive(argh::FromArgs)]
 /// Edit and preview UI markup.
 struct Options {
+    /// close after the first presented frame
+    #[argh(switch)]
+    smoke: bool,
     /// markup file to open
     #[argh(positional)]
     path: Option<PathBuf>,
@@ -52,6 +55,7 @@ fn main() -> Result<(), String> {
             options.path.clone(),
             options.headless.is_some(),
         );
+        app.smoke = options.smoke;
         app.ui.blink_caret = options.blink_caret;
         app
     };
@@ -93,6 +97,7 @@ fn main() -> Result<(), String> {
 }
 
 struct Editor {
+    smoke: bool,
     ui: Ui,
     screen: Screen<&'static str>,
     preview: Preview,
@@ -130,6 +135,7 @@ impl Editor {
         let preview_width = ui.world.signal(572.);
         let mut app = Self {
             preview_width,
+            smoke: false,
             ui,
             screen,
             preview: Preview::default(),
@@ -465,6 +471,10 @@ impl Application for Editor {
     }
 
     fn event(&mut self, event: Event, host: &mut HostContext) {
+        if self.smoke && matches!(event, Event::Presented(_)) {
+            host.close();
+            return;
+        }
         if let Err(error) = self.route(event, host) {
             self.status = error;
             self.refresh = true;

@@ -341,6 +341,14 @@ impl Gpu {
         height: u32,
     ) -> Result<Self, String> {
         let device = &context.devices[0].device;
+        let trace_present = std::env::var_os("SYNA_TRACE_PRESENT").is_some();
+        if trace_present {
+            let info = device.adapter_info();
+            eprintln!(
+                "Adapter: {} ({:?}, {:?}), {} {}",
+                info.name, info.device_type, info.backend, info.driver, info.driver_info
+            );
+        }
         let renderer = Renderer::new(device, Default::default()).map_err(message)?;
         Ok(Self {
             image: texture(device, width, height),
@@ -351,7 +359,7 @@ impl Gpu {
             frames: Retirement::default(),
             resources: Resources::default(),
             trace_render: std::env::var_os("SYNA_TRACE_RENDER").is_some(),
-            trace_present: std::env::var_os("SYNA_TRACE_PRESENT").is_some(),
+            trace_present,
             first: true,
             scale: 1.,
         })
