@@ -1,6 +1,6 @@
 # Phase 28 — Localization
 
-[Roadmap](../implementation-plan.md#28-localization) · [Approaches and extraction results](../localization-research.md) · [Properties](../adr/0007-typed-properties.md) · [Styling](../adr/0031-styling-and-themes.md) · [Accessibility](../adr/0035-accessibility.md)
+[Roadmap](../implementation-plan.md) · [Approaches and extraction results](../localization-research.md) · [Properties](../adr/0007-typed-properties.md) · [Styling](../adr/0031-styling-and-themes.md) · [Accessibility](../adr/0035-accessibility.md)
 
 **Goal** — Switch the reader’s interface between English, Spanish, Tamil, Arabic and Hebrew during an edit. Keep a second view in its own language. Preserve document content, selection, focus and undo history.
 
@@ -38,7 +38,7 @@ Generate Rust tables or package complete Fluent entries into a marked PO/MO cata
 - Check Tamil grapheme navigation and fallback. Test Hebrew mixed with numbers and Latin links.
 - Switch one view during selection and IME composition. Check source bytes, undo, visual caret motion, link hits, table traversal, focus and accessible names. Confirm the other view stays unchanged.
 - Compare incremental output with a fresh layout. Check translation expansion, clipped controls, font fallback and missing glyph diagnostics. Record color emoji rendering separately from glyph coverage.
-- Run [workspace validation](README.md#validation-across-phases). Measure switching, steady-state typing and idle work for [resource optimization](../implementation-plan.md#35-resource-optimization). Report native speech separately from semantic tree tests.
+- Run [workspace validation](README.md#validation-across-phases). Measure switching, steady-state typing and idle work for [resource optimization](../plan/35-resource-optimization.md). Report native speech separately from semantic tree tests.
 
 ## Host results
 

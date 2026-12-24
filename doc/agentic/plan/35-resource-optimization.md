@@ -2,7 +2,7 @@
 
 [ADR 0100](../adr/0100-xtask.md) covers desktop smoke tests and packaging the web demos.
 
-Baseline collected 2026-12-20 on Apple M3, 24 GiB, arm64 macOS. [ADR 0040](../adr/0040-optimization-order.md) sets the order. [Acceptance criteria](../implementation-plan.md#35-resource-optimization) remain open. See the [accepted budgets](../adr/0068-resource-budgets.md) and follow-up measurements below.
+Baseline collected 2026-12-20 on Apple M3, 24 GiB, arm64 macOS. [ADR 0040](../adr/0040-optimization-order.md) sets the order. See the [accepted budgets](../adr/0068-resource-budgets.md) and follow-up measurements below.
 
 ## Release baseline
 

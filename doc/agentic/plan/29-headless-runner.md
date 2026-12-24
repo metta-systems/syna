@@ -1,6 +1,6 @@
 # Phase 29 — Shared headless runner
 
-[Host plan](../implementation-plan.md#host-sequence) · [Input](../adr/0014-input-dispatch.md) · [Facade](../adr/0019-syna-facade.md) · [Inspection](../adr/0033-inspection.md) · [Accessibility](../adr/0035-accessibility.md)
+[Host plan](../implementation-plan.md) · [Input](../adr/0014-input-dispatch.md) · [Facade](../adr/0019-syna-facade.md) · [Inspection](../adr/0033-inspection.md) · [Accessibility](../adr/0035-accessibility.md)
 
 **Goal** — Drive two applications with one deterministic runner. Inspect the same committed frame through its pixels, world, focus and portable accessibility tree. Run without opening a native window, acquiring a GPU or using the system clipboard.
 

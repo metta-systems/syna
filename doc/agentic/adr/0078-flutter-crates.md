@@ -1,6 +1,6 @@
 # ADR 0078 — Flutter adapter crates and provider sequencing
 
-Accepted 2026-12-20 for [phase 37](../plan/37-flutter-catalog.md) and [phase 38](../implementation-plan.md#follow-up-sequence). Extends [ADR 0077](0077-flutter-target.md).
+Accepted 2026-12-20 for [phase 37](../plan/37-flutter-catalog.md) and [phase 38](../plan/38-providers.md). Extends [ADR 0077](0077-flutter-target.md).
 
 **1B.** Keep Flutter widget composition, build context, element identity and ECS integration in `syna-flutters`. Put reusable Ubuntu controls and styling in `syna-yaru`, which depends on the adapter. Keep App Center screens and package models in the single application port. The port tests the adapter. It imposes no second compatibility target.
 

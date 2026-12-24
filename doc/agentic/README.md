@@ -1,6 +1,6 @@
 # Syna: retained-mode UI research
 
-The research is exploratory. See the [decisions](adr/README.md) for accepted designs and the [phase records](plan/README.md) for implementation and benchmark results.
+The research is exploratory. See the [decisions](adr/README.md) for accepted designs and the [phase records](plan/) for implementation and benchmark results.
 
 Read in order:
 
@@ -11,8 +11,8 @@ Read in order:
 5. [Incremental computation](incremental-computation.md)
 6. [Render isolation](render-isolation.md)
 7. [Research coverage and gaps](research-coverage.md)
-8. [Host implementation plan](implementation-plan.md)
-9. [Future Vesper integration](future-plan.md)
+8. [Syna implementation plan](implementation-plan.md)
+9. [Metta port checklist and future work](future-plan.md)
 
 ## Extended research archive
 

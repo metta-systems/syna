@@ -12,7 +12,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0008 — Incremental layout and deterministic scheduling](0008-layout-and-scheduling.md) — Accepted. Fixed boundaries isolate work and the host owns time.
 - [0009 — Transactional reactive bindings](0009-reactive-bindings.md) — Accepted. Stage derived values and subscriptions together.
 - [0010 — Retained rendering and host backends](0010-render-isolation.md) — Accepted. Use Vello and vello_cpu with shared glyph runs.
-- [0011 — Continue UI development on the host](0011-host-ui.md) — Accepted. Phases 7–12 remain on the host. Vesper integration is unscheduled.
+- [0011 — Continue UI development on the host](0011-host-ui.md) — Accepted. Phases 7–12 remain on the host. See ADR 0101 for Metta testing.
 - [0012 — Shared shaped paragraphs](0012-shaped-text.md) — Accepted. Use Parley with explicit fonts and shared line metrics.
 - [0013 — Automatic scene extraction](0013-scene-extraction.md) — Accepted. Preserve visual roles and acknowledge retirement separately.
 - [0014 — Input dispatch and focus](0014-input-dispatch.md) — Accepted. Route events using committed UI geometry.
@@ -100,6 +100,8 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0098 — Opt-in MCP control](0098-mcp.md) — Accepted. Launch and attach through syna-mcp.
 - [0099 — Windows MCP attachment](0099-windows-mcp.md) — Accepted. Use local named pipes with short names.
 - [0100 — Cargo developer tasks](0100-xtask.md) — Accepted. Share developer tasks through one workspace member.
+- [0101 — Desktop Uvvy and Metta testing](0101-uvvy-metta.md) — Scheduling superseded by ADR 0102.
+- [0102 — Order the remaining implementation work](0102-roadmap-order.md) — Accepted. Follow phases 46–55 in priority order.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

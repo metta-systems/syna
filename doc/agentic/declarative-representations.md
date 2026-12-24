@@ -1,6 +1,6 @@
 # Declarative UI representations
 
-[Phase 32](implementation-plan.md#32-declarative-composition-and-identity) · [Language decision](adr/0038-declarative-language.md)
+[Phase 32](plan/32-declarative-composition.md) · [Language decision](adr/0038-declarative-language.md)
 
 **Implemented direction.** [ADR 0047](adr/0047-declarative-composition.md) selects runtime loading and Rust generation for [Syna markup](../declarative-ui.md). Use a typed component tree modeled on Slint’s object tree as a private compiler representation. Prove it with a second producer before promising a shared public format. Keep the mounted UI in the existing ECS.
 

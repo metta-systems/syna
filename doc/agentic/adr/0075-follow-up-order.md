@@ -1,6 +1,6 @@
 # ADR 0075 — Follow-up phase order
 
-Accepted 2026-12-20 for [phases 36–44](../implementation-plan.md#follow-up-sequence).
+Accepted 2026-12-20 for [phases 36–44](../plan/).
 
 Keep Slint first. The user moved Flutter-style widgets, Riverpod-style providers and A2UI directly after Slint, followed by WebAssembly. This puts a second widget model and a browser host ahead of additional importers and Rust macros. Preserve the relative order of the remaining work.
 

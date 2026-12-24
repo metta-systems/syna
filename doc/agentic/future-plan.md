@@ -11,7 +11,7 @@
 
 ## Vesper surfaces, input and composition
 
-**Deferred indefinitely** under [ADR 0011](adr/0011-host-ui.md). This is a backlog of integration work. Recheck all interface names, limitations and target assumptions against the current Vesper checkout when this work resumes.
+Use this checklist for [phase 49](implementation-plan.md#49-metta-and-vesper-integration) under [ADR 0102](adr/0102-roadmap-order.md). Recheck interface names and target assumptions against the current Vesper checkout. Embedding, GPU integration and protocol extensions are follow-ups beyond the first interactive test.
 
 [Host plan](implementation-plan.md) · [Render isolation](plan/06-render-isolation.md) · [Architecture](architecture.md)
 

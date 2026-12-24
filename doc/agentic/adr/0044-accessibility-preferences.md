@@ -10,7 +10,7 @@ Accepted 2026-12-19 · [Phase 30.1](../plan/30.1-accessibility-preferences.md)
 
 ## Ownership after phase 31
 
-**Only application-specific behavior belongs in applications.** After [phase 31](../implementation-plan.md#31-component-authoring), audit the examples and refactor shared accessibility behavior into reusable UI components or `syna-a11y`. Put document reading, list navigation and editor behavior in their respective components. Put cross-component accessibility rules and portable preferences in `syna-a11y`. Keep platform detection in host backends under [ADR 0035](0035-accessibility.md). Apps retain their content, commands and product-specific bindings.
+**Only application-specific behavior belongs in applications.** After [phase 31](../plan/31-component-authoring.md), audit the examples and refactor shared accessibility behavior into reusable UI components or `syna-a11y`. Put document reading, list navigation and editor behavior in their respective components. Put cross-component accessibility rules and portable preferences in `syna-a11y`. Keep platform detection in host backends under [ADR 0035](0035-accessibility.md). Apps retain their content, commands and product-specific bindings.
 
 ## Detection limits
 

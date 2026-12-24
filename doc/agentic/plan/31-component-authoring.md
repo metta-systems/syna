@@ -2,7 +2,7 @@
 
 [ADR 0100](../adr/0100-xtask.md) covers the dependency check and diagram generator.
 
-[Host plan](../implementation-plan.md#31-component-authoring) · [ECS composition](../adr/0022-accessible-list.md) · [Editing](../adr/0024-editor-commands.md) · [Markdown ownership](../adr/0030-markdown-view.md) · [Shared accessibility](../adr/0044-accessibility-preferences.md)
+[Host plan](../implementation-plan.md) · [ECS composition](../adr/0022-accessible-list.md) · [Editing](../adr/0024-editor-commands.md) · [Markdown ownership](../adr/0030-markdown-view.md) · [Shared accessibility](../adr/0044-accessibility-preferences.md)
 
 See [phase 31.1](31.1-shared-editing.md) for the application authoring and shared editor checks.
 

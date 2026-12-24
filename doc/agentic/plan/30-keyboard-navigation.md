@@ -1,6 +1,6 @@
 # Phase 30 — Keyboard navigation and accessibility
 
-[Host plan](../implementation-plan.md#host-sequence) · [Input](../adr/0014-input-dispatch.md) · [Focus scopes](../adr/0023-overlays-and-commands.md) · [Editing](../adr/0024-editor-commands.md) · [Semantics](../adr/0035-accessibility.md) · [Runner](../adr/0042-headless-runner.md)
+[Host plan](../implementation-plan.md) · [Input](../adr/0014-input-dispatch.md) · [Focus scopes](../adr/0023-overlays-and-commands.md) · [Editing](../adr/0024-editor-commands.md) · [Semantics](../adr/0035-accessibility.md) · [Runner](../adr/0042-headless-runner.md)
 
 ## Initial audit
 

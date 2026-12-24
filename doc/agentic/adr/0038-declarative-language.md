@@ -1,6 +1,6 @@
 # ADR 0038 — Syna declarative language first
 
-Accepted 2026-12-18 for [phase 32](../implementation-plan.md#32-declarative-composition-and-identity).
+Accepted 2026-12-18 for [phase 32](../plan/32-declarative-composition.md).
 
 **1C.** Design a Syna language inspired by KDL’s node structure and Slint’s declarative properties. Start with authoring examples and diagnostics. Keep direct Slint compatibility and Rust macros as possible later frontends.
 

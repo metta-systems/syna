@@ -1,6 +1,6 @@
 # Phase 32 — Declarative composition and stable identity
 
-[Host plan](../implementation-plan.md#32-declarative-composition-and-identity) · [Language](../adr/0038-declarative-language.md) · [Expressions](../adr/0041-native-expressions.md) · [Component authoring](31.1-shared-editing.md)
+[Host plan](../implementation-plan.md) · [Language](../adr/0038-declarative-language.md) · [Expressions](../adr/0041-native-expressions.md) · [Component authoring](31.1-shared-editing.md)
 
 ## First authoring example
 

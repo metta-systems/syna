@@ -1,6 +1,6 @@
 # ADR 0040 — Optimize after the host developer tools
 
-Accepted 2026-12-18 for [phase 35](../implementation-plan.md#35-resource-optimization).
+Accepted 2026-12-18 for [phase 35](../plan/35-resource-optimization.md).
 
 **3A.** Schedule resource optimization after live reload and before optional adapters and ports. Waiting for all importers and platforms would postpone work on [known typing and memory costs](../plan/27-accessibility.md#timings).
 

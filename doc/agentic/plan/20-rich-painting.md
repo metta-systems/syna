@@ -1,6 +1,6 @@
 # Phase 20 — Rich painting
 
-[Roadmap](README.md#acceptance-review) · [Retained rendering](../adr/0010-render-isolation.md) · [Extraction](../adr/0013-scene-extraction.md) · [Input](../adr/0014-input-dispatch.md) · [Markdown demo](../adr/0025-markdown-demo.md)
+[Roadmap](README.md#validation-across-phases) · [Retained rendering](../adr/0010-render-isolation.md) · [Extraction](../adr/0013-scene-extraction.md) · [Input](../adr/0014-input-dispatch.md) · [Markdown demo](../adr/0025-markdown-demo.md)
 
 ## Accepted design
 
