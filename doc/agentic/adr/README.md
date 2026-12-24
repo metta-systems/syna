@@ -98,6 +98,7 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0096 — Port Pele to Rust before integrating Mermaid](0096-pele.md) — Accepted.
 - [0097 — Separate mobile hosts](0097-mobile.md) — Accepted. iOS prefers Metal with CPU fallback. Android uses CPU presentation.
 - [0098 — Opt-in MCP control](0098-mcp.md) — Accepted. Launch and attach through syna-mcp.
+- [0099 — Windows MCP attachment](0099-windows-mcp.md) — Accepted. Use local named pipes with short names.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

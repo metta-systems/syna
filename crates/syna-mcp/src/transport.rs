@@ -10,8 +10,8 @@ use {
 
 pub enum Endpoint {
     Stdio,
-    /// Create a new private directory with a single local socket inside.
-    #[cfg(unix)]
+    /// A fresh directory on Unix or a short local pipe name on Windows.
+    #[cfg(any(unix, windows))]
     Listen(std::path::PathBuf),
 }
 
@@ -52,6 +52,18 @@ impl Server {
             .build()
             .map_err(message)?;
         let (stop, shutdown) = oneshot::channel();
+        #[cfg(not(any(unix, windows)))]
+        let Endpoint::Stdio = endpoint;
+        #[cfg(windows)]
+        let listener = match endpoint {
+            Endpoint::Listen(name) => {
+                let _guard = runtime.enter();
+                let name = super::windows_local::local_pipe(&name).map_err(message)?;
+                let pipe = create_pipe(&name, true).map_err(message)?;
+                Some((name, pipe))
+            }
+            Endpoint::Stdio => None,
+        };
         #[cfg(unix)]
         let (socket, listener) = match endpoint {
             Endpoint::Listen(directory) => {
@@ -73,6 +85,29 @@ impl Server {
             .spawn(move || {
                 runtime.block_on(async move {
                     let serve = async {
+                        #[cfg(windows)]
+                        if let Some((name, mut listener)) = listener {
+                            loop {
+                                if let Err(error) = listener.connect().await {
+                                    eprintln!("MCP pipe connection: {error}");
+                                    return;
+                                }
+                                // Keep the name reserved while serving one client at a time.
+                                let next = match create_pipe(&name, false) {
+                                    Ok(next) => next,
+                                    Err(error) => {
+                                        eprintln!("MCP pipe listener: {error}");
+                                        return;
+                                    }
+                                };
+                                if let Ok(service) =
+                                    Tools::new(dispatch.clone()).serve(listener).await
+                                {
+                                    let _ = service.waiting().await;
+                                }
+                                listener = next;
+                            }
+                        }
                         #[cfg(unix)]
                         if let Some(listener) = listener {
                             while let Ok((stream, _)) = listener.accept().await {
@@ -113,4 +148,21 @@ impl Server {
 
 fn message(error: io::Error) -> String {
     error.to_string()
+}
+
+#[cfg(windows)]
+fn create_pipe(
+    name: &str,
+    first: bool,
+) -> io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
+    use tokio::net::windows::named_pipe::ServerOptions;
+    super::security::with_user_access(|attrs| {
+        // SAFETY: attrs and its descriptor remain live until CreateNamedPipe returns.
+        unsafe {
+            ServerOptions::new()
+                .first_pipe_instance(first)
+                .reject_remote_clients(true)
+                .create_with_security_attributes_raw(name, std::ptr::from_mut(attrs).cast())
+        }
+    })
 }

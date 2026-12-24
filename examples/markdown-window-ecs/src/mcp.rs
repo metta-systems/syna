@@ -16,7 +16,7 @@ struct Options {
     /// serve over stdio with a virtual viewport and memory clipboard
     #[argh(switch)]
     headless: bool,
-    /// create a private directory for local attachment instead of using stdio
+    /// listen locally using a fresh Unix directory or a short Windows pipe name
     #[argh(option)]
     listen: Option<std::path::PathBuf>,
     /// optional local Markdown document instead of the bundled sample
@@ -46,10 +46,10 @@ fn main() -> Result<(), String> {
     {
         let endpoint = match options.listen {
             None => syna_mcp::Endpoint::Stdio,
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             Some(directory) => syna_mcp::Endpoint::Listen(directory),
-            #[cfg(not(unix))]
-            Some(_) => return Err("--listen requires Unix sockets".into()),
+            #[cfg(not(any(unix, windows)))]
+            Some(_) => return Err("--listen requires Unix or Windows".into()),
         };
         let window = syna_host_winit::Options {
             title: reader.window_title(),

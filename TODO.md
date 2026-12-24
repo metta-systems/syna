@@ -1,7 +1,7 @@
-- linux support
-- windows support
 - loose ends
 - metta integration, software rendering, how to even implement that
+
+- uvvy implementation for cross-platform (lin/win/mac/ios/android/web) app
 
 --- outstanding work after phase 28
 

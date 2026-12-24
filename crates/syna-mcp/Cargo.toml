@@ -13,8 +13,16 @@ serde_json = "1"
 syna-a11y.workspace = true
 syna-core.workspace = true
 syna-host-headless.workspace = true
-tokio = { version = "1", features = ["rt", "sync", "net", "time"] }
+tokio = { version = "1", features = ["rt", "sync", "net", "time", "io-util", "io-std", "macros"] }
 argh.workspace = true
 syna-host.workspace = true
 syna-render.workspace = true
 syna-edit.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

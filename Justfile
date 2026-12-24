@@ -38,6 +38,10 @@ fmt-check:
 build:
     cargo build --workspace
 
+# Launch Windows desktop demos and run both console demos.
+windows-smoke: build
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File examples/windows-smoke.ps1
+
 # Launch every desktop demo on Linux Vulkan and run both console demos.
 linux-smoke: build
     #!/usr/bin/env bash

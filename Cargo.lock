@@ -4928,6 +4928,7 @@ dependencies = [
  "syna-host-headless",
  "syna-render",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -1,5 +1,9 @@
 //! Opt-in, application-scoped MCP control. Only the UI owner executes requests.
 mod live;
+#[cfg(windows)]
+mod security;
+#[cfg(windows)]
+mod windows_local;
 pub use live::Live;
 mod tools;
 mod transport;

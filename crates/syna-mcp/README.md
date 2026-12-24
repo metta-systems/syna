@@ -21,6 +21,14 @@ The client opens a window and owns its lifetime. Closing stdin ends the session.
 
 ## Attach to a running window
 
+On Windows, choose a local pipe name of 1–64 ASCII letters, digits,
+hyphens or underscores. Use the same name for both commands. For example,
+start the reader with `target\debug\markdown-mcp.exe --listen reader` and
+configure the client to launch `target\debug\syna-mcp.exe` with arguments
+`["--attach", "reader"]`. The listener rejects remote clients and limits
+access to the current account. The bridge checks the server account.
+Use a unique name per window. No directory is needed.
+
 On Unix, start the application with a fresh directory name under a trusted parent.
 
 ```sh
@@ -40,7 +48,7 @@ Configure the client to start the bridge. Replace the second path with the expan
 }
 ```
 
-One client connects at a time. Disconnecting leaves the window running for the next client. The app creates a private directory (mode 0700), refuses existing paths and removes the socket and directory on normal exit. After a crash, choose a fresh path. A window started without a listener cannot accept attachments.
+One client controls the window at a time. Disconnecting leaves the window running for the next client. A window started without a listener cannot accept attachments. On Unix the app creates a private directory (mode 0700), refuses existing paths and removes the socket and directory on normal exit. After a Unix crash, choose a fresh path.
 
 ## Inspect and interact
 
@@ -68,4 +76,4 @@ syna_mcp::headless(app, size)
 
 The headless path needs only a Syna application and viewport size. See the [reader entry point](../../examples/markdown-window-ecs/src/mcp.rs) for feature gates and argument handling. Reserve stdout for MCP and send diagnostics to stderr.
 
-Only enable control for trusted clients. Any process with access to the socket can read visible content and trigger application actions, including actions with external effects. There is no additional authentication or network listener.
+Only enable control for trusted clients. Any process with access to the socket or pipe can read visible content and trigger application actions, including actions with external effects. There is no additional authentication or network listener.
