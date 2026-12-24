@@ -1,3 +1,5 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
 default:
     @just --list
 
@@ -39,31 +41,20 @@ build:
     cargo build --workspace
 
 # Launch Windows desktop demos and run both console demos.
-windows-smoke: build
-    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File examples/windows-smoke.ps1
+windows-smoke:
+    cargo xtask windows-smoke
 
 # Launch every desktop demo on Linux Vulkan and run both console demos.
-linux-smoke: build
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export WGPU_BACKEND=vulkan
-    target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
-    for demo in counter declarative host-demo counter-window list-window app-center \
-                a2ui-search a2ui-search-syna pdf-window ui-editor \
-                markdown-window-{ecs,syna,flutter,dioxus,leptos,gtkbuilder,qml,qtdesigner,slint}; do
-        echo "Running $demo"
-        args=(--smoke)
-        case "$demo" in counter|declarative) args=() ;; esac
-        timeout --kill-after=5s 60s "$target/debug/$demo" "${args[@]}"
-    done
+linux-smoke:
+    cargo xtask linux-smoke
 
 # Keep the umbrella crate at the application boundary.
 check-deps:
-    python3 doc/crates.py
+    cargo xtask check-deps
 
 # Refresh the dependency arrows in doc/crates.md.
 crates:
-    python3 doc/crates.py --write
+    cargo xtask crates
 
 # Check all workspace targets.
 clippy: check-deps
@@ -136,15 +127,11 @@ run-ui-editor *args:
 
 # Install the matching WASM packager locally, outside the served directory.
 web-tools:
-    cargo install wasm-bindgen-cli --locked --version 0.2.130 --bin wasm-bindgen --root target/web-tools
+    cargo xtask web-tools
 
 # Package each application independently so a page loads only its chosen adapter.
-web-build profile="dev": (_web-module "host-demo" "counter" profile) (_web-module "a2ui-search" "a2ui-search" profile) (_web-module "a2ui-search-syna" "a2ui-search-syna" profile) (_web-module "markdown-window-ecs" "markdown-window-ecs" profile)
-    cp examples/host/web/*.html examples/host/web/*.js examples/markdown-common/sample.md target/web/
-
-_web-module package name profile:
-    cargo build --profile {{quote(profile)}} --target wasm32-unknown-unknown -p {{quote(package)}} --example web-{{quote(name)}} --no-default-features
-    target/web-tools/bin/wasm-bindgen --target web --out-dir target/web target/wasm32-unknown-unknown/{{ if profile == "dev" { "debug" } else { quote(profile) } }}/examples/web_{{quote(replace(name, "-", "_"))}}.wasm
+web-build profile="dev":
+    cargo xtask web-build {{quote(profile)}}
 
 # Produce the headless reference frames for apps-check.html?reference.
 web-reference:
@@ -152,19 +139,18 @@ web-reference:
 
 # Serve only the packaged demo and browser checks.
 web port="8080": web-build
-    python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web
+    cargo xtask serve {{quote(port)}}
 
 # Serve optimized editing measurements and integration checks.
 web-profile port="8080": (web-build "release")
-    python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web
+    cargo xtask serve {{quote(port)}}
 
 # Compare native HTML with the release canvas search form at /dom.html?check.
-web-dom-build: (_web-module "a2ui-search" "a2ui-search" "release")
-    cargo run --quiet -p a2ui-search --example dom-fixture
-    cp examples/a2ui-search/web/dom.* target/web/
+web-dom-build:
+    cargo xtask web-dom-build
 
 web-dom port="8080": web-dom-build
-    python3 -m http.server {{quote(port)}} --bind 127.0.0.1 --directory target/web
+    cargo xtask serve {{quote(port)}}
 
 # Build the opt-in Markdown MCP application and local attachment bridge.
 mcp-build:

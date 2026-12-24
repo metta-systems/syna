@@ -3,7 +3,7 @@
 Run commands from the workspace root with Cargo, a native linker and a
 Wayland or X11 desktop. Install a Vulkan loader and a Vulkan driver for the
 GPU. The desktop builds use winit, xkbcommon and the Wayland or X11 client
-libraries. The smoke recipe also uses Just, Bash, Python 3 and GNU timeout.
+libraries. Run `cargo xtask linux-smoke` directly or use `just linux-smoke`.
 
 On Fedora-based Nobara 44, the `rustup` RPM provides `rustup-init`.
 For a new Rust installation, initialize the toolchain as your regular user

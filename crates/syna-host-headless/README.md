@@ -1,6 +1,6 @@
 # Deterministic Syna replays
 
-Run `just headless` from the workspace root to verify the [counter](../../examples/counter-window/counter.kdl), [chat](../../examples/list-window/chat.kdl), [chat menu](../../examples/list-window/keyboard.kdl) and [Markdown reader](../../examples/markdown-common/keyboard.kdl). For a single script, run
+Run `just -f Justfile.testing headless` from the workspace root to verify the [counter](../../examples/counter-window/counter.kdl), [chat](../../examples/list-window/chat.kdl), [chat menu](../../examples/list-window/keyboard.kdl) and [Markdown reader](../../examples/markdown-common/keyboard.kdl). For a single script, run
 
 ```sh
 cargo run --release --locked -p counter-window --features headless -- \

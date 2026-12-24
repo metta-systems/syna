@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "xtask",
     "crates/pele-rs",
     "crates/syna-mermaid",
     "crates/syna-widget-datetime",

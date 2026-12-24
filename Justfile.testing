@@ -1,6 +1,8 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
 # Development tools and measurements
 default:
-    @just --list
+    @just -f Justfile.testing --list
 
 # Check portable libraries and link the standalone counter replay without a window system.
 wasm-check:
@@ -16,15 +18,7 @@ wasm-check:
 
 # Check the portable application without any desktop adapter.
 host-headless:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    flags=(--locked -p host-demo --no-default-features --features headless)
-    dependencies=$(cargo tree "${flags[@]}" --edges normal --prefix none)
-    if grep -E '^(syna-host-winit|winit|wgpu|accesskit|arboard) ' <<< "$dependencies"; then
-        echo "Desktop dependency in portable replay" >&2
-        exit 1
-    fi
-    cargo run "${flags[@]}"
+    cargo xtask host-headless
 
 # Verify scripted CPU replays and save PNG and JSON checkpoints.
 headless: host-headless
@@ -32,7 +26,7 @@ headless: host-headless
     cargo run --release --locked -p list-window --features headless -- --headless examples/list-window/chat.kdl target/headless
     cargo run --release --locked -p list-window --features headless -- --headless examples/list-window/keyboard.kdl target/headless
     cargo run --release --locked -p markdown-window-ecs --no-default-features --features headless -- --headless examples/markdown-common/keyboard.kdl target/headless
-    just markdown-compare
+    cargo xtask markdown-compare
 
 # Replay the PDF viewer twice without native window or file dialog dependencies.
 pdf-headless:
@@ -60,35 +54,7 @@ profile-import:
 
 # Exercise each delivery mode independently, including parser-free generation.
 markdown-compare:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    outputs=()
-    for mode in ecs dioxus leptos flutter runtime generated {slint,qtdesigner,gtkbuilder,gtk3,qml}-{runtime,generated}; do
-        adapter=${mode%-*}
-        features=headless
-        case "$adapter" in
-            ecs|flutter|dioxus|leptos) ;;
-            runtime|generated) adapter=syna; features+=",$mode" ;;
-            gtk3) adapter=gtkbuilder; features+=",gtk3,${mode##*-}" ;;
-            *) features+=",${mode##*-}" ;;
-        esac
-        package=markdown-window-$adapter
-        flags=(--locked -p "$package" --no-default-features --features "$features")
-        dependencies=$(cargo tree "${flags[@]}" --edges normal,no-proc-macro --prefix none --format '{p} {f}')
-        if grep -E '^(syna-host-winit|winit|wgpu|accesskit|arboard) ' <<< "$dependencies"; then
-            echo "Desktop dependency in $mode replay" >&2
-            exit 1
-        fi
-        if [[ $mode == *generated || $mode == dioxus || $mode == leptos ]] && grep -E '^(syna-ui-|dioxus-rsx |rstml |roxmltree |syna-syntax .* (parser|xml|tokens))' <<< "$dependencies"; then
-            echo "Runtime parser in compiled reader" >&2
-            exit 1
-        fi
-        output=target/markdown-comparison/$mode
-        outputs+=("$output")
-        cargo run --release "${flags[@]}" -- --compare "$output"
-        cargo run --release "${flags[@]}" -- --headless examples/markdown-common/keyboard.kdl "$output/keyboard"
-    done
-    cargo run --release --locked -p markdown-common --example compare -- --keyboard "${outputs[@]}"
+    cargo xtask markdown-compare
 
 # Verify production builds exclude development dependencies.
 check-shipping profile="release":

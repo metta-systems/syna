@@ -8,16 +8,18 @@ The host sizes the backing buffer using the display scale.
 ## Run the example
 
 From the repository root, install the target and matching local packager once.
-Repeat `just web-tools` after cleaning `target/` or updating wasm-bindgen.
+Repeat `cargo xtask web-tools` after cleaning `target/` or updating wasm-bindgen.
 
 ```sh
 rustup target add wasm32-unknown-unknown
-just web-tools
-just web
+cargo xtask web-tools
+cargo xtask web-build
+cargo xtask serve
 ```
 
 Open [the counter](http://127.0.0.1:8080/) and [the browser checks](http://127.0.0.1:8080/check.html).
-Use `just web 9000` for another port. `just web-build` produces the debug bundle
+With Just, use `just web-tools` and `just web` for the same steps.
+Use `cargo xtask serve 9000` or `just web 9000` for another port. `just web-build` produces the debug bundle
 in `target/web/`. Serve the whole directory, including the snippets and WASM file.
 
 ## Embed another application
