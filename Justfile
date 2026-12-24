@@ -137,13 +137,15 @@ web-build profile="dev":
 web-reference:
     cargo run -p markdown-window-ecs --no-default-features --features headless -- --compare target/web/reference
 
-# Serve only the packaged demo and browser checks.
-web port="8080": web-build
+# Serve optimized demos so CPU canvas rendering stays responsive.
+web port="8080": (web-build "release")
     cargo xtask serve {{quote(port)}}
 
-# Serve optimized editing measurements and integration checks.
-web-profile port="8080": (web-build "release")
+# Use unoptimized WASM for faster development builds.
+web-dev port="8080": (web-build "dev")
     cargo xtask serve {{quote(port)}}
+
+alias web-profile := web
 
 # Compare native HTML with the release canvas search form at /dom.html?check.
 web-dom-build:

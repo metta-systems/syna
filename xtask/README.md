@@ -22,6 +22,6 @@ Windows PowerShell and Cargo without requiring Git Bash or Cygwin.
 
 The desktop tasks need a graphical session. The default timeout is 60 seconds
 per program. For the [web demos](../crates/syna-host-web/README.md), install
-the Rust WASM target first. The shortcuts `just web`, `just web-profile` and
-`just web-dom` combine packaging and serving for dev, release and the DOM
-comparison respectively.
+the Rust WASM target first. Use `just web` (also `just web-profile`) for
+optimized demos, `just web-dev` for unoptimized builds and `just web-dom`
+for the DOM comparison. Each shortcut packages and serves the files.

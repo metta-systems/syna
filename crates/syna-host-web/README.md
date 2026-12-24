@@ -13,14 +13,18 @@ Repeat `cargo xtask web-tools` after cleaning `target/` or updating wasm-bindgen
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo xtask web-tools
-cargo xtask web-build
+cargo xtask web-build release
 cargo xtask serve
 ```
 
 Open [the counter](http://127.0.0.1:8080/) and [the browser checks](http://127.0.0.1:8080/check.html).
 With Just, use `just web-tools` and `just web` for the same steps.
-Use `cargo xtask serve 9000` or `just web 9000` for another port. `just web-build` produces the debug bundle
-in `target/web/`. Serve the whole directory, including the snippets and WASM file.
+Use `cargo xtask serve 9000` or `just web 9000` for another port.
+`just web` and its alias `just web-profile` use optimized WASM. The Markdown
+reader renders on the browser thread and can be slow in debug builds.
+Use `just web-dev` for faster compilation or `just web-build` to package
+debug files without serving. All profiles share `target/web/`. Reload the
+page after switching builds. Serve the whole directory, including the snippets and WASM file.
 
 ## Embed another application
 
