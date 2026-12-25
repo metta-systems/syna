@@ -5,13 +5,41 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna.workspace = true
+syna = { workspace = true, features = ["svg"] }
 syna-flutters.workspace = true
 syna-yaru = { workspace = true, features = ["flutters"] }
 syna-providers.workspace = true
 syna-host-winit.workspace = true
 dejavu = "2.37.0"
 argh.workspace = true
+url = "2"
 
 [dev-dependencies]
 syna = { workspace = true, features = ["render"] }
+
+[dependencies.form_urlencoded]
+version = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+serde_json = "1"
+flate2 = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+snapd-rs-artie = "0.2.2"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+packagekit-zbus = "0.2"
+zbus = "5"
+tokio = { version = "1", features = ["rt", "time"] }
+futures-util = "0.3"
+zune-jpeg = "0.5"
+zune-core = "0.5"
+sha2 = "0.11"
+prost = "0.14"
+tonic = { version = "0.14", default-features = false, features = ["channel","codegen","tls-ring","tls-webpki-roots"] }
+tonic-prost = "0.14"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+hyper = { version = "1", features = ["server", "http2"] }
+tower = { version = "0.5", features = ["util"] }

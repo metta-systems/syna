@@ -31,7 +31,6 @@ I've updated the plan to allow three independent routes.
 |---|---|---|
 | 35 | Performance | Large paragraph editing, accessible editor activation, dense layout updates and inherited-property propagation at 100k entities. |
 | 37 | Flutter adapter | Variable-height virtual sections, automatic viewport sizing and responsive Markdown embedding. |
-| 37.2 | App Center | Six remaining navigation paths, visual fidelity, native Ubuntu resources and actual Linux backend. Currently uses mock providers. |
 | 39 | A2UI | Rich button children, Markdown content, themed icons, numeric inputs, accessibility roles, formatting, interpolation and incremental invalidation. |
 | 40.6 | DOM renderer | Entirely pending. The existing DOM example is a handwritten comparison fixture. Syna still needs a general DOM rendering backend. |
 | 43.6 | PDF viewer | Fidelity and performance evaluation against long and image-heavy documents. Long editing history needs profiling. |
@@ -57,6 +56,7 @@ Relevant plans — Flutter, A2UI, Web, PDF, Mobile, Pele.
 | 40 | Real browser IME, clipboard, display scaling and release-build Markdown resize measurements. |
 | 43 | Native PDF screen-reader experience and installed Yaru icon rendering. |
 | 44.1 | CPU versus Metal frame times and power consumption on physical iPhone. |
+| 47 | [App Center](doc/agentic/plan/47-app-center.md#phase-47-implementation-closeout) — Verify driver changes on supported hardware and production ratings with a consenting account. Compare physical wheel input, icons, focus outlines and text rendering against Ubuntu main. |
 
 The outstanding native accessibility checks (doc/agentic/implementation-plan.md#native-editing-and-accessibility) have been carried forward for quite a few phases now.
 

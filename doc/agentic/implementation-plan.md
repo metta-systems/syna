@@ -5,17 +5,6 @@ Before starting each phase, agree on unresolved interfaces and write
 [focused steps](plan/README.md). Carry platform gaps found in Uvvy into
 the relevant host phase with a reproducible example.
 
-## 47. App Center completion and Linux backend
-
-Finish the [remaining routes](plan/37-flutter-catalog.md#372-results-and-limits)
-and match Ubuntu layouts, imagery, fonts and installed Yaru resources.
-Connect package operations to Linux services through providers. Retain mock
-overrides for deterministic tests.
-
-**Check** Compare compact and wide screens on Ubuntu. Exercise search, details,
-install, update, removal, cancellation and failure recovery in a disposable
-environment. Verify keyboard and screen-reader navigation across routes.
-
 ## 48. Cross-platform Uvvy application
 
 Agree on the service contract, first user task and client repository. Build

@@ -103,6 +103,11 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0101 — Desktop Uvvy and Metta testing](0101-uvvy-metta.md) — Scheduling superseded by ADR 0102.
 - [0102 — Order the remaining implementation work](0102-roadmap-order.md) — Accepted. Follow phases 46–55 in priority order.
 - [0103 — Retained vector images](0103-vector-images.md) — Accepted. Share portable geometry through one image source API.
+- [0104 — App Center backend selection](0104-app-center-backend.md) — Accepted. Default to live services on Linux and mock tests and smoke runs.
+- [0105 — Follow Ubuntu App Center main](0105-app-center-reference.md) — Accepted. Record the upstream revision for each comparison.
+- [0106 — Keep Ubuntu package clients in App Center](0106-app-center-services.md) — Accepted. Deliver package results through the window mailbox.
+- [0107 — Application-drawn desktop window controls](0107-client-decorations.md) — Phase 47 implementation choice following ADR 0062.
+- [0108 — Present an existing application window](0108-present-window.md) — Accepted. Let applications request restoration and focus through the host.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

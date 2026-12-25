@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=App Center (Syna)
+Exec=app-center -- %u
+Icon=system-software-install
+Terminal=false
+Categories=Settings;PackageManager;
+Keywords=Ubuntu;Applications;Software;Snaps;
+MimeType=x-scheme-handler/snap;x-scheme-handler/appcenter;application/vnd.debian.binary-package;
+Actions=Updates;
+
+[Desktop Action Updates]
+Name=Check for updates
+Exec=app-center --updates
