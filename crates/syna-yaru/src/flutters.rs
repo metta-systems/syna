@@ -49,17 +49,28 @@ pub fn navigation_tile(
     compact: bool,
     action: impl Fn(&mut EventContext) + 'static,
 ) -> Widget {
-    let mut tile = row![Image::bitmap(icons.get(icon)).sized(20., 20.)]
-        .align(Align::Center)
-        .gap(16.)
-        .padding(Insets::all(12.));
-    if !compact {
-        tile = tile.child(Expanded::new(Text::new(&label).size(15.)))
-    }
-    Widget::from(tile)
-        .background(if active { 0xe7e7e7ff } else { 0x00000000 })
-        .on_tap(label, action)
-        .fixed(44.)
+    let bitmap = icons.get(icon);
+    let caption = label.clone();
+    let tile = Widget::from(syna_flutters::LayoutBuilder::new(move |_, bounds| {
+        let mut tile = row![Image::bitmap(bitmap.clone()).sized(16., 16.)]
+            .align(Align::Center)
+            .gap(16.)
+            .padding(Insets {
+                left: if compact { 12. } else { 16. },
+                right: 10.,
+                top: 14.,
+                bottom: 14.,
+            });
+        if !compact {
+            tile = tile.child(Expanded::new(Text::new(&caption).size(15.)))
+        }
+        if active {
+            panel(tile, bounds.max(), Brush::Solid(0xe9e9e9ff), 0)
+        } else {
+            Widget::from(tile)
+        }
+    }));
+    tile.on_tap(label, action).fixed(44.)
 }
 
 pub fn action(

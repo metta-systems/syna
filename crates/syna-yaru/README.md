@@ -27,7 +27,9 @@ Set `Style::SCOPE` on a container to limit the sheet to its subtree.
 `Resources::from_roots` accepts an ordered list of data directories.
 `Resources::default()` skips discovery for deterministic replay. The fallback
 includes light colors and [Ubuntu Regular](assets/README.md). GTK color
-overrides currently support direct six-digit hex definitions.
+overrides support six-digit hex definitions. For Yaru GTK 3 and 4 resource
+imports, install the GLib `gresource` utility to read the adjacent
+`gtk.gresource` bundle. Set `SYNA_TRACE_YARU=1` to print resource paths.
 
 ## Symbolic SVG buttons
 
@@ -57,7 +59,7 @@ Use self-contained SVG shapes with text converted to outlines.
 Enable the `icons` feature and retain the handle from `resources.icons()`.
 `icons.lookup("document-open")` returns an optional bitmap. The first lookup
 decodes a PNG under `icons/Yaru/<size>/<category>` and caches it for all
-clones of that handle. GTK resource bundles are unsupported.
+clones of that handle. PNG lookup uses files on disk.
 
 Use `resources.icons_with_fallback(lookup)` to provide application-owned PNG
 bytes when an installed icon is missing or invalid. See the [App Center

@@ -9,7 +9,7 @@ use {
     std::sync::Arc,
     syna_a11y_accesskit::{Adapter, Bridge, Response},
     syna_core::Size,
-    syna_host::{Application, Event, Viewport, Window},
+    syna_host::{Application, Event, Viewport, Window, WindowAction},
     winit::{
         application::ApplicationHandler,
         dpi::{LogicalPosition, LogicalSize},
@@ -181,6 +181,7 @@ impl<A: Application> Runner<A> {
         let logical = |size: Size| LogicalSize::new(size.width, size.height);
         let attributes = Native::default_attributes()
             .with_title(&self.options.title)
+            .with_decorations(!self.window.app.client_decorations())
             .with_visible(false)
             .with_inner_size(logical(self.options.size))
             .with_min_inner_size(logical(self.options.minimum));
@@ -247,6 +248,7 @@ impl<A: Application> Runner<A> {
     fn resize(&mut self) {
         let native = &self.surface.as_ref().unwrap().native;
         let scale = native.scale_factor();
+        self.window.requests.maximized = native.is_maximized();
         let physical = native.inner_size();
         let logical = physical.to_logical::<f32>(scale);
         self.renderer
@@ -510,14 +512,73 @@ impl<A: Application> Runner<A> {
                         }
                         return Ok(());
                     }
+                    if self.window.app.client_decorations()
+                        && let Event::Pointer {
+                            position, change, ..
+                        } = &input
+                        && !surface.native.is_maximized()
+                    {
+                        use {
+                            syna_input::{Button, PointerChange},
+                            winit::window::CursorIcon,
+                        };
+                        let size = surface
+                            .native
+                            .inner_size()
+                            .to_logical::<f32>(surface.native.scale_factor());
+                        let edge = input::resize_edge(*position, [size.width, size.height]);
+                        if *change == PointerChange::Move {
+                            surface
+                                .native
+                                .set_cursor(edge.map(CursorIcon::from).unwrap_or_default());
+                        }
+                        if *change == PointerChange::Down(Button::Primary)
+                            && let Some(direction) = edge
+                            && surface.native.drag_resize_window(direction).is_ok()
+                        {
+                            return Ok(());
+                        }
+                    }
                     if matches!(input, Event::Focus(false)) {
                         self.emit(Event::CancelIme);
                     }
                     self.emit(input);
+                    self.apply_window_action();
                 }
             }
         }
         Ok(())
+    }
+
+    fn apply_window_action(&mut self) {
+        let Some(action) = self.window.requests.window_action.take() else {
+            return;
+        };
+        let native = &self.surface.as_ref().unwrap().native;
+        match action {
+            WindowAction::Drag => {
+                let _ = native.drag_window();
+            }
+            WindowAction::Present => {
+                native.set_minimized(false);
+                native.focus_window();
+                #[cfg(target_os = "linux")]
+                {
+                    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                    if native
+                        .window_handle()
+                        .is_ok_and(|handle| matches!(handle.as_raw(), RawWindowHandle::Wayland(_)))
+                    {
+                        native.request_user_attention(Some(
+                            winit::window::UserAttentionType::Informational,
+                        ));
+                    }
+                }
+                native.request_redraw();
+            }
+            WindowAction::Minimize => native.set_minimized(true),
+            WindowAction::ToggleMaximize => native.set_maximized(!native.is_maximized()),
+        }
     }
 
     fn wait(&mut self, events: &ActiveEventLoop) -> Result<(), String> {
@@ -543,6 +604,7 @@ impl<A: Application> Runner<A> {
             self.stop();
             return Ok(());
         }
+        self.apply_window_action();
         if let Some(size) = self.window.requests.size.take() {
             let native = &self.surface.as_ref().unwrap().native;
             // Wayland can apply the request synchronously without a Resized event.

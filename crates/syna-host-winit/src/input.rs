@@ -164,3 +164,38 @@ fn cursor_exit_ends_hover_but_preserves_a_drag() {
     );
     assert!(input.translate(leave, 1.).is_none());
 }
+
+pub(super) fn resize_edge(
+    [x, y]: [f32; 2],
+    [width, height]: [f32; 2],
+) -> Option<winit::window::ResizeDirection> {
+    use winit::window::ResizeDirection::*;
+    let edge = |v: f32, span: f32| {
+        if v < 4. {
+            -1
+        } else if v >= span - 4. {
+            1
+        } else {
+            0
+        }
+    };
+    Some(match (edge(x, width), edge(y, height)) {
+        (-1, -1) => NorthWest,
+        (0, -1) => North,
+        (1, -1) => NorthEast,
+        (-1, 0) => West,
+        (1, 0) => East,
+        (-1, 1) => SouthWest,
+        (0, 1) => South,
+        (1, 1) => SouthEast,
+        _ => return None,
+    })
+}
+
+#[test]
+fn client_resize_border_leaves_controls_clickable() {
+    use winit::window::ResizeDirection::*;
+    assert_eq!(resize_edge([1., 2.], [500., 620.]), Some(NorthWest));
+    assert_eq!(resize_edge([499., 618.], [500., 620.]), Some(SouthEast));
+    assert_eq!(resize_edge([480., 22.], [500., 620.]), None);
+}

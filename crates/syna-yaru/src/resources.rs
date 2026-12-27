@@ -52,15 +52,49 @@ impl Resources {
         if fs::metadata(path).ok()?.len() > 16 * 1024 * 1024 {
             return None;
         }
-        parse(&fs::read(path).ok()?)
+        let result = parse(&fs::read(path).ok()?)?;
+        if env::var_os("SYNA_TRACE_YARU").is_some() {
+            eprintln!("Yaru resource {}", path.display());
+        }
+        Some(result)
+    }
+
+    fn stylesheet(&self) -> Option<String> {
+        self.roots.iter().find_map(|root| {
+            ["3.0", "4.0"].into_iter().find_map(|version| {
+                let theme = root.join(format!("themes/Yaru/gtk-{version}"));
+                let css = Self::read_file(&theme.join("gtk.css"), |bytes| {
+                    String::from_utf8(bytes.into()).ok()
+                })?;
+                let resource = format!("/com/ubuntu/themes/Yaru/{version}/gtk.css");
+                if !css.contains(&format!("resource://{resource}")) {
+                    return Some(css);
+                }
+                // Resolve only the matching Yaru bundle alongside this stylesheet.
+                let bundle = theme.join("gtk.gresource");
+                if fs::metadata(&bundle).ok()?.len() > 16 * 1024 * 1024 {
+                    return None;
+                }
+                let output = std::process::Command::new("gresource")
+                    .arg("extract")
+                    .arg(&bundle)
+                    .arg(resource)
+                    .output()
+                    .ok()?;
+                if !output.status.success() {
+                    return None;
+                }
+                if env::var_os("SYNA_TRACE_YARU").is_some() {
+                    eprintln!("Yaru colors {}", bundle.display());
+                }
+                Some(format!("{}\n{css}", String::from_utf8(output.stdout).ok()?))
+            })
+        })
     }
 
     pub fn colors(&self) -> Colors {
         let mut colors = super::LIGHT;
-        if let Some(css) = self.read(
-            &["themes/Yaru/gtk-3.0/gtk.css", "themes/Yaru/gtk-4.0/gtk.css"],
-            |bytes| String::from_utf8(bytes.into()).ok(),
-        ) {
+        if let Some(css) = self.stylesheet() {
             for declaration in css.split(';') {
                 let Some((_, definition)) = declaration.rsplit_once("@define-color") else {
                     continue;
@@ -152,4 +186,14 @@ mod tests {
         assert_eq!(Colors::resolve(&ui.world, owner), colors);
         fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+#[ignore = "requires the Ubuntu Yaru GTK bundle"]
+fn installed_yaru_reads_bundled_stylesheet() {
+    let theme = Resources::from_roots([PathBuf::from("/usr/share")]);
+    let css = theme.stylesheet().unwrap();
+    assert!(css.contains("@define-color theme_bg_color"));
+    assert_ne!(theme.colors().surface, super::LIGHT.surface);
 }

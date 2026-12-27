@@ -166,8 +166,22 @@ pub enum Event {
     Closing,
 }
 
+/// Requests for a desktop window with an application-drawn title bar.
+/// Closing uses the ordinary HostContext::close path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowAction {
+    /// Restore the window and request focus, subject to compositor policy.
+    Present,
+    Drag,
+    Minimize,
+    ToggleMaximize,
+}
+
 #[derive(Default)]
 pub struct Requests {
+    pub window_action: Option<WindowAction>,
+    /// Updated by the adapter from the window manager's actual state.
+    pub maximized: bool,
     pub file_dialog: Option<FileDialog>,
     pub title: Option<String>,
     pub size: Option<Size>,
@@ -196,6 +210,14 @@ impl HostContext<'_> {
                 .deadline
                 .map_or(deadline, |old| old.min(deadline)),
         );
+    }
+
+    pub fn window_action(&mut self, action: WindowAction) {
+        self.requests.window_action = Some(action);
+    }
+
+    pub fn maximized(&self) -> bool {
+        self.requests.maximized
     }
 
     pub fn set_title(&mut self, title: impl Into<String>) {
@@ -243,6 +265,12 @@ pub trait Application: for<'a> Handler<Self::Message, HostContext<'a>> {
         Self: Sized,
     {
         None
+    }
+
+    /// Opt into drawing desktop decorations. The native adapter handles
+    /// resize borders and the application supplies the title bar and buttons.
+    fn client_decorations(&self) -> bool {
+        false
     }
 
     fn started(&mut self, _address: Messenger<Self::Message>, _host: &mut HostContext<'_>) {}
