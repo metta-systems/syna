@@ -7,14 +7,19 @@ the relevant host phase with a reproducible example.
 
 ## 48. Cross-platform Uvvy application
 
-Agree on the service contract, first user task and client repository. Build
-the workflow on desktop with fixtures, then connect the real service. Share
-application state across macOS, Linux, Windows, iOS, Android and web. Keep
-reusable controls in Syna and service policy in Uvvy.
+Follow the [execution plan](plan/48-uvvy.md) and [decision register](plan/48-uvvy-decisions.md).
+Build Uvvy in `~/Projects/uvvy` with native Syna components and editable
+`.syna` descriptors. Combine Telegram and Matrix accounts in one inbox with
+visible account identity. Use compiled-in async adapters, consistent search
+and shared view models. Measure both SDK stores before adding another index.
+Start rich message cards with [48.6.1 — System font fallback and color emoji](plan/48-uvvy.md#4861--system-font-fallback-and-color-emoji).
+Verify text shaping and editing in Syna, compare CPU and GPU output,
+then repeat the inbox and composer checks in Uvvy.
 
-**Check** Package and run the task on all three desktops. Replay success,
-failure and retry headlessly. Exercise the same workflow on mobile and web,
-record blockers and repeat affected checks in phases 52 and 53.
+**Check** Replay with fixtures, then package and run both accounts together
+on all three desktops. Verify independent login, delivery and recovery.
+Exercise the same workflow on mobile and web, record blockers and repeat
+affected checks in phases 52 and 53.
 
 ## 49. Metta and Vesper integration
 
