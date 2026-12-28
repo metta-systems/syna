@@ -191,3 +191,12 @@ metta-probe:
 [positional-arguments]
 metta-run *args:
     python3 metta/probe.py --display "$@"
+
+# Assemble a physical Raspberry Pi image without QEMU flags.
+metta-image:
+    python3 metta/probe.py --hardware
+
+# Upload to Vesper chainboot and follow the UART console.
+metta-boot port: metta-image
+    just --justfile ../vesper/Justfile chainofcommand
+    cd ../vesper && target/debug/chainofcommand $(just --set chainboot_serial {{quote(port)}} --evaluate chainofcommand_args) --rate-reset false --kernel target/syna-hw/syna.bin

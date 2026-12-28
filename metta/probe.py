@@ -1,6 +1,7 @@
 """Run Syna on Vesper and verify startup, scanout and USB input."""
 
 import argparse
+from functools import partial
 import json
 import os
 import re
@@ -30,7 +31,7 @@ def components(name):
     ).split()
 
 
-def build(profile, *arguments):
+def build_component(output, rustflags, profile, *arguments):
     run(
         "target/debug/alruna",
         "--bsp", "build/bsp/raspberry-pi.kdl",
@@ -38,8 +39,8 @@ def build(profile, *arguments):
         "--sources", METTA / "sources.compdl",
         "--image", METTA / "image.compdl",
         "build", "--boards", "rpi3+rpi4+rpi5", "--profile", profile,
-        "--target-dir", OUTPUT, "--cargo-profile", "release",
-        "--rustflags", "--cfg qemu", *arguments,
+        "--target-dir", output, "--cargo-profile", "release",
+        *rustflags, *arguments,
     )
 
 
@@ -113,6 +114,71 @@ def check_input(execute, left, top, pitch, screen):
     print("USB mouse and keyboard passed. Counter 0 → 1 → 2 → 0.")
     check_motion(execute)
     check_clients(execute, command, verify, left, top, pitch)
+    check_recovery(execute, command, verify)
+
+
+def check_recovery(execute, command, verify):
+    start = LOG.stat().st_size
+
+    def wait(marker):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            trace = LOG.read_bytes()[start:]
+            if marker in trace:
+                return trace
+            time.sleep(0.025)
+        raise SystemExit(f"Missing {marker!r} during overflow check. See {LOG}")
+
+    expected = [b"1", b"2", b"0", b"1", b"2"]
+    for value in range(3, 8):
+        execute("human-monitor-command", **{"command-line": "sendkey spc 30"})
+        time.sleep(0.08)
+        expected.append(str(value).encode())
+    verify(expected)
+    start = LOG.read_bytes().rindex(b"counter value=7")
+    wait(b"syna-probe: idle ticks=")
+    command("mouse_button 2")
+    command("mouse_button 0")
+    wait(b"counter paused for overflow")
+    check_measurements(LOG.read_bytes())
+
+    # Queue the press, exhaust the posted buffers, then lose the release.
+    # The first delivery after the receiver drains must carry Dropped.
+    for event in ["mouse_button 1", *(["mouse_move 1 0", "mouse_move -1 0"] * 8), "mouse_button 0"]:
+        execute("human-monitor-command", **{"command-line": event})
+        time.sleep(0.025)
+    wait(b"counter resumed")
+    command("mouse_move 1 0")
+    command("mouse_move -1 0")
+    recovered = wait(b"snapshot recovered")
+    if not re.search(rb"snapshot recovered window=\d+ events=3", recovered):
+        raise SystemExit("Expected focus reset, restored focus and pointer position")
+    command("mouse_button 1")
+    command("mouse_button 0")
+    verify(expected + [b"8"])
+    print("Dropped input recovered from snapshot. Next click advanced 7 → 8.")
+
+
+def check_measurements(trace):
+    totals = re.search(rb"idle_returns=(\d+) empty=(\d+) commits=(\d+) bytes=(\d+)", trace)
+    if not totals:
+        raise SystemExit(f"Missing guest counters. See {LOG}")
+    returns, empty, commits, copied = map(int, totals.groups())
+    damage = re.findall(rb"idle ticks=\d+ commits=(\d+) pixels=(\d+)", trace)
+    if (not returns or empty or commits != sum(int(count) for count, _ in damage)
+            or copied != 4 * sum(int(pixels) for _, pixels in damage)):
+        raise SystemExit(f"Unexpected idle returns or copy totals {totals[0]!r}. See {LOG}")
+    print(totals[0].decode())
+    memory = re.findall(rb"counter heap_live=(\d+) heap_peak=(\d+) stack_used=(\d+)", trace)
+    latency = re.search(rb"input_commit_ns n=(\d+) p50=(\d+) p95=(\d+) p99=(\d+)", trace)
+    if not memory or not latency:
+        raise SystemExit(f"Missing memory or input measurements. See {LOG}")
+    live, peak, stack = map(int, memory[-1])
+    count, median, high, tail = map(int, latency.groups())
+    if not (0 < live <= peak <= 4 << 20 and 0 < stack < 2 << 20
+            and 0 < count <= 128 and 0 < median <= high <= tail):
+        raise SystemExit(f"Invalid guest measurements. See {LOG}")
+    print(f"Counter heap {live} B live, {peak} B peak, stack {stack} B. {latency[0].decode()}")
 
 
 def check_clients(execute, command, verify, left, top, pitch):
@@ -334,21 +400,27 @@ def boot(references, display, keyboard, mouse):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--display", action="store_true", help="keep the QEMU display open after the replay")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hardware", action="store_true", help="build the Pi image without starting QEMU")
+    mode.add_argument("--display", action="store_true", help="keep the QEMU display open after the replay")
     parser.add_argument("--keyboard", type=usb_device, metavar="VID:PID")
     parser.add_argument("--mouse", type=usb_device, metavar="VID:PID")
     args = parser.parse_args()
     if not args.display and (args.keyboard or args.mouse):
         parser.error("USB passthrough requires --display")
     os.environ.setdefault("RUSTUP_TOOLCHAIN", "nightly")
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+    output = VESPER / "target/syna-hw" if args.hardware else OUTPUT
+    kernel = output / "syna.bin"
+    output.mkdir(parents=True, exist_ok=True)
     references = subprocess.check_output(
         ["cargo", "run", "--quiet", "-p", "counter", "--features", "render",
-         "--example", "counter-shaping"], cwd=METTA.parent, env={**os.environ, "SYNA_REFERENCE_PPM": str(REFERENCE)},
+         "--example", "counter-shaping"], cwd=METTA.parent, env={**os.environ, "SYNA_REFERENCE_PPM": str(output / "counter.ppm")},
     ).splitlines()
     if len(references) != 2 or not all(re.fullmatch(rb"[0-9a-f]{16}", value) for value in references):
         raise SystemExit(f"Invalid desktop results {references!r}")
     run("just", "_alruna")
+
+    build = partial(build_component, output, [] if args.hardware else ["--rustflags", "--cfg qemu"])
     build("user", "--source", "syna", "syna-probe")
     build("nucleus", "nucleus")
     build("privileged", *components("privileged_components"))
@@ -356,5 +428,9 @@ if __name__ == "__main__":
     build("user", *components("driver_components"), "sdhost-bcm2835", "log-server", "fat-fs")
     build("kickstart", "--features", "image", "kickstart")
     run("rust-objcopy", "--strip-all", "-O", "binary",
-        OUTPUT / "aarch64-metta-none-eabi/release/kickstart", KERNEL)
-    boot(references, args.display, args.keyboard, args.mouse)
+        output / "aarch64-metta-none-eabi/release/kickstart", kernel)
+    if args.hardware:
+        print(f"{kernel} ({kernel.stat().st_size} bytes)")
+        print(f"Expected shaping {references[0].decode()} and pixels {references[1].decode()}")
+    else:
+        boot(references, args.display, args.keyboard, args.mouse)

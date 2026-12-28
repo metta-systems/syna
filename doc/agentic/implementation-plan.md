@@ -23,14 +23,13 @@ affected checks in phases 52 and 53.
 
 ## 49. Metta and Vesper integration
 
-Continue with [49.10](plan/49-metta.md#remaining-milestones) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
-Measure on a physical Raspberry Pi. Repeat the input check
-with physical USB passthrough and force a dropped delivery to verify
-snapshot recovery on the target.
+See the [49.10 board measurements](plan/49-metta.md#4910-board-validation)
+and [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
+Repeat input recovery with dedicated USB devices passed through to QEMU.
 
-**Check** Repeat the two-client QEMU checks on hardware. Measure copies,
-memory, idle wakeups and input-to-commit latency. Test process relaunch,
-surface recycling and resize replacement when supported. Keep GPU and embedding work outside the first target test.
+**Check** Verify recovery without false activation. Test process relaunch,
+surface recycling and resize replacement when supported. Keep GPU and
+embedding work outside the first target test.
 
 ## 50. Desktop verification and hot reload
 

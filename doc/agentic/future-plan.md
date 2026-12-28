@@ -42,8 +42,8 @@ under QEMU. Keep system font discovery disabled in the guest.
 
 1. Recheck Vesper’s `interfaces/compositor/compositor_v1.if`, `userspace/libs/compositor-core/src/surface.rs` and `userspace/gui/compositor/src/`. Trace the client badge, key table, Frame mappings, input buffers and cleanup paths. Check the target allocator, thread support and GPU service before porting the worker.
 2. Extend the [49.6 counter](plan/49-metta.md#496-results) to exercise multiple surface Frames, the opposite pixel order and partial installation failure. Verify cleanup on teardown. Vesper currently retains the surface memory after window destruction.
-3. Exercise [live input](plan/49-metta.md#497-results) with physical USB passthrough. Force a compositor channel overflow during capture and verify snapshot recovery without false activations.
-4. Repeat [the two-client checks](plan/49-metta.md#499-results) on hardware. When Vesper supports process lifecycle management, terminate and relaunch one program while the other remains live. Check client resource retirement and reuse across repeated cycles.
+3. Exercise [live input](plan/49-metta.md#497-results) with physical USB passthrough. Compare with [direct Pi input and overflow recovery](plan/49-metta.md#physical-pi-evidence).
+4. Extend [the two-client board checks](plan/49-metta.md#physical-pi-evidence). When Vesper supports process lifecycle management, terminate and relaunch one program while the other remains live. Check client resource retirement and reuse across repeated cycles.
 
 ## Resize through window placement
 
@@ -61,9 +61,9 @@ under QEMU. Keep system font discovery disabled in the guest.
 - [ ] Compare native output with the host reference and mapped pixel baseline. Measure copies, readback and latency. If the shim is available, check the same output and lifetime guarantees through it.
 
 - [ ] Verify both current `set_size` errors. A live window must remain drawable at its original size after rejection. Separately exercise repeated offers, failed allocation and successful swap under load.
-- [ ] Verify two clients, dropped input recovery, embedding and teardown. Check that delayed fences prevent early reads or reuse.
+- [ ] Extend the two-client checks to embedding and teardown. Check that delayed fences prevent early reads or reuse.
 - [ ] Compare hit targets with displayed positions during motion, interruption and cancellation. Report simulated checks separately from Vesper results. Keep unsupported cases open.
-- [ ] On Raspberry Pi where possible, record CPU/GPU time, idle wakeups and p50/p95/p99 input-to-present latency under bursts, resize and independent animations. Without presentation timestamps, report input-to-commit separately.
+- [ ] Extend the [Pi software baseline](plan/49-metta.md#physical-pi-evidence) where possible. Record CPU/GPU time, idle wakeups and p50/p95/p99 input-to-present latency under bursts, resize and independent animations. Without presentation timestamps, report input-to-commit separately.
 
 **Open decisions for [ADRs](adr/README.md)** — Should Syna use the native API directly or through a future wgpu shim? Which capabilities and GPU service operations support these lifetimes? Who owns each animation and how does input recover the displayed transform?
 

@@ -101,11 +101,7 @@ pub fn run(init: &DriverInit, slot: u32, timer: &EventCountKey) -> ! {
                     selected = (selected + 1) % 4;
                     log::info!("peer selected={selected}");
                 }
-                Input::Key {
-                    key: Key::Escape,
-                    pressed: false,
-                    ..
-                } if focused && !reopened => {
+                ref input if focused && !reopened && crate::input::diagnostic(input) => {
                     let old = window.id();
                     let events = window.close();
                     assert_eq!(
@@ -127,6 +123,9 @@ pub fn run(init: &DriverInit, slot: u32, timer: &EventCountKey) -> ! {
         }
         if dirty {
             draw(&mut window, focused, selected);
+            if reopened && !focused {
+                crate::metrics::memory("peer");
+            }
         }
     }
 }

@@ -102,6 +102,14 @@ so desktop builds need no Vesper checkout.
 
 49.10 measures on hardware.
 
+1. Assemble a separate board image without QEMU flags. Boot over Vesper
+   chainboot on an explicitly selected UART.
+2. Measure requested heap, stack use, bytes copied, idle wakes and guest
+   event-to-commit latency. Validate the measurements in QEMU first.
+3. Force event-channel overflow, verify snapshot recovery and repeat the
+   two-client checks with real USB input. Record board results separately.
+   Defer process relaunch, recycling and resize until Vesper supports them.
+
 ## 49.1 reproduction and result
 
 Run `just metta-probe` from Syna with the two checkouts named `syna` and
@@ -321,3 +329,106 @@ and the counter unchanged during palette redraw and recreation. USB
 input then advanced the original counter from 0 to 1 to 2. The image
 measured 13,637,960 bytes with both programs. Inspect `palette.ppm` and
 `boot.log` in `../vesper/target/syna-qemu/` after the headless test.
+
+## 49.10 board validation
+
+Run `just metta-image` to build `../vesper/target/syna-hw/syna.bin` for
+Vesper’s Pi 3/4/5 board set without the QEMU configuration. On 2026-12-28
+the image was 13,539,656 bytes. The build prints the desktop shaping and
+pixel hashes to compare with the UART output.
+
+1. Start with a Pi 3, Vesper chainboot SD, HDMI, keyboard, mouse and UART.
+   Run `just metta-boot /dev/cu.usbserial-EXAMPLE` with the actual port.
+   This builds the image, uploads it over serial and follows the console.
+   Keep the negotiated rate during idle periods with `--rate-reset false`
+   (included in the recipe). Record the board, display mode, input devices
+   and UART log.
+2. Compare the two hashes. Check both isolation markers and resize rejection.
+   Click Add, press Space, then Tab and Enter. Expect 0 → 1 → 2 → 0.
+   Click the palette, press Space, Escape and Enter. Only the palette should
+   change, move to the right and leave its original location clear.
+3. Click Add and press Space again. Exercise a burst of Space presses and
+   let the animation settle. Release Escape with the counter focused.
+   Right-click also triggers Escape diagnostics on either window. For
+   mouse-only testing, click Add repeatedly, click Reset, then right-click
+   the palette to recreate it. Return to Add and right-click the counter.
+   Record the report **before** the intentional one-second receiver pause.
+4. During that pause press Add, move repeatedly inside it and release before
+   the pause ends. Move once more after resume. Check for `snapshot recovered`,
+   no activation and exactly one increment on the next click. Repeat with
+   direct USB passthrough via `just metta-run --keyboard VID:PID --mouse VID:PID`
+   on the development host using dedicated devices.
+
+### Reading the report
+
+- Heap numbers count requested bytes, including allocations for font copies,
+  caches and rasterization. They exclude allocator overhead, resource mappings
+  and compositor Frames. Stack use estimates the deepest overwritten word
+  in each painted 2 MiB application stack. Each heap has 4 MiB mapped.
+- Counter totals start after initial paint. Bytes count four per damaged pixel
+  written to the surface. Idle returns count completed waits without a deadline.
+  Empty returns have no translated input. These are client counts, not system
+  power or scheduler measurements.
+- Update and submit times sum elapsed nanoseconds for dispatches that commit.
+  Update ends at the raster callback. Submit includes the surface copy and
+  synchronous commit. Input percentiles use the last 128 input batches that
+  committed directly, from the first event timestamp through commit return.
+  Timer-only frames and batches without an immediate commit are excluded.
+  Vesper supplies no presentation timestamp. Reboot for fresh measurements
+  after the intentional stall.
+
+### QEMU evidence
+
+On 2026-12-28 the Pi 3 emulation passed the two-client checks, five rapid
+Space activations and overflow during capture. Recovery delivered focus
+reset, restored focus and pointer position. The count stayed at 7 until
+the next click advanced it to 8. One run recorded 17 idle returns, zero
+empty returns and 5,823,156 bytes across 171 live commits. Peak requested
+heap and stack use were 1,622,055 and 54,912 bytes for the counter and
+256 and 22,816 bytes for the palette. The 21 input samples gave p50/p95/p99
+of 6.492/8.918/10.480 ms. These timings only exercise the instrumentation.
+
+### Physical Pi evidence
+
+On 2026-12-28 Vesper chainboot loaded the board image over a CP2104
+at 2,000,000 baud on a Raspberry Pi 3 Model B Plus Rev 1.3. The compositor
+reported 1824×984 Xrgb8888 scanout and a second 240×320 Rgb565Be output.
+The guest matched desktop shaping `46d6b71cce54f9c1` and raster
+`65484245bee26ca1`. Both isolation checks and resize rejection passed.
+At startup the counter requested 1,208,439 live bytes, peaked at 1,622,055
+and touched 54,912 bytes of stack.
+
+The physical USB mouse (`093a:2510`) drove 0 → 1 → 2 → 3 → 4 → 0 → 1
+and focus moved to the palette. The USB keyboard drove repeated Space
+activations, Tab to Reset and Space to return to zero. The first captured
+Escape report included the following measurements.
+
+| Counter metric | Pi 3 B+ |
+|---|---:|
+| Direct input-to-commit samples | 128 |
+| p50 / p95 / p99 | 5.960 / 9.131 / 9.689 ms |
+| Live commits | 767 |
+| Surface bytes copied | 25,161,436 |
+| Update through raster per committed frame | 4.113 ms |
+| Surface copy and commit per committed frame | 0.349 ms |
+| Blocking wait returns / empty batches | 376 / 0 |
+| Live requested heap | 1,235,247 bytes |
+
+This mixed interactive run included pointer motion and compositor UART
+logging. Use it as the CPU rendering baseline. There is no 120 fps
+requirement for this software path. No scanout timestamps were available. The console fell back
+to its initial baud rate during inactivity, so a portion of the event
+trace is missing. The cumulative report survived reconnecting at
+2,000,000 baud. The recipe now disables that idle fallback.
+
+The original palette received focus as window 1 at x=490. After the
+serial gap the same counter still handled input as window 2, and the
+recreated palette cycled its selection as window 3 at x=768. The close
+and reopen log itself fell in the gap. The probe recreates it only once.
+
+Four forced overflows recovered through the compositor snapshot while
+the pointer moved over Add. The hardware trace includes a complete
+press and release inside a pause. The counter stayed at zero during
+recovery and advanced to one on the first subsequent click. This board
+run used Escape. The additional right-click shortcut passed both actions
+in QEMU. Physical USB passthrough through QEMU remains a separate check.

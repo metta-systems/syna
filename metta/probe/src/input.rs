@@ -15,6 +15,22 @@ use {
     },
 };
 
+/// The board may have only a USB mouse. Run diagnostics on release so
+/// the pressed control is no longer held during the test.
+pub fn diagnostic(input: &Input) -> bool {
+    matches!(
+        input,
+        Input::Key {
+            key: Key::Escape,
+            pressed: false,
+            ..
+        } | Input::Pointer {
+            change: PointerChange::Up(Button::Secondary),
+            ..
+        }
+    )
+}
+
 pub struct Events {
     signal: EventCountKey,
     receiver: Receiver<'static, EventCountKey>,
@@ -128,6 +144,7 @@ impl Events {
                 self.translate(record, true, batch);
             }
         }
+        log::info!("snapshot recovered window={window} events={}", batch.len());
     }
 
     fn translate(&mut self, record: Record, snapshot: bool, batch: &mut Vec<Event>) {
