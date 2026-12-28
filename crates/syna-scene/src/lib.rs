@@ -1,8 +1,11 @@
 //! Immutable render transactions. Coordinates and clips are in logical pixels.
+#![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;
 
+#[cfg(feature = "std")]
 mod presentation;
 
+#[cfg(feature = "std")]
 pub use presentation::Presentation;
 
 mod motion;
@@ -12,6 +15,7 @@ pub use motion::{Animate, Motion};
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
+    vec::Vec,
 };
 pub use {
     syna_layout::{Rect, Size},

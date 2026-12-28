@@ -1,8 +1,13 @@
 //! Translate committed UI output into retained scene transactions.
+#![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;
+use core_maths::CoreFloat;
 
 use {
-    alloc::collections::{BTreeMap, VecDeque},
+    alloc::{
+        collections::{BTreeMap, VecDeque},
+        vec::Vec,
+    },
     core::time::Duration,
     syna_core::{Entity, FrameStats, Layout, PaintStyle, World},
     syna_scene::{Error, Glyph, Ids, Op, Paint, Scene, Transaction, Visual, VisualId},
@@ -311,7 +316,8 @@ fn collect(
     let parent = parent.and_then(anchor);
     let order = geometry.order(index);
     let opacity = world.resolve(entity, PaintStyle::OPACITY).unwrap().value;
-    let tint = |color: u32| (color & 0xffffff00) | ((color & 255) as f32 * opacity).round() as u32;
+    let tint =
+        |color: u32| (color & 0xffffff00) | CoreFloat::round((color & 255) as f32 * opacity) as u32;
     let alpha = world.resolve(entity, PaintStyle::GROUP_OPACITY);
     // A clip above a rotated child stays in the parent's coordinate space.
     let needs_clip_anchor = world.resolve(entity, PaintStyle::CLIP).is_some()
@@ -440,12 +446,13 @@ fn collect(
     }
     let origin = area;
     if let Some(ink) = paragraph.ink {
-        let left = ink.x.min(0.).floor();
-        let top = ink.y.min(0.).floor();
+        let left = CoreFloat::floor(ink.x.min(0.));
+        let top = CoreFloat::floor(ink.y.min(0.));
         area.x += left;
         area.y += top;
-        area.size.width = paragraph.size.width.max(ink.x + ink.size.width).ceil() - left;
-        area.size.height = paragraph.size.height.max(ink.y + ink.size.height).ceil() - top;
+        area.size.width = CoreFloat::ceil(paragraph.size.width.max(ink.x + ink.size.width)) - left;
+        area.size.height =
+            CoreFloat::ceil(paragraph.size.height.max(ink.y + ink.size.height)) - top;
     }
     let mut counts = BTreeMap::<usize, usize>::new();
     for (position, run) in paragraph
@@ -467,14 +474,14 @@ fn collect(
             .ink
             .filter(|_| paragraph.lines.len() > 1)
             .map_or(area, |ink| {
-                let left = ink.x.floor() - 1.;
-                let top = ink.y.floor() - 1.;
+                let left = CoreFloat::floor(ink.x) - 1.;
+                let top = CoreFloat::floor(ink.y) - 1.;
                 syna_core::Rect {
                     x: origin.x + left,
                     y: origin.y + top,
                     size: syna_core::Size {
-                        width: (ink.x + ink.size.width).ceil() + 1. - left,
-                        height: (ink.y + ink.size.height).ceil() + 1. - top,
+                        width: CoreFloat::ceil(ink.x + ink.size.width) + 1. - left,
+                        height: CoreFloat::ceil(ink.y + ink.size.height) + 1. - top,
                     },
                 }
                 .clipped_to(area)

@@ -47,10 +47,19 @@ so desktop builds need no Vesper checkout.
    desktop reference on every QEMU run. Record memory changes separately
    from the CPU pixel comparison in 49.5.
 
+## 49.5 Offscreen CPU rendering
+
+1. Build extraction, retained scenes and Vello CPU with `alloc` and portable
+   math on Vesper. Keep the desktop render worker behind a default feature.
+2. Extract the shaped, localized widget replay. Apply incremental transactions
+   to an independent scene, check damage and skip rasterization while idle.
+3. Compare premultiplied RGBA output for the initial and incremented counter
+   with the desktop reference in `just metta-probe`. Verify glyph ink,
+   changed pixels and the memory grant. Keep compositor mapping for 49.6.
+
 ## Remaining milestones
 
-49.5 compares CPU
-frames with desktop output. 49.6 maps a compositor surface. 49.7 routes input
+49.6 maps a compositor surface. 49.7 routes input
 and wakeups. 49.8 validates damage, animation and idle behavior. 49.9 checks
 multi-client isolation and teardown. 49.10 measures on hardware.
 
@@ -131,5 +140,29 @@ now maps one 2 MiB Frame for its application stack, leaving unmapped space
 below it, and one for the heap. This consumes the full 4 MiB RAM grant.
 These are reservations, not measured high-water marks. The release ELF had
 1,411,100 bytes of code and 3,390,238 bytes of read-only data. The complete
-QEMU image was 7,366,984 bytes, including resources. Pixel output and
-physical hardware are still unverified.
+QEMU image was 7,366,984 bytes, including resources.
+
+## 49.5 results
+
+On 2026-12-28 `just metta-probe` matched both desktop checksums on an
+emulated Pi 3. Shaping remained `46d6b71cce54f9c1`. The pixel checksum
+was `65484245bee26ca1`. Reproduce the desktop reference with
+`cargo run -p counter --features render --example counter-shaping`.
+
+The [replay](../../../examples/counter/src/render.rs) applies transactions
+to a second scene and folds every premultiplied RGBA pixel in six 320 × 128
+frames into one checksum. It covers English, Spanish, button press,
+increment, focus transfer and reset. It checks heading ink, verifies that
+each changed pixel intersects damage and requires no transaction on idle.
+Each non-idle frame is rasterized in full. The compositor remains untested.
+
+The guest disables default features on extraction, scene and render.
+Vello CPU uses `libm`, text and the u8 pipeline. Desktop defaults retain the
+threaded worker and synchronized presentation state.
+
+Vesper requires a power-of-two RAM grant. Of 8 MiB granted, the probe maps
+2 MiB for the stack and 4 MiB for the heap, leaving one Frame unused.
+Each pixel buffer occupies 163,840 bytes. Peak usage remains unmeasured.
+The guest ELF contains 2,026,084 bytes of code and 3,469,488 bytes of
+read-only data. The QEMU image is 8,063,304 bytes, up 696,320 bytes
+from 49.4. This includes the replay and its assertions.

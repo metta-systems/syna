@@ -1,21 +1,25 @@
 //! Render-thread ownership, credit accounting and a CPU reference renderer.
+#![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;
 
 mod cpu;
 mod vector;
 pub use vector::{VectorDraw, replay_vector};
 
+#[cfg(feature = "std")]
 pub use syna_scene::Presentation;
 
-#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+#[cfg(all(
+    feature = "std",
+    not(all(target_family = "wasm", target_os = "unknown"))
+))]
 mod staging;
 
 pub use cpu::*;
-use {
-    alloc::collections::VecDeque,
-    syna_scene::{Error, Op, Scene, Transaction},
-};
-#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+#[cfg(all(
+    feature = "std",
+    not(all(target_family = "wasm", target_os = "unknown"))
+))]
 use {
     alloc::sync::Arc,
     core::{
@@ -25,6 +29,10 @@ use {
     staging::{Assembly, Chunk, Transfer},
     std::{sync::mpsc, thread, time::Instant},
     syna_scene::Rect,
+};
+use {
+    alloc::{collections::VecDeque, string::String},
+    syna_scene::{Error, Op, Scene, Transaction},
 };
 
 #[derive(Debug)]
@@ -123,7 +131,10 @@ impl core::fmt::Display for OfferError {
     }
 }
 
-#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+#[cfg(all(
+    feature = "std",
+    not(all(target_family = "wasm", target_os = "unknown"))
+))]
 pub struct Worker {
     origin: Instant,
     occluded: Arc<AtomicBool>,
@@ -140,7 +151,10 @@ pub struct Worker {
     redraw: bool,
 }
 
-#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+#[cfg(all(
+    feature = "std",
+    not(all(target_family = "wasm", target_os = "unknown"))
+))]
 impl Worker {
     /// The callback owns its renderer. Wake the UI after returning credits,
     /// even if the worker subsequently stalls in GPU submission.
@@ -455,7 +469,10 @@ impl Worker {
     }
 }
 
-#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+#[cfg(all(
+    feature = "std",
+    not(all(target_family = "wasm", target_os = "unknown"))
+))]
 impl Drop for Worker {
     fn drop(&mut self) {
         self.sender.take();

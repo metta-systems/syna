@@ -905,6 +905,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ec7c5eb7a16992b1904d76c517d170ab353b0e0b3d5a0c81a8a0cd1037893cf"
 dependencies = [
  "bytemuck",
+ "libm",
 ]
 
 [[package]]
@@ -988,8 +989,11 @@ name = "counter"
 version = "0.1.0"
 dependencies = [
  "syna-core",
+ "syna-extract",
  "syna-input",
  "syna-l10n",
+ "syna-render",
+ "syna-scene",
  "syna-text",
  "syna-widgets",
 ]
@@ -1440,6 +1444,9 @@ name = "fearless_simd"
 version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f01f72121f35ff82c86494a151be666e9f76c6614e4b30a98db901247630d908"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "fearless_simd_macros"
@@ -1766,6 +1773,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ae2e3b09ea1cc45c994a405e4d4154901d4caa867d3e1be3a02be641f62fefa"
 dependencies = [
  "bytemuck",
+ "core_maths",
  "foldhash",
  "hashbrown 0.17.2",
  "log",
@@ -4220,6 +4228,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330"
 dependencies = [
  "bytemuck",
+ "core_maths",
  "foldhash",
  "font-types",
  "once_cell",
@@ -4758,6 +4767,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7459fb60888ad9a5f367dd293fa2fb9df142cb451aa6bfd6cd66a7d6a9b739d"
 dependencies = [
  "bytemuck",
+ "core_maths",
  "once_cell",
  "read-fonts 0.46.0",
  "smallvec",
@@ -5193,6 +5203,7 @@ dependencies = [
 name = "syna-extract"
 version = "0.1.0"
 dependencies = [
+ "core_maths",
  "syna-core",
  "syna-render",
  "syna-scene",
@@ -5673,6 +5684,8 @@ dependencies = [
 name = "syna-render"
 version = "0.1.0"
 dependencies = [
+ "core_maths",
+ "log",
  "syna-animation",
  "syna-scene",
  "vello_cpu",
@@ -6515,6 +6528,7 @@ dependencies = [
  "fearless_simd",
  "fearless_simd_macros",
  "guillotiere",
+ "libm",
  "log",
  "peniko",
  "png",

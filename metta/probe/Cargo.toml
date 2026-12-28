@@ -8,7 +8,7 @@ publish = false
 hard-float = true
 
 [dependencies]
-counter = { path = "../../examples/counter", features = ["widgets"] }
+counter = { path = "../../examples/counter", features = ["render"] }
 libdevice-driver.workspace = true
 libheap.workspace = true
 liblog-client.workspace = true

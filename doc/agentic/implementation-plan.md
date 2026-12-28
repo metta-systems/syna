@@ -23,9 +23,9 @@ affected checks in phases 52 and 53.
 
 ## 49. Metta and Vesper integration
 
-Continue with [49.5](plan/49-metta.md) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
-Verify software rendering. Compare offscreen output with a desktop
-reference before mapping compositor Frames and committing damaged pixels.
+Continue with [49.6](plan/49-metta.md#remaining-milestones) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
+Map compositor Frames, copy the CPU output with the reported pixel order
+and row pitch, and commit damaged pixels.
 Route input through Syna and recover dropped events from a snapshot.
 
 **Check** Operate the counter on Metta alongside a second client. Verify

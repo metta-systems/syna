@@ -2,7 +2,7 @@ include "images/vesper.compdl"
 
 program "syna_probe" {
     binary "syna-probe"
-    memory 4194304
+    memory 8388608
     resources "dejavu_sans" "noto_tamil" "dejavu_license" "noto_license"
 }
 

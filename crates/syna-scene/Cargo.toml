@@ -8,4 +8,8 @@ publish.workspace = true
 syna-animation.workspace = true
 syna-paint.workspace = true
 syna-layout.workspace = true
-ttf-parser = "0.25.1"
+ttf-parser = { version = "0.25.1", default-features = false, features = ["no-std-float", "opentype-layout", "apple-layout", "variable-fonts", "glyph-names"] }
+
+[features]
+default = ["std"]
+std = []

@@ -1,6 +1,6 @@
 use {
     super::{Error, Paint, Rect, Scene, Visual, VisualId},
-    alloc::sync::Arc,
+    alloc::{sync::Arc, vec::Vec},
     core::time::Duration,
     syna_animation::{Frame, Interpolate, Rgba, Timing, Track},
 };

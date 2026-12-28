@@ -2,7 +2,7 @@
 use {
     alloc::sync::Arc,
     core::time::Duration,
-    syna_core::{Label, Rect, Size},
+    syna_core::{FrameStats, Label, Rect, Size},
     syna_input::{Button, Event, Input, Key, PointerChange},
     syna_l10n::{Catalog, Table, tr},
     syna_widgets::{Action, Attached, FlexItem, Localization, Ui},
@@ -29,16 +29,8 @@ fn dispatch(ui: &mut Ui, input: Input) -> Option<Action> {
     })
 }
 
-fn update(ui: &mut Ui) -> [usize; 7] {
-    let bounds = Rect {
-        size: Size {
-            width: 320.,
-            height: 128.,
-        },
-        ..Rect::default()
-    };
-    ui.update(bounds, Duration::ZERO).unwrap().passes
-}
+pub(super) const WIDTH: u16 = 320;
+pub(super) const HEIGHT: u16 = 128;
 
 pub fn replay() {
     replay_with_text(None);
@@ -47,6 +39,25 @@ pub fn replay() {
 pub(super) fn replay_with_text(
     engine: Option<syna_text::Text>,
 ) -> Option<Arc<syna_text::Paragraph>> {
+    replay_observed(engine, |_, _| {})
+}
+
+pub(super) fn replay_observed(
+    engine: Option<syna_text::Text>,
+    mut observe: impl FnMut(&Ui, &FrameStats),
+) -> Option<Arc<syna_text::Paragraph>> {
+    let bounds = Rect {
+        size: Size {
+            width: WIDTH.into(),
+            height: HEIGHT.into(),
+        },
+        ..Rect::default()
+    };
+    let mut update = |ui: &mut Ui| {
+        let frame = ui.update(bounds, Duration::ZERO).unwrap();
+        observe(ui, &frame);
+        frame.passes
+    };
     let mut ui = Ui::default();
     ui.reduced_motion = true;
     if let Some(engine) = engine {

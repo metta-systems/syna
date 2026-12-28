@@ -33,7 +33,7 @@ fn main(init_va: u64) -> ! {
     let first_slot = u32::try_from(init.first_free_slot).unwrap();
     let heap_slot = libheap::map_frames(init, first_slot, 1, STACK_BASE)
         .unwrap_or_else(|error| panic!("stack mapping failed: {:?}", error.code()));
-    HEAP.carve(init, heap_slot, 1, HEAP_BASE)
+    HEAP.carve(init, heap_slot, 2, HEAP_BASE)
         .unwrap_or_else(|error| panic!("heap mapping failed: {:?}", error.code()));
 
     // SAFETY: the freshly mapped application stack is exclusive and aligned.
@@ -78,11 +78,12 @@ extern "C" fn run(init: &'static DriverInit) -> ! {
     counter::widgets::replay();
     log::info!("widgets PASS locale=es pointer=1 keyboard=0 idle");
 
-    let signature = counter::shaping::replay(
-        init.resource(0).expect("DejaVu Sans"),
-        init.resource(1).expect("Noto Sans Tamil"),
-    );
-    log::info!("shaping PASS {signature:016x}");
+    let sans = init.resource(0).expect("DejaVu Sans");
+    let tamil = init.resource(1).expect("Noto Sans Tamil");
+    let shaping = counter::shaping::replay(sans, tamil);
+    log::info!("shaping PASS {shaping:016x}");
+    let pixels = counter::render::replay(sans, tamil);
+    log::info!("pixels PASS {pixels:016x}");
 
     let timer = EventCountKey::from_key(RawKey::from_wire(init.event_count));
     loop {

@@ -39,7 +39,7 @@ def build(profile, *arguments):
     )
 
 
-def boot(reference):
+def boot(references):
     command = [
         os.environ.get("QEMU", "qemu-system-aarch64"),
         "-M", "raspi3b", "-display", "none", "-monitor", "none",
@@ -56,28 +56,35 @@ def boot(reference):
             deadline = time.monotonic() + 60
             partial = b""
             expected = [STARTUP, COUNTER, WIDGETS]
+            results = list(zip((b"shaping", b"pixels"), references))
             while time.monotonic() < deadline:
                 trace = partial + reader.read()
                 if b"PANICKED:" in trace or b"FAULT: syna_probe" in trace:
                     break
                 while expected and expected[0] in trace:
                     trace = trace.split(expected.pop(0), 1)[1]
-                if not expected:
-                    match = re.search(rb"I syna-probe: shaping PASS ([0-9a-f]{16})", trace)
-                    if match:
-                        actual = match.group(1)
-                        if actual != reference:
-                            raise SystemExit(
-                                f"Shaping mismatch. Desktop {reference.decode()}, "
-                                f"Metta {actual.decode()}. See {LOG}"
-                            )
-                        print(f"Metta shaping matched desktop {reference.decode()}. Guest log at {LOG}")
-                        return
+                while not expected and results:
+                    stage, reference = results[0]
+                    match = re.search(rb"I syna-probe: " + stage + rb" PASS ([0-9a-f]{16})", trace)
+                    if not match:
+                        break
+                    actual = match.group(1)
+                    if actual != reference:
+                        raise SystemExit(
+                            f"{stage.decode()} mismatch. Desktop {reference.decode()}, "
+                            f"Metta {actual.decode()}. See {LOG}"
+                        )
+                    print(f"Metta {stage.decode()} matched desktop {reference.decode()}.")
+                    trace = trace[match.end():]
+                    results.pop(0)
+                if not results:
+                    print(f"Guest log at {LOG}")
+                    return
                 partial = trace[-128:]
                 if guest.poll() is not None:
                     break
                 time.sleep(0.1)
-            missing = expected[0] if expected else b"shaping PASS"
+            missing = expected[0] if expected else results[0][0] + b" PASS"
             raise SystemExit(f"Missing guest log {missing!r}. See {LOG}")
         finally:
             guest.terminate()
@@ -90,12 +97,12 @@ def boot(reference):
 
 if __name__ == "__main__":
     os.environ.setdefault("RUSTUP_TOOLCHAIN", "nightly")
-    reference = subprocess.check_output(
-        ["cargo", "run", "--quiet", "-p", "counter", "--features", "widgets",
+    references = subprocess.check_output(
+        ["cargo", "run", "--quiet", "-p", "counter", "--features", "render",
          "--example", "counter-shaping"], cwd=METTA.parent,
-    ).strip()
-    if len(reference) != 16 or not all(byte in b"0123456789abcdef" for byte in reference):
-        raise SystemExit(f"Invalid desktop shaping result {reference!r}")
+    ).splitlines()
+    if len(references) != 2 or not all(re.fullmatch(rb"[0-9a-f]{16}", value) for value in references):
+        raise SystemExit(f"Invalid desktop results {references!r}")
     run("just", "_alruna")
     build("user", "--source", "syna", "syna-probe")
     build("nucleus", "nucleus")
@@ -105,4 +112,4 @@ if __name__ == "__main__":
     build("kickstart", "--features", "image", "kickstart")
     run("rust-objcopy", "--strip-all", "-O", "binary",
         OUTPUT / "aarch64-metta-none-eabi/release/kickstart", KERNEL)
-    boot(reference)
+    boot(references)

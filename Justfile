@@ -183,6 +183,6 @@ android-run: android-build
     "$adb_bin" install --no-incremental -r target/mobile/counter.apk
     "$adb_bin" shell am start -W -n dev.syna.counter/dev.syna.host.SynaActivity
 
-# Verify the Metta counter and compare guest text shaping against the desktop.
+# Verify the Metta counter and compare guest text shaping and CPU pixels against the desktop.
 metta-probe:
     python3 metta/probe.py

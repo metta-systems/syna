@@ -1,5 +1,7 @@
+#[cfg(not(feature = "std"))]
+use core_maths::CoreFloat;
 use {
-    alloc::sync::Arc,
+    alloc::{sync::Arc, vec::Vec},
     syna_scene::{Paint, Rect, Scene},
     vello_cpu::{
         Pixmap, RenderContext, Resources,
@@ -265,7 +267,7 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                         y: glyph.y,
                     }))
                 {
-                    eprintln!("CPU glyph run: {error}");
+                    log::error!("CPU glyph run: {error}");
                 }
                 context.set_transform(Affine::IDENTITY);
                 context.pop_layer();

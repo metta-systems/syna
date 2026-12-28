@@ -5,8 +5,18 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-syna-scene.workspace = true
-vello_cpu.workspace = true
+syna-scene = { path = "../syna-scene", default-features = false }
+core_maths.workspace = true
+vello_cpu = { version = "0.4.0", default-features = false, features = ["libm", "text", "u8_pipeline"] }
+log = { version = "0.4", default-features = false }
+
+[features]
+default = ["std"]
+std = ["syna-scene/std", "vello_cpu/default"]
+
+[[test]]
+name = "replay"
+required-features = ["std"]
 
 [dev-dependencies]
 syna-animation.workspace = true

@@ -5,6 +5,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+syna-extract = { path = "../../crates/syna-extract", default-features = false, optional = true }
+syna-render = { path = "../../crates/syna-render", default-features = false, optional = true }
+syna-scene = { path = "../../crates/syna-scene", default-features = false, optional = true }
 syna-core.workspace = true
 syna-text = { workspace = true, optional = true }
 syna-widgets = { path = "../../crates/syna-widgets", default-features = false, optional = true }
@@ -12,6 +15,7 @@ syna-input = { workspace = true, optional = true }
 syna-l10n = { path = "../../crates/syna-l10n", default-features = false, features = ["static-messages"], optional = true }
 
 [features]
+render = ["widgets", "dep:syna-extract", "dep:syna-render", "dep:syna-scene"]
 widgets = ["dep:syna-text", "dep:syna-widgets", "dep:syna-input", "dep:syna-l10n"]
 
 [[example]]

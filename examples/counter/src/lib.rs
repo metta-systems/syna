@@ -1,5 +1,7 @@
 #![no_std]
 extern crate alloc;
+#[cfg(feature = "render")]
+pub mod render;
 
 #[cfg(feature = "widgets")]
 pub mod shaping;

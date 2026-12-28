@@ -27,14 +27,14 @@ Bring the working counter, recorded inputs and reference frames from [phase 6](p
 - [ ] Verify allocator and atomic support for shared data. Decide how to provide hash collections and host services such as clocks, channels and worker threads. Keep host benchmarks and window adapters buildable.
 - [ ] Inspect enabled features for each target build and link a minimal headless client before adding rendering.
 
-## Verify text portability before porting
+## Text and rendering on Vesper
 
-[Phase 49.4](plan/49-metta.md#494-results) verified Parley shaping on Vesper
-under QEMU. Keep system font discovery disabled and check the isolated
-target feature graph when adding the renderer.
+[Phase 49.4](plan/49-metta.md#494-results) verified Parley shaping and
+[49.5](plan/49-metta.md#495-results) verified Vello CPU on the counter
+under QEMU. Keep system font discovery disabled in the guest.
 
-- [ ] Verify Vello CPU with `alloc`, `libm`, text and the selected pixel pipeline.
-  Measure stack and heap use, including font copies, caches and render buffers.
+- [ ] Measure stack and heap high-water marks, including font copies,
+  caches and render buffers.
 - [ ] Compare CPU output for the [phase 7 fixtures](plan/07-text.md) with
   the desktop reference and repeat the target checks on hardware.
 
