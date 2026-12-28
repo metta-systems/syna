@@ -13,6 +13,7 @@ name = "hierarchy"
 harness = false
 
 [dependencies]
+hashbrown.workspace = true
 syna-reactive.workspace = true
 
 [features]

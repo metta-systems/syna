@@ -1,10 +1,11 @@
 use {
     super::*,
+    alloc::{boxed::Box, vec::Vec},
     core::{
         any::{Any, TypeId},
         marker::PhantomData,
     },
-    std::collections::HashMap,
+    hashbrown::HashMap,
 };
 
 pub(super) trait Registered: Any {

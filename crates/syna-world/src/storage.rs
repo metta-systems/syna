@@ -1,7 +1,10 @@
 //! Private component stores. The world validates handles before mutation and
 //! removes every attached component before returning a slot to the registry.
 
-use crate::{Component, Entity, Storage, registry::Registry};
+use {
+    crate::{Component, Entity, Storage, registry::Registry},
+    alloc::{boxed::Box, vec::Vec},
+};
 
 const ABSENT: u32 = u32::MAX;
 
@@ -38,7 +41,7 @@ impl Positions {
                     pages.resize_with(page_index + 1, || None);
                 }
                 let page = pages[page_index]
-                    .get_or_insert_with(|| vec![ABSENT; *page_size].into_boxed_slice());
+                    .get_or_insert_with(|| alloc::vec![ABSENT; *page_size].into_boxed_slice());
                 &mut page[index % *page_size]
             }
         }

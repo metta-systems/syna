@@ -1,4 +1,9 @@
 //! Geometry, measurement and arrangement independent of the UI world.
+#![no_std]
+extern crate alloc;
+
+use alloc::vec::Vec;
+
 /// Independent invalidation clocks for one allocated slot. Consumers compare
 /// only the dimensions their measurement depends on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -293,11 +298,11 @@ pub fn visible_rows(
     height: f32,
 ) -> core::ops::Range<usize> {
     assert!(row_height.is_finite() && row_height > 0.0 && offset >= 0.0 && height >= 0.0);
-    let start = ((offset / row_height).floor() as usize).min(count);
+    let start = (libm::floorf(offset / row_height) as usize).min(count);
     let end = if height == 0.0 {
         start
     } else {
-        (((offset + height) / row_height).ceil() as usize).min(count)
+        (libm::ceilf((offset + height) / row_height) as usize).min(count)
     };
     start..end
 }

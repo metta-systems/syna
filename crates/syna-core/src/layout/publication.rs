@@ -1,5 +1,6 @@
 use {
     super::{Entity, Layout, World},
+    alloc::vec::Vec,
     core::ops::Range,
 };
 

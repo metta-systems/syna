@@ -14,9 +14,20 @@ so desktop builds need no Vesper checkout.
 4. Require the guest to allocate and check a vector, execute floating-point
    arithmetic and report the checked result through the log server. Fail on timeout.
 
+## 49.2 Headless counter
+
+1. Convert the counter's dependency chain to `no_std` and `alloc`, including
+   the layout and text types exposed by `syna-core`. Keep inspection buildable.
+2. Share one replay between the desktop counter and the external Metta guest.
+   Compare direct property writes and signal bindings through reparenting,
+   inherited style changes, an increment and a repeated write.
+3. Check expected labels, sizes and idle passes on both targets. Run the
+   focused host suites, target Clippy and `just metta-probe`. Require the
+   log server to report the counter result after the startup checks.
+
 ## Remaining milestones
 
-49.2 runs the headless ECS counter. 49.3 adds layout, widgets and static
+49.3 adds layout, widgets and static
 localization. 49.4 verifies bundled fonts and shaping. 49.5 compares CPU
 frames with desktop output. 49.6 maps a compositor surface. 49.7 routes input
 and wakeups. 49.8 validates damage, animation and idle behavior. 49.9 checks
@@ -39,3 +50,22 @@ one 2 MiB heap Frame from a 4 MiB memory grant. The ELF contained an AArch64
 with `rust-size`. Inspect `vesper/target/syna-qemu/boot.log` after the run.
 This verifies external startup and services only. No toolkit code or physical
 board was exercised.
+
+## 49.2 results
+
+On 2026-12-28 `cargo run -p counter` and `just metta-probe` ran the same
+[replay](../../../examples/counter/src/lib.rs). Both checked all seven pass
+counts per frame, direct versus bound output and inherited sizes (18 → 16).
+QEMU reported `counter PASS frames=3 final=Count: 1 idle=[0, 0, 0, 0, 0, 0, 0]`.
+The guest retained the 2 MiB heap and 4 MiB memory grant.
+
+The five converted crates are `syna-reactive`, `syna-world`, `syna-layout`,
+`syna-text` and `syna-core`. Hash tables use hashbrown. Layout uses libm and
+the font dependencies build without the standard library. The counter uses
+fallback label measurements. Shaping with actual fonts is still a 49.4 check.
+
+The release probe ELF has 1,097,676 bytes of code and 3,367,950 bytes of
+read-only data (`rust-size -A`). The linked layout path includes Parley and
+Harfrust even with no font engine installed. Recheck this baseline with
+bundled fonts. These section sizes exclude debug information and do not
+measure live heap consumption.

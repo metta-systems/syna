@@ -1,4 +1,4 @@
-//! Check the guest runtime before linking the toolkit.
+//! Check guest startup and run the shared headless counter.
 #![no_std]
 #![no_main]
 
@@ -41,6 +41,15 @@ fn main(init_va: u64) -> ! {
         sum as u32
     );
     drop(samples);
+
+    let frames = counter::replay();
+    log::info!(
+        "counter PASS frames={} final={} idle={:?}",
+        frames.len(),
+        frames[2].output.accessible_name,
+        frames[2].passes
+    );
+    drop(frames);
 
     let timer = EventCountKey::from_key(RawKey::from_wire(init.event_count));
     loop {

@@ -4,7 +4,10 @@ mod traversal;
 pub use traversal::{Traversal, Visit};
 pub(crate) use {forest::Forest, traversal::TraversalCache};
 
-use crate::{Entity, World};
+use {
+    crate::{Entity, World},
+    alloc::vec::Vec,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum HierarchyError {

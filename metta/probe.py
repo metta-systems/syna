@@ -10,6 +10,8 @@ VESPER = METTA.parent.parent / "vesper"
 OUTPUT = VESPER / "target/syna-qemu"
 KERNEL = OUTPUT / "syna.bin"
 LOG = OUTPUT / "boot.log"
+STARTUP = b"I syna-probe: syna-probe PASS samples=1024 sum=262400"
+COUNTER = b"I syna-probe: counter PASS frames=3 final=Count: 1 idle=[0, 0, 0, 0, 0, 0, 0]"
 
 
 def run(*arguments):
@@ -51,14 +53,17 @@ def boot():
         try:
             deadline = time.monotonic() + 60
             partial = b""
+            startup_passed = False
             while time.monotonic() < deadline:
                 trace = partial + reader.read()
                 if b"PANICKED:" in trace or b"FAULT: syna-probe" in trace:
                     break
-                if b"I syna-probe: syna-probe PASS samples=1024 sum=262400" in trace:
-                    print(f"Metta probe passed. Guest log at {LOG}")
+                if STARTUP in trace:
+                    startup_passed = True
+                if startup_passed and COUNTER in trace:
+                    print(f"Metta probe and counter passed. Guest log at {LOG}")
                     return
-                partial = trace[-128:]
+                partial = trace[-max(len(STARTUP), len(COUNTER)):]
                 if guest.poll() is not None:
                     break
                 time.sleep(0.1)

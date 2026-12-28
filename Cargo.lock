@@ -975,10 +975,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
+name = "core_maths"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "counter"
 version = "0.1.0"
 dependencies = [
- "syna",
+ "syna-core",
 ]
 
 [[package]]
@@ -1870,8 +1879,10 @@ checksum = "d29463af2039b1bd7ccf60cb9f11fafbfe14b18ab6fb1790dab57aba456e155f"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
+ "core_maths",
  "read-fonts 0.47.0",
  "smallvec",
+ "spin",
  "yoke",
 ]
 
@@ -3656,6 +3667,7 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61c998861be0826caf644770d2c2471af7c8167d39094dc863fa02e46de7ae73"
 dependencies = [
+ "core_maths",
  "fontique",
  "hashbrown 0.17.2",
  "linebender_resource_handle",
@@ -4197,6 +4209,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
 dependencies = [
  "bytemuck",
+ "core_maths",
  "foldhash",
  "font-types",
  "once_cell",
@@ -4823,6 +4836,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "spin"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0134f9043ed38b087ac4f7d4af44c79e2c9e5094421fe3164f435ce585953b10"
+
+[[package]]
 name = "spirv"
 version = "0.4.0+sdk-1.4.341.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5097,6 +5116,7 @@ version = "0.1.0"
 name = "syna-core"
 version = "0.1.0"
 dependencies = [
+ "hashbrown 0.17.2",
  "syna-layout",
  "syna-paint",
  "syna-text",
@@ -5331,6 +5351,7 @@ dependencies = [
 name = "syna-layout"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "syna-paint",
 ]
 
@@ -5603,6 +5624,9 @@ dependencies = [
 [[package]]
 name = "syna-reactive"
 version = "0.1.0"
+dependencies = [
+ "hashbrown 0.17.2",
+]
 
 [[package]]
 name = "syna-reload"
@@ -5794,6 +5818,7 @@ dependencies = [
 name = "syna-world"
 version = "0.1.0"
 dependencies = [
+ "hashbrown 0.17.2",
  "syna-reactive",
 ]
 
@@ -6204,6 +6229,9 @@ name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+dependencies = [
+ "core_maths",
+]
 
 [[package]]
 name = "type-map"

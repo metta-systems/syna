@@ -1,4 +1,5 @@
 //! World-local entity identity and lifetime.
+#![no_std]
 extern crate alloc;
 
 mod entity;
@@ -9,8 +10,9 @@ pub mod schedule;
 mod storage;
 
 use {
+    alloc::{boxed::Box, vec::Vec},
     core::any::{Any, TypeId},
-    std::collections::HashMap,
+    hashbrown::HashMap,
 };
 
 pub use {

@@ -1,5 +1,8 @@
 //! Platform-independent state for Syna's retained UI.
+#![no_std]
 extern crate alloc;
+
+use alloc::{borrow::ToOwned, string::String};
 
 mod container;
 

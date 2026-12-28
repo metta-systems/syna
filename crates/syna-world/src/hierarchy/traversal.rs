@@ -1,4 +1,7 @@
-use core::{cell::OnceCell, ops::Range};
+use {
+    alloc::vec::Vec,
+    core::{cell::OnceCell, ops::Range},
+};
 
 use {super::Forest, crate::Entity};
 

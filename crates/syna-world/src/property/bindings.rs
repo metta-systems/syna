@@ -1,8 +1,8 @@
 use {
     super::*,
-    alloc::collections::BTreeSet,
+    alloc::{boxed::Box, collections::BTreeSet, string::String},
     core::{any::TypeId, cell::RefCell},
-    std::collections::HashMap,
+    hashbrown::HashMap,
     syna_reactive::{Context, Graph, Links, Node, Signal, Stats},
 };
 

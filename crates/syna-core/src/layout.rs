@@ -8,9 +8,9 @@ use {
         Algorithm, Constraints, Entity, Label, LayoutStyle, Measurement, NonConvergent, Rect,
         Scheduler, Size, TextStyle, World, passes::*,
     },
-    alloc::sync::Arc,
+    alloc::{boxed::Box, string::String, sync::Arc, vec::Vec},
     core::time::Duration,
-    std::collections::{HashMap, HashSet},
+    hashbrown::{HashMap, HashSet},
     syna_layout::{
         Arrangement, ChildQuery, Intrinsic, MeasureCache, WindowSize, take_column, visible_rows,
     },

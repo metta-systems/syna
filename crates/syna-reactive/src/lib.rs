@@ -1,10 +1,11 @@
 //! Single-threaded dependency tracking. Handles belong to their issuing graph.
+#![no_std]
 extern crate alloc;
 
 use {
-    alloc::collections::BTreeSet,
+    alloc::{boxed::Box, collections::BTreeSet, string::String, vec::Vec},
     core::{any::Any, hash::Hash, marker::PhantomData},
-    std::collections::{HashMap, HashSet},
+    hashbrown::{HashMap, HashSet},
 };
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]
@@ -128,15 +129,15 @@ impl<K: Copy + Ord + Hash, H> Graph<K, H> {
         let entry = self
             .entries
             .get_mut(&key)
-            .ok_or_else(|| Error::Missing(vec![key]))?;
+            .ok_or_else(|| Error::Missing(alloc::vec![key]))?;
         if entry.evaluate.is_some() {
-            return Err(Error::Invalid(vec![key]));
+            return Err(Error::Invalid(alloc::vec![key]));
         }
         let current = entry
             .value
             .as_mut()
             .and_then(|value| value.downcast_mut::<T>())
-            .ok_or_else(|| Error::Invalid(vec![key]))?;
+            .ok_or_else(|| Error::Invalid(alloc::vec![key]))?;
         if *current != value {
             *current = value;
             self.invalidate(key);

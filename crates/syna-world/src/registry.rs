@@ -1,4 +1,7 @@
-use core::{any::TypeId, num::NonZeroU32};
+use {
+    alloc::vec::Vec,
+    core::{any::TypeId, num::NonZeroU32},
+};
 
 use crate::Entity;
 

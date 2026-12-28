@@ -1,9 +1,10 @@
 //! Text measurement and drawing share one immutable paragraph in layout units.
 //! Font IDs are zero-based indices into the host-supplied stack.
+#![no_std]
 extern crate alloc;
 
 use {
-    alloc::{collections::VecDeque, sync::Arc},
+    alloc::{borrow::ToOwned, collections::VecDeque, sync::Arc, vec::Vec},
     core::ops::Range,
     icu_properties::{
         CodePointSetData,
@@ -488,7 +489,7 @@ fn include_ink(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use {super::*, alloc::string::ToString};
 
     fn engine(budget: usize) -> Text {
         Text::new(

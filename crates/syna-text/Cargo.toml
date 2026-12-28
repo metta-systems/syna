@@ -5,10 +5,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-parley = { version = "0.14.0", default-features = false, features = ["std", "complex-scripts"] }
 icu_properties = { version = "2.4", default-features = false, features = ["compiled_data"] }
 unicode-segmentation = { version = "1.14", default-features = false }
-ttf-parser = "0.25.1"
+parley = { version = "0.14.0", default-features = false, features = ["libm", "complex-scripts"] }
+ttf-parser = { version = "0.25.1", default-features = false, features = ["no-std-float", "opentype-layout", "apple-layout", "variable-fonts", "glyph-names"] }
 syna-layout.workspace = true
 
 [dev-dependencies]

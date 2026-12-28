@@ -1,4 +1,7 @@
-use crate::{Component, Local, Property, PropertyRegistry, Storage};
+use {
+    crate::{Component, Local, Property, PropertyRegistry, Storage},
+    alloc::{string::String, vec::Vec},
+};
 
 pub mod passes {
     pub const PLACEMENT: u32 = 1 << 7;

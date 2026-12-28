@@ -11,6 +11,7 @@ pub use registry::FieldView;
 pub(crate) use registry::Properties;
 use {
     crate::{Component, Entity, World},
+    alloc::vec::Vec,
     registry::Registered,
     resolution::Field,
 };

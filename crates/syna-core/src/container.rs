@@ -3,7 +3,7 @@ pub use syna_layout::{
 };
 use {
     crate::{Constraints, Entity, Measurement, Rect, World},
-    alloc::sync::Arc,
+    alloc::{sync::Arc, vec::Vec},
     core::any::Any,
 };
 

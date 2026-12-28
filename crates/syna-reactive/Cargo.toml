@@ -10,3 +10,6 @@ harness = false
 
 [features]
 inspect = []
+
+[dependencies]
+hashbrown.workspace = true

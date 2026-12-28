@@ -1,6 +1,6 @@
 //! Cross-axis intrinsic requests have their own bounded cache. Speculative
 //! text shaping must not replace the paragraph selected for presentation.
-use {super::*, crate::IntrinsicQuery};
+use {super::*, crate::IntrinsicQuery, alloc::vec::Vec};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct QueryStats {

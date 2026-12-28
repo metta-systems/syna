@@ -1,5 +1,6 @@
 use {
     super::{Arc, Layout, Paragraph, Rect, Size},
+    alloc::vec::Vec,
     parley::{Affinity, Cursor, Selection},
 };
 
