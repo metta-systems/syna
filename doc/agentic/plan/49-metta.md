@@ -57,9 +57,19 @@ so desktop builds need no Vesper checkout.
    with the desktop reference in `just metta-probe`. Verify glyph ink,
    changed pixels and the memory grant. Keep compositor mapping for 49.6.
 
+## 49.6 Compositor presentation
+
+1. Use Vesper's compositor client and surface helpers in the external guest.
+   Check the frame count and map the lent Frames before writing any pixels.
+2. Present the 49.5 replay through the actual window. Check pitch, channel
+   order, premultiplied alpha, first paint and bounded updates. Preserve
+   headless checks and leave the last frame visible until QEMU closes.
+3. Run `just metta-probe` and inspect the emulated display. Provide
+   `just metta-run` for the graphical session.
+
 ## Remaining milestones
 
-49.6 maps a compositor surface. 49.7 routes input
+49.7 routes input
 and wakeups. 49.8 validates damage, animation and idle behavior. 49.9 checks
 multi-client isolation and teardown. 49.10 measures on hardware.
 
@@ -166,3 +176,28 @@ Each pixel buffer occupies 163,840 bytes. Peak usage remains unmeasured.
 The guest ELF contains 2,026,084 bytes of code and 3,469,488 bytes of
 read-only data. The QEMU image is 8,063,304 bytes, up 696,320 bytes
 from 49.4. This includes the replay and its assertions.
+
+## 49.6 results
+
+Run `just metta-run` from the Syna checkout with the 49.1 prerequisites
+and a graphical QEMU backend. Close QEMU to exit. The scripted replay runs
+quickly and leaves the Spanish counter at zero with Reset focused. Live
+keyboard and pointer input belong to 49.7.
+
+Use `just metta-probe` for the same boot and checks without a window on
+the host. Both recipes compare the six-frame checksum and use QEMU's
+monitor to locate the final desktop reference in the actual scanout.
+Inspect `boot.log`, `counter.ppm` and `screen.ppm` under
+`../vesper/target/syna-qemu/`. Run one recipe at a time as they share outputs.
+
+On 2026-12-28 the Pi 3 emulator displayed the 320 × 128 window at (24, 24)
+on a 1024 × 768 Xbgr8888 display. All 40,960 pixels matched. The guest
+mapped one compositor-owned 2 MiB Frame and used a 1,280-byte row pitch.
+The boot image grew by 16,384 bytes to 8,079,688 bytes.
+
+The [guest adapter](../../../metta/probe/src/window.rs) composites the
+premultiplied counter over white. It commits the full surface once and
+then copies and commits the bounding box of differing pixels. Computing
+this box reuses the 49.5 verification scan. Measure scene-driven damage
+in 49.8 before scaling to larger surfaces. The mapping lives for the
+guest lifetime. Hardware, multiple Frames and failure paths remain untested.

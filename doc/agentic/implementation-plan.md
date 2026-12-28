@@ -23,10 +23,9 @@ affected checks in phases 52 and 53.
 
 ## 49. Metta and Vesper integration
 
-Continue with [49.6](plan/49-metta.md#remaining-milestones) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
-Map compositor Frames, copy the CPU output with the reported pixel order
-and row pitch, and commit damaged pixels.
-Route input through Syna and recover dropped events from a snapshot.
+Continue with [49.7](plan/49-metta.md#remaining-milestones) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
+Route live pointer and keyboard input through Syna, wake the counter on
+events and recover dropped input from a compositor snapshot.
 
 **Check** Operate the counter on Metta alongside a second client. Verify
 focus transfer, idle behavior, rejected resize, teardown and relaunch.

@@ -186,3 +186,7 @@ android-run: android-build
 # Verify the Metta counter and compare guest text shaping and CPU pixels against the desktop.
 metta-probe:
     python3 metta/probe.py
+
+# Show the Syna counter in Vesper's compositor and leave QEMU open.
+metta-run:
+    python3 metta/probe.py --display

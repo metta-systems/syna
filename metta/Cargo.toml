@@ -4,6 +4,8 @@ resolver = "3"
 
 # Alruna patches these imports onto the checkout assembling the image.
 [workspace.dependencies]
+compositor-client = { git = "https://github.com/metta-systems/vesper.git", branch = "wip" }
+libcompositor-core = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "metta-compositor-core" }
 libdevice-driver = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "vesper-device-driver" }
 libheap = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "vesper-heap" }
 liblog-client = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "vesper-log-client" }

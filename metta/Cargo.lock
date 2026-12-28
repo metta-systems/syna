@@ -152,6 +152,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "compositor-client"
+version = "0.0.1"
+dependencies = [
+ "compositor-server",
+ "metta-meddle",
+ "metta-meddle-runtime",
+]
+
+[[package]]
+name = "compositor-server"
+version = "0.0.1"
+dependencies = [
+ "metta-meddle",
+ "metta-meddle-runtime",
+]
+
+[[package]]
 name = "const-default"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -500,6 +517,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 
 [[package]]
+name = "input"
+version = "0.0.1"
+dependencies = [
+ "metta-meddle",
+ "metta-meddle-runtime",
+]
+
+[[package]]
 name = "kurbo"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -596,6 +621,15 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "metta-compositor-core"
+version = "0.0.1"
+dependencies = [
+ "compositor-server",
+ "vesper-input-event",
+ "vesper-io-channel",
+]
 
 [[package]]
 name = "metta-meddle"
@@ -1090,8 +1124,10 @@ dependencies = [
 name = "syna-probe"
 version = "0.1.0"
 dependencies = [
+ "compositor-client",
  "counter",
  "log",
+ "metta-compositor-core",
  "metta-meddle",
  "vesper-device-driver",
  "vesper-heap",
@@ -1330,6 +1366,14 @@ name = "vesper-image"
 version = "0.0.1"
 dependencies = [
  "vesper-component-metadata",
+]
+
+[[package]]
+name = "vesper-input-event"
+version = "0.0.1"
+dependencies = [
+ "input",
+ "vesper-io-channel",
 ]
 
 [[package]]

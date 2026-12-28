@@ -4,6 +4,8 @@
 
 extern crate alloc;
 
+mod window;
+
 use {
     alloc::vec::Vec,
     core::hint::black_box,
@@ -33,7 +35,8 @@ fn main(init_va: u64) -> ! {
     let first_slot = u32::try_from(init.first_free_slot).unwrap();
     let heap_slot = libheap::map_frames(init, first_slot, 1, STACK_BASE)
         .unwrap_or_else(|error| panic!("stack mapping failed: {:?}", error.code()));
-    HEAP.carve(init, heap_slot, 2, HEAP_BASE)
+    let table_slot = HEAP
+        .carve(init, heap_slot, 2, HEAP_BASE)
         .unwrap_or_else(|error| panic!("heap mapping failed: {:?}", error.code()));
 
     // SAFETY: the freshly mapped application stack is exclusive and aligned.
@@ -44,14 +47,15 @@ fn main(init_va: u64) -> ! {
             "mov x29, xzr",
             "br {entry}",
             top = in(reg) STACK_TOP,
-            entry = in(reg) run as extern "C" fn(&'static DriverInit) -> !,
+            entry = in(reg) run as extern "C" fn(&'static DriverInit, u32) -> !,
             in("x0") init,
+            in("x1") u64::from(table_slot),
             options(noreturn),
         );
     }
 }
 
-extern "C" fn run(init: &'static DriverInit) -> ! {
+extern "C" fn run(init: &'static DriverInit, table_slot: u32) -> ! {
     // Exercise runtime FP instructions and touch every element of the allocation.
     let samples: Vec<f32> = (1..=black_box(1024))
         .map(|index| index as f32 * 0.5)
@@ -82,10 +86,20 @@ extern "C" fn run(init: &'static DriverInit) -> ! {
     let tamil = init.resource(1).expect("Noto Sans Tamil");
     let shaping = counter::shaping::replay(sans, tamil);
     log::info!("shaping PASS {shaping:016x}");
-    let pixels = counter::render::replay(sans, tamil);
+    let timer = EventCountKey::from_key(RawKey::from_wire(init.event_count));
+    let mut window = window::Window::open(
+        init,
+        table_slot,
+        &timer,
+        counter::render::SIZE,
+        "Syna counter",
+    );
+    let pixels = counter::render::replay_presented(sans, tamil, |pixels, region| {
+        window.present(pixels, region);
+    });
+    log::info!("window PASS");
     log::info!("pixels PASS {pixels:016x}");
 
-    let timer = EventCountKey::from_key(RawKey::from_wire(init.event_count));
     loop {
         let _ = timer.await_ge(u64::MAX, EventCountKey::WAIT_INFINITE);
     }
