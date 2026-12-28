@@ -112,6 +112,69 @@ def check_input(execute, left, top, pitch, screen):
     verify([b"1", b"2", b"0"])
     print("USB mouse and keyboard passed. Counter 0 → 1 → 2 → 0.")
     check_motion(execute)
+    check_clients(execute, command, verify, left, top, pitch)
+
+
+def check_clients(execute, command, verify, left, top, pitch):
+    # Move from Add to the palette. Probe the underline, away from the cursor.
+    def pixel(frame, x, y):
+        start = y * pitch + 3 * x
+        return frame[start:start + 3]
+
+    def wait_for_palette(origin, selected, closed=False):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            execute("screendump", filename=str(OUTPUT / "palette.ppm"))
+            frame = read_ppm(OUTPUT / "palette.ppm")[1]
+            markers = [pixel(frame, origin + 20 + 50 * index, 168) for index in range(4)]
+            underline = bytes([255, 255, 255])
+            if (
+                markers[selected] == underline
+                and markers.count(underline) == 1
+                and pixel(frame, origin, 60) == bytes([112, 238, 224])
+                and (not closed or pixel(frame, 460, 168) == pixel(frame, 0, 0))
+            ):
+                return frame
+            time.sleep(0.05)
+        raise SystemExit(f"Palette at {origin} did not show selection {selected}. See {LOG}")
+
+    def counter_pixels(frame):
+        stride, reference = read_ppm(REFERENCE)
+        rows = len(reference) // stride
+        return b"".join(
+            frame[offset:offset + stride]
+            for offset in (row * pitch + left * 3 for row in range(top, top + rows))
+        )
+
+    dx, dy = 510 - (left + 70), 120 - (top + 80)
+    command(f"mouse_move {dx} {dy}")
+    command("mouse_button 1")
+    command("mouse_button 0")
+    initial = counter_pixels(wait_for_palette(440, 0))
+    command("sendkey spc")
+    if counter_pixels(wait_for_palette(440, 1)) != initial:
+        raise SystemExit("Palette input changed the counter")
+    command("sendkey esc")
+    wait_for_palette(704, 0, closed=True)
+    command("sendkey ret")
+    if counter_pixels(wait_for_palette(704, 1, closed=True)) != initial:
+        raise SystemExit("Recreating the palette changed the counter")
+
+    # Return to the original counter and verify both pointer and keyboard focus.
+    command(f"mouse_move {-dx} {-dy}")
+    command("mouse_button 1")
+    command("mouse_button 0")
+    command("sendkey spc")
+    verify([b"1", b"2", b"0", b"1", b"2"])
+    trace = LOG.read_bytes()
+    reopened = trace.split(b"peer reopened old=")[-1]
+    if b"peer focus=false" not in reopened or b"peer selected=2" in reopened:
+        raise SystemExit("The palette retained keyboard focus")
+    for marker in (b"peer isolation PASS", b"counter isolation and resize PASS",
+                   b"peer reopened old="):
+        if marker not in trace:
+            raise SystemExit(f"Missing {marker!r}. See {LOG}")
+    print("Two clients passed isolation, resize rejection, focus transfer and window recreation.")
 
 
 def check_motion(execute):
@@ -235,7 +298,7 @@ def boot(references, display, keyboard, mouse):
             ]
             while time.monotonic() < deadline:
                 trace = partial + reader.read()
-                if b"PANICKED:" in trace or b"FAULT: syna_probe" in trace:
+                if b"PANICKED:" in trace or b"FAULT: syna_" in trace:
                     break
                 while expected:
                     marker = expected[0]
@@ -251,7 +314,7 @@ def boot(references, display, keyboard, mouse):
                     print(f"Guest log at {LOG}", flush=True)
                     check_display(guest, display, keyboard, mouse)
                     if display:
-                        print("Counter ready. Click Sumar or use Tab and Space. Close QEMU to exit.", flush=True)
+                        print("Click Sumar to add. Focus the palette and use Space to cycle or Escape to reopen it once.", flush=True)
                         if guest.wait() != 0:
                             raise SystemExit(f"QEMU failed. See {LOG}")
                     return

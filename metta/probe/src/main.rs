@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod input;
+mod peer;
 mod window;
 
 use {
@@ -57,6 +58,10 @@ fn main(init_va: u64) -> ! {
 }
 
 extern "C" fn run(init: &'static DriverInit, table_slot: u32) -> ! {
+    let timer = EventCountKey::from_key(RawKey::from_wire(init.event_count));
+    if init.name() == "syna_peer" {
+        peer::run(init, table_slot, &timer);
+    }
     // Exercise runtime FP instructions and touch every element of the allocation.
     let samples: Vec<f32> = (1..=black_box(1024))
         .map(|index| index as f32 * 0.5)
@@ -87,14 +92,18 @@ extern "C" fn run(init: &'static DriverInit, table_slot: u32) -> ! {
     let tamil = init.resource(1).expect("Noto Sans Tamil");
     let shaping = counter::shaping::replay(sans, tamil);
     log::info!("shaping PASS {shaping:016x}");
-    let timer = EventCountKey::from_key(RawKey::from_wire(init.event_count));
+    let other = peer::find(init, &timer, peer::TITLE);
     let mut window = window::Window::open(
         init,
         table_slot,
         &timer,
         counter::render::SIZE,
-        "Syna counter",
+        peer::COUNTER,
+        None,
     );
+    window.check_foreign(other);
+    peer::reject_resize(init, window.id());
+    log::info!("counter isolation and resize PASS");
     let (pixels, mut counter) = counter::render::start(sans, tamil, |pixels, region| {
         window.present(pixels, region);
     });

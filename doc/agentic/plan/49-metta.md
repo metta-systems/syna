@@ -86,10 +86,21 @@ so desktop builds need no Vesper checkout.
 3. Reconstruct animated frames in desktop tests. Run `just metta-probe`
    to verify USB input, timed samples, partial commits and idle scanout.
 
+## 49.9 Multi-client isolation and teardown
+
+1. Launch two independent Vesper programs with separate compositor badges.
+   Place a direct-drawing peer beside the Syna counter and verify that
+   commit and destroy reject another client's window.
+2. Check rejected placement resize, keyboard focus transfer, independent
+   redraw and stable idle output. Destroy the peer window, release local
+   Frame mappings, reject stale calls and recreate at the same address.
+3. Drive both programs with USB in `just metta-probe`. Compare scanout
+   before and after each transfer and repeat with a fresh boot. Keep
+   `just metta-run` interactive.
+
 ## Remaining milestones
 
-49.9 checks
-multi-client isolation and teardown. 49.10 measures on hardware.
+49.10 measures on hardware.
 
 ## 49.1 reproduction and result
 
@@ -278,3 +289,35 @@ depend on emulator scheduling. Both the scanout and idle report count
 stayed stable across a 250 ms quiet interval after settling. This checks
 client behavior in QEMU. It does not measure physical refresh rate,
 power use or compositor presentation latency.
+
+## 49.9 results
+
+Run `just metta-run` to open the counter and a second client that draws a
+palette directly into its own mapped surface. Click the palette to focus
+it. Space or Enter moves the white underline. Escape closes and recreates
+the palette once, farther right. Click **Sumar** to return to the counter.
+
+The [probe image](../../../metta/image.compdl) starts the same executable
+twice as independent programs. Each has its own address space, event
+channel, compositor badge and 8 MiB RAM grant. The peer has no font
+resources. Title lookup identifies the other program's live window.
+Placement is a separate authority and can address either window.
+
+`just metta-probe` checks both directions of foreign commit and destroy
+(`NoWindow`), rejected resize (`NotImplemented`), focus transfer, keyboard
+routing and independent redraw. The peer destroys its window, unmaps the
+Frames using the keys that created the mappings and deletes the local
+keys. Stale commit, destroy and resize must return `NoWindow`. The new
+window uses the same virtual address and the existing input channel.
+
+This exercises window recreation in a running process. Vesper retains
+compositor surface allocations and slots after destroy, so the demo
+limits recreation to one per boot. Process restart with another client
+still running and repeated surface reclamation remain future checks.
+
+On 2026-12-28 two fresh Pi 3 QEMU boots passed the two-client checks.
+The palette moved from window 1 to 3, with the old location cleared
+and the counter unchanged during palette redraw and recreation. USB
+input then advanced the original counter from 0 to 1 to 2. The image
+measured 13,637,960 bytes with both programs. Inspect `palette.ppm` and
+`boot.log` in `../vesper/target/syna-qemu/` after the headless test.

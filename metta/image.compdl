@@ -1,5 +1,11 @@
 include "images/vesper.compdl"
 
+// Two program instances have distinct address spaces and compositor badges.
+program "syna_peer" {
+    binary "syna-probe"
+    memory 8388608
+}
+
 program "syna_probe" {
     binary "syna-probe"
     memory 8388608
