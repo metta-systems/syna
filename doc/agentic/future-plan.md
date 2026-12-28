@@ -42,7 +42,7 @@ under QEMU. Keep system font discovery disabled in the guest.
 
 1. Recheck Vesper’s `interfaces/compositor/compositor_v1.if`, `userspace/libs/compositor-core/src/surface.rs` and `userspace/gui/compositor/src/`. Trace the client badge, key table, Frame mappings, input buffers and cleanup paths. Check the target allocator, thread support and GPU service before porting the worker.
 2. Extend the [49.6 counter](plan/49-metta.md#496-results) to exercise multiple surface Frames, the opposite pixel order and partial installation failure. Verify cleanup on teardown. Vesper currently retains the surface memory after window destruction.
-3. Post input buffers and group records by window through `Sync`. On `Dropped`, recover state with `snapshot`. Route window-local input through hit testing, capture, target and bubble. Update focus and pointer capture on transitions.
+3. Exercise [live input](plan/49-metta.md#497-results) with physical USB passthrough. Force a compositor channel overflow during capture and verify snapshot recovery without false activations.
 4. Launch a second client that draws directly into its own surface. Check independent redraw, focus transfer and rejection of cross-client `commit` and `destroy`. Placement has separate authority and can address other clients’ windows.
 
 ## Resize through window placement

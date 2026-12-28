@@ -8,6 +8,8 @@ publish = false
 hard-float = true
 
 [dependencies]
+vesper-input-event.workspace = true
+syna-input = { path = "../../crates/syna-input" }
 compositor-client.workspace = true
 libcompositor-core.workspace = true
 counter = { path = "../../examples/counter", features = ["render"] }

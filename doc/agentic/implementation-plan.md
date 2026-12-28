@@ -23,9 +23,10 @@ affected checks in phases 52 and 53.
 
 ## 49. Metta and Vesper integration
 
-Continue with [49.7](plan/49-metta.md#remaining-milestones) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
-Route live pointer and keyboard input through Syna, wake the counter on
-events and recover dropped input from a compositor snapshot.
+Continue with [49.8](plan/49-metta.md#remaining-milestones) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
+Validate damage, animation and idle behavior. Repeat the input check
+with physical USB passthrough and force a dropped delivery to verify
+snapshot recovery on the target.
 
 **Check** Operate the counter on Metta alongside a second client. Verify
 focus transfer, idle behavior, rejected resize, teardown and relaunch.

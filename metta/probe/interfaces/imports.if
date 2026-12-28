@@ -1,2 +1,2 @@
 uses log_v1 via component log_server { flush }
-uses compositor_v1 via component compositor { pixel_order, create_window, commit, set_title, destroy }
+uses compositor_v1 via component compositor { pixel_order, create_window, commit, set_title, destroy, snapshot }

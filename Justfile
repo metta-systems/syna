@@ -183,10 +183,11 @@ android-run: android-build
     "$adb_bin" install --no-incremental -r target/mobile/counter.apk
     "$adb_bin" shell am start -W -n dev.syna.counter/dev.syna.host.SynaActivity
 
-# Verify the Metta counter and compare guest text shaping and CPU pixels against the desktop.
+# Check Metta rendering and drive the counter through QEMU USB input.
 metta-probe:
     python3 metta/probe.py
 
-# Show the Syna counter in Vesper's compositor and leave QEMU open.
-metta-run:
-    python3 metta/probe.py --display
+# Run the interactive counter. Optionally pass --keyboard VID:PID or --mouse VID:PID.
+[positional-arguments]
+metta-run *args:
+    python3 metta/probe.py --display "$@"

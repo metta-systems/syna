@@ -67,10 +67,19 @@ so desktop builds need no Vesper checkout.
 3. Run `just metta-probe` and inspect the emulated display. Provide
    `just metta-run` for the graphical session.
 
+## 49.7 Live input and wakeups
+
+1. Post compositor receive buffers before window creation. Sleep on the
+   channel, batch window-local HID records through Sync and resynchronize
+   focus, modifiers and pointer state from a snapshot on loss.
+2. Keep the replay's UI and scene alive. Route input through Syna and
+   commit only changed pixels.
+3. Exercise keyboard and pointer via USB in `just metta-probe`, and
+   support selected physical USB devices in `just metta-run`.
+
 ## Remaining milestones
 
-49.7 routes input
-and wakeups. 49.8 validates damage, animation and idle behavior. 49.9 checks
+49.8 validates damage, animation and idle behavior. 49.9 checks
 multi-client isolation and teardown. 49.10 measures on hardware.
 
 ## 49.1 reproduction and result
@@ -201,3 +210,33 @@ then copies and commits the bounding box of differing pixels. Computing
 this box reuses the 49.5 verification scan. Measure scene-driven damage
 in 49.8 before scaling to larger surfaces. The mapping lives for the
 guest lifetime. Hardware, multiple Frames and failure paths remain untested.
+
+## 49.7 results
+
+Run `just metta-run` for the live counter. Click **Sumar** to increment
+or **Reiniciar** to reset. Tab and Shift-Tab move focus. Space and Enter
+activate the focused button. The initial scripted replay leaves focus
+on **Reiniciar**. QEMU forwards host window input to an emulated USB
+keyboard and relative mouse behind a hub.
+
+For physical passthrough, specify a spare USB boot keyboard or mouse by
+its four-digit hexadecimal vendor and product IDs. For example, if they
+match Vesper's test devices, use
+`just metta-run --keyboard 04d9:0006 --mouse 093a:2510`. Either argument
+can be omitted to emulate that device. QEMU needs access to the selected
+device and may take it away from the host until exit. The runner checks
+the IDs Vesper actually enumerates. Physical passthrough remains unverified
+because QEMU found no USB keyboard or mouse on this host.
+
+On 2026-12-28 `just metta-probe` verified both emulated HID devices through
+Vesper's DWC2 driver, USB stack and compositor. The probe checked the
+guest's activation log and display pixels after clicking Add, pressing
+Space, then Tab and Enter. The counter went from 0 to 1 to 2 and back to 0.
+The interactive run leaves control to the user after the initial replay.
+
+The [input adapter](../../../metta/probe/src/input.rs) posts buffers before
+window creation, sleeps on the channel and dispatches a batch at each
+window Sync. On Dropped it cancels pending presses and restores focus,
+modifiers and pointer position from a snapshot. Held controls do not
+generate fresh presses. Desktop tests cover stale releases after focus
+loss. Forced channel overflow in Vesper remains to be tested.

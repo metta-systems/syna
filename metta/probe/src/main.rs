@@ -4,6 +4,7 @@
 
 extern crate alloc;
 
+mod input;
 mod window;
 
 use {
@@ -94,13 +95,19 @@ extern "C" fn run(init: &'static DriverInit, table_slot: u32) -> ! {
         counter::render::SIZE,
         "Syna counter",
     );
-    let pixels = counter::render::replay_presented(sans, tamil, |pixels, region| {
+    let (pixels, mut counter) = counter::render::start(sans, tamil, |pixels, region| {
         window.present(pixels, region);
     });
     log::info!("window PASS");
     log::info!("pixels PASS {pixels:016x}");
 
+    let mut batch = Vec::new();
     loop {
-        let _ = timer.await_ge(u64::MAX, EventCountKey::WAIT_INFINITE);
+        window.wait_input(&mut batch);
+        if let Some(value) =
+            counter.dispatch(&batch, |pixels, region| window.present(pixels, region))
+        {
+            log::info!("counter value={value}");
+        }
     }
 }

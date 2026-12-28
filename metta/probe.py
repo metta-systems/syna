@@ -1,4 +1,4 @@
-"""Build the external guest with Vesper's Alruna and verify its boot log."""
+"""Run Syna on Vesper and verify startup, scanout and USB input."""
 
 import argparse
 import json
@@ -51,7 +51,68 @@ def read_ppm(path):
     return width * 3, pixels
 
 
-def check_display(guest):
+def wait_for_usb(keyboard, mouse):
+    devices = ("keyboard", "mouse")
+    for kind, selection in zip(devices, (keyboard, mouse)):
+        if selection:
+            print(f"Waiting for USB {kind} {selection}", flush=True)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        log = LOG.read_bytes().lower()
+        if all(
+            f"usb boot {kind} (usb {selection or ''}".encode() in log
+            for kind, selection in zip(devices, (keyboard, mouse))
+        ):
+            return
+        time.sleep(0.1)
+    raise SystemExit(f"USB keyboard and mouse did not enumerate. See {LOG}")
+
+
+def check_input(execute, left, top, pitch, screen):
+    def digit(frame):
+        # The value is on the second line, above both buttons and the pointer.
+        return b"".join(frame[offset:offset + 48] for offset in (
+            row * pitch + left * 3 for row in range(top + 16, top + 32)
+        ))
+
+    seen = {b"0": digit(screen)}
+
+    def command(text):
+        execute("human-monitor-command", **{"command-line": text})
+        time.sleep(0.15)
+
+    def verify(expected):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            values = re.findall(rb"syna-probe: counter value=(\d+)", LOG.read_bytes())
+            if values == expected:
+                execute("screendump", filename=str(OUTPUT / "input.ppm"))
+                current = digit(read_ppm(OUTPUT / "input.ppm")[1])
+                value = expected[-1]
+                if value in seen and current == seen[value]:
+                    return
+                if value not in seen and current not in seen.values():
+                    seen[value] = current
+                    return
+            time.sleep(0.1)
+        raise SystemExit(f"USB input or scanout mismatch. Expected {expected}, got {values}. See {LOG}")
+
+    # Vesper starts the pointer at the output centre. Click Add, then
+    # activate the focused button by keyboard and tab to Reset.
+    centre_x, centre_y = (pitch // 3) // 2, (len(screen) // pitch) // 2
+    command(f"mouse_move {left + 70 - centre_x} {top + 80 - centre_y}")
+    command("mouse_button 1")
+    command("mouse_button 0")
+    verify([b"1"])
+    command("sendkey spc")
+    verify([b"1", b"2"])
+    command("sendkey tab")
+    command("sendkey ret")
+    verify([b"1", b"2", b"0"])
+    print("USB mouse and keyboard passed. Counter 0 → 1 → 2 → 0.")
+
+
+def check_display(guest, interactive, keyboard, mouse):
     def execute(command, **arguments):
         guest.stdin.write(json.dumps(dict(execute=command, arguments=arguments)).encode() + b"\n")
         guest.stdin.flush()
@@ -77,17 +138,39 @@ def check_display(guest):
                 == reference[row * row_bytes:(row + 1) * row_bytes]
                 for row in range(len(reference) // row_bytes)
             ):
-                print(f"Counter matched scanout at ({start % pitch // 3}, {start // pitch}). See {SCREEN}")
+                left, top = start % pitch // 3, start // pitch
+                print(f"Counter matched scanout at ({left}, {top}). See {SCREEN}")
+                wait_for_usb(keyboard, mouse)
+                if not interactive:
+                    check_input(execute, left, top, pitch, screen)
                 return
             start = screen.find(reference[:row_bytes], start + 1)
         time.sleep(0.1)
     raise SystemExit(f"Counter missing or mismatched. Compare {SCREEN} with {REFERENCE}")
 
 
-def boot(references, display):
+def usb_device(value):
+    if not re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{4}", value):
+        raise argparse.ArgumentTypeError("expected USB VID:PID in hex")
+    if "0000" in value.split(":"):
+        raise argparse.ArgumentTypeError("USB wildcard selectors are not allowed")
+    return value.lower()
+
+
+def usb_port(kind, selection):
+    if selection is None:
+        return kind
+    vendor, product = selection.split(":")
+    return f"usb-host,vendorid=0x{vendor},productid=0x{product}"
+
+
+def boot(references, display, keyboard, mouse):
     command = [
         os.environ.get("QEMU", "qemu-system-aarch64"),
         "-M", "raspi3b", "-qmp", "stdio",
+        "-device", "usb-hub,port=1",
+        "-device", usb_port("usb-kbd", keyboard) + ",port=1.1",
+        "-device", usb_port("usb-mouse", mouse) + ",port=1.2",
         "-chardev", f"file,path={LOG},mux=on,id=console", "-serial", "chardev:console",
         "-semihosting-config", "enable=on,userspace=on,chardev=console",
         "-dtb", "targets/bcm2710-rpi-3-b-plus.dtb", "-kernel", KERNEL,
@@ -124,9 +207,9 @@ def boot(references, display):
                     print(f"Metta shaping matched desktop {references[0].decode()}.")
                     print(f"Metta pixels matched desktop {references[1].decode()}.")
                     print(f"Guest log at {LOG}", flush=True)
-                    check_display(guest)
+                    check_display(guest, display, keyboard, mouse)
                     if display:
-                        print("Counter replay complete. Close QEMU to exit.", flush=True)
+                        print("Counter ready. Click Sumar or use Tab and Space. Close QEMU to exit.", flush=True)
                         if guest.wait() != 0:
                             raise SystemExit(f"QEMU failed. See {LOG}")
                     return
@@ -147,7 +230,11 @@ def boot(references, display):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--display", action="store_true", help="keep the QEMU display open after the replay")
+    parser.add_argument("--keyboard", type=usb_device, metavar="VID:PID")
+    parser.add_argument("--mouse", type=usb_device, metavar="VID:PID")
     args = parser.parse_args()
+    if not args.display and (args.keyboard or args.mouse):
+        parser.error("USB passthrough requires --display")
     os.environ.setdefault("RUSTUP_TOOLCHAIN", "nightly")
     OUTPUT.mkdir(parents=True, exist_ok=True)
     references = subprocess.check_output(
@@ -165,4 +252,4 @@ if __name__ == "__main__":
     build("kickstart", "--features", "image", "kickstart")
     run("rust-objcopy", "--strip-all", "-O", "binary",
         OUTPUT / "aarch64-metta-none-eabi/release/kickstart", KERNEL)
-    boot(references, args.display)
+    boot(references, args.display, args.keyboard, args.mouse)

@@ -39,20 +39,30 @@ pub fn replay() {
 pub(super) fn replay_with_text(
     engine: Option<syna_text::Text>,
 ) -> Option<Arc<syna_text::Paragraph>> {
-    replay_observed(engine, |_, _| {})
+    replay_observed(engine, |_, _| {}).0
 }
 
-pub(super) fn replay_observed(
-    engine: Option<syna_text::Text>,
-    mut observe: impl FnMut(&Ui, &FrameStats),
-) -> Option<Arc<syna_text::Paragraph>> {
-    let bounds = Rect {
+pub(super) struct Counter {
+    pub ui: Ui,
+    pub count: syna_core::Signal<u32>,
+    pub add: syna_widgets::Button,
+}
+
+pub(super) fn bounds() -> Rect {
+    Rect {
         size: Size {
             width: WIDTH.into(),
             height: HEIGHT.into(),
         },
         ..Rect::default()
-    };
+    }
+}
+
+pub(super) fn replay_observed(
+    engine: Option<syna_text::Text>,
+    mut observe: impl FnMut(&Ui, &FrameStats),
+) -> (Option<Arc<syna_text::Paragraph>>, Counter) {
+    let bounds = bounds();
     let mut update = |ui: &mut Ui| {
         let frame = ui.update(bounds, Duration::ZERO).unwrap();
         observe(ui, &frame);
@@ -147,7 +157,10 @@ pub(super) fn replay_observed(
     assert_eq!(ui.semantics(value.0).unwrap().name, "0");
     assert_eq!(update(&mut ui), [0; 7]);
     assert_eq!(ui.binding_evaluations(), 0);
-    ui.layout.label(heading.0).unwrap().paragraph.clone()
+    (
+        ui.layout.label(heading.0).unwrap().paragraph.clone(),
+        Counter { ui, count, add },
+    )
 }
 
 #[test]

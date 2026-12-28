@@ -18,6 +18,7 @@ fn frame_key(index: u32) -> RawKey {
 }
 
 pub struct Window {
+    events: crate::input::Events,
     compositor: Client,
     id: u32,
     order: PixelOrder,
@@ -65,6 +66,7 @@ impl Window {
                 )
                 .unwrap_or_else(|error| panic!("surface table: {:?}", error.code())),
         );
+        let events = crate::input::Events::open(&compositor);
         let id = compositor
             .create_window(&table, width, height, 0)
             .unwrap_or_else(|error| {
@@ -86,6 +88,7 @@ impl Window {
             .unwrap();
         Self {
             compositor,
+            events,
             id,
             order,
             width: width as usize,
@@ -93,6 +96,10 @@ impl Window {
             pitch: (pitch_bytes(width) / 4) as usize,
             surface: core::ptr::with_exposed_provenance_mut(SURFACE_WINDOW_VA as usize),
         }
+    }
+
+    pub fn wait_input(&mut self, batch: &mut alloc::vec::Vec<syna_input::Event>) {
+        self.events.wait(&self.compositor, self.id, batch);
     }
 
     pub fn present(&mut self, pixels: &[[u8; 4]], [left, top, width, height]: [usize; 4]) {

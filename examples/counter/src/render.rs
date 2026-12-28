@@ -19,6 +19,82 @@ pub fn replay_presented(
     tamil: &[u8],
     mut present: impl FnMut(&[[u8; 4]], [usize; 4]),
 ) -> u64 {
+    start(sans, tamil, &mut present).0
+}
+
+/// Retain the same widget tree, focus, bindings and scene after the smoke replay.
+pub struct LiveCounter {
+    counter: super::widgets::Counter,
+    extractor: Extractor,
+    scene: Scene,
+    previous: alloc::vec::Vec<[u8; 4]>,
+}
+
+impl LiveCounter {
+    /// Dispatch one synchronized input batch. Report the value on activation.
+    pub fn dispatch(
+        &mut self,
+        events: &[syna_input::Event],
+        mut present: impl FnMut(&[[u8; 4]], [usize; 4]),
+    ) -> Option<u32> {
+        let ui = &mut self.counter.ui;
+        let mut activated = None;
+        for event in events {
+            if let Some(syna_widgets::Action::Activate(button)) = ui.dispatch(event) {
+                let value = if button == self.counter.add {
+                    ui.world
+                        .signal_value(self.counter.count)
+                        .unwrap()
+                        .saturating_add(1)
+                } else {
+                    0
+                };
+                ui.world.set_signal(self.counter.count, value).unwrap();
+                activated = Some(value);
+            }
+        }
+        let at = events.last()?.at;
+        let frame = ui.update(super::widgets::bounds(), at).unwrap();
+        if let Some(transaction) = self
+            .extractor
+            .extract(&ui.world, &ui.layout, &frame)
+            .unwrap()
+        {
+            self.scene.apply(&transaction).unwrap();
+            let image = syna_render::cpu_frame(&self.scene, WIDTH, HEIGHT);
+            let pixels = image.data_as_u8_slice().as_chunks::<4>().0;
+            if let Some(region) = changed_region(&self.previous, pixels) {
+                present(pixels, region);
+                self.previous.copy_from_slice(pixels);
+            }
+            self.extractor.retire_through(transaction.epoch);
+        }
+        activated
+    }
+}
+
+fn changed_region(previous: &[[u8; 4]], pixels: &[[u8; 4]]) -> Option<[usize; 4]> {
+    let [width, height] = SIZE.map(usize::from);
+    if previous.is_empty() {
+        return Some([0, 0, width, height]);
+    }
+    let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
+    for (index, (prior, current)) in previous.iter().zip(pixels).enumerate() {
+        if prior != current {
+            left = left.min(index % width);
+            top = top.min(index / width);
+            right = right.max(index % width + 1);
+            bottom = bottom.max(index / width + 1);
+        }
+    }
+    (left < right).then(|| [left, top, right - left, bottom - top])
+}
+
+pub fn start(
+    sans: &[u8],
+    tamil: &[u8],
+    mut present: impl FnMut(&[[u8; 4]], [usize; 4]),
+) -> (u64, LiveCounter) {
     let text = Text::new([sans.into(), tamil.into()], 128 * 1024).unwrap();
     let mut extractor = Extractor::default();
     let mut scene = Scene::default();
@@ -26,7 +102,7 @@ pub fn replay_presented(
     let mut signature = 0xcbf29ce484222325u64;
     let mut frames = 0;
     let mut idle = false;
-    replay_observed(Some(text), |ui, frame| {
+    let (_, counter) = replay_observed(Some(text), |ui, frame| {
         let transaction = extractor.extract(&ui.world, &ui.layout, frame).unwrap();
         if frame.passes == [0; 7] {
             assert!(transaction.is_none());
@@ -41,11 +117,6 @@ pub fn replay_presented(
         )));
         let image = syna_render::cpu_frame(&scene, WIDTH, HEIGHT);
         let pixels = image.data_as_u8_slice().as_chunks::<4>().0;
-        let [width, height] = SIZE.map(usize::from);
-        let mut left = width;
-        let mut top = height;
-        let mut right = 0;
-        let mut bottom = 0;
         let mut ink = false;
         for (index, pixel) in pixels.iter().enumerate() {
             let x = (index % usize::from(WIDTH)) as f32;
@@ -53,10 +124,6 @@ pub fn replay_presented(
             // The first line contains only the heading on a transparent surface.
             ink |= y < 20. && pixel[3] != 0;
             if previous.get(index).is_some_and(|prior| prior != pixel) {
-                left = left.min(index % width);
-                top = top.min(index / width);
-                right = right.max(index % width + 1);
-                bottom = bottom.max(index / width + 1);
                 assert!(
                     damage.iter().any(|area| {
                         x + 1. > area.x
@@ -71,12 +138,7 @@ pub fn replay_presented(
                 (signature ^ u64::from(u32::from_le_bytes(*pixel))).wrapping_mul(0x100000001b3);
         }
         assert!(ink);
-        let region = if previous.is_empty() {
-            [0, 0, width, height]
-        } else {
-            assert!(left < right && top < bottom);
-            [left, top, right - left, bottom - top]
-        };
+        let region = changed_region(&previous, pixels).unwrap();
         present(pixels, region);
         previous.clear();
         previous.extend_from_slice(pixels);
@@ -85,7 +147,15 @@ pub fn replay_presented(
     });
     assert_eq!(frames, 6);
     assert!(idle);
-    signature
+    (
+        signature,
+        LiveCounter {
+            counter,
+            extractor,
+            scene,
+            previous,
+        },
+    )
 }
 
 #[test]
@@ -118,4 +188,46 @@ fn bounded_updates_reconstruct_each_frame() {
         },
     );
     assert_eq!(frames, 6);
+}
+
+#[test]
+fn live_counter_cancels_stale_presses_and_sleeps_when_idle() {
+    use syna_input::{Button, Event, Input, Key, PointerChange};
+    let (_, mut counter) = start(
+        include_bytes!("../../common/fonts/DejaVuSans.ttf"),
+        include_bytes!("../../common/fonts/NotoSansTamil.ttf"),
+        |_, _| {},
+    );
+    let event = |input| Event {
+        at: core::time::Duration::from_secs(1),
+        modifiers: Default::default(),
+        input,
+    };
+    let pointer = |change| {
+        event(Input::Pointer {
+            id: 0,
+            position: [70., 80.],
+            change,
+        })
+    };
+    let down = pointer(PointerChange::Down(Button::Primary));
+    let up = pointer(PointerChange::Up(Button::Primary));
+    let space = |pressed| {
+        event(Input::Key {
+            key: Key::Space,
+            pressed,
+            repeat: false,
+        })
+    };
+    assert_eq!(counter.dispatch(&[], |_, _| panic!("idle commit")), None);
+    let mut dispatch = |events: &[Event]| counter.dispatch(events, |_, _| {});
+    assert_eq!(dispatch(core::slice::from_ref(&down)), None);
+    let reset = [event(Input::Focus(false)), event(Input::Focus(true))];
+    assert_eq!(dispatch(&reset), None);
+    assert_eq!(dispatch(core::slice::from_ref(&up)), None);
+    assert_eq!(dispatch(&[down, up]), Some(1));
+    assert_eq!(dispatch(&[space(true), space(false)]), Some(2));
+    assert_eq!(dispatch(&[space(true)]), None);
+    assert_eq!(dispatch(&reset), None);
+    assert_eq!(dispatch(&[space(false)]), None);
 }
