@@ -1,4 +1,9 @@
 //! Axis-independent geometry. Only visible items need an ECS owner.
+#![no_std]
+extern crate alloc;
+
+use {alloc::vec::Vec, core_maths::CoreFloat};
+
 mod carousel;
 mod heights;
 mod pan_zoom;
@@ -92,7 +97,7 @@ impl Viewport {
                 - self.edges.prefix(section)
                 - f64::from(self.sections[section].1.before);
             let row = if run.extent > 0. {
-                (local / f64::from(run.extent)).floor() as usize
+                CoreFloat::floor(local / f64::from(run.extent)) as usize
             } else {
                 0
             };
@@ -192,8 +197,9 @@ impl Viewport {
             return 0..usize::from(top + self.length > 0.);
         }
         let index = |row: f64| (row as usize).saturating_mul(run.lanes).min(run.count);
-        index(((top + f64::from(overlap)) / f64::from(run.extent)).floor())
-            ..index(((top + self.length) / f64::from(run.extent)).ceil())
+        index(CoreFloat::floor(
+            (top + f64::from(overlap)) / f64::from(run.extent),
+        ))..index(CoreFloat::ceil((top + self.length) / f64::from(run.extent)))
     }
 
     pub fn position(&self, section: usize, index: usize) -> f32 {

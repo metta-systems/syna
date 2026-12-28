@@ -1,5 +1,7 @@
 //! Fenwick tree. Each one-based slot stores the sum of its lowest set bit's
 //! worth of rows, ending at that slot. Logical row indices are zero-based.
+use alloc::vec::Vec;
+
 #[derive(Default)]
 pub struct Heights(Vec<f64>);
 

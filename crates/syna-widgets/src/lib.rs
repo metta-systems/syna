@@ -1,5 +1,8 @@
 //! Retained controls. The host owns extraction and presentation.
+#![no_std]
 extern crate alloc;
+
+use alloc::{string::String, vec::Vec};
 
 pub mod accessibility;
 mod editor;
@@ -184,7 +187,7 @@ pub struct Ui {
     pub world: World,
     pub layout: Layout,
     input: Dispatcher,
-    allocations: std::collections::HashMap<Entity, Signal<Option<Size>>>,
+    allocations: hashbrown::HashMap<Entity, Signal<Option<Size>>>,
     dirty: Vec<Entity>,
     widget_visits: usize,
     binding_evaluations: usize,

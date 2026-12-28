@@ -1,7 +1,9 @@
-//! Source-keyed Fluent catalogs. Disable default features for static table lookup only.
+//! Source-keyed Fluent catalogs. Without defaults, `Table::entry` needs no allocator.
+//! Enable `static-messages` for one-line captions with named substitutions
+//! and locale direction. The default `fluent` evaluator supports rich messages.
 #![cfg_attr(not(feature = "fluent"), no_std)]
 
-#[cfg(feature = "fluent")]
+#[cfg(feature = "static-messages")]
 extern crate alloc;
 
 #[cfg(feature = "fluent")]
@@ -10,7 +12,45 @@ mod numbers;
 mod runtime;
 
 #[cfg(feature = "fluent")]
-pub use runtime::{Catalog, Message, expand_message};
+pub use runtime::{Catalog, Message};
+
+#[cfg(all(feature = "static-messages", not(feature = "fluent")))]
+mod static_messages;
+#[cfg(all(feature = "static-messages", not(feature = "fluent")))]
+pub use static_messages::{Catalog, Message};
+
+#[cfg(feature = "static-messages")]
+#[doc(hidden)]
+pub use syna_l10n_macros::expand_message;
+
+#[cfg(feature = "static-messages")]
+/// Capture named placeholders, pass additional variables by name, and put
+/// context or count variants after a semicolon. Raw Fluent takes explicit arguments.
+///
+/// ```
+/// # #[cfg(feature = "fluent")] {
+/// use syna_l10n::tr;
+/// let count = 0;
+/// let message = tr!("{count} messages"; 0 = "Empty", one = "One message");
+/// assert_eq!(message.english().unwrap(), "Empty");
+/// let action = tr!("Open"; context = "file action");
+/// let raw = tr!(fluent r#"{ $count ->
+///     [0] Empty
+///    *[other] { $count } messages
+/// }"#, count);
+/// assert_eq!(raw.english().unwrap(), "Empty");
+/// # }
+/// ```
+/// ```compile_fail
+/// use syna_l10n::tr;
+/// let missing = tr!("Hello {name", name = "Ada");
+/// ```
+#[macro_export]
+macro_rules! tr {
+    ($($tokens:tt)*) => {
+        $crate::expand_message!($crate::Message::new, $($tokens)*)
+    };
+}
 
 #[cfg(feature = "mo")]
 mod mo;

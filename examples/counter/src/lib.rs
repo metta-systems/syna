@@ -1,6 +1,11 @@
 #![no_std]
 extern crate alloc;
 
+#[cfg(feature = "widgets")]
+pub mod shaping;
+#[cfg(feature = "widgets")]
+pub mod widgets;
+
 use {
     alloc::{format, vec::Vec},
     core::time::Duration,

@@ -6,3 +6,15 @@ publish.workspace = true
 
 [dependencies]
 syna-core.workspace = true
+syna-text = { workspace = true, optional = true }
+syna-widgets = { path = "../../crates/syna-widgets", default-features = false, optional = true }
+syna-input = { workspace = true, optional = true }
+syna-l10n = { path = "../../crates/syna-l10n", default-features = false, features = ["static-messages"], optional = true }
+
+[features]
+widgets = ["dep:syna-text", "dep:syna-widgets", "dep:syna-input", "dep:syna-l10n"]
+
+[[example]]
+name = "counter-shaping"
+path = "examples/shaping.rs"
+required-features = ["widgets"]

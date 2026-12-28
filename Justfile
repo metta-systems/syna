@@ -183,6 +183,6 @@ android-run: android-build
     "$adb_bin" install --no-incremental -r target/mobile/counter.apk
     "$adb_bin" shell am start -W -n dev.syna.counter/dev.syna.host.SynaActivity
 
-# Verify startup and the shared headless counter under Raspberry Pi 3 emulation.
+# Verify the Metta counter and compare guest text shaping against the desktop.
 metta-probe:
     python3 metta/probe.py

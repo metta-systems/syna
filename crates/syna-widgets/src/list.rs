@@ -1,7 +1,8 @@
 //! Single-selection, variable-height lists. Keys belong to the application.
 //! Keep keys unique and do not reuse them for unrelated items.
-pub use syna_layout_viewport as viewport;
+use alloc::{string::String, vec::Vec};
 
+pub use syna_layout_viewport as viewport;
 use {
     super::{Container, Ui},
     core::time::Duration,
@@ -92,7 +93,7 @@ impl KeyedList {
             indices: BTreeMap::new(),
             edges: Heights::default(),
             revisions: ViewportRevisions::default(),
-            measured: vec![],
+            measured: alloc::vec![],
             cursor: 0,
             idle_at: None,
             following: false,

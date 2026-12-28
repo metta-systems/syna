@@ -1,6 +1,8 @@
 //! One non-interactive window overlay. Its label never enters the semantic tree.
 use {
     super::*,
+    alloc::string::String,
+    core_maths::CoreFloat,
     syna_core::Tooltip,
     syna_input::{Input, Key, PointerChange},
 };
@@ -206,8 +208,8 @@ impl Popup {
                 width: self.text.chars().count() as f32 * self.font / 2.,
                 height: self.font,
             });
-        let width = (size.width.ceil() + 16.).min(bounds.size.width - 4.);
-        let height = (size.height.ceil() + 10.).min(bounds.size.height);
+        let width = (CoreFloat::ceil(size.width) + 16.).min(bounds.size.width - 4.);
+        let height = (CoreFloat::ceil(size.height) + 10.).min(bounds.size.height);
         let x = self.anchor.x - bounds.x + (self.anchor.size.width - width) / 2.;
         let top = self.anchor.y - bounds.y;
         let below = top + self.anchor.size.height + GAP;

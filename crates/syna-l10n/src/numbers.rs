@@ -18,7 +18,7 @@ impl Memoizable for Numbers {
     type Error = ();
 
     fn construct(language: LanguageIdentifier, grouping: bool) -> Result<Self, ()> {
-        let locale: icu_locale_core::Locale = language.to_string().parse().map_err(|_| ())?;
+        let locale: icu_locale::Locale = language.to_string().parse().map_err(|_| ())?;
         let mut options = DecimalFormatterOptions::default();
         if !grouping {
             options.grouping_strategy = Some(GroupingStrategy::Never);

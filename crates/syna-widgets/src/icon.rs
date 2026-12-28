@@ -1,4 +1,9 @@
-use {super::*, syna_core::Bitmap};
+use {
+    super::*,
+    alloc::{boxed::Box, string::String},
+    core_maths::CoreFloat,
+    syna_core::Bitmap,
+};
 
 const SIDE: f32 = 18.;
 
@@ -46,7 +51,7 @@ impl Ui {
 
     /// Update on viewport changes. Logical button geometry stays fixed.
     pub fn set_icon_scale(&mut self, scale: f64) {
-        let pixels = (scale * f64::from(SIDE)).round().clamp(1., 1024.) as u16;
+        let pixels = CoreFloat::round(scale * f64::from(SIDE)).clamp(1., 1024.) as u16;
         if self.icons.pixels != Some(pixels) {
             self.icons.pixels = Some(pixels);
             self.dirty

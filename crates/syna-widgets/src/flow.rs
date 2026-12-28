@@ -1,6 +1,7 @@
 //! Paint-time placement over any measured container.
 use {
     super::*,
+    alloc::vec::Vec,
     syna_animation::{Timing, Transition},
     syna_core::painting::Affine,
 };

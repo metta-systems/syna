@@ -14,35 +14,6 @@ use {
     fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle},
 };
 
-#[doc(hidden)]
-pub use syna_l10n_macros::expand_message;
-
-/// Capture named placeholders, pass additional variables by name, and put
-/// context or count variants after a semicolon. Raw Fluent takes explicit arguments.
-///
-/// ```
-/// use syna_l10n::tr;
-/// let count = 0;
-/// let message = tr!("{count} messages"; 0 = "Empty", one = "One message");
-/// assert_eq!(message.english().unwrap(), "Empty");
-/// let action = tr!("Open"; context = "file action");
-/// let raw = tr!(fluent r#"{ $count ->
-///     [0] Empty
-///    *[other] { $count } messages
-/// }"#, count);
-/// assert_eq!(raw.english().unwrap(), "Empty");
-/// ```
-/// ```compile_fail
-/// use syna_l10n::tr;
-/// let missing = tr!("Hello {name", name = "Ada");
-/// ```
-#[macro_export]
-macro_rules! tr {
-    ($($tokens:tt)*) => {
-        $crate::expand_message!($crate::Message::new, $($tokens)*)
-    };
-}
-
 /// A deferred message. Values are owned so callers can retain it across locale changes.
 #[derive(Debug)]
 pub struct Message<S = &'static str> {

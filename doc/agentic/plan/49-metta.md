@@ -25,10 +25,31 @@ so desktop builds need no Vesper checkout.
    focused host suites, target Clippy and `just metta-probe`. Require the
    log server to report the counter result after the startup checks.
 
+## 49.3 Widgets and static catalogs
+
+1. Build the widget dependency graph with `core` and `alloc`. Preserve
+   default Fluent and MO support for existing applications.
+2. Use generated table entries for plain captions and simple arguments.
+   Test context, fallback, locale changes and unsupported syntax.
+3. Run a flex counter with real retained controls. Hit a measured button
+   with synthetic pointer events and activate a second control by keyboard.
+   Check the resulting label, semantics, focus and idle behavior on desktop
+   and under `just metta-probe`. Run both localization configurations.
+
+## 49.4 Bundled fonts and shaping
+
+1. Map DejaVu Sans and Noto Sans Tamil through Kickstart resources. Feed
+   the same files to the desktop replay in the same fallback order.
+2. Exercise combining marks, bidirectional runs, Tamil fallback, missing
+   glyphs and width-dependent reflow. Check reuse of the shaped layout.
+3. Install the engine on the widget counter and verify the actual label
+   paragraphs. Compare line ranges, ink, glyphs and positioning with the
+   desktop reference on every QEMU run. Record memory changes separately
+   from the CPU pixel comparison in 49.5.
+
 ## Remaining milestones
 
-49.3 adds layout, widgets and static
-localization. 49.4 verifies bundled fonts and shaping. 49.5 compares CPU
+49.5 compares CPU
 frames with desktop output. 49.6 maps a compositor surface. 49.7 routes input
 and wakeups. 49.8 validates damage, animation and idle behavior. 49.9 checks
 multi-client isolation and teardown. 49.10 measures on hardware.
@@ -69,3 +90,46 @@ read-only data (`rust-size -A`). The linked layout path includes Parley and
 Harfrust even with no font engine installed. Recheck this baseline with
 bundled fonts. These section sizes exclude debug information and do not
 measure live heap consumption.
+
+## 49.3 results
+
+On 2026-12-28 `just metta-probe` reported
+`widgets PASS locale=es pointer=1 keyboard=0 idle`. The [shared replay](../../../examples/counter/src/widgets.rs)
+switches a flex column from English to Spanish, clicks Sumar at its measured
+center, uses Tab and Enter to activate Reiniciar and checks an idle frame.
+These are synthetic events routed through Syna. The guest has no window yet.
+
+Run `cargo test -p counter --features widgets` for the static path. Add
+`-p syna-widgets -p syna-l10n` to enable their default Fluent evaluator.
+For portable controls disable the default features of both dependencies
+and enable `syna-l10n/static-messages`. The same `tr!` macro and inherited
+catalog handle plain values and named substitutions. Multiline patterns,
+selectors and references require Fluent. Table lookup alone remains
+available without an allocator or evaluator.
+
+The QEMU guest kept the 2 MiB heap. The release ELF contained 1,383,168
+bytes of code and 3,388,688 bytes of read-only data, up 306,230 bytes
+combined from 49.2. This includes the widget replay and its assertions.
+
+## 49.4 results
+
+On 2026-12-28 `just metta-probe` matched the desktop and emulated Pi 3
+signatures (`46d6b71cce54f9c1`). The runner computes a fresh reference with
+`cargo run -p counter --features widgets --example counter-shaping`.
+The [shared replay](../../../examples/counter/src/shaping.rs) includes exact
+float bits for layout metrics, glyph positions and ink, plus logical ranges,
+visual run order, direction, font indices, glyph IDs and missing counts.
+It also runs the localized counter with the font engine installed.
+
+Kickstart maps the two fonts and their licenses read-only. The probe uses
+all four resource slots. The fonts total 1,097,744 bytes. Converting their
+slices to the current `Arc<[u8]>` font API copies those bytes into the heap.
+Keep this cost in mind when sizing raster buffers.
+
+The first run overflowed the startup stack in `Text::styled_in`. The probe
+now maps one 2 MiB Frame for its application stack, leaving unmapped space
+below it, and one for the heap. This consumes the full 4 MiB RAM grant.
+These are reservations, not measured high-water marks. The release ELF had
+1,411,100 bytes of code and 3,390,238 bytes of read-only data. The complete
+QEMU image was 7,366,984 bytes, including resources. Pixel output and
+physical hardware are still unverified.

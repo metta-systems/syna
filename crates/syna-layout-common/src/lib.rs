@@ -1,5 +1,11 @@
 //! Logical axes and measured runs shared by native layout algorithms.
-use syna_layout::{Constraints, Measurement, Rect, Size};
+#![no_std]
+extern crate alloc;
+
+use {
+    alloc::vec::Vec,
+    syna_layout::{Constraints, Measurement, Rect, Size},
+};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {

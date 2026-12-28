@@ -1,6 +1,7 @@
 """Build the external guest with Vesper's Alruna and verify its boot log."""
 
 import os
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -12,6 +13,7 @@ KERNEL = OUTPUT / "syna.bin"
 LOG = OUTPUT / "boot.log"
 STARTUP = b"I syna-probe: syna-probe PASS samples=1024 sum=262400"
 COUNTER = b"I syna-probe: counter PASS frames=3 final=Count: 1 idle=[0, 0, 0, 0, 0, 0, 0]"
+WIDGETS = b"I syna-probe: widgets PASS locale=es pointer=1 keyboard=0 idle"
 
 
 def run(*arguments):
@@ -37,7 +39,7 @@ def build(profile, *arguments):
     )
 
 
-def boot():
+def boot(reference):
     command = [
         os.environ.get("QEMU", "qemu-system-aarch64"),
         "-M", "raspi3b", "-display", "none", "-monitor", "none",
@@ -53,21 +55,30 @@ def boot():
         try:
             deadline = time.monotonic() + 60
             partial = b""
-            startup_passed = False
+            expected = [STARTUP, COUNTER, WIDGETS]
             while time.monotonic() < deadline:
                 trace = partial + reader.read()
-                if b"PANICKED:" in trace or b"FAULT: syna-probe" in trace:
+                if b"PANICKED:" in trace or b"FAULT: syna_probe" in trace:
                     break
-                if STARTUP in trace:
-                    startup_passed = True
-                if startup_passed and COUNTER in trace:
-                    print(f"Metta probe and counter passed. Guest log at {LOG}")
-                    return
-                partial = trace[-max(len(STARTUP), len(COUNTER)):]
+                while expected and expected[0] in trace:
+                    trace = trace.split(expected.pop(0), 1)[1]
+                if not expected:
+                    match = re.search(rb"I syna-probe: shaping PASS ([0-9a-f]{16})", trace)
+                    if match:
+                        actual = match.group(1)
+                        if actual != reference:
+                            raise SystemExit(
+                                f"Shaping mismatch. Desktop {reference.decode()}, "
+                                f"Metta {actual.decode()}. See {LOG}"
+                            )
+                        print(f"Metta shaping matched desktop {reference.decode()}. Guest log at {LOG}")
+                        return
+                partial = trace[-128:]
                 if guest.poll() is not None:
                     break
                 time.sleep(0.1)
-            raise SystemExit(f"Guest did not report success. See {LOG}")
+            missing = expected[0] if expected else b"shaping PASS"
+            raise SystemExit(f"Missing guest log {missing!r}. See {LOG}")
         finally:
             guest.terminate()
             try:
@@ -79,6 +90,12 @@ def boot():
 
 if __name__ == "__main__":
     os.environ.setdefault("RUSTUP_TOOLCHAIN", "nightly")
+    reference = subprocess.check_output(
+        ["cargo", "run", "--quiet", "-p", "counter", "--features", "widgets",
+         "--example", "counter-shaping"], cwd=METTA.parent,
+    ).strip()
+    if len(reference) != 16 or not all(byte in b"0123456789abcdef" for byte in reference):
+        raise SystemExit(f"Invalid desktop shaping result {reference!r}")
     run("just", "_alruna")
     build("user", "--source", "syna", "syna-probe")
     build("nucleus", "nucleus")
@@ -88,4 +105,4 @@ if __name__ == "__main__":
     build("kickstart", "--features", "image", "kickstart")
     run("rust-objcopy", "--strip-all", "-O", "binary",
         OUTPUT / "aarch64-metta-none-eabi/release/kickstart", KERNEL)
-    boot()
+    boot(reference)

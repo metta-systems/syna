@@ -4,7 +4,7 @@ fn resizing_reflows_only_the_visible_range_and_anchors_the_leading_tile() {
     let mut viewport = Viewport::default();
     for count in [1000, 10000, 100000] {
         let sections = |lanes| {
-            vec![
+            alloc::vec![
                 Run {
                     count: 1,
                     lanes: 1,
@@ -29,7 +29,7 @@ fn resizing_reflows_only_the_visible_range_and_anchors_the_leading_tile() {
 #[test]
 fn pinned_header_overlaps_only_after_collapsing_and_fill_tracks_resize() {
     let mut viewport = Viewport::default();
-    let sections = vec![
+    let sections = alloc::vec![
         (
             Section::Header {
                 min: 40.,
@@ -75,7 +75,7 @@ fn pinned_header_overlaps_only_after_collapsing_and_fill_tracks_resize() {
 
 #[test]
 fn variable_and_weighted_stops_are_continuous_and_bounded() {
-    let variable = Carousel::variable(400., 10., vec![100., 230., 180.]);
+    let variable = Carousel::variable(400., 10., alloc::vec![100., 230., 180.]);
     assert_eq!(variable.stop(1), 175.);
     assert_eq!(variable.tile(175., 1), (85., 230.));
     let carousel = Carousel::weighted(500., 10., 100000, 1., 4.);

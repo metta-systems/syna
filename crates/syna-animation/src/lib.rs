@@ -1,5 +1,8 @@
 //! Deterministic transitions. The caller supplies one monotonic time per frame.
+#![no_std]
 extern crate alloc;
+
+use core_maths::CoreFloat;
 
 mod track;
 
@@ -72,9 +75,8 @@ impl Interpolate for Rgba {
         let start = self.0.to_be_bytes();
         let finish = end.0.to_be_bytes();
         Self(u32::from_be_bytes(core::array::from_fn(|index| {
-            f32::from(start[index])
-                .interpolate(f32::from(finish[index]), progress)
-                .round() as u8
+            let channel = f32::from(start[index]).interpolate(f32::from(finish[index]), progress);
+            CoreFloat::round(channel) as u8
         })))
     }
 }

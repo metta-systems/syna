@@ -1,6 +1,6 @@
 use {
     crate::{Button, Container, Content, LabelHandle, Ui},
-    alloc::sync::Arc,
+    alloc::{string::String, sync::Arc},
     syna_core::{Component, Entity, Label, Local, Property, PropertyRegistry},
     syna_l10n::{Catalog, Message},
 };
@@ -112,8 +112,16 @@ fn scoped_catalog_updates_only_dependent_controls() {
             .unwrap()
     };
     update(&mut ui);
-    let spanish =
-        Arc::new(Catalog::new("es", "save = Guardar", &[("Save", None, "save")]).unwrap());
+    let spanish = Arc::new(
+        Catalog::from_table(
+            "es",
+            syna_l10n::Table {
+                keys: &[("Save", None, "save")],
+                entries: &[("save", "save = Guardar")],
+            },
+        )
+        .unwrap(),
+    );
     ui.world
         .set(left.0, Localization::CATALOG, Some(spanish))
         .unwrap();

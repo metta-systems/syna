@@ -29,9 +29,14 @@ Bring the working counter, recorded inputs and reference frames from [phase 6](p
 
 ## Verify text portability before porting
 
-- [ ] Repeat the phase 7 Parley check against the actual Vesper target and toolchain. On 2026-12-17 a standalone `#![no_std]` caller of Parley 0.14.0 passed `cargo check` for both `aarch64-unknown-none` and `aarch64-unknown-none-softfloat` with `default-features = false` and `features = ["libm", "complex-scripts"]`. The host uses `std` instead of `libm`. Keep system font discovery disabled. Parley requires `alloc`. Isolate this check from the host workspace so Cargo feature unification cannot re-enable `std`. See [ADR 0012](adr/0012-shaped-text.md).
-- [ ] Check the full feature graph for accidental `std` activation, including `ttf-parser`, `syna-layout`, `syna-text` and vello_cpu. Verify the allocator, atomics, math support, stack usage, font access, binary size and ICU data footprint. A standalone compile does not prove that Syna links or runs on Vesper.
-- [ ] Link and run the [phase 7 fixtures](plan/07-text.md) on target. Compare fallback, line breaks, ink bounds and CPU output before considering a different shaping engine.
+[Phase 49.4](plan/49-metta.md#494-results) verified Parley shaping on Vesper
+under QEMU. Keep system font discovery disabled and check the isolated
+target feature graph when adding the renderer.
+
+- [ ] Verify Vello CPU with `alloc`, `libm`, text and the selected pixel pipeline.
+  Measure stack and heap use, including font copies, caches and render buffers.
+- [ ] Compare CPU output for the [phase 7 fixtures](plan/07-text.md) with
+  the desktop reference and repeat the target checks on hardware.
 
 ## First client on the existing interface
 

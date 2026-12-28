@@ -23,9 +23,8 @@ affected checks in phases 52 and 53.
 
 ## 49. Metta and Vesper integration
 
-Continue with [49.3](plan/49-metta.md) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
-Extend the headless counter with widgets and static localization. Verify
-text shaping and software rendering. Compare offscreen output with a desktop
+Continue with [49.5](plan/49-metta.md) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
+Verify software rendering. Compare offscreen output with a desktop
 reference before mapping compositor Frames and committing damaged pixels.
 Route input through Syna and recover dropped events from a snapshot.
 

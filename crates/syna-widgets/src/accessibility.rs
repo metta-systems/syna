@@ -4,7 +4,7 @@ use {
         EditorView, Ui,
         list::{KeyedList, ListAction, ListSemantics},
     },
-    alloc::collections::BTreeMap,
+    alloc::{collections::BTreeMap, string::String, vec::Vec},
     syna_a11y::{
         AccessibilityPreferences, Action, Node, NodeId, ROOT, Request, Role, ScreenReader, Subtree,
         TextPosition, TextSelection, Window, byte_offset, character_count,
@@ -77,7 +77,7 @@ impl Ui {
             revision: None,
             owner,
             root: ROOT,
-            nodes: vec![(ROOT, node)],
+            nodes: alloc::vec![(ROOT, node)],
             focus: (self.input().focus() == Some(owner)).then_some(ROOT),
         }
     }
@@ -141,7 +141,7 @@ impl Ui {
                 revision: None,
                 owner,
                 root: ROOT,
-                nodes: vec![(ROOT, node)],
+                nodes: alloc::vec![(ROOT, node)],
                 focus: state.focused.then_some(ROOT),
             });
         }

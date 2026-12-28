@@ -1,3 +1,8 @@
+#![no_std]
+extern crate alloc;
+
+use alloc::vec::Vec;
+
 pub use syna_layout::{Align, Insets};
 use syna_layout::{Constraints, Intrinsic, LayoutAlgorithm, Measurement, Placement, Rect, Size};
 

@@ -7,8 +7,8 @@ extern crate alloc;
 use {
     alloc::vec::Vec,
     core::hint::black_box,
-    libdevice_driver::driver_init,
-    libheap::Heap,
+    libdevice_driver::{DriverInit, driver_init},
+    libheap::{FRAME_BYTES, Heap},
     liblog_client::Logger,
     libobject::{EventCountKey, RawKey},
 };
@@ -20,14 +20,38 @@ include!(concat!(env!("OUT_DIR"), "/imports.rs"));
 static HEAP: Heap = Heap::new();
 static LOGGER: Logger = Logger::new("syna-probe");
 
+// Like Wood, reserve a separate stack Frame below the heap with unmapped
+// space below the stack and between the two allocations.
+const STACK_BASE: u64 = 0x1000_0000;
+const STACK_TOP: u64 = STACK_BASE + FRAME_BYTES;
+const HEAP_BASE: u64 = STACK_TOP + FRAME_BYTES;
+
 fn main(init_va: u64) -> ! {
     // SAFETY: Kickstart supplies the mapped startup page in x0.
     let init = unsafe { driver_init(init_va) };
     LOGGER.install(log::LevelFilter::Info);
     let first_slot = u32::try_from(init.first_free_slot).unwrap();
-    HEAP.carve(init, first_slot, 1, 0x1000_0000)
+    let heap_slot = libheap::map_frames(init, first_slot, 1, STACK_BASE)
+        .unwrap_or_else(|error| panic!("stack mapping failed: {:?}", error.code()));
+    HEAP.carve(init, heap_slot, 1, HEAP_BASE)
         .unwrap_or_else(|error| panic!("heap mapping failed: {:?}", error.code()));
 
+    // SAFETY: the freshly mapped application stack is exclusive and aligned.
+    // The startup page outlives both stacks and run never returns.
+    unsafe {
+        core::arch::asm!(
+            "mov sp, {top}",
+            "mov x29, xzr",
+            "br {entry}",
+            top = in(reg) STACK_TOP,
+            entry = in(reg) run as extern "C" fn(&'static DriverInit) -> !,
+            in("x0") init,
+            options(noreturn),
+        );
+    }
+}
+
+extern "C" fn run(init: &'static DriverInit) -> ! {
     // Exercise runtime FP instructions and touch every element of the allocation.
     let samples: Vec<f32> = (1..=black_box(1024))
         .map(|index| index as f32 * 0.5)
@@ -50,6 +74,15 @@ fn main(init_va: u64) -> ! {
         frames[2].passes
     );
     drop(frames);
+
+    counter::widgets::replay();
+    log::info!("widgets PASS locale=es pointer=1 keyboard=0 idle");
+
+    let signature = counter::shaping::replay(
+        init.resource(0).expect("DejaVu Sans"),
+        init.resource(1).expect("Noto Sans Tamil"),
+    );
+    log::info!("shaping PASS {signature:016x}");
 
     let timer = EventCountKey::from_key(RawKey::from_wire(init.event_count));
     loop {

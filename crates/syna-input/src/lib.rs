@@ -1,9 +1,11 @@
 //! Window-local routing over the latest committed UI geometry.
+#![no_std]
 extern crate alloc;
 
 use {
+    alloc::{boxed::Box, string::String, vec::Vec},
     core::time::Duration,
-    std::collections::HashMap,
+    hashbrown::HashMap,
     syna_core::{Component, Entity, Layout, PaintGeometry, Rect, World},
 };
 

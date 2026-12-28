@@ -7,3 +7,6 @@ publish.workspace = true
 [[bench]]
 name = "tracks"
 harness = false
+
+[dependencies]
+core_maths.workspace = true

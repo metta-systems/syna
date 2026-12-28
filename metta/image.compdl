@@ -3,4 +3,10 @@ include "images/vesper.compdl"
 program "syna_probe" {
     binary "syna-probe"
     memory 4194304
+    resources "dejavu_sans" "noto_tamil" "dejavu_license" "noto_license"
 }
+
+resource "dejavu_sans" file="fonts/DejaVuSans.ttf"
+resource "noto_tamil" file="fonts/NotoSansTamil.ttf"
+resource "dejavu_license" file="fonts/DejaVu.txt"
+resource "noto_license" file="fonts/OFL.txt"

@@ -988,6 +988,10 @@ name = "counter"
 version = "0.1.0"
 dependencies = [
  "syna-core",
+ "syna-input",
+ "syna-l10n",
+ "syna-text",
+ "syna-widgets",
 ]
 
 [[package]]
@@ -2211,6 +2215,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5595ab78370d48abd24a062f3db115d5108dd0b65634352036cae532aebb0df8"
 
 [[package]]
+name = "icu_locale"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe8fa57bcddc15cb921582ee5259c5b77da39f946f188ca5213fad24d9241236"
+dependencies = [
+ "icu_collections",
+ "icu_locale_core",
+ "icu_locale_data",
+ "icu_locale_fallback",
+ "icu_provider",
+ "tinystr",
+ "zerovec",
+]
+
+[[package]]
 name = "icu_locale_core"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2223,6 +2242,12 @@ dependencies = [
  "writeable",
  "zerovec",
 ]
+
+[[package]]
+name = "icu_locale_data"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a64014dac577a11d8d2cee48517c73c1984bd72ab11031e934269bd3cefb2ad9"
 
 [[package]]
 name = "icu_locale_fallback"
@@ -5078,6 +5103,9 @@ dependencies = [
 [[package]]
 name = "syna-animation"
 version = "0.1.0"
+dependencies = [
+ "core_maths",
+]
 
 [[package]]
 name = "syna-assets"
@@ -5306,6 +5334,7 @@ dependencies = [
 name = "syna-input"
 version = "0.1.0"
 dependencies = [
+ "hashbrown 0.17.2",
  "syna-core",
  "syna-extract",
 ]
@@ -5328,7 +5357,7 @@ version = "0.1.0"
 dependencies = [
  "fluent-bundle",
  "icu_decimal",
- "icu_locale_core",
+ "icu_locale",
  "icu_provider",
  "intl-memoizer",
  "syna-l10n-macros",
@@ -5430,6 +5459,9 @@ dependencies = [
 [[package]]
 name = "syna-layout-viewport"
 version = "0.1.0"
+dependencies = [
+ "core_maths",
+]
 
 [[package]]
 name = "syna-layout-wrap"
@@ -5799,6 +5831,8 @@ dependencies = [
 name = "syna-widgets"
 version = "0.1.0"
 dependencies = [
+ "core_maths",
+ "hashbrown 0.17.2",
  "syna-a11y",
  "syna-animation",
  "syna-assets",

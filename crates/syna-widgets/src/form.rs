@@ -1,6 +1,8 @@
 //! Selection and range controls composed with ordinary Syna buttons.
 use {
     crate::{Attached, Button, Container, FlexItem, Theme, Ui},
+    alloc::{string::String, vec::Vec},
+    core_maths::CoreFloat,
     syna_core::{Background, Bitmap, ImageSource, PaintStyle, Size},
 };
 
@@ -22,7 +24,7 @@ impl Selection {
             (_, true) => "✓ ",
             (_, false) => "",
         };
-        format!("{marker}{label}")
+        alloc::format!("{marker}{label}")
     }
 
     pub fn button(self, ui: &mut Ui, parent: Container, label: &str, selected: bool) -> Button {
@@ -65,7 +67,7 @@ impl Slider {
     pub fn at(self, fraction: f64) -> f64 {
         let fraction = fraction.clamp(0., 1.);
         let snapped = self.steps.map_or(fraction, |steps| {
-            (fraction * f64::from(steps)).round() / f64::from(steps)
+            CoreFloat::round(fraction * f64::from(steps)) / f64::from(steps)
         });
         self.min + (self.max - self.min) * snapped
     }
@@ -76,8 +78,8 @@ impl Slider {
     }
 
     pub fn track(self, value: f64) -> String {
-        let index = (self.fraction(value) * 16.).round() as usize;
-        format!("{}●{}", "━".repeat(index), "─".repeat(16 - index))
+        let index = CoreFloat::round(self.fraction(value) * 16.) as usize;
+        alloc::format!("{}●{}", "━".repeat(index), "─".repeat(16 - index))
     }
 }
 

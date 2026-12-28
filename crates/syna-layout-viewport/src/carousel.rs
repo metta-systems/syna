@@ -1,4 +1,4 @@
-use core::ops::Range;
+use {alloc::vec::Vec, core::ops::Range, core_maths::CoreFloat};
 
 /// Snap coordinates are independent of animated paint widths. The drag
 /// distance between two centers never changes under the pointer.
@@ -25,7 +25,7 @@ enum Items {
 impl Carousel {
     pub fn variable(length: f32, gap: f32, widths: Vec<f32>) -> Self {
         assert!(length.is_finite() && length >= 0. && gap.is_finite() && gap >= 0.);
-        let mut centers = vec![0.; widths.len()];
+        let mut centers = alloc::vec![0.; widths.len()];
         for (index, &width) in widths.iter().enumerate() {
             assert!(width > 0. && width.is_finite());
             if index > 0 {
@@ -78,7 +78,7 @@ impl Carousel {
 
     pub fn nearest(&self, offset: f64) -> usize {
         match &self.items {
-            Items::Weighted { .. } => ((offset / self.stop(1).max(1.)).round() as usize)
+            Items::Weighted { .. } => (CoreFloat::round(offset / self.stop(1).max(1.)) as usize)
                 .min(self.count().saturating_sub(1)),
             Items::Variable { centers, .. } => {
                 let next = centers.partition_point(|&center| center < offset);
@@ -99,7 +99,7 @@ impl Carousel {
         }
         match &self.items {
             Items::Weighted { .. } => {
-                let leading = (offset / self.stop(1).max(1.)).floor() as usize;
+                let leading = CoreFloat::floor(offset / self.stop(1).max(1.)) as usize;
                 leading.saturating_sub(1)..leading.saturating_add(3).min(self.count())
             }
             Items::Variable { centers, .. } => {
@@ -123,8 +123,8 @@ impl Carousel {
                 center, neighbor, ..
             } => {
                 let phase = offset / self.stop(1).max(1.);
-                let leading = phase.floor() as usize;
-                let fraction = phase.fract() as f32;
+                let leading = CoreFloat::floor(phase) as usize;
+                let fraction = CoreFloat::fract(phase) as f32;
                 let stride = neighbor + self.gap;
                 let start = stride * (1. - fraction);
                 let width = center + (neighbor - center) * fraction;
