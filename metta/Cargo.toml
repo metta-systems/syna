@@ -1,0 +1,19 @@
+[workspace]
+members = ["probe"]
+resolver = "3"
+
+# Alruna patches these imports onto the checkout assembling the image.
+[workspace.dependencies]
+libdevice-driver = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "vesper-device-driver" }
+libheap = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "vesper-heap" }
+liblog-client = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "vesper-log-client" }
+libmeddle = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "metta-meddle" }
+libobject = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "vesper-objects" }
+libuser = { git = "https://github.com/metta-systems/vesper.git", branch = "wip", package = "vesper-user-runtime" }
+log = { version = "0.4", default-features = false }
+
+[profile.release]
+codegen-units = 1
+debug = true
+lto = true
+opt-level = "s"

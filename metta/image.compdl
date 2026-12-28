@@ -1,0 +1,6 @@
+include "images/vesper.compdl"
+
+program "syna_probe" {
+    binary "syna-probe"
+    memory 4194304
+}

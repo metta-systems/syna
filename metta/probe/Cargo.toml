@@ -1,0 +1,19 @@
+[package]
+name = "syna-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[package.metadata.vesper]
+hard-float = true
+
+[dependencies]
+libdevice-driver.workspace = true
+libheap.workspace = true
+liblog-client.workspace = true
+libobject.workspace = true
+libuser.workspace = true
+log.workspace = true
+
+[build-dependencies]
+libmeddle.workspace = true

@@ -182,3 +182,7 @@ android-run: android-build
     adb_bin="$sdk/platform-tools/adb"
     "$adb_bin" install --no-incremental -r target/mobile/counter.apk
     "$adb_bin" shell am start -W -n dev.syna.counter/dev.syna.host.SynaActivity
+
+# Build the external Metta guest and verify its log under Raspberry Pi 3 emulation.
+metta-probe:
+    python3 metta/probe.py

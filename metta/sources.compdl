@@ -1,0 +1,2 @@
+tree git="https://github.com/metta-systems/vesper.git"
+local "syna" path="../syna/metta"

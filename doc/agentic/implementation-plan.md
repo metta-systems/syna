@@ -23,7 +23,7 @@ affected checks in phases 52 and 53.
 
 ## 49. Metta and Vesper integration
 
-Follow the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
+Continue with [49.2](plan/49-metta.md) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
 Link a counter on the target and resolve portability issues in allocation,
 text shaping and software rendering. Compare offscreen output with a desktop
 reference before mapping compositor Frames and committing damaged pixels.
