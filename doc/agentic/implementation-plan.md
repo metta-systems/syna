@@ -23,8 +23,8 @@ affected checks in phases 52 and 53.
 
 ## 49. Metta and Vesper integration
 
-Continue with [49.8](plan/49-metta.md#remaining-milestones) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
-Validate damage, animation and idle behavior. Repeat the input check
+Continue with [49.9](plan/49-metta.md#remaining-milestones) and the [target checklist](future-plan.md#vesper-surfaces-input-and-composition).
+Check multi-client isolation and teardown. Repeat the input check
 with physical USB passthrough and force a dropped delivery to verify
 snapshot recovery on the target.
 

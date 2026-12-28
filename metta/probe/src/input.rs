@@ -7,7 +7,7 @@ use {
         events::{EventChannel, Receiver, data_area},
         router::MAX_ROUTED,
     },
-    libobject::{EventCountKey, RawKey},
+    libobject::{CapError, EventCountKey, RawKey},
     syna_input::{Button, Event, Input, Key, Modifiers, PointerChange},
     vesper_input_event::{
         record::{EVENT_SIZE, Event as Record, KEY_REPEAT, KEY_UP, Kind},
@@ -16,6 +16,7 @@ use {
 };
 
 pub struct Events {
+    signal: EventCountKey,
     receiver: Receiver<'static, EventCountKey>,
     position: [f32; 2],
     modifiers: u8,
@@ -39,34 +40,72 @@ impl Events {
         };
         Self {
             receiver,
+            signal: EventCountKey::from_key(RawKey::from_wire(area.event)),
             position: [-1.; 2],
             modifiers: 0,
         }
     }
 
-    pub fn wait(&mut self, client: &Client, window: u32, batch: &mut Vec<Event>) {
-        batch.clear();
-        let mut dropped = false;
+    fn first_record(&mut self, deadline: Option<Duration>) -> Option<Record> {
+        let Some(deadline) = deadline else {
+            return Some(
+                self.receiver
+                    .wait_event()
+                    .unwrap_or_else(|_| panic!("compositor channel failed")),
+            );
+        };
         loop {
-            let record = self
-                .receiver
-                .wait_event()
-                .unwrap_or_else(|_| panic!("compositor channel failed"));
+            // Read before draining. An arrival between the drain and await
+            // has already advanced the count, so the await returns at once.
+            let observed = self.signal.read().unwrap_or_else(|_| panic!("input count"));
+            if let Some(record) = self.receiver.next_event() {
+                return Some(record);
+            }
+            let now = Duration::from_nanos(libuser::clock::now_ns());
+            let remaining = deadline.checked_sub(now)?;
+            if remaining.is_zero() {
+                return None;
+            }
+            let timeout = remaining.as_nanos().min(u128::from(u64::MAX - 1)) as u64;
+            match self.signal.await_ge(observed + 1, timeout) {
+                Ok(_) => {}
+                Err(CapError::TimedOut { .. }) => return None,
+                Err(error) => panic!("input wait: {:?}", error.code()),
+            }
+        }
+    }
+
+    pub fn wait(
+        &mut self,
+        client: &Client,
+        window: u32,
+        deadline: Option<Duration>,
+        batch: &mut Vec<Event>,
+    ) {
+        batch.clear();
+        let Some(mut record) = self.first_record(deadline) else {
+            return;
+        };
+        let mut dropped = false;
+        // A delivery contains the complete group. Never sample halfway
+        // through a pointer coordinate pair or a dropped-input recovery.
+        loop {
             if record.kind == Kind::Dropped {
                 dropped = true;
             }
-            if record.subject != window {
-                continue;
-            }
-            if record.kind == Kind::Sync {
+            if record.subject == window && record.kind == Kind::Sync {
                 if dropped {
                     self.recover(client, window, record.timestamp, batch);
                 }
                 return;
             }
-            if !dropped {
+            if record.subject == window && !dropped {
                 self.translate(record, false, batch);
             }
+            record = self
+                .receiver
+                .wait_event()
+                .unwrap_or_else(|_| panic!("incomplete compositor frame"));
         }
     }
 

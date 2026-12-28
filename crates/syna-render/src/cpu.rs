@@ -100,6 +100,27 @@ pub fn color(value: u32) -> vello_cpu::peniko::Color {
     vello_cpu::peniko::Color::from_rgba8(red, green, blue, alpha)
 }
 
+/// Enclose visible scene damage in one outward-rounded pixel rectangle
+/// [left, top, width, height]. The first presentation needs the full surface.
+pub fn damage_bounds(damage: &[Rect], width: u16, height: u16, scale: f32) -> Option<[usize; 4]> {
+    assert!(scale.is_finite() && scale > 0.);
+    let (width, height) = (usize::from(width), usize::from(height));
+    let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
+    for area in damage {
+        let x = (area.x * scale).floor() as usize;
+        let y = (area.y * scale).floor() as usize;
+        let end_x = (((area.x + area.size.width) * scale).ceil() as usize).min(width);
+        let end_y = (((area.y + area.size.height) * scale).ceil() as usize).min(height);
+        if area.size.width > 0. && area.size.height > 0. && x < end_x && y < end_y {
+            left = left.min(x);
+            top = top.min(y);
+            right = right.max(end_x);
+            bottom = bottom.max(end_y);
+        }
+    }
+    (left < right).then(|| [left, top, right - left, bottom - top])
+}
+
 /// Premultiplied RGBA8. Clips also constrain ink to declared damage bounds.
 pub fn cpu_frame(scene: &Scene, width: u16, height: u16) -> Pixmap {
     cpu_frame_scaled(scene, width, height, 1.)
@@ -373,4 +394,21 @@ pub fn layer_brush(brush: syna_scene::Brush, tint: u32) -> Brush {
             colors,
         } => Brush::Gradient(Gradient::new_radial(center, radius).with_stops(stops(colors))),
     }
+}
+
+#[test]
+fn damage_clips_before_union_and_rounds_outward() {
+    let area = |x, y, width, height| Rect {
+        x,
+        y,
+        size: syna_scene::Size { width, height },
+    };
+    let outside = [
+        area(-8., 0., 1., 1.),
+        area(7., 0., 1., 1.),
+        area(2.5, 2., 0., 1.),
+    ];
+    assert_eq!(damage_bounds(&outside, 10, 10, 1.5), None);
+    let visible = [outside[0], area(-1., 1.5, 3., 1.), area(4., 4., 1.5, 5.)];
+    assert_eq!(damage_bounds(&visible, 10, 10, 1.5), Some([0, 2, 9, 8]));
 }

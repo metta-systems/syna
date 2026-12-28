@@ -98,8 +98,12 @@ impl Window {
         }
     }
 
-    pub fn wait_input(&mut self, batch: &mut alloc::vec::Vec<syna_input::Event>) {
-        self.events.wait(&self.compositor, self.id, batch);
+    pub fn wait_input(
+        &mut self,
+        deadline: Option<core::time::Duration>,
+        batch: &mut alloc::vec::Vec<syna_input::Event>,
+    ) {
+        self.events.wait(&self.compositor, self.id, deadline, batch);
     }
 
     pub fn present(&mut self, pixels: &[[u8; 4]], [left, top, width, height]: [usize; 4]) {

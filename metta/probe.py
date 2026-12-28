@@ -104,12 +104,54 @@ def check_input(execute, left, top, pitch, screen):
     command("mouse_button 1")
     command("mouse_button 0")
     verify([b"1"])
-    command("sendkey spc")
+    # Release Space while the press transition is still running.
+    command("sendkey spc 35")
     verify([b"1", b"2"])
     command("sendkey tab")
     command("sendkey ret")
     verify([b"1", b"2", b"0"])
     print("USB mouse and keyboard passed. Counter 0 → 1 → 2 → 0.")
+    check_motion(execute)
+
+
+def check_motion(execute):
+    # The guest reports a burst when it drops the final deadline and
+    # returns to blocking input. Do not assume a particular QEMU speed.
+    settled = re.compile(rb"syna-probe: idle ticks=(\d+) commits=(\d+) pixels=(\d+)")
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        trace = LOG.read_bytes()
+        if settled.search(trace.split(b"syna-probe: counter value=0")[-1]):
+            break
+        time.sleep(0.05)
+    else:
+        raise SystemExit(f"Animation failed to settle. See {LOG}")
+
+    bursts = settled.findall(trace)
+    ticks, commits, copied = (sum(map(int, column)) for column in zip(*bursts))
+    _, reference = read_ppm(REFERENCE)
+    full = commits * (len(reference) // 3)
+    if ticks < 2 or commits < 2 or not 0 < copied < full:
+        raise SystemExit(f"Expected scheduled animation and partial damage, got {bursts!r}")
+
+    def capture():
+        execute("screendump", filename=str(OUTPUT / "input.ppm"))
+        return read_ppm(OUTPUT / "input.ppm")[1]
+
+    # Let queued composition reach scanout before comparing idle frames.
+    time.sleep(0.1)
+    before = capture()
+    time.sleep(0.25)
+    after = LOG.read_bytes()
+    if (
+        settled.findall(after) != bursts
+        or before != capture()
+        or b"PANICKED:" in after
+        or b"FAULT: syna_probe" in after
+    ):
+        raise SystemExit(f"Guest did not remain idle. See {LOG}")
+    print(f"Motion settled after {ticks} timer samples. {commits} commits copied "
+          f"{copied}/{full} pixels. Idle scanout stable.")
 
 
 def check_display(guest, interactive, keyboard, mouse):

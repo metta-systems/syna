@@ -2,6 +2,7 @@
 pub const SIZE: [u16; 2] = [super::widgets::WIDTH, super::widgets::HEIGHT];
 use {
     super::widgets::{HEIGHT, WIDTH, replay_observed},
+    core::time::Duration,
     syna_extract::Extractor,
     syna_scene::{Paint, Scene},
     syna_text::Text,
@@ -27,16 +28,21 @@ pub struct LiveCounter {
     counter: super::widgets::Counter,
     extractor: Extractor,
     scene: Scene,
-    previous: alloc::vec::Vec<[u8; 4]>,
+    pub next_deadline: Option<Duration>,
 }
 
 impl LiveCounter {
-    /// Dispatch one synchronized input batch. Report the value on activation.
+    /// Dispatch synchronized input or sample an animation at its deadline.
+    /// Report the value on activation.
     pub fn dispatch(
         &mut self,
+        now: Duration,
         events: &[syna_input::Event],
         mut present: impl FnMut(&[[u8; 4]], [usize; 4]),
     ) -> Option<u32> {
+        if events.is_empty() && self.next_deadline.is_none_or(|deadline| now < deadline) {
+            return None;
+        }
         let ui = &mut self.counter.ui;
         let mut activated = None;
         for event in events {
@@ -53,41 +59,22 @@ impl LiveCounter {
                 activated = Some(value);
             }
         }
-        let at = events.last()?.at;
-        let frame = ui.update(super::widgets::bounds(), at).unwrap();
+        let frame = ui.update(super::widgets::bounds(), now).unwrap();
+        self.next_deadline = frame.next_deadline;
         if let Some(transaction) = self
             .extractor
             .extract(&ui.world, &ui.layout, &frame)
             .unwrap()
         {
-            self.scene.apply(&transaction).unwrap();
-            let image = syna_render::cpu_frame(&self.scene, WIDTH, HEIGHT);
-            let pixels = image.data_as_u8_slice().as_chunks::<4>().0;
-            if let Some(region) = changed_region(&self.previous, pixels) {
-                present(pixels, region);
-                self.previous.copy_from_slice(pixels);
+            let damage = self.scene.apply(&transaction).unwrap();
+            if let Some(region) = syna_render::damage_bounds(&damage, WIDTH, HEIGHT, 1.) {
+                let image = syna_render::cpu_frame(&self.scene, WIDTH, HEIGHT);
+                present(image.data_as_u8_slice().as_chunks::<4>().0, region);
             }
             self.extractor.retire_through(transaction.epoch);
         }
         activated
     }
-}
-
-fn changed_region(previous: &[[u8; 4]], pixels: &[[u8; 4]]) -> Option<[usize; 4]> {
-    let [width, height] = SIZE.map(usize::from);
-    if previous.is_empty() {
-        return Some([0, 0, width, height]);
-    }
-    let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
-    for (index, (prior, current)) in previous.iter().zip(pixels).enumerate() {
-        if prior != current {
-            left = left.min(index % width);
-            top = top.min(index / width);
-            right = right.max(index % width + 1);
-            bottom = bottom.max(index / width + 1);
-        }
-    }
-    (left < right).then(|| [left, top, right - left, bottom - top])
 }
 
 pub fn start(
@@ -102,7 +89,7 @@ pub fn start(
     let mut signature = 0xcbf29ce484222325u64;
     let mut frames = 0;
     let mut idle = false;
-    let (_, counter) = replay_observed(Some(text), |ui, frame| {
+    let (_, mut counter) = replay_observed(Some(text), |ui, frame| {
         let transaction = extractor.extract(&ui.world, &ui.layout, frame).unwrap();
         if frame.passes == [0; 7] {
             assert!(transaction.is_none());
@@ -138,7 +125,11 @@ pub fn start(
                 (signature ^ u64::from(u32::from_le_bytes(*pixel))).wrapping_mul(0x100000001b3);
         }
         assert!(ink);
-        let region = changed_region(&previous, pixels).unwrap();
+        let region = if previous.is_empty() {
+            [0, 0, WIDTH.into(), HEIGHT.into()]
+        } else {
+            syna_render::damage_bounds(&damage, WIDTH, HEIGHT, 1.).unwrap()
+        };
         present(pixels, region);
         previous.clear();
         previous.extend_from_slice(pixels);
@@ -147,13 +138,14 @@ pub fn start(
     });
     assert_eq!(frames, 6);
     assert!(idle);
+    counter.ui.reduced_motion = false;
     (
         signature,
         LiveCounter {
             counter,
             extractor,
             scene,
-            previous,
+            next_deadline: None,
         },
     )
 }
@@ -219,8 +211,11 @@ fn live_counter_cancels_stale_presses_and_sleeps_when_idle() {
             repeat: false,
         })
     };
-    assert_eq!(counter.dispatch(&[], |_, _| panic!("idle commit")), None);
-    let mut dispatch = |events: &[Event]| counter.dispatch(events, |_, _| {});
+    assert_eq!(
+        counter.dispatch(Duration::ZERO, &[], |_, _| panic!("idle commit")),
+        None
+    );
+    let mut dispatch = |events: &[Event]| counter.dispatch(events[0].at, events, |_, _| {});
     assert_eq!(dispatch(core::slice::from_ref(&down)), None);
     let reset = [event(Input::Focus(false)), event(Input::Focus(true))];
     assert_eq!(dispatch(&reset), None);
@@ -230,4 +225,59 @@ fn live_counter_cancels_stale_presses_and_sleeps_when_idle() {
     assert_eq!(dispatch(&[space(true)]), None);
     assert_eq!(dispatch(&reset), None);
     assert_eq!(dispatch(&[space(false)]), None);
+}
+
+#[test]
+fn scheduled_button_frames_reconstruct_and_stop_after_release() {
+    use syna_input::{Button, Event, Input, PointerChange};
+    let mut surface = alloc::vec::Vec::new();
+    let (_, mut counter) = start(
+        include_bytes!("../../common/fonts/DejaVuSans.ttf"),
+        include_bytes!("../../common/fonts/NotoSansTamil.ttf"),
+        |pixels, _| {
+            surface.clear();
+            surface.extend_from_slice(pixels);
+        },
+    );
+    let mut samples = alloc::vec::Vec::new();
+    let mut present = |pixels: &[[u8; 4]], [left, top, columns, rows]: [usize; 4]| {
+        let width = usize::from(WIDTH);
+        assert!(columns * rows < pixels.len());
+        for row in top..top + rows {
+            let start = row * width + left;
+            surface[start..start + columns].copy_from_slice(&pixels[start..start + columns]);
+        }
+        assert!(surface == pixels, "partial commit left stale pixels");
+        samples.push(pixels[60 * width + 10]);
+    };
+    let pointer = |at, change| Event {
+        at,
+        modifiers: Default::default(),
+        input: Input::Pointer {
+            id: 0,
+            position: [70., 80.],
+            change,
+        },
+    };
+    let start = Duration::from_secs(1);
+    let down = pointer(start, PointerChange::Down(Button::Primary));
+    counter.dispatch(start, &[down], &mut present);
+    let first = counter.next_deadline.expect("press starts motion");
+    assert!(first > start);
+    counter.dispatch(start, &[], |_, _| panic!("early wake"));
+    counter.dispatch(first, &[], &mut present);
+    let release = first + Duration::from_millis(1);
+    let up = pointer(release, PointerChange::Up(Button::Primary));
+    assert_eq!(counter.dispatch(release, &[up], &mut present), Some(1));
+    let mut now = release;
+    while let Some(next) = counter.next_deadline {
+        assert!(next > now && next < start + Duration::from_secs(1));
+        counter.dispatch(next, &[], &mut present);
+        now = next;
+    }
+    samples.dedup();
+    assert!(samples.len() >= 3, "missing intermediate button colors");
+    counter.dispatch(now + Duration::from_secs(1), &[], |_, _| {
+        panic!("idle commit")
+    });
 }

@@ -77,9 +77,18 @@ so desktop builds need no Vesper checkout.
 3. Exercise keyboard and pointer via USB in `just metta-probe`, and
    support selected physical USB devices in `just metta-run`.
 
+## 49.8 Damage, animation and idle behavior
+
+1. Clip scene damage to the surface, round outward and bound each commit.
+   Keep the full-frame replay as an independent pixel oracle.
+2. Enable themed button motion after replay. Wait for compositor input or
+   the next UI deadline and return to indefinite waiting after settling.
+3. Reconstruct animated frames in desktop tests. Run `just metta-probe`
+   to verify USB input, timed samples, partial commits and idle scanout.
+
 ## Remaining milestones
 
-49.8 validates damage, animation and idle behavior. 49.9 checks
+49.9 checks
 multi-client isolation and teardown. 49.10 measures on hardware.
 
 ## 49.1 reproduction and result
@@ -240,3 +249,32 @@ window Sync. On Dropped it cancels pending presses and restores focus,
 modifiers and pointer position from a snapshot. Held controls do not
 generate fresh presses. Desktop tests cover stale releases after focus
 loss. Forced channel overflow in Vesper remains to be tested.
+
+## 49.8 results
+
+The deterministic six-frame replay keeps reduced motion enabled. The live
+counter then enables the theme's button transitions. The guest waits on
+the input channel until Syna's next deadline, sampling against Vesper's
+monotonic clock. It reads the event count before checking the queue to
+avoid losing an arrival between the queue check and sleep. Without a
+deadline it blocks on the channel indefinitely.
+
+The CPU backend rounds damage outward and clips each rectangle before
+taking their union. The first commit covers the whole surface. Subsequent
+commits copy only the affected bounds. Live operation drops the previous
+163,840-byte RGBA buffer and the full pixel comparison. Vello CPU still
+rasterizes a full frame for visible damage.
+
+Run `cargo +nightly test -p counter -p syna-render --features counter/render`
+to verify fractional clipping, redraw reconstruction, button retargeting
+and early or idle wakes. The animated replay releases the pointer between
+deadlines and compares each reconstructed surface to the full raster.
+
+On 2026-12-28 `just metta-probe` exercised a USB click, a 35 ms Space
+press during the 80 ms press transition, Tab and Enter. The counter
+followed 0 → 1 → 2 → 0. Across 65 timer samples and 67 live commits the
+client copied 527,088 of 2,744,320 possible pixels (19.2%). These counts
+depend on emulator scheduling. Both the scanout and idle report count
+stayed stable across a 250 ms quiet interval after settling. This checks
+client behavior in QEMU. It does not measure physical refresh rate,
+power use or compositor presentation latency.

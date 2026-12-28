@@ -1,4 +1,4 @@
-//! Check guest startup and run the shared headless counter.
+//! Check guest startup and run the live compositor counter.
 #![no_std]
 #![no_main]
 
@@ -9,7 +9,7 @@ mod window;
 
 use {
     alloc::vec::Vec,
-    core::hint::black_box,
+    core::{hint::black_box, time::Duration},
     libdevice_driver::{DriverInit, driver_init},
     libheap::{FRAME_BYTES, Heap},
     liblog_client::Logger,
@@ -102,12 +102,32 @@ extern "C" fn run(init: &'static DriverInit, table_slot: u32) -> ! {
     log::info!("pixels PASS {pixels:016x}");
 
     let mut batch = Vec::new();
+    let mut ticks = 0u64;
+    let mut commits = 0u64;
+    let mut copied = 0u64;
     loop {
-        window.wait_input(&mut batch);
-        if let Some(value) =
-            counter.dispatch(&batch, |pixels, region| window.present(pixels, region))
+        window.wait_input(counter.next_deadline, &mut batch);
+        let now = Duration::from_nanos(libuser::clock::now_ns());
+        if batch.is_empty()
+            && counter
+                .next_deadline
+                .is_some_and(|deadline| now >= deadline)
         {
+            ticks += 1;
+        }
+        let value = counter.dispatch(now, &batch, |pixels, region| {
+            window.present(pixels, region);
+            commits += 1;
+            copied += (region[2] * region[3]) as u64;
+        });
+        if let Some(value) = value {
             log::info!("counter value={value}");
+        }
+        if counter.next_deadline.is_none() {
+            log::info!("idle ticks={ticks} commits={commits} pixels={copied}");
+            ticks = 0;
+            commits = 0;
+            copied = 0;
         }
     }
 }
