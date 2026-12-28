@@ -1538,9 +1538,17 @@ dependencies = [
  "hashbrown 0.17.2",
  "linebender_resource_handle",
  "memmap2",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-text",
+ "objc2-foundation 0.3.2",
  "parlance",
  "read-fonts 0.47.0",
+ "roxmltree",
  "smallvec",
+ "windows",
+ "windows-core",
+ "yeslogic-fontconfig-sys",
 ]
 
 [[package]]
@@ -3353,6 +3361,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "583300ad934cba24ff5292aee751ecc070f7ca6b39a574cc21b7b5e588e06a0b"
 dependencies = [
  "libc",
+ "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-core-text"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0cde0dfb48d25d2b4862161a4d5fcc0e3c24367869ad306b0c9ec0073bfed92d"
+dependencies = [
+ "bitflags 2.13.2",
  "objc2-core-foundation",
 ]
 
@@ -5247,6 +5265,7 @@ name = "syna-host-winit"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "fontique",
  "rfd",
  "syna-a11y-accesskit",
  "syna-core",
@@ -5259,6 +5278,7 @@ dependencies = [
  "syna-render",
  "syna-text",
  "syna-wgpu",
+ "ttf-parser",
  "winit",
 ]
 
@@ -5646,9 +5666,11 @@ version = "0.1.0"
 dependencies = [
  "dejavu",
  "epaint_default_fonts",
+ "icu_properties",
  "parley",
  "syna-layout",
  "ttf-parser",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -7300,6 +7322,17 @@ name = "xxhash-rust"
 version = "0.8.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
+
+[[package]]
+name = "yeslogic-fontconfig-sys"
+version = "6.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b2232035104db97d8ded0e24a20d6ba61a0f904e5830d437f411d9a499336224"
+dependencies = [
+ "dlib",
+ "once_cell",
+ "pkg-config",
+]
 
 [[package]]
 name = "yoke"

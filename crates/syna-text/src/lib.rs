@@ -5,11 +5,16 @@ extern crate alloc;
 use {
     alloc::{collections::VecDeque, sync::Arc},
     core::ops::Range,
+    icu_properties::{
+        CodePointSetData,
+        props::{Emoji, EmojiPresentation},
+    },
     parley::{
         FontContext, FontFamilyName, Layout, LayoutContext, OverflowWrap, PositionedLayoutItem,
         StyleProperty, fontique::Blob,
     },
     syna_layout::{Rect, Size},
+    unicode_segmentation::UnicodeSegmentation,
 };
 
 mod editing;
@@ -27,7 +32,7 @@ pub struct Glyph {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Run {
-    /// Union of glyph outlines in paragraph coordinates, before clipping.
+    /// Union of glyph outlines and bitmap strikes in paragraph coordinates, before clipping.
     pub ink: Option<Rect>,
     pub font: usize,
     pub size: f32,
@@ -115,6 +120,8 @@ pub struct Text {
     fonts: FontContext,
     context: LayoutContext<()>,
     families: Vec<FontFamilyName<'static>>,
+    emoji_families: Vec<FontFamilyName<'static>>,
+    code_families: Vec<FontFamilyName<'static>>,
     sources: Vec<Blob<u8>>,
     bytes: Vec<Arc<[u8]>>,
     cache: VecDeque<Cached>,
@@ -129,32 +136,61 @@ impl Text {
         stack: impl IntoIterator<Item = Arc<[u8]>>,
         budget: usize,
     ) -> Result<Self, &'static str> {
-        let mut fonts = FontContext::new();
+        let mut fonts = FontContext {
+            collection: parley::fontique::Collection::new(parley::fontique::CollectionOptions {
+                system_fonts: false,
+                ..Default::default()
+            }),
+            source_cache: Default::default(),
+        };
         let mut families = Vec::new();
         let mut sources = Vec::new();
+        let mut emoji_families = Vec::new();
         let stack: Vec<_> = stack.into_iter().collect();
-        for bytes in stack.iter().cloned() {
-            if ttf_parser::fonts_in_collection(&bytes).is_some() {
+        for bytes in &stack {
+            if ttf_parser::fonts_in_collection(bytes).is_some() {
                 return Err("font collections are unsupported");
             }
-            Face::parse(&bytes, 0).map_err(|_| "invalid font")?;
-            let blob = Blob::new(Arc::new(bytes));
+            let face = Face::parse(bytes, 0).map_err(|_| "invalid font")?;
+            let color = face.tables().cbdt.is_some()
+                || face.tables().sbix.is_some()
+                || face.tables().colr.is_some();
+            let blob = Blob::new(Arc::new(bytes.clone()));
             let registered = fonts.collection.register_fonts(blob.clone(), None);
             let family = registered.first().ok_or("font registration failed")?.0;
-            if Face::parse(blob.data(), 0).unwrap().is_monospaced() {
+            if face.is_monospaced() {
                 fonts.collection.append_generic_families(
                     parley::GenericFamily::Monospace,
                     core::iter::once(family),
                 );
             }
             let name = fonts.collection.family_name(family).ok_or("unnamed font")?;
-            families.push(FontFamilyName::Named(name.to_owned().into()));
+            let family = FontFamilyName::Named(name.to_owned().into());
+            if color {
+                emoji_families.push(family.clone());
+            }
+            if !families.contains(&family) {
+                families.push(family);
+            }
             sources.push(blob);
         }
         if sources.is_empty() {
             return Err("empty font stack");
         }
+        if !emoji_families.is_empty() {
+            for family in &families {
+                if !emoji_families.contains(family) {
+                    emoji_families.push(family.clone());
+                }
+            }
+        }
+        // An empty generic family can cause an entire shaped line to disappear.
+        // Keep the explicit stack available for both code and mixed-script spans.
+        let mut code_families = vec![FontFamilyName::Generic(parley::GenericFamily::Monospace)];
+        code_families.extend_from_slice(&families);
         Ok(Self {
+            code_families,
+            emoji_families,
             fonts,
             context: LayoutContext::new(),
             families,
@@ -243,10 +279,26 @@ impl Text {
                     FaceStyle::Strong => StyleProperty::FontWeight(parley::FontWeight::BOLD),
                     FaceStyle::Emphasis => StyleProperty::FontStyle(parley::FontStyle::Italic),
                     FaceStyle::Monospace => {
-                        StyleProperty::FontFamily(parley::GenericFamily::Monospace.into())
+                        StyleProperty::FontFamily(self.code_families.as_slice().into())
                     }
                 };
                 builder.push(property, span.range.clone());
+            }
+            // DejaVu and similar text faces also cover some default emoji.
+            // Override family order only for whole emoji-presenting clusters.
+            if !self.emoji_families.is_empty() && !text.is_ascii() {
+                let default_emoji = CodePointSetData::new::<EmojiPresentation>();
+                let emoji = CodePointSetData::new::<Emoji>();
+                for (start, cluster) in text.grapheme_indices(true) {
+                    let base = cluster.chars().next().unwrap();
+                    if !cluster.contains('\u{fe0e}')
+                        && (default_emoji.contains(base)
+                            || (emoji.contains(base)
+                                && cluster.contains(['\u{fe0f}', '\u{20e3}', '\u{200d}'])))
+                    {
+                        builder.push(self.emoji_families.as_slice(), start..start + cluster.len());
+                    }
+                }
             }
             builder.build(text)
         };
@@ -358,7 +410,21 @@ impl Text {
                             bounds
                         }
                     };
-                    if let Some(bounds) = bounds {
+                    if let Some(bitmap) = face.glyph_raster_image(id, size.ceil() as u16)
+                        && bitmap.pixels_per_em > 0
+                    {
+                        // Raster bearings are measured from the bottom left, in strike pixels.
+                        let ratio = size / f32::from(bitmap.pixels_per_em);
+                        let left = glyph.x + f32::from(bitmap.x) * ratio;
+                        let bottom = glyph.y - f32::from(bitmap.y) * ratio;
+                        include_ink(
+                            &mut ink,
+                            left,
+                            bottom - f32::from(bitmap.height) * ratio,
+                            left + f32::from(bitmap.width) * ratio,
+                            bottom,
+                        );
+                    } else if let Some(bounds) = bounds {
                         include_ink(
                             &mut ink,
                             glyph.x + f32::from(bounds.x_min) * factor,

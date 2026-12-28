@@ -88,9 +88,8 @@ and assets. Record observed behavior separately from source-based inferences.
   keys. Check [keyed composition](../../../examples/declarative/ui/composition.syna)
   and the [native reader](../../../examples/markdown-window-syna/src/reader.syna)
   before extending Syna.
-- **Async ownership.** One worker drains native TDLib responses and updates
-  in order, routes by client ID and hands work to account tasks. Keep it
-  running while requests await completion. Matrix tasks consume SDK room
+- **Async ownership.** Each Telegram account owns an async Grammers
+  sender pool and an ordered stream of updates. Matrix tasks consume SDK room
   and timeline updates per account. Apply ordered changes within each
   source and fairly drain busy accounts. Isolate blocking work, I/O,
   decoding and indexing from Syna. The [window owner](../adr/0063-window-loopers.md)
@@ -129,15 +128,12 @@ can update the template while scrolling. Compare the development and
 shipping descriptions on the same fixture. If per-row reconciliation or
 measurement fails, isolate the gap in Syna before expanding the template.
 
-**Telegram probe ([D7a](../adr/0115-uvvy-telegram-sdk.md))**
+**Telegram probe ([D7a](../adr/0123-uvvy-grammers.md))**
 
-Trial [tdlib-rs 1.4.0](https://docs.rs/crate/tdlib-rs/1.4.0) with its
-documented TDLib 1.8.61 pairing. Verify [async message search](https://docs.rs/tdlib-rs/latest/tdlib_rs/functions/fn.search_chat_messages.html)
-and the [single receiver contract](https://core.telegram.org/tdlib/docs/td__json__client_8h.html).
-Compare [tdlib 0.10.0](https://docs.rs/tdlib/0.10.0/tdlib/) if needed.
-Record native build provenance, binding coverage, dependency licenses,
-binary size and clean-machine packaging. Probe mobile linking and browser
-feasibility now.
+Use the Rust Grammers client with one sender pool per slot. Exercise
+independent cancellation, offline session storage and clean shutdown.
+Check generated API coverage for the operations missing from high-level
+helpers. Record packaging and platform gaps.
 
 **Matrix probe ([D7b](../adr/0116-uvvy-matrix-sdk.md))**
 
@@ -155,40 +151,19 @@ including Tokio, serde, tracing with redaction, keyring, Unicode segmentation
 and a Markdown parser compatible with Syna's existing text pipeline.
 
 **Exit** — Build the fixture UI with neither SDK. With both enabled,
-start two TDLib clients, distinguish their authorization states and
+start two independent Grammers pools, stop one while the other runs and
 exercise Matrix discovery against a local test endpoint without credentials.
 Run concurrent requests, cancel one login and shut down cleanly. Publish
 the dependency and platform matrix with unresolved blockers.
 
-#### Initial Linux dependency check · 2026-12-27
+#### Linux dependency check · updated 2026-12-28
 
-On x86_64 Ubuntu 26.04, Rust 1.99 resolved an isolated probe using
-`tdlib-rs` 1.4.0 with `local-tdlib`, Tokio 1.55.1 with `rt-multi-thread`
-and `macros`, and `matrix-sdk` and `matrix-sdk-ui` 0.21.0 with their
-defaults. `cargo tree --locked -i libsqlite3-sys` showed that the Matrix
-store uses `rusqlite` 0.43.0 and `libsqlite3-sys` 0.40.0. Use a compatible
-version for the 48.8 SQLite benchmark and recheck the combined graph.
-
-The [Linux x86_64 release](https://github.com/FedericoBruzzone/tdlib-rs/releases/tag/v1.4.0)
-archive for TDLib 1.8.61 matched the published SHA-256 digest
-`997069633f54306ada33776d2c4a530017d2e7325a22e0f12701d52438c37383`.
-The shared library required OpenSSL 3, zlib, libc++, libc++abi and LLVM
-libunwind. The last three were missing on the test host. Unpacking Ubuntu
-packages `libc++1`, `libc++abi1` and `llvm-libunwind1` into the probe
-directory resolved the dependencies. Check these on clean desktop installs.
-
-One executable linked both stacks. Four runs passed with two TDLib
-clients and one receive thread. Both reached `WaitTdlibParameters`.
-After requesting closure of the first, the second answered another
-authorization query. Both emitted `Closed`. The Matrix client discovered
-a password flow through a loopback fixture serving `/_matrix/client/versions`
-and `/_matrix/client/v3/login`. Starting `RoomListService` before login
-returned `UnauthenticatedUser`. Create that service after authentication
-or session restoration. These checks cover initialization and shutdown.
-Live credentials, sync, timeline behavior and message delivery remain
-for 48.4. The probe is now a separate Cargo workspace in
-`~/Projects/uvvy/probes/sdk-check`. Follow its README to stage the native
-libraries, then run `cargo build --locked` and `python3 check.py` there.
+The standalone probe in `~/Projects/uvvy/probes/sdk-check` starts two
+Grammers 0.12 pools without sending a Telegram request. It exercises
+Matrix login discovery through loopback and checks the pre-login room
+service state. Run `cargo build --locked` and `python3 check.py` there.
+Matrix continues using the SDK SQLite store. The original native
+Telegram probe was retired under [ADR 0123](../adr/0123-uvvy-grammers.md).
 
 #### Native inbox prototype · 2026-12-28
 
@@ -228,18 +203,12 @@ The current prototype only filters local conversations.
 
 #### Platform checks
 
-The [tdlib-rs 1.4.0 release](https://github.com/FedericoBruzzone/tdlib-rs/releases/tag/v1.4.0)
-published x86_64 and aarch64 archives for Linux, macOS, Windows and Android.
-Only Linux x86_64 was linked and run here. Archive availability alone
-does not verify packaging or SDK startup.
-
 | Target | Evidence and remaining work |
 |---|---|
-| Linux | Desktop UI and separate two-SDK probe passed. Test a packaged Uvvy build with live adapters in 48.4 and 48.9. |
-| macOS and Windows | Verify library loading, authentication redirects and credential storage on each OS. |
-| Android | Verify the native libraries on device with the NDK and test lifecycle recovery. |
-| iOS | No prebuilt iOS archive in this release. Evaluate local TDLib builds and binding support before linking. |
-| Web | Native tdjson cannot be linked directly into the browser UI. Keep Telegram behind the adapter boundary and review browser options before committing to a transport. |
+| Linux | Verify the packaged desktop with dedicated test accounts in 48.9. |
+| macOS and Windows | Verify authentication redirects and credential storage on each OS. |
+| Android and iOS | Verify networking, secure storage and lifecycle recovery on device. |
+| Web | Review browser transport and storage support separately. |
 
 An isolated library re-exporting `matrix_sdk::Client` and
 `matrix_sdk_ui::{RoomListService, Timeline}` passed
@@ -378,8 +347,7 @@ from logs, reload snapshots and traces.
 **Telegram** — Handle QR or phone sign-in as supported, codes, password
 challenges, restart, logout and revoked sessions. Apply folder and chat
 position updates, paged history, new messages, edits, deletes, read markers,
-replies, sends, reconnect and rate limits. Account for short pages under
-[TDLib history semantics](https://docs.rs/tdlib/0.10.0/tdlib/functions/fn.get_chat_history.html).
+replies, sends, reconnect and rate limits. Account for paging and partial histories.
 
 **Matrix** — Discover the homeserver and supported authentication methods.
 Exercise [OAuth](https://docs.rs/matrix-sdk/latest/matrix_sdk/authentication/oauth/)
@@ -402,10 +370,10 @@ app credentials, disclosure, branding, basic behavior and channel sponsorship.
 #### Local integration · 2026-12-28
 
 Run `just run` from the standalone Uvvy checkout on Linux x86_64.
-The recipe prepares TDLib and builds both adapters with
+The recipe builds both adapters with
 `--features live`. The runtime flag `--live` opens a native Syna
 account panel. The default desktop and replay still use fixtures. See
-`~/Projects/uvvy/README.md` for the native SDK setup and controls.
+`~/Projects/uvvy/README.md` for the desktop setup and controls.
 
 [ADR 0119](../adr/0119-uvvy-telegram-application-credentials.md) moves
 Telegram application credentials out of account login. Choose QR code
@@ -417,7 +385,7 @@ Each account has a bounded command queue, cancellation and a session
 generation. The UI applies normalized updates through Syna's mailbox.
 Connected startup checks two slots per protocol in the background.
 Linux Secret Service holds the Matrix session and keys for separate
-SDK stores. TDLib checks its saved authorization without starting a
+stores. Grammers checks its saved authorization without starting a
 new login flow. The first restored account opens the inbox. Empty or
 failed slots leave it visible. F9 manages accounts. Closing the window
 or disconnecting with F6 retains the login. Sign-out or a server
@@ -427,12 +395,11 @@ snapshots. Reading positions and drafts are in memory for the session.
 
 | Area | Local coverage | Outstanding live checks |
 |---|---|---|
-| Telegram | Two native TDLib clients reach the initial authorization state independently. Synthetic tests cover app credentials, QR display, an ordered burst of 5,000 updates during login, short history pages, scoped edits, cache eviction and deletion. | Verify each login method and challenge, folders, history paging, replies, edits, deletions, receipts, rate limits, reconnect, restore and revocation. |
+| Telegram | Independent Grammers pools, window-close cancellation, synthetic QR encoding, encrypted session and channel history reopen, history replacement and folder membership. | Verify sign-in, QR rotation, delivery, edits, folders, history, paging, reconnect and revocation. |
 | Matrix | Loopback discovery, password login, session restore, invitation and joined-room sync, reply and send-queue confirmation, refusal of a simulated encryption downgrade, unknown token and logout. Headless checks cover the first inbox frame and empty accounts. | Verify first paint without scrolling on desktop, live sending and receiving, OAuth and SSO, encrypted private rooms, delayed keys, recovery, device verification, edits, redactions and receipts with another client. |
 | Combined inbox | Synthetic simultaneous sessions, masked challenges, cancellation and stale responses, account-scoped drafts, paging, queue saturation and echo reconciliation. | Exercise both services concurrently with dedicated accounts, including restart, independent confirmation and real desktop secure storage. |
 
-On Linux, 17 default tests and 35 all-feature tests passed. The connected
-binary linked against TDLib 1.8.61. Formatting, strict Clippy and the
+Before the Telegram adapter replacement, 17 default tests and 35 all-feature tests passed on Linux. Formatting, strict Clippy and the
 36-event mixed-inbox replay passed. Under Xvfb with Mesa Vulkan, the
 disconnected account picker opened at 1060 × 748, switched from Telegram
 to Matrix, resized to 360 × 550 and returned to the empty inbox with F9.
@@ -441,7 +408,7 @@ to Matrix, resized to 360 × 550 and returned to the empty inbox with F9.
 
 | Protocol | Sign-in and reads | Writes |
 |---|---|---|
-| Telegram | Signed in and received live messages. | Sent live messages. |
+| Telegram (retired adapter) | Signed in and received live messages. | Sent live messages. |
 | Matrix | Signed in, saw the room list after scrolling and opened message history. | Untested. |
 
 Uvvy now opens the Matrix inbox with the first room snapshot. The user
@@ -474,9 +441,7 @@ without a five-row cap or expansion control. One failing account must not erase 
 Implement create, rename, reorder and membership changes for folders where
 supported. Distinguish Matrix Spaces and room tags from Telegram folders
 and Uvvy saved filters. Keep encrypted room content and its search local.
-Respect
-[TDLib search constraints](https://core.telegram.org/tdlib/docs/classtd_1_1td__api_1_1search_chat_messages.html)
-and never claim a complete search for inaccessible or partially loaded records.
+Respect Telegram lookup limits and never claim a complete search for inaccessible or partially loaded records.
 
 **Exit** — Run the same table-driven tests against every collection,
 including banned contacts. Cover Unicode, punctuation, false hashtag prefix
@@ -511,7 +476,7 @@ to avoid relying on transient room handles. This adds no message index.
 On Linux, 27 fixture tests and 49 all-feature tests passed. Formatting
 and strict Clippy passed. Run `cargo test --locked`, `just test` and
 `just clippy` from Uvvy. Checks use fixture data, a Matrix loopback server
-and pre-login TDLib. They cover all 14 collections, IME input, the sixth result,
+and the original pre-login adapter. They cover all 14 collections, IME input, the sixth result,
 overlapping pages, offline search, stale results, account removal,
 permission failures and label persistence. Inspect the search panel
 and collection picker with `UVVY_CAPTURE_DIR` set to an existing directory
@@ -541,12 +506,13 @@ no stale content, playback or selection on a recycled card.
 
 #### 48.6.1 — System font fallback and color emoji
 
-**Reported gap.** Uvvy shows squares in chat titles on Ubuntu even with
-`fonts-noto-color-emoji` installed. Uvvy's `src/main.rs::fonts` supplies
-only DejaVu Sans. Both the UI layout and the timeline's separate measurement
-engine use it. [Syna text](../../../crates/syna-text/src/lib.rs) replaces
-missing glyphs with a square and measures ink from outlines. The installed
-Noto Color Emoji 2.051 uses embedded bitmaps (CBDT/CBLC) and has no outline
+[ADR 0122](../adr/0122-desktop-font-fallback.md) places opt-in discovery in the winit host.
+
+**Reported gap.** Uvvy showed squares in chat titles on Ubuntu even with
+`fonts-noto-color-emoji` installed. Uvvy supplied only DejaVu Sans to the UI
+layout and the timeline's separate measurement engine.
+[Syna text](../../../crates/syna-text/src/lib.rs) measured ink from outlines.
+The installed Noto Color Emoji 2.051 uses embedded bitmaps (CBDT/CBLC) and has no outline
 table. A successful font lookup alone cannot verify the rendered result.
 
 **Scope.** Make ordinary Unicode text work in any Syna label or editable
@@ -601,20 +567,93 @@ separately. Verify text presentation, selection and copy round trips,
 and predictable fallback when the emoji font is absent. Attach synthetic
 before and after captures and record font versions and backend results.
 
-**Reproduction and checks** — Run from the Syna root after adding the
-fixtures. The first two commands identify the Ubuntu system font. Use
+**Reproduction and checks** — Run from the Syna root.
+The first two commands identify the Ubuntu system font. Use
 the pinned font for automated comparisons.
 
 ```sh
 fc-match -f '%{family} %{file}\n' emoji
 dpkg-query -W fonts-noto-color-emoji
+cargo test -p syna-host-winit fonts:: -- --include-ignored
+SYNA_CAPTURE_EMOJI=1 cargo test -p counter-window --test emoji -- --include-ignored
 cargo test -p syna-text -p syna-text-field -p syna-extract -p syna-render -p syna-wgpu
 cargo bench -p syna-text --bench paragraph
 just build
 just test
 just clippy
 (cd ../uvvy && cargo test --locked && cargo run --locked -- --headless)
+(cd ../uvvy && cargo test --locked desktop_inbox_and_message -- --ignored --nocapture)
+(cd ../uvvy && just --no-dotenv test && just --no-dotenv clippy && just --no-dotenv build)
 ```
+
+#### Implementation · 2026-12-28
+
+The [winit helper](../../../crates/syna-host-winit/src/fonts.rs) extends
+Uvvy's desktop stack once at startup. Layout, editing and message measurement
+share the bytes. Headless workloads use explicit fonts. The text engine
+selects color families for emoji clusters, measures bitmap bearings and
+retains the regular fallback stack for code. Both renderers composite
+partially transparent glyph runs in a layer so bitmap glyphs fade too.
+
+| DejaVu only | With the [pinned Noto Color Emoji 2.051 subset](../../../crates/syna-text/tests/fonts/README.md) |
+| --- | --- |
+| ![Missing glyphs at 2×](48-reference/dejavu.png) | ![Color clusters at 2×](48-reference/emoji.png) |
+
+The [retained scene test](../../../examples/counter-window/tests/emoji.rs)
+passed at 1×, 1.5× and 2× on CPU and software wgpu. It compares visible
+color bounds within two physical pixels and chromatic coverage within 10%
+after accounting for straight versus premultiplied alpha. It checks full,
+half and zero opacity. The [shaping tests](../../../crates/syna-text/tests/emoji.rs)
+cover presentation selectors, hits, advances, bitmap ink and mixed-direction
+reflow. The multiline field exercises IME, clipboard and cluster deletion.
+One Ubuntu debug run resolved 13 faces (14,986,080 bytes) in 172 ms and
+took 254 ms for ten scrolls with synthetic rows. The optimized Syna paragraph
+benchmark measured median cold layout of 92 µs, a 617 ns cache hit and
+32 µs reflow. Timings depend on the machine and build profile.
+
+Uvvy maps Telegram UTF-16 entities, Matrix HTML and explicit Markdown
+input to UTF-8 spans. Plain messages stay literal. See the synthetic
+[message cards and poll](48-reference/rich-cards.png) and
+[album viewer](48-reference/album.png). In Uvvy, run `cargo run --locked`
+and scroll up in Field notes. Use Ctrl+C to copy, Ctrl+Shift+S to toggle
+spoilers, Ctrl+Shift+R for 👍 and Alt plus the option number to vote.
+Click links to copy their targets. Ctrl+O opens a photo. Arrows navigate
+and Escape cancels. Ctrl+Shift+F starts a same-account forward and confirms
+it in the destination. Telegram uses native forwarding. Matrix sends a text
+copy. Run the rich card product test with `UVVY_CAPTURE_DIR` pointing to an
+existing directory to regenerate the two Uvvy screenshots.
+
+The initial Linux checks passed 32 fixture tests and 65 all-feature tests. The desktop
+font probe, headless run, connected build, formatting and strict Clippy
+also passed in Uvvy. Regression cases include a poll closing during a
+vote, rejected reactions, stale downloads, same-ID album edits, hidden
+spoilers and cross-account forwarding attempts. The Syna checks covered
+the affected packages, the renderer comparison and dependency boundaries.
+
+#### 48.6.2 — Inline previews and albums
+
+The [chat capture](48-reference/rich-cards.png) shows an album before
+opening the viewer. Uvvy projects adjacent Telegram album members into
+one message card. The descriptor repeats keyed tiles. Measurement, pointer
+hits and painting use the same rectangles, computed from message dimensions
+before the first download. Each tile retains its message identity for
+captions, search, replies, accessibility and opening the viewer.
+
+Visible tiles request up to three previews concurrently. Leaving the
+viewport cancels outstanding requests. A room switch clears the in-memory
+cache. Edits invalidate replaced sources even when the message ID and
+caption stay unchanged. JPEG, PNG and WebP previews are limited to 16 MiB
+encoded and five megapixels decoded. Telegram supplies photos, link
+images and attachment thumbnails. Matrix uses the SDK for both plain and
+encrypted media. Only server-provided group identities form albums.
+
+On Linux, 33 fixture tests, 73 all-feature tests and the separately run
+desktop font check passed. The checks exercise the Matrix SDK thumbnail
+endpoint on loopback, Telegram rendition selection, out-of-order completions,
+scrolling, album edits, replacement and cancellation. Playback, animated media, composition,
+uploads and pickers remain separate work. Live account verification
+remains open under D8. Physical GPU testing and font collections are
+also outstanding.
 
 ### 48.7 — Composer, media and expressive input
 
@@ -632,8 +671,8 @@ polls or stickers while the picker is open.
 ### 48.8 — Measure local storage and search
 
 Start the benchmark harness in 48.2 and collect the first live baseline
-in 48.4. Decide on additional persistence only after D11. TDLib manages
-[its own message database](https://docs.rs/tdlib/0.10.0/tdlib/functions/fn.set_tdlib_parameters.html).
+in 48.4. [ADR 0123](../adr/0123-uvvy-grammers.md) establishes the primary
+Telegram store. Decide on additional persistence only after D11.
 The [Matrix SDK](https://docs.rs/matrix-sdk/latest/matrix_sdk/) manages its
 own state and encryption stores. Use each SDK’s public interfaces. Keep
 decrypted Matrix content out of secondary persistent indexes.
@@ -642,7 +681,7 @@ prefetched neighbors and incremental projections.
 
 | Candidate | Question |
 |---|---|
-| TDLib and Matrix local history and supported search, measured separately | What does the user wait for with no duplicate storage? Separate remote work and unavailable offline queries. |
+| Uvvy Telegram and Matrix local history and supported search, measured separately | What does the user wait for with no duplicate storage? Separate remote work and unavailable offline queries. |
 | Same path plus bounded RAM | Does caching visible and adjacent pages eliminate the delay? |
 | [rusqlite](https://docs.rs/rusqlite/) with [SQLite FTS5](https://www.sqlite.org/fts5.html) | What does a shared local projection with full-text search cost? |
 | [Tantivy](https://docs.rs/tantivy/) for text, optionally [redb](https://docs.rs/redb/) for ordered keys | Can a specialized index justify its extra storage, write and recovery costs? Add the key store only if ordered reads are a bottleneck. |

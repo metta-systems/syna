@@ -216,13 +216,25 @@ fn encode(
                 output.pop_layer();
             }
             Paint::Glyphs { font, size, glyphs } => {
-                output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+                // Match CPU compositing for runs containing intrinsic color glyphs.
+                let alpha = item.visual.color & 255;
+                if alpha == 255 {
+                    output.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+                } else {
+                    output.push_layer(
+                        Fill::NonZero,
+                        vello::peniko::Mix::Normal,
+                        alpha as f32 / 255.,
+                        Affine::IDENTITY,
+                        &clip,
+                    );
+                }
                 let font = FontData::new(resources.blob(scene.font(*font), 0, 0), 0);
                 output
                     .draw_glyphs(&font)
                     .transform(syna_render::layer_transform(&item, scale))
                     .font_size(*size)
-                    .brush(brush)
+                    .brush(color(item.visual.color | 255))
                     .draw(
                         Fill::NonZero,
                         glyphs.iter().map(|glyph| vello::Glyph {

@@ -27,6 +27,7 @@ Both Telegram clients inform the UX.
 
 ## Accepted on 2026-12-28
 
+- [D7a · Telegram replacement](../adr/0123-uvvy-grammers.md) — Use Grammers and manage primary Telegram session and history storage inside Uvvy. This replaces the original evaluation.
 - [D8 · Integration checks](../adr/0118-uvvy-local-integration-tests.md) — Build both integrations and test locally only for now. Obtain separate authorization before connecting either service.
 
 - [D9 · Organization](../adr/0120-uvvy-organization.md) — Preserve account folders and tags alongside local filters and personal labels.
@@ -34,13 +35,12 @@ Both Telegram clients inform the UX.
 
 ## Open decisions
 
-D7a and D7b approve evaluation. Choose shipping configurations after the
-probes. D11–D12 can wait until the listed milestone.
+D7b covers evaluation of the Matrix SDK. D11–D12 can wait until the listed milestone.
 Record approved choices in [the ADR index](../adr/README.md).
 
 | ID | By | Question | A · recommended | Alternative |
 |---|---|---|---|---|
-| D11 | 48.8, before persisting extra content | What may Uvvy cache? | Start with TDLib and Matrix SDK stores, bounded RAM and private local settings. Benchmark an optional rebuildable index on synthetic data. Require measured benefit, encryption and deletion tests before persisting any duplicate message text. | B — No second persistent message index, even if faster. C — Require full offline history across accounts, with a separate storage and retention design. |
+| D11 | 48.8, before persisting extra content | What may Uvvy cache? | Start with Uvvy’s Telegram and Matrix SDK stores, bounded RAM and private local settings. Benchmark an optional rebuildable index on synthetic data. Require measured benefit, encryption and deletion tests before persisting any duplicate message text. | B — No second persistent message index, even if faster. C — Require full offline history across accounts, with a separate storage and retention design. |
 | D12 | 48.9 | What is the platform acceptance target? | Package both live protocols on Linux, macOS and Windows. Exercise the same shared UI with fixtures on Android, iOS and web, probe live feasibility early and track host blockers in phases 52–53. | B — Require both live protocols on all six before closing 48. No server relay without a separate trust decision. |
 
 Choosing D11A

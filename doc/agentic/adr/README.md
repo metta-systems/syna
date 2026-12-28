@@ -114,13 +114,15 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0112 — Show account origin in one inbox](0112-uvvy-inbox.md) — Accepted.
 - [0113 — Compile protocol adapters into Uvvy](0113-uvvy-adapters.md) — Accepted.
 - [0114 — Author Uvvy visuals in native Syna descriptors](0114-uvvy-descriptors.md) — Accepted.
-- [0115 — Evaluate tdlib-rs with Tokio](0115-uvvy-telegram-sdk.md) — Accepted for evaluation.
+- [0115 — Evaluate tdlib-rs with Tokio](0115-uvvy-telegram-sdk.md) — Superseded by 0123.
 - [0116 — Evaluate matrix-sdk and matrix-sdk-ui](0116-uvvy-matrix-sdk.md) — Accepted for evaluation.
 - [0117 — Show all eligible global search matches](0117-uvvy-global-search.md) — Accepted.
 - [0118 — Test Uvvy protocol integrations locally](0118-uvvy-local-integration-tests.md) — Accepted.
 - [0119 — Configure Telegram application credentials through the environment](0119-uvvy-telegram-application-credentials.md) — Accepted.
 - [0120 — Keep account organization and local preferences separate](0120-uvvy-organization.md) — Accepted.
 - [0121 — Require explicit remote search](0121-uvvy-search-scope.md) — Accepted.
+- [0122 — Opt in to desktop font discovery in the winit host](0122-desktop-font-fallback.md) — Accepted.
+- [0123 — Use Grammers and an account-local Telegram store](0123-uvvy-grammers.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

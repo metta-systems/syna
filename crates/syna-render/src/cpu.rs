@@ -239,7 +239,20 @@ pub fn cpu_frame_scaled(scene: &Scene, width: u16, height: u16, scale: f32) -> P
                 context.set_paint_transform(vello_cpu::kurbo::Affine::IDENTITY);
             }
             Paint::Glyphs { font, size, glyphs } => {
-                context.push_clip_layer(&clip.to_path(0.1));
+                // Bitmap glyphs supply their own paint. Fade the whole run once.
+                let alpha = item.visual.color & 255;
+                if alpha == 255 {
+                    context.push_clip_layer(&clip.to_path(0.1));
+                } else {
+                    context.push_layer(
+                        Some(&clip.to_path(0.1)),
+                        None,
+                        Some(alpha as f32 / 255.),
+                        None,
+                        None,
+                    );
+                    context.set_paint(color(item.visual.color | 255));
+                }
                 context.set_transform(layer_transform(&item, scale));
                 let font = font_data(scene.font(*font));
                 if let Err(error) = context

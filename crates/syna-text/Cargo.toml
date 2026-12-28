@@ -6,6 +6,8 @@ publish.workspace = true
 
 [dependencies]
 parley = { version = "0.14.0", default-features = false, features = ["std", "complex-scripts"] }
+icu_properties = { version = "2.4", default-features = false, features = ["compiled_data"] }
+unicode-segmentation = { version = "1.14", default-features = false }
 ttf-parser = "0.25.1"
 syna-layout.workspace = true
 

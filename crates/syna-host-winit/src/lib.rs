@@ -1,4 +1,6 @@
 //! Native event loop and worker-backed presentation for a portable Syna window.
+mod fonts;
+pub use fonts::extend_system_fonts;
 mod input;
 pub mod keyboard;
 mod renderer;

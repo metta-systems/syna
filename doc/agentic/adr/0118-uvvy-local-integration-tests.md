@@ -3,8 +3,8 @@
 Accepted 2026-12-28 · [Phase 48.4](../plan/48-uvvy.md#484--live-telegram-and-matrix-in-one-inbox) · [D8](../plan/48-uvvy-decisions.md)
 
 The user chose to build both integrations and test locally only for now.
-Use synthetic accounts, loopback services and TDLib before account
-initialization. Keep real credentials, existing user profiles and live
+Use synthetic accounts, loopback services and offline Telegram sender
+pools under [ADR 0123](0123-uvvy-grammers.md). Keep real credentials, existing user profiles and live
 services out of these checks. Make the connected mode an explicit opt-in.
 
 Dedicated accounts with private write targets and read-only checks on

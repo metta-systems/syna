@@ -321,3 +321,47 @@ fn caret_tracks_the_theme_and_blinks_only_for_idle_insertion() {
     assert_eq!(tick(&mut ui, &mut field, 1200).next_deadline, None);
     assert!(marks(&ui).len() > 1);
 }
+
+#[test]
+fn multiline_color_clusters_survive_ime_copy_delete_and_paste() {
+    use syna_edit::Clipboard;
+    let (mut ui, parent) = setup();
+    ui.layout.set_text(
+        Text::new(
+            [
+                Arc::<[u8]>::from(dejavu::sans::regular()),
+                include_bytes!("../../syna-text/tests/fonts/noto-emoji-subset.ttf")
+                    .as_slice()
+                    .into(),
+            ],
+            1024 * 1024,
+        )
+        .unwrap(),
+        1.5,
+    );
+    let mut field = mount(&mut ui, parent, 0., Lines::Multiple);
+    let mut window = Window::default();
+    let mut clipboard = MemoryClipboard::default();
+    commit(&mut ui, &mut window, &mut [&mut field]);
+    assert!(field.focus(&mut ui));
+    field.command(&mut ui, Command::SelectAll, &mut clipboard);
+    let prefix = "Клуб ❤️\nمرحبا ";
+    let mut value = prefix.to_owned();
+    for cluster in ["🇺🇦", "1️⃣", "👍🏽", "👩‍💻"] {
+        value.push_str(cluster);
+    }
+    field.commit_ime(&mut ui, &value);
+    commit(&mut ui, &mut window, &mut [&mut field]);
+    field.command(&mut ui, Command::SelectAll, &mut clipboard);
+    field.command(&mut ui, Command::Copy, &mut clipboard);
+    assert_eq!(clipboard.read().as_deref(), Some(value.as_str()));
+    field.command(&mut ui, Command::Paste, &mut clipboard);
+    for cluster in ["👩‍💻", "👍🏽", "1️⃣", "🇺🇦"] {
+        value.truncate(value.len() - cluster.len());
+        field.command(&mut ui, Command::Custom(Edit::Backspace), &mut clipboard);
+        commit(&mut ui, &mut window, &mut [&mut field]);
+        assert_eq!(field.editor().text(), value);
+        assert!(field.caret(&ui).is_some());
+    }
+    assert_eq!(value, prefix);
+}
