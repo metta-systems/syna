@@ -655,6 +655,58 @@ uploads and pickers remain separate work. Live account verification
 remains open under D8. Physical GPU testing and font collections are
 also outstanding.
 
+#### 48.6.3 — Responsive conversation layouts
+
+Compare the synthetic [split conversation](48-reference/conversation.png)
+and [360 px conversation](48-reference/narrow.png). The reference for the
+62 px chat rows and 46 px avatars is Telegram Desktop’s
+[dialog stylesheet](https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/dialogs/dialogs.style#L86-L97).
+Its [chat stylesheet](https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/ui/chat/chat.style#L12-L49)
+informed the 430 px bubble limit and message padding.
+
+Two local Telegram Desktop window captures on 2026-12-28 showed the
+empty conversation pane and an open channel. The client area measured
+954 × 859 px excluding the title bar and shadow. The table compares
+captured pixels with Uvvy’s synthetic [inbox](48-reference/desktop-inbox.png)
+and [conversation](48-reference/desktop-chat.png) at that size.
+The Telegram screenshots were discarded.
+
+| Region | Installed Telegram Desktop | Uvvy |
+|---|---|---|
+| Navigation | 72 px vertical folder rail with counts | 72 px rail with account-scoped shortcuts and counters |
+| Inbox | 315 px white list, 54 px search header | 315 px white list, 54 px search header |
+| Chat rows | 46 px avatars, 62 px basic rows, 72 px tagged rows | Same measurements, plus corner account badges and a 22 px draft line when needed |
+| No selection | Wallpaper and centered prompt beside the list | Original gradient and line drawings, centered prompt |
+| Open channel | 567 px pane, 54 px header plus divider, 46 px broadcast bar | 566 px conversation beside a 1 px divider, 55 px header, 46 px composer |
+| Media | 430 px white card, edge-to-edge media, caption, reactions and time below it, 40 px comment row | 430 px maximum, edge-to-edge media, caption, reactions and time below it. No channel comment row yet. |
+
+The captures do not establish private-chat composer or outgoing bubble
+geometry. Uvvy uses pale green outgoing messages, a reply control, account
+badge, emoji picker and send button. Attachment composition and audio
+input remain separate work.
+
+The eleven descriptors use Syna rows, columns, grids, stacks and wrapping
+layouts. The chat list takes 33% of the window, clamped to 270–420 px,
+beside the rail. Below 760 px the conversation replaces the inbox.
+The application positions panes and overlays in Rust. Syna’s after-layout
+callback fits text fields and the gallery bitmap into descriptor slots.
+The editor keeps its draft and selection through live changes to button width.
+
+The [folder test](48-reference/folders.png) uses two accounts with
+identically named folders. Short windows retain the folder browser when
+shortcuts no longer fit. Three concurrent requests at most fetch visible
+Telegram profile pictures and Matrix room thumbnails. The in-memory avatar
+cache uses session and room identity. Replacing a photo, leaving the
+viewport or signing out cancels pending requests. Initials remain as a fallback.
+
+On Linux, 37 fixture tests, 79 all-feature tests and the separate desktop
+font check passed. The resize test covers 360, 440, 759, 760, 1060 and
+1440 px. Avatar cancellation and stale completions were tested with
+synthetic account data. Live service verification remains open under D8.
+To regenerate the captures, run the Uvvy product tests with
+`UVVY_CAPTURE_DIR` set to an existing directory and
+`UVVY_CAPTURE_DESKTOP_FONTS=1`.
+
 ### 48.7 — Composer, media and expressive input
 
 Add formatting preview, attachment selection, uploads, gallery composition,
