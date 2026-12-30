@@ -27,6 +27,7 @@ fn hover(ui: &mut Ui, ms: u64, point: [f32; 2]) {
         ui,
         ms,
         Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position: point,
             change: PointerChange::Move,
@@ -91,6 +92,7 @@ fn hover_wakes_once_tracks_bound_text_and_dismisses_without_moving_owner() {
         &mut ui,
         530,
         Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position: [12., 11.],
             change: PointerChange::Down(Button::Primary),

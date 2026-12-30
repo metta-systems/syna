@@ -208,6 +208,7 @@ fn exercise(document: Document) {
                 at: Duration::ZERO,
                 modifiers: Default::default(),
                 input: Input::Pointer {
+                    kind: Default::default(),
                     id: 0,
                     position: [rect.x + 2., rect.y + 2.],
                     change,

@@ -161,6 +161,7 @@ impl Events {
             Kind::Leave => {
                 self.position = [-1.; 2];
                 Input::Pointer {
+                    kind: Default::default(),
                     id: 0,
                     position: self.position,
                     change: PointerChange::Move,
@@ -177,6 +178,7 @@ impl Events {
                     _ => return,
                 }
                 Input::Pointer {
+                    kind: Default::default(),
                     id: 0,
                     position: self.position,
                     change: PointerChange::Move,
@@ -201,6 +203,7 @@ impl Events {
                     other => Button::Other(other),
                 };
                 Input::Pointer {
+                    kind: Default::default(),
                     id: 0,
                     position: self.position,
                     change: if pressed {

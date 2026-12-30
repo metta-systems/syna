@@ -148,6 +148,8 @@ pub enum Event {
         repeat: bool,
     },
     Pointer {
+        id: u64,
+        kind: syna_input::PointerKind,
         position: [f32; 2],
         change: PointerChange,
         modifiers: Modifiers,

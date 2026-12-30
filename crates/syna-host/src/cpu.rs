@@ -159,6 +159,8 @@ impl<A: Application> Surface<A> {
             _ => return,
         };
         self.event(Event::Pointer {
+            id: 1,
+            kind: syna_input::PointerKind::Touch { pressure: None },
             position,
             change,
             modifiers: Default::default(),

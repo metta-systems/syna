@@ -497,6 +497,7 @@ pub fn resize_trace() {
             ] {
                 let event = InputEvent {
                     input: Input::Pointer {
+                        kind: Default::default(),
                         id: 0,
                         position: [x, region.y + region.size.height / 2.],
                         change: PointerChange::Move,
@@ -517,6 +518,7 @@ pub fn resize_trace() {
         // Keep the next step independent of cursor placement.
         counter.ui.dispatch(&InputEvent {
             input: Input::Pointer {
+                kind: Default::default(),
                 id: 0,
                 position: [0., 0.],
                 change: PointerChange::Cancel,

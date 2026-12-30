@@ -260,6 +260,8 @@ fn icon_help_wakes_an_idle_reader_then_retires_on_pointer_exit() {
         let rect = app.ui.layout.geometry(button).unwrap().0;
         let now = Duration::from_millis(at);
         let event = |change| Event::Pointer {
+            id: 0,
+            kind: Default::default(),
             position: [rect.x + 10., rect.y + 10.],
             change,
             modifiers: Default::default(),

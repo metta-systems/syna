@@ -1,8 +1,8 @@
 use {
     crate::keyboard,
     syna_host::{Event, Modifiers, Scroll},
-    syna_input::{Button, PointerChange},
-    winit::event::{Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    syna_input::{Button, PointerChange, PointerKind},
+    winit::event::{Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
 };
 
 #[derive(Default)]
@@ -15,6 +15,8 @@ pub(super) struct Input {
 impl Input {
     pub fn translate(&mut self, event: WindowEvent, scale: f64) -> Option<Event> {
         let pointer = |position, change| Event::Pointer {
+            id: 0,
+            kind: Default::default(),
             position,
             change,
             modifiers: self.modifiers,
@@ -78,6 +80,24 @@ impl Input {
                 self.cursor = position.to_logical::<f32>(scale).into();
                 pointer(self.cursor, PointerChange::Move)
             }
+            WindowEvent::Touch(touch) => Event::Pointer {
+                id: touch.id.checked_add(1)?,
+                kind: PointerKind::Touch {
+                    pressure: touch
+                        .force
+                        .map(|force| force.normalized() as f32)
+                        .filter(|value| value.is_finite())
+                        .map(|value| value.clamp(0., 1.)),
+                },
+                position: touch.location.to_logical::<f32>(scale).into(),
+                change: match touch.phase {
+                    TouchPhase::Started => PointerChange::Down(Button::Primary),
+                    TouchPhase::Moved => PointerChange::Move,
+                    TouchPhase::Ended => PointerChange::Up(Button::Primary),
+                    TouchPhase::Cancelled => PointerChange::Cancel,
+                },
+                modifiers: self.modifiers,
+            },
             WindowEvent::MouseInput { button, state, .. } => {
                 let button = match button {
                     MouseButton::Left => Button::Primary,
@@ -198,4 +218,31 @@ fn client_resize_border_leaves_controls_clickable() {
     assert_eq!(resize_edge([1., 2.], [500., 620.]), Some(NorthWest));
     assert_eq!(resize_edge([499., 618.], [500., 620.]), Some(SouthEast));
     assert_eq!(resize_edge([480., 22.], [500., 620.]), None);
+}
+
+#[test]
+fn touch_preserves_separate_contacts_force_and_logical_coordinates() {
+    use winit::{
+        dpi::PhysicalPosition,
+        event::{DeviceId, Force, Touch},
+    };
+    let mut input = Input::default();
+    for (id, phase, change) in [
+        (0, TouchPhase::Started, PointerChange::Down(Button::Primary)),
+        (1, TouchPhase::Started, PointerChange::Down(Button::Primary)),
+        (0, TouchPhase::Moved, PointerChange::Move),
+        (0, TouchPhase::Cancelled, PointerChange::Cancel),
+        (1, TouchPhase::Ended, PointerChange::Up(Button::Primary)),
+    ] {
+        let sample = WindowEvent::Touch(Touch {
+            device_id: DeviceId::dummy(),
+            phase,
+            location: PhysicalPosition::new(50., 80.),
+            force: Some(Force::Normalized(0.25)),
+            id,
+        });
+        assert!(matches!(input.translate(sample,2.), Some(Event::Pointer{
+            id: contact,kind:PointerKind::Touch {pressure:Some(0.25)},position:[25.,40.],
+            change: actual,..}) if contact==id+1 && actual==change));
+    }
 }

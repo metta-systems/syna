@@ -2,6 +2,9 @@
 #![no_std]
 extern crate alloc;
 
+mod pointer;
+pub use pointer::{PenData, PenTool, PointerKind};
+
 use {
     alloc::{boxed::Box, string::String, vec::Vec},
     core::time::Duration,
@@ -64,6 +67,7 @@ pub enum Key {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
     Pointer {
+        kind: PointerKind,
         id: u64,
         position: [f32; 2],
         change: PointerChange,
@@ -176,6 +180,7 @@ pub struct Dispatcher {
     scopes: Vec<(Entity, Option<Entity>)>,
     captured: HashMap<u64, Entity>,
     positions: HashMap<u64, [f32; 2]>,
+    hover_pointer: Option<u64>,
     hovered: Option<Entity>,
     armed: Option<(Key, Entity)>,
     inactive: bool,
@@ -246,7 +251,7 @@ impl Dispatcher {
         self.captured.get(&id).copied()
     }
 
-    /// Pointer zero is the host cursor. Touch contacts have no persistent hover.
+    /// Latest mouse or pen hover. Touch contacts do not replace it.
     pub fn hovered(&self) -> Option<Entity> {
         self.hovered
     }
@@ -278,11 +283,12 @@ impl Dispatcher {
     }
 
     fn refresh_hover(&mut self, world: &World) {
+        let Some(id) = self.hover_pointer else { return };
         self.hovered = self
             .positions
-            .get(&0)
+            .get(&id)
             .and_then(|point| self.hit(world, *point, &mut 0))
-            .filter(|target| self.capture(0).is_none_or(|captured| captured == *target));
+            .filter(|target| self.capture(id).is_none_or(|captured| captured == *target));
     }
 
     /// Entities whose presentation can depend on current input state.
@@ -410,8 +416,9 @@ impl Dispatcher {
                 && within(world, scope, *id)
         };
         self.captured.retain(|_, id| valid(id));
-        self.positions
-            .retain(|pointer, _| *pointer == 0 || self.captured.contains_key(pointer));
+        self.positions.retain(|pointer, _| {
+            Some(*pointer) == self.hover_pointer || self.captured.contains_key(pointer)
+        });
         if self
             .focus
             .is_some_and(|id| !valid(&id) || !focusable(world, id))
@@ -539,6 +546,7 @@ impl Dispatcher {
                 id,
                 position: point,
                 change,
+                ..
             } => {
                 position = Some(*point);
                 let captured = self.capture(*id);
@@ -601,6 +609,7 @@ impl Dispatcher {
                     self.scopes.clear();
                     self.captured.clear();
                     self.positions.clear();
+                    self.hover_pointer = None;
                     self.hovered = None;
                     self.set_focus(None);
                 }
@@ -648,23 +657,31 @@ impl Dispatcher {
         }
         if let Input::Pointer {
             id,
+            kind,
             position,
             change,
         } = event.input
         {
-            if change == PointerChange::Cancel
-                || (id != 0 && matches!(change, PointerChange::Up(_)))
-            {
+            if change == PointerChange::Cancel {
                 self.positions.remove(&id);
-            } else if id == 0 || self.capture(id).is_some() {
-                self.positions.insert(id, position);
-            }
-            if id == 0 {
-                self.hovered = if self.capture(id).is_some() {
-                    self.capture(id).filter(|target| self.pressed(*target))
+                if self.hover_pointer == Some(id) {
+                    self.hover_pointer = None;
+                    self.hovered = None;
+                }
+            } else {
+                if kind.can_hover() {
+                    self.hover_pointer = Some(id);
+                    self.hovered = if let Some(target) = self.capture(id) {
+                        self.contains_point(target, position).then_some(target)
+                    } else {
+                        hit.filter(|target| enabled(world, *target))
+                    };
+                }
+                if kind.can_hover() || self.capture(id).is_some() {
+                    self.positions.insert(id, position);
                 } else {
-                    hit.filter(|target| enabled(world, *target))
-                };
+                    self.positions.remove(&id);
+                }
             }
         }
         result

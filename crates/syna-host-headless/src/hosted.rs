@@ -121,6 +121,8 @@ pub fn dispatch_input(event: Event<'_>, mut deliver: impl FnMut(Input)) -> Resul
                 PointerChange::Up(Button::Primary),
             ] {
                 deliver(Input::Pointer {
+                    id: 0,
+                    kind: Default::default(),
                     position,
                     change,
                     modifiers: Modifiers::default(),

@@ -108,6 +108,7 @@ impl Application for Chat {
                 position,
                 change,
                 modifiers,
+                ..
             } => match change {
                 PointerChange::Down(PointerButton::Secondary) => self.context_at(position),
                 PointerChange::Move

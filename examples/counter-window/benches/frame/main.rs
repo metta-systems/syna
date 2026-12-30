@@ -121,6 +121,7 @@ impl Trace {
                                     at: Duration::from_micros(u64::from(step) * 1000 + index),
                                     modifiers: Default::default(),
                                     input: Input::Pointer {
+                                        kind: Default::default(),
                                         id: 0,
                                         position: [10., 10.],
                                         change: PointerChange::Move,

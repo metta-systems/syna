@@ -25,12 +25,14 @@ impl HostInput {
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = Some(*position);
                 Input::Pointer {
+                    kind: Default::default(),
                     id: 0,
                     position: point(*position, scale),
                     change: PointerChange::Move,
                 }
             }
             WindowEvent::CursorLeft { .. } => Input::Pointer {
+                kind: Default::default(),
                 id: 0,
                 position: point(self.cursor.take()?, scale),
                 change: PointerChange::Cancel,
@@ -45,6 +47,7 @@ impl HostInput {
                     MouseButton::Other(code) => Button::Other(*code),
                 };
                 Input::Pointer {
+                    kind: Default::default(),
                     id: 0,
                     position: point(self.cursor?, scale),
                     change: if state.is_pressed() {
@@ -55,6 +58,9 @@ impl HostInput {
                 }
             }
             WindowEvent::Touch(touch) => Input::Pointer {
+                kind: syna::input::PointerKind::Touch {
+                    pressure: touch.force.map(|force| force.normalized() as f32),
+                },
                 id: touch.id.checked_add(1)?,
                 position: point(touch.location, scale),
                 change: match touch.phase {
@@ -116,6 +122,7 @@ pub fn trace(scale: f64) -> Vec<(Event, u64)> {
     let down = Down(Button::Primary);
     let up = Up(Button::Primary);
     let pointer = |x, y, change| Input::Pointer {
+        kind: Default::default(),
         id: 0,
         position: point(PhysicalPosition::new(x * scale, y * scale), scale),
         change,
@@ -160,6 +167,7 @@ pub fn trace(scale: f64) -> Vec<(Event, u64)> {
 pub fn widget_trace(scale: f64) -> Vec<(Event, u64)> {
     use PointerChange::*;
     let pointer = |x, y, change| Input::Pointer {
+        kind: Default::default(),
         id: 0,
         position: point(PhysicalPosition::new(x * scale, y * scale), scale),
         change,

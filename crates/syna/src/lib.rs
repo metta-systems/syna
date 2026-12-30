@@ -97,7 +97,8 @@ pub mod prelude {
         flex::{Axis, Flex, FlexItem, Justify},
         grid::{Grid, GridPlacement, Track},
         input::{
-            Button as PointerButton, Event as InputEvent, Input, Key, Modifiers, PointerChange,
+            Button as PointerButton, Event as InputEvent, Input, Key, Modifiers, PenData, PenTool,
+            PointerChange, PointerKind,
         },
         intrinsic::{IntrinsicHeight, IntrinsicWidth},
         layout::{

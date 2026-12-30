@@ -66,6 +66,8 @@ against the [resource budgets](adr/0068-resource-budgets.md).
 Complete [native mobile services](plan/44-mobile.md) for accessibility,
 keyboard input, clipboard, file access and scrolling. Implement Android GPU
 presentation with CPU fallback. Compare iOS Metal and CPU on the same device.
+Extend the [pen prototype](plan/pen-input.md) to native multi-contact input
+and test stylus axes, hover and cancellation on the OnePlus Pad.
 
 **Check** Run Uvvy on physical Android and iOS devices. Verify rotation,
 suspend and resume, editing, accessibility, rendering recovery, frame times

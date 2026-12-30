@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+libm = "0.2"
 hashbrown.workspace = true
 syna-core.workspace = true
 

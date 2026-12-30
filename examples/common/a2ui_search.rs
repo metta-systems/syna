@@ -273,6 +273,8 @@ mod tests {
             ] {
                 window.event(
                     Event::Pointer {
+                        id: 0,
+                        kind: Default::default(),
                         position,
                         change,
                         modifiers: Default::default(),

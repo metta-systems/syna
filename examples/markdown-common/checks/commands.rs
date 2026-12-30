@@ -95,6 +95,8 @@ fn verify_divider() -> Result<(), String> {
         repeat: false,
     };
     let pointer = |x, change| Event::Pointer {
+        id: 0,
+        kind: Default::default(),
         position: [x, 100.],
         change,
         modifiers: Default::default(),

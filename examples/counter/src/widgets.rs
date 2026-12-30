@@ -120,6 +120,7 @@ pub(super) fn replay_observed(
         visible.y + visible.size.height / 2.,
     ];
     let pointer = |change| Input::Pointer {
+        kind: Default::default(),
         id: 0,
         position,
         change,

@@ -214,6 +214,8 @@ fn mixed_pages_refit_on_navigation_and_preserve_zoom_while_scrolling() {
     assert_eq!(view.page(), Some(2));
     view.action(&mut ui, PdfAction::Previous).unwrap();
     let pointer = |change, y| Event::Pointer {
+        id: 0,
+        kind: Default::default(),
         position: [20., y],
         change,
         modifiers: Default::default(),
@@ -437,6 +439,8 @@ fn lazy_search_and_accessible_internal_link() {
 fn select_across_pages_copy_and_export_undoable_overlays() {
     let mut reader = reading(212.);
     let pointer = |position, change| Event::Pointer {
+        id: 0,
+        kind: Default::default(),
         position,
         change,
         modifiers: Default::default(),
@@ -593,6 +597,8 @@ fn search_prioritizes_new_view_and_ignores_obsolete_results() {
 fn drag_release_waits_for_new_page_text_and_space_pans() {
     let mut reader = reading(100.);
     let pointer = |position, change| Event::Pointer {
+        id: 0,
+        kind: Default::default(),
         position,
         change,
         modifiers: Default::default(),

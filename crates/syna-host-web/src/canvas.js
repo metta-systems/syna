@@ -31,7 +31,7 @@ export function attach(id, canvas, callback) {
     let frame = null;
     let timer;
     let resolution;
-    let pointer = null;
+    const captured = new Set();
 
     function schedule() {
         clearTimeout(timer);
@@ -64,16 +64,15 @@ export function attach(id, canvas, callback) {
 
     function input(event) {
         if (event instanceof PointerEvent) {
-            if (!event.isPrimary || (pointer !== null && pointer !== event.pointerId)) return;
-            if (event.type === "pointerleave" && pointer !== null) return;
+            if (event.type === "pointerleave" && captured.has(event.pointerId)) return;
             if (event.type === "pointerdown") {
                 canvas.focus({ preventScroll: true });
                 if (event.isTrusted) {
                     canvas.setPointerCapture(event.pointerId);
-                    pointer = event.pointerId;
+                    captured.add(event.pointerId);
                 }
             } else if (event.type !== "pointermove") {
-                pointer = null;
+                captured.delete(event.pointerId);
             }
         } else if (event instanceof KeyboardEvent) {
             if (event.isComposing || event.key === "Tab") return;
@@ -97,7 +96,9 @@ export function attach(id, canvas, callback) {
         resolution.removeEventListener("change", watchScale);
         if (frame !== null) cancelAnimationFrame(frame);
         clearTimeout(timer);
-        if (pointer !== null && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+        for (const id of captured) {
+            if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+        }
         callback(new Event("close"), 0, 0, 1, performance.now());
     }
 

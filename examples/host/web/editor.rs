@@ -100,6 +100,7 @@ impl Application for Notes {
                 position,
                 change: PointerChange::Down(Button::Primary),
                 modifiers,
+                ..
             } => {
                 self.field
                     .point(&mut self.ui, position, modifiers.shift, host.clipboard);

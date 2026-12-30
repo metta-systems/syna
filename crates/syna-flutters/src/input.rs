@@ -133,6 +133,8 @@ impl Tree {
                 }
             }
             Event::Pointer {
+                id,
+                kind,
                 position,
                 change,
                 modifiers,
@@ -146,7 +148,8 @@ impl Tree {
                     at: host.now,
                     modifiers,
                     input: Input::Pointer {
-                        id: 0,
+                        id,
+                        kind,
                         position,
                         change,
                     },

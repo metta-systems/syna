@@ -5,6 +5,7 @@ fn pointer(at: Duration, change: PointerChange, position: [f32; 2]) -> InputEven
         at,
         modifiers: Default::default(),
         input: Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position,
             change,

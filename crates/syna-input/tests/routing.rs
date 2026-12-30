@@ -9,6 +9,11 @@ use {
 
 fn pointer(id: u64, x: f32, change: syna_input::PointerChange) -> Input {
     Input::Pointer {
+        kind: if id == 0 {
+            Default::default()
+        } else {
+            syna_input::PointerKind::Touch { pressure: None }
+        },
         id,
         position: [x, 10.],
         change,
@@ -651,4 +656,82 @@ fn partial_commits_preserve_hit_order_across_moves_overlays_and_skipped_updates(
     assert_eq!(fixture.input.commit_visits(), 503);
     assert_eq!(fixture.send(pointer(0, 30., Move)).target, None);
     assert_eq!(fixture.send(pointer(0, 60., Move)).target, Some(child));
+}
+
+#[test]
+fn pen_samples_keep_capture_and_hover_independent_of_fingers() {
+    use syna_input::{PenData, PenTool, PointerKind};
+    let mut fixture = Fixture::default();
+    let left = fixture.control();
+    let right = fixture.control();
+    fixture
+        .world
+        .set(right, PaintStyle::TRANSLATION, [50., 0.])
+        .unwrap();
+    fixture.commit();
+    let pen = |change, pressure| Input::Pointer {
+        id: 21,
+        position: [10., 10.],
+        change,
+        kind: PointerKind::Pen(PenData {
+            tool: PenTool::Brush,
+            pressure: Some(pressure),
+            tilt: Some([10., -40.]),
+            twist: Some(90.),
+            tangential_pressure: Some(-0.2),
+            distance: Some(0.),
+        }),
+    };
+    fixture.send(pen(Move, 0.));
+    assert_eq!(fixture.input.hovered(), Some(left));
+    fixture.send(pen(Down(Button::Primary), 0.2));
+    fixture.send(pointer(2, 70., Down(Button::Primary)));
+    let mut samples = Vec::new();
+    for force in [0.2, 0.9] {
+        fixture.route(pen(Move, force), false, |_, delivery, _| {
+            assert_eq!(delivery.target, left);
+            samples.push(delivery.event.input.clone());
+        });
+    }
+    assert_eq!(samples, [pen(Move, 0.2), pen(Move, 0.9)]);
+    assert_eq!(fixture.input.capture(2), Some(right));
+    assert_eq!(
+        fixture.send(pen(Up(Button::Primary), 0.)).activated,
+        Some(left)
+    );
+    fixture.send(pointer(2, 70., Up(Button::Primary)));
+    fixture.commit();
+    assert_eq!(fixture.input.hovered(), Some(left));
+    fixture.send(pen(Cancel, 0.));
+    assert_eq!(fixture.input.hovered(), None);
+    fixture.send(pen(Down(Button::Primary), 0.8));
+    fixture.send(Input::Focus(false));
+    assert_eq!(fixture.input.capture(21), None);
+    assert_eq!(fixture.input.hovered(), None);
+}
+
+#[test]
+fn orientation_uses_clockwise_screen_axes_and_preserves_absent_pressure() {
+    use {
+        core::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI},
+        syna_input::{PenData, PointerKind},
+    };
+    assert_eq!(PenData::default().orientation(), None);
+    assert_eq!(PointerKind::Pen(PenData::default()).pressure(), None);
+    for (tilt, expected) in [
+        ([0., 0.], [FRAC_PI_2, 0.]),
+        ([45., 0.], [FRAC_PI_4, 0.]),
+        ([0., -45.], [FRAC_PI_4, 3. * FRAC_PI_2]),
+        ([-90., 0.], [0., PI]),
+    ] {
+        let data = PenData {
+            tilt: Some(tilt),
+            pressure: Some(0.),
+            ..Default::default()
+        };
+        assert_eq!(PointerKind::Pen(data).pressure(), Some(0.));
+        let [altitude, azimuth] = data.orientation().unwrap();
+        assert!((altitude - expected[0]).abs() < 0.0001);
+        assert!((azimuth - expected[1]).abs() < 0.0001);
+    }
 }

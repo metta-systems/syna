@@ -153,6 +153,7 @@ impl Chat {
             at,
             modifiers: Modifiers::default(),
             input: Input::Pointer {
+                kind: Default::default(),
                 id: 0,
                 position,
                 change,

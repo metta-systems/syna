@@ -286,6 +286,8 @@ fn resize_preserves_leading_tile_and_pointer_activates_whole_card() {
         PointerChange::Up(PointerButton::Primary),
     ] {
         replay.event(Event::Pointer {
+            id: 0,
+            kind: Default::default(),
             position,
             change,
             modifiers: Default::default(),
@@ -459,6 +461,8 @@ fn details_header_clips_scrolling_actions_and_gallery_supports_drag_keys_and_acc
         (PointerChange::Up(PointerButton::Primary), 400.),
     ] {
         replay.event(Event::Pointer {
+            id: 0,
+            kind: Default::default(),
             position: [position[0] - distance, position[1]],
             change,
             modifiers: Default::default(),
@@ -508,6 +512,8 @@ fn details_header_clips_scrolling_actions_and_gallery_supports_drag_keys_and_acc
         PointerChange::Up(PointerButton::Primary),
     ] {
         replay.event(Event::Pointer {
+            id: 0,
+            kind: Default::default(),
             position: [neighbor.x + neighbor.size.width / 2., neighbor.y + 20.],
             change,
             modifiers: Default::default(),

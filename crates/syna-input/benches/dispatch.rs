@@ -64,6 +64,7 @@ fn main() {
                         at: Duration::ZERO,
                         modifiers: Default::default(),
                         input: Input::Pointer {
+                            kind: Default::default(),
                             id: 0,
                             position: [10., 10.],
                             change,

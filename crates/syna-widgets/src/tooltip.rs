@@ -39,10 +39,11 @@ impl Ui {
         let state = &mut self.tooltips;
         match &event.input {
             Input::Pointer {
-                id: 0,
+                kind,
                 position,
                 change: PointerChange::Move,
-            } => {
+                ..
+            } if kind.can_hover() => {
                 state.keyboard = false;
                 state.cursor = Some(*position);
                 state.moved = Some(event.at);

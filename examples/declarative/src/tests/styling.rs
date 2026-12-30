@@ -9,6 +9,7 @@ use {
 fn pointer(change: PointerChange) -> Event {
     Event {
         input: Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position: [16., 12.],
             change,

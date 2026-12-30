@@ -31,6 +31,7 @@ impl HeadlessApp for WidgetCounter {
                 ] {
                     dispatch(
                         Input::Pointer {
+                            kind: Default::default(),
                             id: 0,
                             position,
                             change,

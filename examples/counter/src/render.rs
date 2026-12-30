@@ -197,6 +197,7 @@ fn live_counter_cancels_stale_presses_and_sleeps_when_idle() {
     };
     let pointer = |change| {
         event(Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position: [70., 80.],
             change,
@@ -254,6 +255,7 @@ fn scheduled_button_frames_reconstruct_and_stop_after_release() {
         at,
         modifiers: Default::default(),
         input: Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position: [70., 80.],
             change,

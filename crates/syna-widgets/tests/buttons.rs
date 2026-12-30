@@ -46,6 +46,7 @@ fn palette_precedence_and_focus_follow_the_current_geometry() {
     };
     let pointer = |change| Event {
         input: Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position: [15., 15.],
             change,
@@ -87,6 +88,7 @@ fn motion_retargets_without_moving_layout_and_despawn_cancels_deadlines() {
     };
     let press = Event {
         input: Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position: [20., 12.],
             change: PointerChange::Down(Button::Primary),
@@ -110,6 +112,7 @@ fn motion_retargets_without_moving_layout_and_despawn_cancels_deadlines() {
     assert_eq!(position(&ui), 1.75);
     let cancel = Event {
         input: Input::Pointer {
+            kind: Default::default(),
             id: 0,
             position: [20., 12.],
             change: PointerChange::Cancel,

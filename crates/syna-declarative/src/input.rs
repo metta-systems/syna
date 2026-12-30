@@ -28,6 +28,8 @@ impl<C> Screen<C> {
                 }
             }
             Event::Pointer {
+                id,
+                kind,
                 position,
                 change,
                 modifiers,
@@ -36,7 +38,8 @@ impl<C> Screen<C> {
                     at: host.now,
                     modifiers,
                     input: Input::Pointer {
-                        id: 0,
+                        id,
+                        kind,
                         position,
                         change,
                     },

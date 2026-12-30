@@ -3773,6 +3773,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pen-demo"
+version = "0.1.0"
+dependencies = [
+ "dejavu",
+ "syna",
+ "syna-host-winit",
+]
+
+[[package]]
 name = "peniko"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5346,6 +5355,7 @@ name = "syna-input"
 version = "0.1.0"
 dependencies = [
  "hashbrown 0.17.2",
+ "libm",
  "syna-core",
  "syna-extract",
 ]

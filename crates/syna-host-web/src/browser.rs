@@ -7,7 +7,7 @@ use {
     syna_host::{
         Application, Event, Key, MemoryClipboard, Modifiers, NamedKey, Scroll, Viewport, Window,
     },
-    syna_input::{Button, PointerChange},
+    syna_input::{Button, PenData, PenTool, PointerChange, PointerKind},
     syna_scene::Scene,
     wasm_bindgen::{Clamped, prelude::*},
     web_sys::{KeyboardEvent, PointerEvent, WheelEvent},
@@ -238,13 +238,40 @@ fn translate(event: &web_sys::Event) -> Option<Event> {
         }));
     }
     if let Some(pointer) = event.dyn_ref::<PointerEvent>() {
+        let device = match pointer.pointer_type().as_str() {
+            "mouse" => PointerKind::Mouse,
+            "touch" => PointerKind::Touch {
+                pressure: Some(pointer.pressure()),
+            },
+            "pen" => PointerKind::Pen(PenData {
+                tool: if pointer.button() == 5 || pointer.buttons() & 32 != 0 {
+                    PenTool::Eraser
+                } else {
+                    PenTool::Pen
+                },
+                pressure: Some(pointer.pressure()),
+                tilt: Some([pointer.tilt_x() as f32, pointer.tilt_y() as f32]),
+                twist: Some(pointer.twist() as f32),
+                tangential_pressure: Some(pointer.tangential_pressure()),
+                distance: None,
+            }),
+            _ => PointerKind::Unknown,
+        };
+        let id = if device == PointerKind::Mouse {
+            0
+        } else {
+            u64::from(pointer.pointer_id() as u32) + 1
+        };
         let button = match pointer.button() {
+            5 if matches!(device, PointerKind::Pen(_)) => Button::Primary,
             0 => Button::Primary,
             1 => Button::Middle,
             2 => Button::Secondary,
             other => Button::Other(other as u16),
         };
         return Some(Event::Pointer {
+            id,
+            kind: device,
             position: [pointer.offset_x() as f32, pointer.offset_y() as f32],
             change: match kind.as_str() {
                 "pointerdown" => PointerChange::Down(button),

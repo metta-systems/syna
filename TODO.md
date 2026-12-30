@@ -1,3 +1,4 @@
+- pen/touch/ink support
 - loose ends
 
 * [Phase 48 — Uvvy](doc/agentic/plan/48-uvvy.md) for Linux, Windows, macOS, iOS, Android and web. See the [decision register](doc/agentic/plan/48-uvvy-decisions.md).
