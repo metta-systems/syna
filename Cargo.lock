@@ -5760,6 +5760,7 @@ dependencies = [
  "syna-render",
  "syna-scene",
  "vello",
+ "wgpu",
 ]
 
 [[package]]
@@ -6756,7 +6757,6 @@ dependencies = [
  "js-sys",
  "log",
  "naga",
- "parking_lot",
  "portable-atomic",
  "profiling",
  "raw-window-handle",

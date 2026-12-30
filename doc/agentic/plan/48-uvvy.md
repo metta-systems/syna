@@ -369,10 +369,9 @@ app credentials, disclosure, branding, basic behavior and channel sponsorship.
 
 #### Local integration · 2026-12-28
 
-Run `just run` from the standalone Uvvy checkout on Linux x86_64.
-The recipe builds both adapters with
-`--features live`. The runtime flag `--live` opens a native Syna
-account panel. The default desktop and replay still use fixtures. See
+Use `just run` from the standalone Uvvy checkout to connect real accounts.
+[ADR 0125](../adr/0125-uvvy-live-default.md) makes both adapters available
+by default. Use `just fake` for the offline desktop. See
 `~/Projects/uvvy/README.md` for the desktop setup and controls.
 
 [ADR 0119](../adr/0119-uvvy-telegram-application-credentials.md) moves
@@ -581,7 +580,7 @@ cargo bench -p syna-text --bench paragraph
 just build
 just test
 just clippy
-(cd ../uvvy && cargo test --locked && cargo run --locked -- --headless)
+(cd ../uvvy && cargo test --locked && cargo run --locked --features fake -- --fake-data --headless)
 (cd ../uvvy && cargo test --locked desktop_inbox_and_message -- --ignored --nocapture)
 (cd ../uvvy && just --no-dotenv test && just --no-dotenv clippy && just --no-dotenv build)
 ```
@@ -685,7 +684,7 @@ geometry. Uvvy uses pale green outgoing messages, a reply control, account
 badge, emoji picker and send button. Attachment composition and audio
 input remain separate work.
 
-The eleven descriptors use Syna rows, columns, grids, stacks and wrapping
+The descriptors use Syna rows, columns, grids, stacks and wrapping
 layouts. The chat list takes 33% of the window, clamped to 270–420 px,
 beside the rail. Below 760 px the conversation replaces the inbox.
 The application positions panes and overlays in Rust. Syna’s after-layout
@@ -706,6 +705,42 @@ synthetic account data. Live service verification remains open under D8.
 To regenerate the captures, run the Uvvy product tests with
 `UVVY_CAPTURE_DIR` set to an existing directory and
 `UVVY_CAPTURE_DESKTOP_FONTS=1`.
+
+#### 48.6.4 — Message quotes, reactions and context menu
+
+The [narrow fixture](48-reference/quotes.png) shows a photo reply and two
+rows of reactions. The quote reserves a 40 px inset with an accent,
+author, single-line excerpt and optional 32 px crop. Clicking it reveals
+the loaded parent, including an individual album member. A missing parent
+has an unavailable label. Spoiler previews remain concealed. Reactions
+wrap independently of text selection and preserve the original message key.
+Small groups of Telegram reactors can use available account-scoped portraits.
+Other chips show counts.
+
+[Desktop attaches a reaction selector](https://github.com/telegramdesktop/tdesktop/blob/ee5819bf3913f9e61cb4135c07bb37f58798711e/Telegram/SourceFiles/history/view/history_view_list_widget.cpp#L4769-L4810)
+to a menu built from the clicked item, selected text and media.
+[macOS also checks reaction availability](https://github.com/TelegramMessenger/telegram-macos/blob/46a3378ec05122a2adddd6ba32e0419f6c770a26/packages/ChatUI/Sources/ChatUI/AddReactionManager.swift#L198-L247).
+Uvvy’s [message menu](48-reference/menu.png) has six quick reactions.
+See [ADR 0124](../adr/0124-uvvy-message-menu.md) for grouping and the
+[recipient shortcuts](48-reference/forward-menu.png).
+
+| Context | Uvvy behavior |
+|---|---|
+| Writable message | Toggle a reaction or target the composer reply at the clicked message. |
+| Text and links | Select text, copy a selection or message text, copy a single visible link or an available service permalink. Protected content restricts copying and forwarding. |
+| Photo, quote or spoiler | Open the clicked photo, go to the original message or toggle spoiler visibility. |
+| Eligible destination | Choose a writable chat in the same session and confirm there. Telegram forwards the original and Matrix sends a text copy. |
+| Own connected message | Edit plain text or open the existing deletion confirmation. |
+
+Telegram also has contextual commands for pinning, moderation, translation,
+poll administration, multi-message selection, saving media and inspecting
+who reacted. Those and service-specific reaction pickers remain open.
+On 2026-12-29, 41 fixture tests and 85 all-feature tests passed. The
+separate Ubuntu emoji check, Clippy and the live-feature build passed.
+Synthetic input covered right-click, keyboard access, individual album
+photos, changing permissions, confirmation before forwarding or deleting
+and removal of one reaction while keeping another. Live checks remain
+open under D8.
 
 ### 48.7 — Composer, media and expressive input
 
@@ -762,6 +797,15 @@ and retention policy. Keep the simpler path if the evidence is inconclusive.
 
 ### 48.9 — Package and verify across hosts
 
+[ADR 0125](../adr/0125-uvvy-live-default.md) covers the three native desktop
+release builds in Uvvy's GitHub Actions workflow. On Linux, `just windows`
+builds the Windows GNU release and `just windows-test` runs offline smoke
+checks under Wine using a separate debug build.
+
+Uvvy inherits [Syna's target-specific GPU backends](../adr/0126-wgpu-targets.md)
+through `syna-wgpu`. Check the application dependency tree as well as Syna's
+when updating Vello or wgpu, since Cargo combines features across dependencies.
+
 After D12, run the product test from clean Linux, macOS and Windows
 installs with both adapters packaged and development watchers excluded.
 Check clipboard, IME, shortcuts, screen readers,
@@ -790,11 +834,11 @@ cargo test --locked --features dev
 cargo test --locked --features dev product_test
 cargo clippy --locked --all-targets --features dev -- -D warnings
 cargo fmt --check
-cargo run --locked -- --headless
-cargo run --locked -- --headless --replay mixed-inbox --seed 48
-cargo run --locked --release -- --bench-cache --messages 10000 --seed 48
-UVVY_FIXTURE_STATE="$PWD/target/fixture-state.json" cargo run --locked
-SYNA_DEV=1 cargo run --locked --features dev
+cargo run --locked --features fake -- --fake-data --headless
+cargo run --locked --features fake -- --fake-data --replay mixed-inbox --seed 48
+cargo run --locked --release --features fake -- --fake-data --bench-cache --messages 10000 --seed 48
+UVVY_FIXTURE_STATE="$PWD/target/fixture-state.json" just fake
+SYNA_DEV=1 cargo run --locked --features dev,fake -- --fake-data
 ```
 
 For 48.4, follow Uvvy's Linux SDK setup first. The all-feature tests
@@ -806,7 +850,7 @@ just test
 just clippy
 ```
 
-Plain `--headless` writes `inbox.png`. The replay exits on the first
+`--fake-data --headless` writes `inbox.png`. The replay exits on the first
 divergence. The benchmark checks 50-message pages and a linear hashtag
 scan over synthetic multilingual data in RAM. Extend it with SDK
 baselines once dedicated accounts are authorized for 48.4 and storage

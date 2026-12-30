@@ -659,6 +659,19 @@ mod tests {
     };
 
     #[test]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_vendor = "apple"))]
+    fn desktop_build_enables_only_the_native_backend() {
+        #[cfg(target_os = "windows")]
+        let expected = Backends::DX12;
+        #[cfg(target_os = "linux")]
+        let expected = Backends::VULKAN;
+        #[cfg(target_vendor = "apple")]
+        let expected = Backends::METAL;
+
+        assert_eq!(Instance::enabled_backend_features(), expected);
+    }
+
+    #[test]
     fn vello_requires_both_device_limits_and_indirect_execution() {
         let mut limits = Limits::default();
         let indirect = DownlevelFlags::INDIRECT_EXECUTION;

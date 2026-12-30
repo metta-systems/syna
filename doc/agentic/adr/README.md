@@ -123,6 +123,9 @@ Capture user decisions here as they are made. The [phase plans](../plan/README.m
 - [0121 — Require explicit remote search](0121-uvvy-search-scope.md) — Accepted.
 - [0122 — Opt in to desktop font discovery in the winit host](0122-desktop-font-fallback.md) — Accepted.
 - [0123 — Use Grammers and an account-local Telegram store](0123-uvvy-grammers.md) — Accepted.
+- [0124 — Group message commands and offer forwarding shortcuts](0124-uvvy-message-menu.md) — Accepted.
+- [0125 — Start Uvvy live by default](0125-uvvy-live-default.md) — Accepted.
+- [0126 — Compile one wgpu backend per target](0126-wgpu-targets.md) — Accepted.
 
 Use one Markdown file per decision. Link it from each affected phase and link back to those phases.
 

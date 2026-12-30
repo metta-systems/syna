@@ -285,7 +285,7 @@ The local move still compares preorder across the tree. Moves across many siblin
 
 - **macOS Metal**. Verified with `just display-modes`. LG ULTRAGEAR+ initially ran at 3840×2160 30 Hz with 1920×1080 logical resolution. Switching to native 1920×1080 enabled 120 Hz over HDMI. The internal panel stayed at 60 Hz.
 - **Linux Vulkan**. See the [Linux launch checks](../../linux.md). Use the same PC, GPU, monitor and resolution as Windows. Verify native rendering, input and resize. Record driver, compositor, Wayland or X11 session, active output rate and scaling.
-- **Windows DX12 and Vulkan**. Complete the native checks below independently of the first display run.
+- **Windows DX12 and Vulkan**. Standard Windows builds use DX12 under [ADR 0126](../adr/0126-wgpu-targets.md). Use the [comparison build](../../windows.md) for measurements on both backends.
 
 1. Build and test the workspace on Windows. Check the shipping feature sets for counter, chat, ECS Markdown and generated Markdown. Audit platform-specific dependencies and replace macOS-only measurement commands with Windows equivalents for this run.
 2. Run native smoke tests. Check first presentation, per-monitor scaling, resize, minimize and restore, close, Ctrl shortcuts, clipboard, IME and AccessKit through Windows UI Automation. Compare both readers against the same headless captures.

@@ -8,7 +8,23 @@ publish.workspace = true
 pollster = "1.0.3"
 syna-render.workspace = true
 syna-scene.workspace = true
-vello = "0.12.1"
+# Vello's wgpu_default would re-enable every backend through feature unification.
+vello = { version = "0.12.1", default-features = false, features = ["wgpu"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+wgpu = { workspace = true, features = ["dx12"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))'.dependencies]
+wgpu = { workspace = true, features = ["vulkan"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+wgpu = { workspace = true, features = ["metal"] }
+
+[target.'cfg(all(target_arch = "wasm32", not(target_os = "emscripten")))'.dependencies]
+wgpu = { workspace = true, features = ["webgpu"] }
+
+[target.'cfg(target_os = "emscripten")'.dependencies]
+wgpu = { workspace = true, features = ["gles"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["CAMetalLayer", "objc2-metal"] }

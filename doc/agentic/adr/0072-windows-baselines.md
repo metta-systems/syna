@@ -10,6 +10,9 @@ Continue with [winit](../../../crates/syna-host-winit) and [wgpu through Vello](
 
 A single cross-platform baseline would mix CPU, drivers, power policy and presentation behavior. Keep the existing macOS Metal numbers as reference data. Repeat CPU workloads on Windows as well. The 8.33 ms target is common across hosts. A 60 Hz run can validate functionality and provide a control, but cannot demonstrate 120 Hz presentation.
 
+[ADR 0126](0126-wgpu-targets.md) selects DX12 for standard Windows builds.
+Enable Vulkan explicitly for the comparison above.
+
 ## Startup and sustained pacing
 
 On 2026-12-20 the user accepted the [observed macOS startup stutter](../plan/35-resource-optimization.md#window-opening-and-activation). It was not noticeable enough to warrant further investigation. Keep regular activation and immediate motion. Report the first animation separately and assess the 120 Hz target on subsequent animations. First-frame correctness and startup time checks still apply.

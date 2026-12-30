@@ -24,6 +24,7 @@ Both Telegram clients inform the UX.
 ## Reference choices under D2
 
 - 2026-12-28 · [Global people and chat results](../adr/0117-uvvy-global-search.md) — Show all eligible returned matches, following Desktop.
+- 2026-12-29 · [Message menus](../adr/0124-uvvy-message-menu.md) — Follow macOS for command groups and forwarding shortcuts.
 
 ## Accepted on 2026-12-28
 
@@ -32,6 +33,10 @@ Both Telegram clients inform the UX.
 
 - [D9 · Organization](../adr/0120-uvvy-organization.md) — Preserve account folders and tags alongside local filters and personal labels.
 - [D10 · Search scope](../adr/0121-uvvy-search-scope.md) — Match locally and require explicit opt-in for each remote source.
+
+## Accepted on 2026-12-29
+
+- [Desktop startup and builds](../adr/0125-uvvy-live-default.md) — Start live by default. Require both the `fake` feature and `--fake-data` for offline fixture runs. Keep D8 in force for testing.
 
 ## Open decisions
 

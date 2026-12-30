@@ -2,7 +2,7 @@
 
 Use the Rust MSVC toolchain with the Visual Studio C++ build tools and
 Windows SDK. Run these commands in PowerShell from the workspace root
-in an interactive desktop session with a wgpu-compatible graphics driver.
+in an interactive desktop session with a Direct3D 12 graphics driver.
 
 ```powershell
 cargo xtask windows-smoke
@@ -16,10 +16,21 @@ exit or a timeout fails the suite. Run `cargo xtask windows-smoke 120`
 to allow two minutes per program on a slower machine.
 
 To try a window interactively, run `cargo run -p counter-window` or
-`cargo run -p markdown-window-ecs`. Leave `WGPU_BACKEND` unset for
-automatic selection. To check a specific installed backend, set
-`$env:WGPU_BACKEND = 'dx12'` or `$env:WGPU_BACKEND = 'vulkan'` before
-launching. Clear the override with `Remove-Item Env:WGPU_BACKEND`.
+`cargo run -p markdown-window-ecs`. The standard Windows build includes
+only DX12. Leave `WGPU_BACKEND` unset.
+
+For the [phase 35 comparison](agentic/plan/35-resource-optimization.md#windows-host),
+explicitly add Vulkan to the benchmark build. Run the same executable
+twice so the backend filter is the only change.
+
+```powershell
+cargo build --locked --release -p syna-wgpu -p counter-window --features wgpu/vulkan
+$env:WGPU_BACKEND = 'dx12'
+.\target\release\counter-window.exe
+$env:WGPU_BACKEND = 'vulkan'
+.\target\release\counter-window.exe
+Remove-Item Env:WGPU_BACKEND
+```
 
 ## Attach an MCP client to a running reader
 
