@@ -187,7 +187,8 @@ impl Text {
         }
         // An empty generic family can cause an entire shaped line to disappear.
         // Keep the explicit stack available for both code and mixed-script spans.
-        let mut code_families = vec![FontFamilyName::Generic(parley::GenericFamily::Monospace)];
+        let mut code_families =
+            alloc::vec![FontFamilyName::Generic(parley::GenericFamily::Monospace)];
         code_families.extend_from_slice(&families);
         Ok(Self {
             code_families,

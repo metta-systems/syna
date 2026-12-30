@@ -17,6 +17,7 @@ members = [
     "crates/syna-assets",
     "examples/host",
     "examples/pen-demo",
+    "examples/virtual-layouts",
     "crates/syna-components",
     "crates/syna-contracts",
     "crates/syna-syntax",

@@ -102,8 +102,8 @@ for 180 ms unless motion is reduced. Pop disposes the outgoing page after its an
 A row leaving the mounted range loses its local state and watches. Keep durable data in providers.
 
 - At 440 × 240, mixed sections with 1,000, 10,000 and 100,000 items each mounted 10 entities
-  and 8 watches. The shared viewport indexes runs of equal-height rows. Variable heights
-  within a run and automatic viewport sizing remain gaps. These counts exclude catalog storage.
+  and 8 watches. These counts cover fixed rows and exclude catalog storage.
+  [Variable rows and parent allocation](virtual-layouts.md) have separate checks.
 - At 1100 × 580, scrolled Explore held 135 entities, Details raised that to 215 and Back
   returned to 135. Returning after a resize to 500 × 430 reveals the focused card in the
   new column layout. If its owner disappears, focus traversal falls back to the first target.
@@ -158,8 +158,8 @@ with the [imperative reader](../../../examples/markdown-window-ecs/src/reader.rs
 |---|---|---|
 | App Center nested rows and cards | Already supported | Compare wrapping and allocated slots with ECS in [tree tests](../../../crates/syna-flutters/tests/tree.rs). |
 | App Center retained routes and watched filters | Adapter work | [App replays](../../../examples/app-center/src/checks.rs) cover Back after a column change, stale actions and late results. |
-| App Center mixed sections and active page semantics | Shared Syna change | The [viewport](../../../crates/syna-widgets/src/list/viewport.rs) indexes uniform runs. Scoped accessibility excludes covered pages. |
-| App Center variable-height grid rows | Unresolved | Two rows in one run cannot request different heights. The run has a single extent. |
+| App Center mixed sections and active page semantics | Shared Syna change | The [viewport](../../../crates/syna-layout-viewport/src/lib.rs) indexes fixed and variable runs. Scoped accessibility excludes covered pages. |
+| App Center variable-height grid rows | Supported in Syna | Each row uses its largest cell. Catalog adoption remains on the App Center branch. |
 | Markdown editing and Find | Already supported in Syna | The [reference replay](../../../examples/markdown-common/comparison.kdl) transfers focus to Find and back, edits Unicode source, pastes and undoes. |
 | Markdown document lifetime | Adapter work | [Component](../../../crates/syna-flutters/src/native.rs) registers native owners with Tree services. A changed placement retains the Find draft. Removal runs teardown before the parent disappears. |
 | Markdown grid and overlays | Adapter work | Layout accepts the existing grid, stack, absolute and flex algorithms. Positioning changes write attached properties without adding wrapper entities. |

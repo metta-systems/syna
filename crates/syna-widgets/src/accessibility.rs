@@ -99,6 +99,19 @@ impl Ui {
         roots: impl IntoIterator<Item = Entity>,
         providers: impl IntoIterator<Item = Subtree>,
     ) {
+        self.accessibility_from_with_positions(window, title, roots, providers, |_| None);
+    }
+
+    /// Annotate mounted item roots with their zero-based model index and total.
+    /// The caller can supply positions without mounting offscreen owners.
+    pub fn accessibility_from_with_positions(
+        &self,
+        window: &mut Window,
+        title: &str,
+        roots: impl IntoIterator<Item = Entity>,
+        providers: impl IntoIterator<Item = Subtree>,
+        position: impl Fn(Entity) -> Option<(usize, usize)>,
+    ) {
         let mut custom: BTreeMap<_, _> = providers
             .into_iter()
             .map(|tree| (tree.owner, tree))
@@ -153,6 +166,16 @@ impl Ui {
                     .resolve(tree.owner, syna_core::LayoutStyle::OVERLAY)
                     .is_some()
         }));
+        for tree in &mut trees {
+            if let Some((index, total)) = position(tree.owner)
+                && let Some((_, node)) = tree.nodes.iter_mut().find(|(id, _)| *id == tree.root)
+            {
+                node.position = Some(index);
+                node.total = Some(total);
+                // The provider revision does not account for a reorder.
+                tree.revision = None;
+            }
+        }
         window.compose(title, trees);
     }
 

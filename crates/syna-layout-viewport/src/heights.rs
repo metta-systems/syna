@@ -93,3 +93,64 @@ fn corrections_match_linear_prefixes_and_boundary_hits() {
         }
     }
 }
+
+/// Indexed row extents. A new measurement revision invalidates rows without
+/// discarding their previous estimates or walking the collection.
+#[derive(Default)]
+pub struct RowExtents {
+    edges: Heights,
+    measured: Vec<u64>,
+}
+
+impl RowExtents {
+    pub fn rebuild(&mut self, values: impl Iterator<Item = f64>, revision: u64) {
+        self.edges.rebuild(values);
+        self.measured.clear();
+        self.measured.resize(self.edges.0.len() - 1, revision);
+    }
+
+    pub fn remove(&mut self, index: usize) {
+        self.edges.remove(index);
+        self.measured.remove(index);
+    }
+
+    pub fn measured(&self, index: usize, revision: u64) -> bool {
+        self.measured[index] == revision
+    }
+
+    pub fn prefix(&self, end: usize) -> f64 {
+        self.edges.prefix(end)
+    }
+    pub fn index_at(&self, offset: f64) -> usize {
+        self.edges.index_at(offset)
+    }
+    pub fn extent(&self, index: usize) -> f64 {
+        self.prefix(index + 1) - self.prefix(index)
+    }
+
+    pub fn correct(&mut self, index: usize, extent: f32, revision: u64) -> f64 {
+        assert!(extent.is_finite() && extent > 0.);
+        self.measured[index] = revision;
+        let delta = f64::from(extent) - self.extent(index);
+        if delta != 0. {
+            self.edges.add(index, delta);
+        }
+        delta
+    }
+
+    pub fn anchor(&self, offset: f64) -> (usize, f64) {
+        let index = self.index_at(offset);
+        (index, offset - self.prefix(index))
+    }
+
+    pub fn restore(&self, index: usize, local: f64) -> f64 {
+        (self.prefix(index) + local).min(self.prefix(index + 1).next_down())
+    }
+
+    pub fn visible(&self, top: f64, bottom: f64) -> core::ops::Range<usize> {
+        if bottom <= top || bottom <= 0. {
+            return 0..0;
+        }
+        self.index_at(top)..(self.index_at(bottom.next_down()) + 1).min(self.measured.len())
+    }
+}

@@ -135,6 +135,7 @@ pub(super) struct Store {
     return_focus: Option<Entity>,
     drag: Option<scroll::Drag>,
     scrolls: HashMap<Entity, scroll::ScrollState>,
+    reflow: bool,
     positions: HashMap<Entity, (usize, usize)>,
     targets: HashSet<Entity>,
     builders: HashMap<Entity, responsive::Responsive>,
@@ -233,12 +234,7 @@ impl Tree {
             .iter()
             .filter(|owner| self.active(ui, **owner))
             .filter_map(|&owner| {
-                let mut subtree = ui.accessible_button(owner, &ui.semantics(owner)?.name, None);
-                if let Some(&(position, total)) = self.store.positions.get(&owner) {
-                    subtree.nodes[0].1.position = Some(position);
-                    subtree.nodes[0].1.total = Some(total);
-                }
-                Some(subtree)
+                Some(ui.accessible_button(owner, &ui.semantics(owner)?.name, None))
             });
 
         let components = self
@@ -262,7 +258,9 @@ impl Tree {
             .chain(components)
             .chain(self.carousel_subtrees(ui))
             .collect::<Vec<_>>();
-        ui.accessibility_from(window, title, [self.parent.0], providers);
+        ui.accessibility_from_with_positions(window, title, [self.parent.0], providers, |owner| {
+            self.store.positions.get(&owner).copied()
+        });
     }
 
     #[cfg(feature = "providers")]
@@ -278,6 +276,7 @@ impl Tree {
 
     pub fn rebuild(&mut self, ui: &mut Ui, widget: impl Into<Widget>) {
         let focused = ui.input().focus();
+        self.store.reflow = false;
         self.store.stats = Stats::default();
         self.store
             .reconcile(ui, self.parent, &mut self.roots, vec![widget.into()]);
@@ -316,7 +315,12 @@ impl Tree {
         let resized = self.store.size != host.viewport.size;
         self.store.size = host.viewport.size;
         let scrolling = self.animate_scroll(&mut frame);
-        if self.navigate(ui, &mut frame) || scrolling || resized || rebuild || self.roots.is_empty()
+        if self.navigate(ui, &mut frame)
+            || scrolling
+            || resized
+            || rebuild
+            || self.store.reflow
+            || self.roots.is_empty()
         {
             self.rebuild(ui, self.describe(build))
         } else {
@@ -374,7 +378,8 @@ impl Tree {
             })
             .unwrap();
 
-        if self.restore_focus(ui) {
+        let reflow = self.refine_viewports(ui);
+        if self.restore_focus(ui) || reflow {
             host.request_redraw()
         }
         let caret = ui.input().focus().and_then(|owner| {

@@ -11,6 +11,7 @@ pub struct Sliver {
     section: Section,
     padding: Padding,
     key: Option<Box<dyn Fn(usize) -> String>>,
+    measure: Option<Box<dyn FnMut(usize, f32) -> f32>>,
     build: Box<dyn FnMut(usize, Geometry) -> Widget>,
 }
 
@@ -25,6 +26,26 @@ impl Sliver {
 pub struct SliverList;
 
 impl SliverList {
+    /// Estimate the stride, then use the mounted child's intrinsic extent.
+    pub fn estimated(
+        count: usize,
+        estimate: f32,
+        build: impl FnMut(usize) -> Widget + 'static,
+    ) -> Sliver {
+        SliverGrid::estimated(count, 1, estimate, build)
+    }
+
+    /// The callback receives the item index and available cross extent.
+    /// Return the content length without the view's gap.
+    pub fn variable(
+        count: usize,
+        estimate: f32,
+        measure: impl FnMut(usize, f32) -> f32 + 'static,
+        build: impl FnMut(usize) -> Widget + 'static,
+    ) -> Sliver {
+        SliverGrid::variable(count, 1, estimate, measure, build)
+    }
+
     pub fn builder(
         count: usize,
         extent: f32,
@@ -37,6 +58,34 @@ impl SliverList {
 pub struct SliverGrid;
 
 impl SliverGrid {
+    /// All cells in a row share its largest measured extent.
+    pub fn estimated(
+        count: usize,
+        lanes: usize,
+        estimate: f32,
+        build: impl FnMut(usize) -> Widget + 'static,
+    ) -> Sliver {
+        let mut sliver = Self::builder(count, lanes, estimate, build);
+        sliver.section = Section::Variable(Run {
+            count,
+            lanes,
+            extent: estimate,
+        });
+        sliver
+    }
+
+    pub fn variable(
+        count: usize,
+        lanes: usize,
+        estimate: f32,
+        measure: impl FnMut(usize, f32) -> f32 + 'static,
+        build: impl FnMut(usize) -> Widget + 'static,
+    ) -> Sliver {
+        let mut sliver = Self::estimated(count, lanes, estimate, build);
+        sliver.measure = Some(Box::new(measure));
+        sliver
+    }
+
     pub fn builder(
         count: usize,
         lanes: usize,
@@ -45,6 +94,7 @@ impl SliverGrid {
     ) -> Sliver {
         Sliver {
             key: None,
+            measure: None,
             padding: Padding::default(),
             section: Section::Items(Run {
                 count,
@@ -83,6 +133,7 @@ impl SliverPersistentHeader {
             section: Section::Header { min, max },
             padding: Padding::default(),
             key: None,
+            measure: None,
             build: Box::new(move |_, geometry| build(geometry)),
         }
     }
@@ -96,6 +147,7 @@ impl SliverFillRemaining {
             section: Section::Fill { minimum },
             padding: Padding::default(),
             key: None,
+            measure: None,
             build: Box::new(move |_, geometry| build(geometry)),
         }
     }
@@ -133,7 +185,8 @@ impl CarouselView {
 type SlideLabels = Box<dyn Fn(usize) -> String>;
 pub struct CustomScrollView {
     carousel: Option<(Carousel, String, SlideLabels)>,
-    size: Size,
+    size: Option<Size>,
+    shrink: bool,
     axis: Axis,
     sections: Vec<Sliver>,
     gap: f32,
@@ -142,12 +195,27 @@ pub struct CustomScrollView {
 impl CustomScrollView {
     pub fn new(size: Size) -> Self {
         Self {
-            size,
+            size: Some(size),
+            shrink: false,
             axis: Axis::Column,
             carousel: None,
             sections: vec![],
             gap: 0.,
         }
+    }
+
+    /// Use the actual slot assigned by the parent, including nested panes.
+    pub fn auto() -> Self {
+        Self {
+            size: None,
+            ..Self::new(Size::default())
+        }
+    }
+
+    /// Prefer the estimated content length, subject to the parent's constraints.
+    pub fn shrink_wrap(mut self, enabled: bool) -> Self {
+        self.shrink = enabled;
+        self
     }
 
     pub fn horizontal(mut self) -> Self {
@@ -178,10 +246,52 @@ pub(super) struct Drag {
     travel: f32,
 }
 
+/// Absolute slots with a natural main-axis length for loose parents.
+#[derive(Clone, Copy, PartialEq)]
+struct Wrapped {
+    axis: Axis,
+    extent: f32,
+}
+
+impl syna_layout::LayoutAlgorithm for Wrapped {
+    type Item = AbsolutePlacement;
+    fn arrange(
+        &self,
+        bounds: BoxConstraints,
+        items: &[AbsolutePlacement],
+        measure: &mut dyn FnMut(usize, BoxConstraints) -> syna_layout::Measurement,
+    ) -> (syna_layout::Measurement, Vec<syna_layout::Rect>) {
+        let mut size = bounds.max();
+        if self.axis == Axis::Column {
+            size.height = self.extent;
+        } else {
+            size.width = self.extent;
+        }
+        if !size.width.is_finite() {
+            size.width = bounds.min().width;
+        }
+        if !size.height.is_finite() {
+            size.height = bounds.min().height;
+        }
+        Absolute::default().arrange(
+            BoxConstraints::tight(bounds.constrain(size)),
+            items,
+            measure,
+        )
+    }
+}
+
 #[derive(Default)]
 pub(super) struct ScrollState {
     labels: Option<SlideLabels>,
     viewport: Viewport,
+    allocation: Option<Size>,
+    measured_cells: HashMap<(usize, usize), Entity>,
+    revision: u64,
+    gap: f32,
+    cross: f32,
+    pending: Option<CustomScrollView>,
+    wrapped: bool,
     carousel: Option<Carousel>,
     offset: f64,
     snap: Option<Transition<f32>>,
@@ -191,8 +301,77 @@ pub(super) struct ScrollState {
 }
 
 impl ScrollState {
+    fn wrap(&self, ui: &mut Ui, owner: Entity) {
+        let extent = self.viewport.content_extent() as f32;
+        ui.world
+            .set(
+                owner,
+                LayoutStyle::CONTAINER,
+                Wrapped {
+                    axis: self.axis,
+                    extent,
+                }
+                .into(),
+            )
+            .unwrap();
+    }
+
+    pub(super) fn ready(&self, ui: &Ui, owner: Entity) -> bool {
+        self.pending.is_some() && ui.layout.allocated_slot(owner).is_some()
+    }
+
+    pub(super) fn refine(&mut self, ui: &mut Ui, owner: Entity) -> bool {
+        if self.allocation.is_none() && self.measured_cells.is_empty() {
+            return false;
+        }
+        let Some(slot) = ui.layout.allocated_slot(owner) else {
+            return false;
+        };
+        if self.allocation.is_some_and(|size| size != slot.size) {
+            return true;
+        }
+        if self.measured_cells.is_empty() {
+            return false;
+        }
+        self.revision += 1;
+        let vertical = self.axis == Axis::Column;
+        let cross = self.cross;
+        self.viewport
+            .measure_visible(cross, self.gap, self.revision, |section, index, width| {
+                let entity = *self.measured_cells.get(&(section, index))?;
+                let query = if vertical {
+                    syna_layout::IntrinsicQuery::MaxHeight(width)
+                } else {
+                    syna_layout::IntrinsicQuery::MaxWidth(width)
+                };
+                // Widget::sized supplies its constraints through FlexItem.
+                // Absolute placement bypasses flex, so honor them here too.
+                let item = ui
+                    .world
+                    .resolve(entity, Attached::<FlexItem>::VALUE)
+                    .map(|resolved| resolved.value)
+                    .unwrap_or_default();
+                let (min, max) = if vertical {
+                    (item.min.height, item.max.height)
+                } else {
+                    (item.min.width, item.max.width)
+                };
+                if min == max {
+                    return Some(min);
+                }
+                ui.layout
+                    .intrinsic_extent(&ui.world, entity, query)
+                    .map(|extent| extent.clamp(min, max))
+            })
+    }
+
     #[cfg(feature = "providers")]
     pub(super) fn replace_clip_owner(&mut self, old: Entity, current: Entity) {
+        for entity in self.measured_cells.values_mut() {
+            if *entity == old {
+                *entity = current;
+            }
+        }
         if let Some((owner, _)) = self.clips.iter_mut().find(|(owner, _)| *owner == old) {
             *owner = current;
         }
@@ -235,6 +414,38 @@ impl ScrollState {
 }
 
 impl Store {
+    pub(super) fn allocate_scroll(
+        &mut self,
+        ui: &mut Ui,
+        element: &mut Element,
+        owner: Entity,
+    ) -> bool {
+        let Some(state) = self.scrolls.get_mut(&owner) else {
+            return false;
+        };
+        let Some(slot) = ui.layout.allocated_slot(owner) else {
+            return false;
+        };
+        let Some(view) = state.pending.take() else {
+            return false;
+        };
+        state.allocation = Some(slot.size);
+        let length = if view.axis == Axis::Column {
+            slot.size.height
+        } else {
+            slot.size.width
+        };
+        state.viewport.layout(
+            length,
+            view.sections
+                .iter()
+                .map(|section| (section.section, section.padding))
+                .collect(),
+        );
+        self.place_view(ui, element, view, slot.size);
+        true
+    }
+
     pub(super) fn scroll_view(
         &mut self,
         ui: &mut Ui,
@@ -247,19 +458,57 @@ impl Store {
             .get_or_insert_with(|| parent.child(ui, Absolute::default()).0);
         let scroll = self.scrolls.entry(entity).or_default();
         scroll.axis = view.axis;
+        scroll.gap = view.gap;
+        scroll.measured_cells.clear();
+        scroll.pending = None;
+        let size = view
+            .size
+            .or_else(|| ui.layout.allocated_slot(entity).map(|slot| slot.size));
+        scroll.allocation = if view.size.is_none() { size } else { None };
+        let descriptors = view
+            .sections
+            .iter()
+            .map(|section| (section.section, section.padding))
+            .collect();
+        let size_or_zero = size.unwrap_or_default();
+        let length = if view.axis == Axis::Column {
+            size_or_zero.height
+        } else {
+            size_or_zero.width
+        };
+        scroll.viewport.layout(length, descriptors);
+        if view.shrink {
+            scroll.wrap(ui, entity);
+        } else if scroll.wrapped {
+            ui.world
+                .set(entity, LayoutStyle::CONTAINER, Absolute::default().into())
+                .unwrap();
+        }
+        scroll.wrapped = view.shrink;
+        let Some(size) = size else {
+            scroll.pending = Some(view);
+            return;
+        };
+        self.place_view(ui, element, view, size);
+    }
+
+    fn place_view(
+        &mut self,
+        ui: &mut Ui,
+        element: &mut Element,
+        mut view: CustomScrollView,
+        size: Size,
+    ) {
+        let entity = element.entity();
+        let scroll = self.scrolls.get_mut(&entity).unwrap();
         let vertical = view.axis == Axis::Column;
         let (length, cross) = if vertical {
-            (view.size.height, view.size.width)
+            (size.height, size.width)
         } else {
-            (view.size.width, view.size.height)
+            (size.width, size.height)
         };
-        scroll.viewport.layout(
-            length,
-            view.sections
-                .iter()
-                .map(|section| (section.section, section.padding))
-                .collect(),
-        );
+        scroll.cross = cross;
+        scroll.revision += 1;
         if let Some((carousel, name, labels)) = view.carousel {
             scroll.labels = Some(labels);
             if let Some(old) = &scroll.carousel
@@ -308,6 +557,22 @@ impl Store {
             let delta = scroll.viewport.position(section, next) - local;
             scroll.viewport.scroll(delta.into());
         }
+        if view.sections.iter().any(|sliver| sliver.measure.is_some()) {
+            scroll.viewport.measure_visible(
+                cross,
+                view.gap,
+                scroll.revision,
+                |section, index, width| {
+                    view.sections[section]
+                        .measure
+                        .as_mut()
+                        .map(|measure| measure(index, width))
+                },
+            );
+            if view.shrink {
+                scroll.wrap(ui, entity);
+            }
+        }
         // A covered page can be resized while its focused tile is offstage.
         // Reveal its existing ECS owner before reconciliation can recycle it.
         if let Some(owner) = self.return_focus
@@ -323,7 +588,8 @@ impl Store {
                         (0..scroll.viewport.run(section).count).find(|&index| key_at(index) == key)
                 {
                     let start = scroll.viewport.position(section, index);
-                    let end = start + scroll.viewport.run(section).extent - view.gap;
+                    let end = start + scroll.viewport.geometry(section, index, cross, 0.).extent
+                        - view.gap;
                     if end <= 0. || start >= length {
                         scroll.viewport.scroll(start.into());
                     }
@@ -365,6 +631,7 @@ impl Store {
                         height: Some(height),
                         ..Default::default()
                     },
+                    section,
                     index,
                     scroll.viewport.run(section).count,
                     clip,
@@ -390,8 +657,24 @@ impl Store {
         }
         self.reconcile(ui, Container(entity), &mut element.children, widgets);
         let scroll = self.scrolls.get_mut(&entity).unwrap();
-        for (child, (slot, index, count, clip)) in element.children.iter().zip(placements) {
-            if clip > 0. {
+        for (child, (slot, section, index, count, clip)) in element.children.iter().zip(placements)
+        {
+            if matches!(sections[section].section, Section::Variable(_))
+                && sections[section].measure.is_none()
+            {
+                scroll
+                    .measured_cells
+                    .insert((section, index), child.entity());
+            }
+            let (start, extent) = if vertical {
+                (slot.top, slot.height)
+            } else {
+                (slot.left, slot.width)
+            };
+            if clip > 0.
+                || start
+                    .is_some_and(|start| start < 0. || start + extent.unwrap_or_default() > length)
+            {
                 scroll.clips.push((child.entity(), clip));
             } else if old_clips
                 .iter()
@@ -412,6 +695,15 @@ impl Store {
 }
 
 impl Tree {
+    /// For manual frame drivers, call after the final layout pass. Rebuild
+    /// on the next frame if measured rows or parent allocations changed.
+    pub fn refine_viewports(&mut self, ui: &mut Ui) -> bool {
+        for (&owner, scroll) in &mut self.store.scrolls {
+            self.store.reflow |= scroll.ready(ui, owner) || scroll.refine(ui, owner);
+        }
+        self.store.reflow
+    }
+
     pub fn offset(&self, key: &str) -> Option<f64> {
         let state = self.store.scrolls.get(&self.entity(key)?)?;
         Some(if state.carousel.is_some() {

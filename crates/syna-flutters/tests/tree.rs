@@ -878,3 +878,167 @@ fn fitted_vector_and_bitmap_share_the_same_image_leaf() {
         assert_eq!(ui.layout.geometry(child).unwrap().0.size, source.size());
     }
 }
+
+fn settle_rows(tree: &mut Tree, ui: &mut Ui, width: f32, view: impl Fn() -> Widget) {
+    for _ in 0..8 {
+        tree.rebuild(ui, view());
+        ui.update_frame_with_layout(
+            Rect {
+                size: Size {
+                    width,
+                    height: 400.,
+                },
+                ..Default::default()
+            },
+            syna_animation::Frame::new(Duration::ZERO, true),
+            |ui| tree.after_layout(ui),
+        )
+        .unwrap();
+        if !tree.refine_viewports(ui) {
+            return;
+        }
+    }
+    panic!("viewport did not settle");
+}
+
+#[test]
+fn automatic_viewport_measures_wrapping_labels_and_shrink_wraps() {
+    let (mut ui, mut tree) = setup();
+    let view = || {
+        Widget::from(
+            CustomScrollView::auto().shrink_wrap(true).sliver(
+                SliverList::estimated(2, 20., |index| {
+                    Text::new("A few words for wrapping. ".repeat(index + 1)).into()
+                })
+                .keyed(|index| format!("label-{index}")),
+            ),
+        )
+        .key("view")
+    };
+    let height = |tree: &Tree, ui: &Ui, key: &str| {
+        ui.layout
+            .allocated_slot(tree.entity(key).unwrap())
+            .unwrap()
+            .size
+            .height
+    };
+    settle_rows(&mut tree, &mut ui, 520., view);
+    let wide = height(&tree, &ui, "view");
+    assert_eq!(
+        wide,
+        height(&tree, &ui, "label-0") + height(&tree, &ui, "label-1")
+    );
+    settle_rows(&mut tree, &mut ui, 160., view);
+    assert!(height(&tree, &ui, "view") > wide);
+    assert!(height(&tree, &ui, "label-1") > height(&tree, &ui, "label-0"));
+}
+
+#[test]
+fn nested_variable_list_keeps_key_and_offset_across_edits_and_reflow() {
+    let (mut ui, mut tree) = setup();
+    let view = |shift: usize| {
+        Expanded::new(column![
+            Text::new("Header"),
+            Expanded::new(
+                Widget::from(
+                    CustomScrollView::auto().sliver(
+                        SliverList::variable(
+                            100_000 - shift,
+                            40.,
+                            |_, width| if width < 300. { 60. } else { 40. },
+                            |index| Text::new(format!("Entry {index}")).into()
+                        )
+                        .keyed(move |index| format!("entry-{}", index + shift))
+                    )
+                )
+                .key("list")
+            )
+        ])
+    };
+    settle_rows(&mut tree, &mut ui, 420., || view(0).into());
+    assert!(tree.scroll_by("list", 4007.));
+    settle_rows(&mut tree, &mut ui, 420., || view(0).into());
+    let owner = tree.entity("entry-100").unwrap();
+    let top = ui.layout.allocated_slot(owner).unwrap().y;
+    for (width, shift) in [(240., 3), (420., 0)] {
+        settle_rows(&mut tree, &mut ui, width, || view(shift).into());
+        assert_eq!(Some(owner), tree.entity("entry-100"));
+        assert_eq!(ui.layout.allocated_slot(owner).unwrap().y, top);
+        assert!(tree.stats().entities < 30);
+    }
+}
+
+#[test]
+fn keyed_grid_keeps_focus_and_reports_logical_positions_after_reorder() {
+    let (mut ui, mut tree) = setup();
+    let view = |swap: bool| {
+        let key = move |index| match (swap, index) {
+            (true, 20) => 22,
+            (true, 22) => 20,
+            _ => index,
+        };
+        Expanded::new(
+            Widget::from(
+                CustomScrollView::auto().sliver(
+                    SliverGrid::variable(
+                        100_000,
+                        2,
+                        40.,
+                        |index, _| if index % 2 == 0 { 30. } else { 40. },
+                        move |index| Button::new(format!("Card {}", key(index))).on_tap(|_| {}),
+                    )
+                    .keyed(move |index| format!("card-{}", key(index))),
+                ),
+            )
+            .key("grid"),
+        )
+        .into()
+    };
+    settle_rows(&mut tree, &mut ui, 400., || view(false));
+    assert!(tree.scroll_by("grid", 400.));
+    settle_rows(&mut tree, &mut ui, 400., || view(false));
+    let owner = tree.entity("card-20").unwrap();
+    ui.change_focus(|input, world| input.traverse_focus(world, false));
+    assert_eq!(ui.input().focus(), Some(owner));
+    settle_rows(&mut tree, &mut ui, 400., || view(true));
+    assert_eq!(tree.offset("grid"), Some(440.));
+    assert_eq!(ui.input().focus(), Some(owner));
+    let mut access = syna_a11y::Window::default();
+    tree.semantics(&ui, &mut access, "Grid");
+    let card = access
+        .nodes
+        .values()
+        .find(|node| node.label.as_deref() == Some("Card 20"))
+        .unwrap();
+    assert_eq!((card.position, card.total), (Some(22), Some(100_000)));
+    assert!(access.nodes.len() < 50);
+}
+
+#[test]
+fn horizontal_estimated_grid_honors_sized_cells_and_partial_rows() {
+    let (mut ui, mut tree) = setup();
+    let view = || {
+        Expanded::new(
+            Widget::from(
+                CustomScrollView::auto().horizontal().gap(4.).sliver(
+                    SliverGrid::estimated(5, 2, 60., |index| {
+                        Widget::from(Text::new("card")).sized([54., 85., 60., 48., 52.][index], 80.)
+                    })
+                    .keyed(|index| format!("tile-{index}")),
+                ),
+            )
+            .key("grid"),
+        )
+        .into()
+    };
+    settle_rows(&mut tree, &mut ui, 400., view);
+    let slot = |index| {
+        ui.layout
+            .allocated_slot(tree.entity(&format!("tile-{index}")).unwrap())
+            .unwrap()
+    };
+    assert_eq!(slot(0).size.width, 85.);
+    assert_eq!(slot(2).x, 89.);
+    assert_eq!(slot(4).x, 153.);
+    assert_eq!(slot(4).size.width, 52.);
+}

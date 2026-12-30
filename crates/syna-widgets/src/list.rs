@@ -7,7 +7,7 @@ use {
     super::{Container, Ui},
     core::time::Duration,
     syna_layout::ViewportRevisions,
-    viewport::Heights,
+    viewport::RowExtents,
 };
 
 /// Scroll policy for a size change. Text components map a source position or
@@ -70,9 +70,8 @@ pub struct KeyedList {
     keys: Vec<u64>,
     indices: BTreeMap<u64, usize>,
     // Accumulate in double precision so long timelines still scroll by subpixels.
-    edges: Heights,
+    edges: RowExtents,
     revisions: ViewportRevisions,
-    measured: Vec<u64>,
     cursor: usize,
     idle_at: Option<Duration>,
     following: bool,
@@ -91,9 +90,8 @@ impl KeyedList {
             root: ui.column(),
             keys: Vec::new(),
             indices: BTreeMap::new(),
-            edges: Heights::default(),
+            edges: RowExtents::default(),
             revisions: ViewportRevisions::default(),
-            measured: alloc::vec![],
             cursor: 0,
             idle_at: None,
             following: false,
@@ -113,17 +111,18 @@ impl KeyedList {
         self.pressed = None;
         self.keys.clear();
         self.indices.clear();
-        self.edges.rebuild(rows.into_iter().map(|(key, height)| {
-            assert!(height.is_finite() && height > 0.);
-            assert!(
-                self.indices.insert(key, self.keys.len()).is_none(),
-                "duplicate list key"
-            );
-            self.keys.push(key);
-            f64::from(height)
-        }));
-        self.measured.clear();
-        self.measured.resize(self.keys.len(), self.revisions.width);
+        self.edges.rebuild(
+            rows.into_iter().map(|(key, height)| {
+                assert!(height.is_finite() && height > 0.);
+                assert!(
+                    self.indices.insert(key, self.keys.len()).is_none(),
+                    "duplicate list key"
+                );
+                self.keys.push(key);
+                f64::from(height)
+            }),
+            self.revisions.width,
+        );
         self.cursor = self.keys.len();
         self.idle_at = None;
         self.selected = self
@@ -145,12 +144,14 @@ impl KeyedList {
         let previous = self.revisions;
         self.revisions.update(self.size, size);
         if self.revisions.width != previous.width || self.pending_measurements() {
-            self.edges.rebuild(self.keys.iter().map(|&key| {
-                let value = height(key);
-                assert!(value.is_finite() && value > 0.);
-                f64::from(value)
-            }));
-            self.measured.fill(self.revisions.width);
+            self.edges.rebuild(
+                self.keys.iter().map(|&key| {
+                    let value = height(key);
+                    assert!(value.is_finite() && value > 0.);
+                    f64::from(value)
+                }),
+                self.revisions.width,
+            );
             self.cursor = self.keys.len();
             self.idle_at = None;
         }
@@ -210,7 +211,7 @@ impl KeyedList {
     }
 
     fn measure_one(&mut self, index: usize, height: &mut impl FnMut(u64) -> f32) {
-        if self.measured[index] != self.revisions.width {
+        if !self.edges.measured(index, self.revisions.width) {
             let key = self.keys[index];
             self.set_height(key, height(key));
         }
@@ -299,19 +300,15 @@ impl KeyedList {
     }
 
     fn anchor(&self) -> Option<(u64, f64)> {
-        let index = self.index_at(self.offset);
-        Some((
-            *self.keys.get(index)?,
-            self.offset - self.edges.prefix(index),
-        ))
+        let (index, local) = self.edges.anchor(self.offset);
+        Some((*self.keys.get(index)?, local))
     }
 
     fn restore(&mut self, anchor: Option<(u64, f64)>) {
         if let Some((key, delta)) = anchor
             && let Some(&index) = self.indices.get(&key)
         {
-            self.offset =
-                (self.edges.prefix(index) + delta).min(self.edges.prefix(index + 1).next_down());
+            self.offset = self.edges.restore(index, delta);
         }
         self.offset = self.offset.min(self.max_offset());
     }
@@ -339,7 +336,7 @@ impl KeyedList {
             return 0..0;
         }
         let bottom = self.offset + f64::from(self.size.height);
-        self.index_at(self.offset)..(self.index_at(bottom.next_down()) + 1).min(self.keys.len())
+        self.edges.visible(self.offset, bottom)
     }
 
     pub fn selected(&self) -> Option<u64> {
@@ -399,14 +396,11 @@ impl KeyedList {
         let Some(&index) = self.indices.get(&key) else {
             return;
         };
-        self.measured[index] = self.revisions.width;
-        let delta = f64::from(height) - (self.edges.prefix(index + 1) - self.edges.prefix(index));
-        if delta == 0. {
-            return;
-        }
         let follow = self.following && self.max_offset() > 0. && self.offset >= self.max_offset();
         let anchor = self.anchor();
-        self.edges.add(index, delta);
+        if self.edges.correct(index, height, self.revisions.width) == 0. {
+            return;
+        }
         if follow {
             self.offset = self.max_offset();
         } else {
@@ -440,7 +434,6 @@ impl KeyedList {
         let anchor = self.anchor();
         self.keys.remove(index);
         self.edges.remove(index);
-        self.measured.remove(index);
         if index < self.cursor {
             self.cursor -= 1;
         }

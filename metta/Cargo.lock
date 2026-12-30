@@ -1183,9 +1183,11 @@ version = "0.1.0"
 name = "syna-text"
 version = "0.1.0"
 dependencies = [
+ "icu_properties",
  "parley",
  "syna-layout",
  "ttf-parser",
+ "unicode-segmentation",
 ]
 
 [[package]]

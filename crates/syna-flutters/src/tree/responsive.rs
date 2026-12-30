@@ -55,6 +55,9 @@ impl Store {
     fn resize_children(&mut self, ui: &mut Ui, children: &mut [Element]) -> bool {
         let mut changed = false;
         for element in children {
+            if let Some(owner) = element.owner {
+                changed |= self.allocate_scroll(ui, element, owner);
+            }
             if let Some(owner) = element.owner
                 && let Some(local) = self.builders.get_mut(&owner)
                 && let Some(size) = local.pending(ui)
@@ -81,11 +84,17 @@ impl Store {
 impl Tree {
     /// Use with Ui::update_frame_with_layout when driving a tree without Tree::frame.
     pub fn after_layout(&mut self, ui: &mut Ui) -> Result<bool, syna_core::UpdateError> {
-        let rebuilt = self
+        let pending = self
             .store
-            .builders
-            .values()
-            .any(|local| local.pending(ui).is_some())
+            .scrolls
+            .iter()
+            .any(|(&owner, state)| state.ready(ui, owner));
+        let rebuilt = (pending
+            || self
+                .store
+                .builders
+                .values()
+                .any(|local| local.pending(ui).is_some()))
             && self.store.resize_children(ui, &mut self.roots);
         if rebuilt {
             self.refresh_entity_count(ui);
