@@ -5,7 +5,7 @@ column align="stretch" {
         button key="save" text="Save" class="suggested-action" { on click => save() }
         button key="saveAs" text="Save as…" { on click => saveAs() }
         label key="file" text="" flex.weight=1
-        button key="blink" text="Blink caret" { on click => blink() }
+        button key="blink" text="Blink caret" selection="checkbox" selected=false { on click => blink() }
     }
     grid key="body" columns=[1fr, 1fr] rows=1 flex.weight=1 {
         column key="left" grid.column=0 align="stretch" gap=8 top=12 left=14 right=14 bottom=12 {

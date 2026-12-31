@@ -64,6 +64,14 @@ clippy: check-deps
 test:
     cargo test --workspace
 
+# Run macOS accessibility selectors and real window actions (requires Accessibility permission).
+[macos]
+macos-a11y:
+    cargo test -p syna-a11y-accesskit --test native_table
+    cargo test -p syna-host-winit voice_over
+    cargo build -p markdown-window-ecs -p list-window -p ui-editor
+    swift crates/syna-a11y-accesskit/tests/desktop.swift
+
 # Regenerate localization templates, lookup keys and test catalogs, then verify them.
 l10n:
     #!/usr/bin/env bash

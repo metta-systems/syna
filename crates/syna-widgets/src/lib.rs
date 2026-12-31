@@ -10,6 +10,7 @@ pub mod form;
 mod icon;
 pub mod list;
 mod localization;
+pub mod table;
 
 pub use {editor::EditorView, localization::Localization};
 
@@ -619,6 +620,14 @@ impl Ui {
             .resolve(content.label, Label::TEXT)
             .unwrap()
             .value;
+        // Only remove the decoration installed by this control. The original
+        // label may itself start with an identical glyph.
+        if let Some(state) = self.world.get::<form::SelectionState>(entity) {
+            let marker = state.kind.marker(state.selected);
+            if node.name.starts_with(marker) {
+                node.name.drain(..marker.len());
+            }
+        }
         node.enabled = enabled;
         node.focused = enabled && self.input.focus() == Some(entity);
         node.hovered = enabled && self.input.is_hovered(entity);
@@ -813,6 +822,8 @@ impl syna_contracts::ComponentContract for Button {
             .optional("enabled", true)
             .optional("icon", String::new())
             .optional("icon_only", false)
+            .optional("selection", String::new())
+            .optional("selected", false)
             .event::<()>("click")
     }
 }

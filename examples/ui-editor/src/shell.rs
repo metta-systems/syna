@@ -69,9 +69,10 @@ impl Editor {
             child(toolbar, "format"),
             format!("New   ·   {}  ▾", self.format.name()),
         );
-        caption(
+        replace(
             child(toolbar, "blink"),
-            Selection::CheckBox.caption("Blink caret", self.ui.blink_caret),
+            "selected",
+            Expr::Bool(self.ui.blink_caret),
         );
         let title = self.title();
         caption(
@@ -145,9 +146,11 @@ impl Editor {
                 set(&mut title, "tooltip", Expr::Text(sample.path.clone()));
                 row.children.push(title);
                 if !sample.list {
-                    let mut checkbox = action(
+                    let mut checkbox = selection_button(
                         "check",
-                        &Selection::CheckBox.caption("Lorem ipsum", sample.enabled),
+                        "Lorem ipsum".into(),
+                        Selection::CheckBox,
+                        sample.enabled,
                         "check",
                     );
                     set(

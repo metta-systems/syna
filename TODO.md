@@ -6,19 +6,13 @@ The prototype establishes the basic input model. There is still substantial work
 
 | Area | Status | Remaining work |
 |---|---|---|
-| Unified pointer events | ✅ | Mouse, touch and pen share routing and capture |
-| Pressure and orientation | ✅ | Synthetic verification passed |
 | Desktop touchscreen | 🟡 | Winit integration exists, needs Framework testing |
 | Native desktop stylus | ❌ | Winit currently exposes touch or mouse without full pen information |
 | Browser stylus | 🟡 | Implemented, requires physical device testing |
 | Android stylus | ❌ | Native bridge discards additional contacts and pen measurements |
 | iOS Pencil | ❌ | Native bridge forwards one contact and coordinates |
 | Palm rejection | ❌ | No policy or gesture arbitration |
-| Coalesced samples | ✅ | Browser and headless movement batches. Native mobile history remains part of platform integration. |
 | Predicted samples | ❌ | No prediction or correction mechanism |
-| Contact geometry | ✅ | Optional logical width and height for touch and pen |
-| Concurrent hover | ✅ | Mouse and pen hover independently. Tooltips check the requesting pointer’s capture. |
-| Pointer replay | ✅ | [Headless scripts](crates/syna-host-headless/README.md#pointer-replay) support pointer identity, phases, measurements and timed moves. |
 | Reusable ink component | ❌ | Drawing logic lives in pen-demo |
 | PDF handwriting | ❌ | No ink annotation persistence |
 | Metta digitizers | ❌ | Needs Vesper HID and compositor integration |
@@ -82,11 +76,6 @@ The first hardware milestone is successful. The remaining work is primarily plat
 
 | Capability | Status |
 |---|---|
-| no_std framework execution | ✅ |
-| Software rendering on physical Pi | ✅ |
-| Physical keyboard and mouse | ✅ |
-| Two independent clients | ✅ |
-| Dropped input recovery | ✅ |
 | Physical USB passthrough through QEMU | Unverified |
 | Process termination and relaunch | Awaiting Vesper |
 | Surface reclamation and recycling | Awaiting Vesper |
@@ -102,7 +91,6 @@ The future plan also contains earlier integration instructions that are now obso
 
 | Order | Proposed phase | Purpose |
 |---|---|---|
-| 1 | ✅ [Pointer input completion](doc/agentic/plan/pen-input.md#pointer-completion) | Per-pointer hover, scripted replay, historical moves and contact geometry |
 | 2 | Desktop accessibility verification | Close the long-standing native verification gaps |
 | 3 | Performance follow-up | Structural editing, accessible mode switching and dense ECS updates |
 | 4 | Android input integration | OnePlus Pad, stylus measurements, palm rejection and native services |

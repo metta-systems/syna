@@ -14,6 +14,27 @@ use {
 };
 
 impl Ui {
+    fn button_node(&self, owner: Entity, name: String) -> Node {
+        use crate::form::{Selection, SelectionState};
+        let Some(state) = self.world.get::<SelectionState>(owner) else {
+            let mut node = Node::new(Role::Button);
+            node.set_label(name);
+            return node;
+        };
+        let mut node = Node::new(match state.kind {
+            Selection::CheckBox | Selection::Chip => Role::CheckBox,
+            Selection::Radio | Selection::RadioChip => Role::RadioButton,
+            Selection::Tab => Role::Tab,
+        });
+        node.set_label(name);
+        if state.kind == Selection::Tab {
+            node.selected = Some(state.selected);
+        } else {
+            node.checked = Some(state.selected);
+        }
+        node
+    }
+
     /// Resolve application or test overrides against the latest host snapshot.
     pub fn accessibility_preferences(&self) -> AccessibilityPreferences {
         let mut preferences = self.system_accessibility;
@@ -60,8 +81,7 @@ impl Ui {
         name: impl Into<String>,
         bounds: Option<Rect>,
     ) -> Subtree {
-        let mut node = Node::new(Role::Button);
-        node.set_label(name);
+        let mut node = self.button_node(owner, name.into());
         node.tooltip = self.tooltip_help(owner, &node);
         if let Some(control) = self.world.get::<syna_input::Interactive>(owner) {
             node.disabled = !control.enabled;
@@ -132,8 +152,7 @@ impl Ui {
                 continue;
             };
             let mut node = if state.role == crate::Role::Button {
-                let mut node = Node::new(Role::Button);
-                node.set_label(&state.name);
+                let mut node = self.button_node(owner, state.name.clone());
                 node.disabled = !state.enabled;
                 node.pressed = state.pressed;
                 if state.enabled {

@@ -53,7 +53,12 @@ impl Replay {
         let app = &self.window.app;
         let mut access = syna::a11y::Window::default();
         app.semantics(&mut access);
-        assert!(access.nodes.len() > 5);
+        assert!(access.nodes.len() > 5, "{page}");
+        self.capture_image(page);
+    }
+
+    fn capture_image(&self, page: &str) {
+        let app = &self.window.app;
         if let Some(dir) = std::env::var_os("SYNA_CAPTURE") {
             let pixels = syna::render::cpu_frame(
                 app.extractor.scene(),
@@ -1038,7 +1043,25 @@ fn manage_groups_updates_by_package_and_aligns_the_toolbar() {
         .window
         .dispatch(replay.now, &mut MemoryClipboard::default());
     replay.advance(320);
-    replay.capture("review");
+    // The compact review can have just five nodes with native decorations.
+    let mut access = syna::a11y::Window::default();
+    replay.window.app.semantics(&mut access);
+    use syna::a11y::{Action, Role};
+    assert!(access.nodes.values().any(|node| {
+        node.role == Role::Label && node.value.as_deref() == Some(plan[0].as_str())
+    }));
+    for name in ["Cancel", "Update"] {
+        assert!(
+            access.nodes.values().any(|node| {
+                node.role == Role::Button
+                    && node.label.as_deref() == Some(name)
+                    && !node.disabled
+                    && node.actions.contains(&Action::Click)
+            }),
+            "missing review action {name}"
+        );
+    }
+    replay.capture_image("review");
     replay.click("confirm-change");
     tx = replay.state(transaction()).unwrap();
     assert_eq!(tx.stage, Stage::Apply(plan));

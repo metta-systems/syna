@@ -56,6 +56,15 @@ impl Ui {
         label: LabelHandle,
         message: Message<impl AsRef<str> + 'static>,
     ) {
+        self.bind_caption(label, message, core::convert::identity);
+    }
+
+    pub(crate) fn bind_caption(
+        &mut self,
+        label: LabelHandle,
+        message: Message<impl AsRef<str> + 'static>,
+        display: impl Fn(String) -> String + 'static,
+    ) {
         self.world
             .bind(label.0, Label::LOCALE, move |context| {
                 Ok(context
@@ -73,6 +82,7 @@ impl Ui {
                     Some(catalog) => catalog.format(&message),
                     None => message.english(),
                 }
+                .map(&display)
                 .map_err(|error| context.fail(error))
             })
             .expect("live label");
@@ -106,6 +116,8 @@ fn scoped_catalog_updates_only_dependent_controls() {
     let left = ui.column();
     let right = ui.column();
     let first = left.localized_button(&mut ui, tr!("Save"));
+    let choice = left.button(&mut ui, "");
+    crate::form::Selection::CheckBox.apply_message(&mut ui, choice, tr!("Save"), true);
     let second = right.localized_label(&mut ui, tr!("Save"));
     let update = |ui: &mut Ui| {
         ui.update(Rect::default(), core::time::Duration::ZERO)
@@ -129,7 +141,13 @@ fn scoped_catalog_updates_only_dependent_controls() {
     assert_eq!(ui.semantics(first.0).unwrap().name, "Guardar");
     assert_eq!(ui.semantics(second.0).unwrap().name, "Save");
     // The translated caption and its shaping locale are separate dependencies.
-    assert_eq!(ui.binding_evaluations(), 2);
+    assert_eq!(ui.binding_evaluations(), 4);
+    assert_eq!(ui.semantics(choice.0).unwrap().name, "Guardar");
+    let caption = choice.label(&ui).unwrap();
+    assert_eq!(
+        ui.world.resolve(caption.0, Label::TEXT).unwrap().value,
+        "☑ Guardar"
+    );
     update(&mut ui);
     assert_eq!(ui.binding_evaluations(), 0);
 }

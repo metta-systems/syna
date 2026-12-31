@@ -41,6 +41,9 @@ pub enum Role {
     Group,
     GenericContainer,
     Button,
+    CheckBox,
+    RadioButton,
+    Tab,
     Label,
     ListBox,
     ListBoxOption,
@@ -135,6 +138,8 @@ pub struct Node {
     pub disabled: bool,
     pub pressed: bool,
     pub read_only: bool,
+    /// Persistent checked state for checkboxes and radio buttons.
+    pub checked: Option<bool>,
     pub selected: Option<bool>,
     pub level: Option<usize>,
     pub row_index: Option<usize>,
@@ -166,6 +171,7 @@ impl Node {
             disabled: false,
             pressed: false,
             read_only: false,
+            checked: None,
             selected: None,
             level: None,
             row_index: None,
@@ -235,7 +241,7 @@ pub fn byte_offset(text: &str, index: usize) -> Option<usize> {
         .nth(index)
 }
 
-/// With a stable revision, supply visible geometry and changed labels and text values.
+/// With a stable revision, supply visible geometry, selection state and changed labels and text values.
 /// The child graph, labels, actions and roles stay fixed. Omitted nodes lose
 /// bounds and retain their text. Change the revision for structural changes.
 pub struct Subtree {
@@ -357,6 +363,10 @@ impl Window {
                     if node.bounds.is_some() {
                         stored.bounds = node.bounds;
                         mount.visible.push(id);
+                        self.changed.push(id);
+                    }
+                    if node.selected.is_some() && stored.selected != node.selected {
+                        stored.selected = node.selected;
                         self.changed.push(id);
                     }
                     if node.label.is_some() && stored.label != node.label {

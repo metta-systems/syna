@@ -25,6 +25,12 @@ fn details(node: NodeRef<'_>, columns: usize) -> Vec<String> {
     } else {
         lines.push("Bounds   unset".into());
     }
+    if let Some(checked) = node.data().toggled() {
+        lines.push(format!("Checked   {checked:?}"));
+    }
+    if let Some(selected) = node.data().is_selected() {
+        lines.push(format!("Selected   {selected}"));
+    }
     let actions = [
         Action::Focus,
         Action::Click,

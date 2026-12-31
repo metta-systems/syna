@@ -1,5 +1,8 @@
 //! Construct keyed descriptions directly from data, without parsing source text.
-use crate::syntax::{Expr, Node, Property, Span};
+use {
+    crate::syntax::{Expr, Node, Property, Span},
+    syna_widgets::form::Selection,
+};
 
 fn generated() -> Span {
     Span {
@@ -53,6 +56,27 @@ pub fn button(key: &str, text: Expr, enabled: bool, command: &str) -> Node {
     button
 }
 
+/// Keep the original label separate from visual selection markers.
+pub fn selection_button(
+    key: &str,
+    title: String,
+    kind: Selection,
+    selected: bool,
+    command: &str,
+) -> Node {
+    let mut control = button(key, Expr::Text(title), true, command);
+    let role = match kind {
+        Selection::CheckBox => "checkbox",
+        Selection::Radio => "radio",
+        Selection::Tab => "tab",
+        Selection::Chip => "chip",
+        Selection::RadioChip => "radio-chip",
+    };
+    set(&mut control, "selection", Expr::Text(role.into()));
+    set(&mut control, "selected", Expr::Bool(selected));
+    control
+}
+
 pub fn field(key: &str, name: &str, multiline: bool) -> Node {
     let mut field = node("text-field", key);
     set(&mut field, "name", Expr::Text(name.into()));
@@ -93,11 +117,11 @@ pub fn tabs(
     let mut layout = group(key, false, 8.);
     let mut headers = group("headers", true, 6.);
     for (index, title) in titles.into_iter().enumerate() {
-        let caption = syna_widgets::form::Selection::Tab.caption(&title, active == index);
-        headers.children.push(button(
+        headers.children.push(selection_button(
             &index.to_string(),
-            Expr::Text(caption),
-            true,
+            title,
+            Selection::Tab,
+            active == index,
             command,
         ));
     }
@@ -115,7 +139,11 @@ pub fn choices(
     options: Vec<(String, bool)>,
     command: &str,
 ) -> Node {
-    let mut layout = group(key, style == syna_widgets::form::Selection::Chip, 6.);
+    let mut layout = group(
+        key,
+        matches!(style, Selection::Chip | Selection::RadioChip),
+        6.,
+    );
     if !title.is_empty() {
         layout.children.push(label("label", Expr::Text(title)))
     }
@@ -127,11 +155,11 @@ pub fn choices(
         if !query.is_empty() && !name.to_lowercase().contains(&query) {
             continue;
         }
-        let caption = style.caption(&name, selected);
-        layout.children.push(button(
+        layout.children.push(selection_button(
             &index.to_string(),
-            Expr::Text(caption),
-            true,
+            name,
+            style,
+            selected,
             command,
         ))
     }
@@ -150,4 +178,91 @@ pub fn labelled_field(key: &str, name: &str, hint: &str, multiline: bool) -> Nod
     }
     layout.children.push(field("input", name, multiline));
     layout
+}
+
+#[cfg(test)]
+mod tests {
+    use {
+        crate::{Registry, syntax},
+        core::time::Duration,
+        std::sync::Arc,
+        syna_a11y::{ROOT, Role, Window},
+        syna_layout::Rect,
+        syna_widgets::Ui,
+    };
+
+    #[test]
+    fn bound_choice_publishes_changes_to_state_and_label() {
+        let mut ui = Ui::default();
+        let parent = ui.column();
+        let selected = ui.world.signal(false);
+        let title = ui.world.signal(String::from("First"));
+        let mut registry = Registry::<()>::default();
+        registry.input("option.selected", crate::Input::Bool(selected));
+        registry.input("option.title", crate::Input::Text(title));
+        let mut screen = Arc::new(registry).screen(parent);
+        let document = syntax::parse(
+            "test.syna",
+            r#"button text=option.title selection="checkbox" selected=option.selected"#,
+        )
+        .unwrap();
+        screen.reconcile(&mut ui, &document).unwrap();
+        let mut window = Window::default();
+        let owner = screen.entity(&[]).unwrap();
+        for (active, title_text) in [(false, "First"), (true, "Second"), (false, "Second")] {
+            ui.world.set_signal(selected, active).unwrap();
+            ui.world.set_signal(title, title_text.into()).unwrap();
+            screen.flush(&mut ui).unwrap();
+            ui.update(Rect::default(), Duration::ZERO).unwrap();
+            ui.accessibility(&mut window, "Test", screen.providers(&ui));
+            let node = &window.nodes[&window.id(owner, ROOT).unwrap()];
+            assert_eq!(node.label.as_deref(), Some(title_text));
+            assert_eq!(node.checked, Some(active));
+        }
+    }
+
+    #[test]
+    fn retained_choice_can_change_roles_and_return_to_a_button() {
+        let mut ui = Ui::default();
+        let parent = ui.column();
+        let registry = Arc::new(Registry::<()>::default());
+        let mut screen = registry.screen(parent);
+        let mut window = Window::default();
+        let mut previous = None;
+        for (properties, role, checked, selected) in [
+            (
+                "selection=\"checkbox\" selected=true",
+                Role::CheckBox,
+                Some(true),
+                None,
+            ),
+            (
+                "selection=\"radio-chip\" selected=false",
+                Role::RadioButton,
+                Some(false),
+                None,
+            ),
+            (
+                "selection=\"tab\" selected=true",
+                Role::Tab,
+                None,
+                Some(true),
+            ),
+            ("", Role::Button, None, None),
+        ] {
+            let source = format!("button key=\"control\" text=\"Choice\" {properties}");
+            let document = syntax::parse("test.syna", &source).unwrap();
+            screen.reconcile(&mut ui, &document).unwrap();
+            ui.update(Rect::default(), Duration::ZERO).unwrap();
+            let owner = screen.entity(&[]).unwrap();
+            ui.accessibility(&mut window, "Test", screen.providers(&ui));
+            let id = window.id(owner, ROOT).unwrap();
+            assert_eq!(*previous.get_or_insert(id), id);
+            let node = &window.nodes[&id];
+            assert_eq!(node.role, role);
+            assert_eq!(node.label.as_deref(), Some("Choice"));
+            assert_eq!(node.checked, checked);
+            assert_eq!(node.selected, selected);
+        }
+    }
 }

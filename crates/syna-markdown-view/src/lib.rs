@@ -159,6 +159,7 @@ pub struct MarkdownView {
     semantic_revision: u64,
     catalog: Option<alloc::sync::Arc<syna_l10n::Catalog>>,
     reading_focus: Option<syna_a11y::NodeId>,
+    row_selection: syna_widgets::table::RowSelection,
     list: KeyedList,
     diagrams: diagrams::Diagrams,
     style: DocumentStyle,
@@ -200,6 +201,7 @@ impl MarkdownView {
             font_revision: ui.layout.font_revision(),
             catalog: None,
             reading_focus: None,
+            row_selection: Default::default(),
             style: DocumentStyle::resolve(ui, list.root.0),
             list,
             diagrams: Default::default(),
@@ -292,7 +294,7 @@ impl MarkdownView {
 
     pub fn replace(&mut self, ui: &mut Ui, source: String) {
         self.state = Snapshot::new(&source);
-        self.reading_focus = None;
+        self.clear_reading_focus();
         self.history = History::default();
         self.link = None;
         self.composition = None;
@@ -707,7 +709,7 @@ impl MarkdownView {
                 }
             }
             if let Some(Shape::Table(table)) = shape {
-                table.update(ui, row, block, style, viewport.width, marks);
+                table.update(ui, row, block, self, key, marks);
             } else {
                 let entity = ui.world.children(row).next().unwrap();
                 let (_, size, color, background) = style.block(&block.kind, viewport.width);

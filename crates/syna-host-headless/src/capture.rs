@@ -99,6 +99,7 @@ impl<A: HeadlessApp> Runner<A> {
                     "disabled": node.disabled,
                     "pressed": node.pressed,
                     "read_only": node.read_only,
+                    "checked": node.checked,
                     "selected": node.selected,
                     "level": node.level,
                     "position": node.position,

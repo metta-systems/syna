@@ -164,6 +164,26 @@ fn native_controls_write_back() {
         {"id":"image","component":"Image","url":"unknown"}
     ],"dataModel":{"number":2,"checked":false,"picks":[],"date":"2026-01-01"}})).unwrap();
     frame(&mut ui, &mut surface);
+    let check_state = |ui: &Ui, surface: &Surface, active: bool| {
+        use syna_a11y::{Role, Window};
+        let mut window = Window::default();
+        ui.accessibility(&mut window, "Test", surface.screen().providers(ui));
+        let named = |name: &str| {
+            window
+                .nodes
+                .values()
+                .find(|node| node.label.as_deref() == Some(name))
+                .unwrap()
+        };
+        assert_eq!(named("Use time").role, Role::CheckBox);
+        assert_eq!(named("Use time").checked, Some(active));
+        assert_eq!(named("A").role, Role::RadioButton);
+        assert_eq!(named("A").checked, Some(active));
+        assert_eq!(named("One").role, Role::Tab);
+        assert_eq!(named("One").selected, Some(!active));
+        assert_eq!(named("Two").selected, Some(active));
+    };
+    check_state(&ui, &surface, false);
     for address in [
         &["form", "check"][..],
         &["form", "pick", "0"],
@@ -174,6 +194,7 @@ fn native_controls_write_back() {
         surface.activate(&mut ui, owner).unwrap();
         frame(&mut ui, &mut surface);
     }
+    check_state(&ui, &surface, true);
     assert_eq!(surface.data()["number"], 3.);
     assert_eq!(surface.data()["checked"], true);
     assert_eq!(surface.data()["picks"], json!(["a"]));

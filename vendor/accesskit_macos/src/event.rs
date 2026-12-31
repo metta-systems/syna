@@ -213,6 +213,47 @@ impl EventGenerator {
         self.selected_rows_changed.insert(id);
     }
 
+    // VoiceOver can ignore AXSelectedRowsChanged for a custom read-only grid.
+    // Speak only a replacement selection while the same table retains focus.
+    fn announce_row_change(&mut self, old_row: &NodeRef, row: &NodeRef) {
+        if old_row.is_selected() != Some(false) || row.is_selected() != Some(true)
+            || row.role() != Role::TreeItem || row.live() != Live::Off
+        {
+            return;
+        }
+        let (Some(previous), Some(table)) = (old_row.parent(), row.parent()) else {
+            return;
+        };
+        if table.role() != Role::Grid || !table.data().is_read_only()
+            || table.is_multiselectable() || previous.id() != table.id()
+            || !previous.is_focused() || !table.is_focused()
+        {
+            return;
+        }
+        let mut text = String::new();
+        for cell in row.filtered_children(filter) {
+            let value = cell.raw_value().filter(|value| !value.is_empty());
+            let fallback;
+            let value = match value {
+                Some(value) => value,
+                None => {
+                    fallback = cell.filtered_children(filter).next().and_then(|child| child.label());
+                    fallback.as_deref().unwrap_or_default()
+                }
+            };
+            if value.is_empty() {
+                continue;
+            }
+            if !text.is_empty() {
+                text.push_str(", ");
+            }
+            text.push_str(value);
+        }
+        if !text.is_empty() {
+            self.events.push(QueuedEvent::live_region_announcement(text, Live::Assertive));
+        }
+    }
+
     fn enqueue_selected_rows_change_if_needed(&mut self, node: &NodeRef) {
         let wrapper = NodeWrapper(node);
         if !wrapper.is_item_like() {
@@ -313,6 +354,7 @@ impl TreeChangeHandler for EventGenerator {
             || (old_filter_result != FilterResult::Include && new_node.is_selected() == Some(true))
         {
             self.enqueue_selected_rows_change_if_needed(new_node);
+            self.announce_row_change(old_node, new_node);
         }
     }
 

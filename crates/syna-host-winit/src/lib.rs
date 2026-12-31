@@ -4,6 +4,8 @@ pub use fonts::extend_system_fonts;
 mod input;
 pub mod keyboard;
 mod renderer;
+#[cfg(target_os = "macos")]
+mod voice_over;
 
 use {
     core::time::Duration,
@@ -84,6 +86,8 @@ enum Wake {
     Retry,
     Stopped,
     Access(syna_a11y_accesskit::Event),
+    #[cfg(target_os = "macos")]
+    VoiceOverChanged,
     #[cfg(feature = "live-inspector")]
     Damage(syna_inspect::Damage),
     #[cfg(feature = "live-inspector")]
@@ -97,6 +101,8 @@ impl From<syna_a11y_accesskit::Event> for Wake {
 }
 
 struct Surface {
+    #[cfg(target_os = "macos")]
+    _voice_over: voice_over::Subscription,
     adapter: Adapter,
     bridge: Bridge,
     native: Arc<Native>,
@@ -204,6 +210,13 @@ impl<A: Application> Runner<A> {
             self.window.app.presentation().cloned(),
         )?);
         self.surface = Some(Surface {
+            #[cfg(target_os = "macos")]
+            _voice_over: {
+                let proxy = self.proxy.clone();
+                voice_over::Subscription::new(move || {
+                    let _ = proxy.send_event(Wake::VoiceOverChanged);
+                })
+            },
             adapter,
             native,
             bridge: Bridge::default(),
@@ -394,6 +407,15 @@ impl<A: Application> Runner<A> {
                 surface
                     .retry
                     .get_or_insert(now + Duration::from_millis(100));
+            }
+            #[cfg(target_os = "macos")]
+            Wake::VoiceOverChanged => {
+                let ui = self.window.app.ui_mut();
+                let previous = ui.accessibility_preferences();
+                ui.system_accessibility = syna_a11y_accesskit::system_preferences();
+                if previous != ui.accessibility_preferences() {
+                    surface.native.request_redraw();
+                }
             }
             Wake::Access(event) => {
                 match surface

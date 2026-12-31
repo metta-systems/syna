@@ -156,12 +156,14 @@ impl TableLayout {
         ui: &mut Ui,
         row: Entity,
         block: &Block,
-        style: DocumentStyle,
-        width: f32,
+        view: &MarkdownView,
+        key: u64,
         marks: Decorations,
     ) {
+        let style = view.style;
+        let selected_row = view.row_selection.selected(key);
         let mut grid = self.grid.clone();
-        let (layout, size, ..) = style.block(&block.kind, width);
+        let (layout, size, ..) = style.block(&block.kind, view.viewport.width);
         grid.padding = layout.padding;
         let columns = grid.columns.len();
         ui.world
@@ -195,7 +197,9 @@ impl TableLayout {
             fill(
                 ui,
                 container,
-                if header {
+                if selected_row == Some(index / columns) {
+                    style.colors.selection
+                } else if header {
                     style.colors.code_surface
                 } else {
                     style.colors.subtle

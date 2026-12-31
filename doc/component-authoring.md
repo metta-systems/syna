@@ -219,6 +219,38 @@ selection and word count in each snapshot. Its projection handles inline syntax,
 tables and movement across blocks. The [shared edit test](../crates/syna-markdown-view/tests/shared_editing.rs)
 compares the document with a multiline field after each operation.
 
+## Selection controls
+
+Use `syna_widgets::form::Selection` to attach a persistent role and state to a
+button. The application owns the value. After handling activation, pass the
+updated value back to the same control.
+
+```rust
+use syna_widgets::form::Selection;
+
+let mut ui = syna_widgets::Ui::default();
+let parent = ui.column();
+
+let choice = Selection::CheckBox.button(&mut ui, parent, "Show details", false);
+Selection::CheckBox.apply(&mut ui, choice, "Show details", true);
+```
+
+Use `apply_message` for a localizable label. Give the control its plain name.
+The widget adds the visual marker. Calling `caption` alone only formats text.
+
+In a `.syna` description, bind `selected` to the application model.
+
+```syna
+button key="details" text="Show details" selection="checkbox" selected=settings.details {
+    on click => toggle_details()
+}
+```
+
+Use `checkbox` or `chip` for independent choices, `radio` or `radio-chip` for
+exclusive choices, and `tab` for page selectors. Checkboxes and radio buttons
+publish `checked`. Tabs publish `selected`. Focus and transient press state
+remain independent. See [ADR 0127](agentic/adr/0127-selection-semantics.md).
+
 ## Lazy accessibility
 
 For a large custom control, read the previous accessibility window's

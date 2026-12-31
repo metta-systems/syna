@@ -2,6 +2,7 @@ const trees = new WeakMap();
 // Reading targets support assistive focus without adding a Tab stop per paragraph.
 const readingTargets = new Set(["Label", "Heading", "Code", "Cell", "ColumnHeader", "Table", "Row", "ListItem"]);
 const roles = {
+    CheckBox: "checkbox", RadioButton: "radio", Tab: "tab",
     Window: "group", Group: "group", Button: "button", ListBox: "listbox",
     ListBoxOption: "option", Menu: "menu", MenuItem: "menuitem", Document: "document",
     Heading: "heading", ListItem: "listitem", Link: "link", Table: "table",
@@ -180,6 +181,7 @@ function create(canvas) {
             attribute(element, "aria-label", node.label);
             attribute(element, "aria-description", node.tooltip);
             attribute(element, "aria-disabled", node.disabled || null);
+            attribute(element, "aria-checked", node.checked);
             attribute(element, "aria-selected", node.selected);
             attribute(element, "aria-level", node.level);
             attribute(element, "aria-posinset", node.position == null ? null : node.position + 1);

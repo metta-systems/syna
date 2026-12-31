@@ -308,12 +308,12 @@ impl Plan {
                     Value::Bool(value) => value,
                     _ => return Err("expected boolean".into()),
                 };
-                let caption = Selection::CheckBox.caption(&text("label")?, checked);
+                let title = text("label")?;
                 self.routes.insert(
                     address.clone(),
                     Route::Set(target(scope, component)?, json!(!checked)),
                 );
-                button(key, Expr::Text(caption), true, "activate")
+                selection_button(key, title, Selection::CheckBox, checked, "activate")
             }
             "ChoicePicker" => {
                 let options = component["options"].as_array().ok_or("invalid choices")?;
@@ -347,7 +347,11 @@ impl Plan {
                 choices(
                     key,
                     text("label")?,
-                    if chips { Selection::Chip } else { mode },
+                    match (chips, mode) {
+                        (true, Selection::Radio) => Selection::RadioChip,
+                        (true, _) => Selection::Chip,
+                        _ => mode,
+                    },
                     filter,
                     items,
                     "activate",

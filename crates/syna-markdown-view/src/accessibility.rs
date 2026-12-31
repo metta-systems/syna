@@ -70,6 +70,28 @@ fn source_lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
 }
 
 impl MarkdownView {
+    pub(super) fn clear_reading_focus(&mut self) {
+        self.reading_focus = None;
+        if self.row_selection != Default::default() {
+            self.row_selection = Default::default();
+            self.semantic_revision += 1;
+        }
+    }
+
+    fn focus_block(&mut self, key: u64, reverse: bool) {
+        let previous = self.row_selection;
+        if let Some((columns, cells)) = self.table_size(key) {
+            self.row_selection
+                .enter(key, cells.div_ceil(columns), reverse);
+        } else {
+            self.row_selection = Default::default();
+        }
+        if self.row_selection != previous {
+            self.semantic_revision += 1;
+        }
+        self.reading_focus = Some(NodeId(STATIC | u128::from(key)));
+    }
+
     pub fn reading_focused(&self) -> bool {
         self.reading_focus.is_some()
     }
@@ -79,17 +101,22 @@ impl MarkdownView {
             return;
         };
         self.jump(index);
-        self.reading_focus = Some(NodeId(STATIC | u128::from(self.key(block))));
+        self.focus_block(self.key(block), false);
     }
 
     pub fn focus_visible_text(&mut self) {
-        self.reading_focus = self
+        let visible = self
             .list()
             .semantics(|_| String::new())
             .items
             .iter()
             .find(|item| !self.document().blocks[item.index].text.trim().is_empty())
-            .map(|item| NodeId(STATIC | u128::from(item.key)));
+            .map(|item| item.key);
+        if let Some(key) = visible {
+            self.focus_block(key, false);
+        } else {
+            self.clear_reading_focus();
+        }
     }
 
     fn table_size(&self, key: u64) -> Option<(usize, usize)> {
@@ -147,7 +174,7 @@ impl MarkdownView {
         false
     }
 
-    /// Horizontal arrows enter the grid and follow row-major reading order.
+    /// At table focus, vertical arrows select rows. Horizontal arrows enter cells.
     /// Once inside, vertical arrows keep the column until the table ends.
     pub fn step_table(&mut self, ui: &Ui, movement: Movement) -> bool {
         let Some(focus) = self.reading_focus else {
@@ -155,7 +182,7 @@ impl MarkdownView {
         };
         let (key, current) = if let Some((key, index)) = cell_position(focus) {
             (key, Some(index))
-        } else if focus.0 & STATIC != 0 && matches!(movement, Movement::Left | Movement::Right) {
+        } else if focus.0 & STATIC != 0 {
             ((focus.0 ^ STATIC) as u64, None)
         } else {
             return false;
@@ -164,6 +191,18 @@ impl MarkdownView {
             return false;
         };
         let next = match (current, movement) {
+            (None, Movement::Up | Movement::Down) => {
+                let forward = movement == Movement::Down;
+                if let Some(row) = self
+                    .row_selection
+                    .step(key, count.div_ceil(columns), forward)
+                {
+                    self.reveal_cell(ui, key, row * columns);
+                } else {
+                    self.step_reading_focus(forward);
+                }
+                return true;
+            }
             (None, Movement::Right) => Some(0),
             (None, Movement::Left) => count.checked_sub(1),
             (Some(index), Movement::Right) => Some(index + 1),
@@ -210,8 +249,11 @@ impl MarkdownView {
         };
         if let Some(index) = target {
             let key = self.key(index);
-            self.reading_focus = Some(NodeId(STATIC | u128::from(key)));
-            if let Some(top) = self.list().row_top(key) {
+            self.focus_block(key, !forward);
+            if !forward && self.row_selection.selected(key).is_some() {
+                let bottom = self.list().row_offset(index + 1);
+                self.scroll((bottom - self.offset()) as f32 - self.viewport.height);
+            } else if let Some(top) = self.list().row_top(key) {
                 self.scroll(top as f32);
             }
         }
@@ -418,6 +460,7 @@ impl MarkdownView {
                     let row_id = NodeId(TABLE_ROW | cell_id(key, row_index).0);
                     let mut row = Node::new(Role::Row);
                     row.row_index = Some(row_index);
+                    row.selected = Some(self.row_selection.selected(key) == Some(row_index));
                     let mut row_bounds: Option<Rect> = None;
                     for (column, cell) in row_cells.iter().enumerate() {
                         let cell_id = cell_id(key, row_index * alignments.len() + column);
@@ -626,6 +669,7 @@ impl MarkdownView {
         {
             if action == Action::Focus {
                 self.focus(ui);
+                self.focus_block(key, false);
                 self.reading_focus = Some(cell_text(id));
             }
             self.reveal_cell(ui, key, index);
@@ -634,7 +678,7 @@ impl MarkdownView {
         match (id, action) {
             (_, Action::Focus) if id == self.document_id() => {
                 self.link = None;
-                self.reading_focus = None;
+                self.clear_reading_focus();
                 self.focus(ui);
             }
             (_, Action::Focus | Action::ScrollIntoView)
@@ -644,7 +688,7 @@ impl MarkdownView {
                 if let Some(top) = self.list().row_top(key) {
                     if action == Action::Focus {
                         self.focus(ui);
-                        self.reading_focus = Some(id);
+                        self.focus_block(key, false);
                     }
                     if top < 0. || top >= f64::from(self.viewport.height) {
                         self.scroll(top as f32);

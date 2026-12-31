@@ -17,7 +17,13 @@ pub(super) enum Key {
 pub(super) enum Kind {
     Layout(layouts::Layout),
     Label(Expr),
-    Button(Expr, Expr, String, bool),
+    Button {
+        text: Expr,
+        enabled: Expr,
+        icon: String,
+        only: bool,
+        selection: Option<(syna_widgets::form::Selection, bool)>,
+    },
     Field {
         name: Expr,
         lines: Lines,
@@ -416,12 +422,39 @@ impl<C> Check<'_, C> {
                 let Expr::Text(icon) = &properties["icon"] else {
                     return Err(error(&node.span, "expected an icon name".into()));
                 };
-                Kind::Button(
-                    bound("text"),
-                    bound("enabled"),
-                    icon.clone(),
-                    properties["icon_only"] == Expr::Bool(true),
-                )
+                use syna_widgets::form::Selection;
+                let Expr::Text(kind) = &properties["selection"] else {
+                    return Err(error(
+                        at("selection"),
+                        "expected a selection control name".into(),
+                    ));
+                };
+                let selection = match kind.as_str() {
+                    "" => None,
+                    "checkbox" => Some(Selection::CheckBox),
+                    "radio" => Some(Selection::Radio),
+                    "tab" => Some(Selection::Tab),
+                    "chip" => Some(Selection::Chip),
+                    "radio-chip" => Some(Selection::RadioChip),
+                    _ => {
+                        return Err(error(
+                            at("selection"),
+                            format!("unknown selection control {kind}"),
+                        ));
+                    }
+                };
+                Kind::Button {
+                    text: if selection.is_some() {
+                        properties["text"].clone()
+                    } else {
+                        bound("text")
+                    },
+                    enabled: bound("enabled"),
+                    icon: icon.clone(),
+                    only: properties["icon_only"] == Expr::Bool(true),
+                    selection: selection
+                        .map(|kind| (kind, properties["selected"] == Expr::Bool(true))),
+                }
             }
             Renderer::Field => {
                 if self.ui.layout.text_stats().is_none() {

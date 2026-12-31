@@ -21,3 +21,9 @@ In reading mode with AccessKit active, Right enters the first cell and Left ente
 The workspace [macOS adapter patch](../../../vendor/accesskit_macos/README.md) exposes the cell index ranges used by VoiceOver. Both APIs count from zero. A missing span means one track. The [native regression test](../../../crates/syna-a11y-accesskit/tests/native_table.rs) checks that AppKit permits both queries and returns the expected offsets and spans.
 
 The 2026-12-23 upgrade to `accesskit_macos` 0.27.3 retains the cell index patch. The upstream adapter still omits both selectors. Run `cargo test -p syna-a11y-accesskit --test native_table` when updating the patch.
+
+## Whole-row selection in reading mode
+
+Updated 2026-12-31 after comparing VoiceOver with an AppKit NSTableView in phase 50.2. Keep row selection independent of the cell cursor. At table focus, select the first row when arriving from above or the last when arriving from below. Plain Up and Down move the selection with focus on the table. At either edge continue to the adjacent block. Once a cell has focus, retain the cell navigation rules above. Let the screen reader handle its own interaction shortcuts.
+
+Use the keyed RowSelection in syna-widgets. The Markdown view paints the selected cells with the theme selection color and exposes the same state on the row. Preserve this selection across cell focus changes. Clear it on leaving the table or switching to editing. The accessibility backend publishes native selection changes so the screen reader can choose the announcement.

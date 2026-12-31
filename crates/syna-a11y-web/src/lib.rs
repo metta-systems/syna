@@ -116,6 +116,7 @@ fn project_node(window: &Window, id: NodeId) -> Option<serde_json::Value> {
         "readOnly": node.read_only,
         "focusable": node.actions.contains(&Action::Focus),
         "click": node.actions.contains(&Action::Click),
+        "checked": node.checked,
         "selected": node.selected,
         "level": node.level,
         "position": node.position,
@@ -206,6 +207,44 @@ mod tests {
         super::*,
         syna_a11y::{Node, ROOT, Subtree},
     };
+
+    #[test]
+    fn choice_updates_distinguish_false_from_absent_state() {
+        let mut world = World::new();
+        let owner = world.spawn();
+        let mut window = Window::default();
+        for (role, checked, selected) in [
+            (Role::CheckBox, Some(false), None),
+            (Role::CheckBox, Some(true), None),
+            (Role::RadioButton, Some(false), None),
+            (Role::Tab, None, Some(true)),
+            (Role::Button, None, None),
+        ] {
+            let mut node = Node::new(role);
+            node.checked = checked;
+            node.selected = selected;
+            window.compose(
+                "Choices",
+                [Subtree {
+                    owner,
+                    root: ROOT,
+                    revision: None,
+                    focus: Some(ROOT),
+                    nodes: vec![(ROOT, node)],
+                }],
+            );
+            let delta: serde_json::Value = serde_json::from_str(&batch(&window)).unwrap();
+            let control = delta["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|node| node["id"] == delta["focus"])
+                .unwrap();
+            assert_eq!(control["role"], format!("{role:?}"));
+            assert_eq!(control["checked"], json!(checked));
+            assert_eq!(control["selected"], json!(selected));
+        }
+    }
 
     #[test]
     fn selection_crosses_runs_without_splitting_graphemes_or_reviving_retired_fields() {

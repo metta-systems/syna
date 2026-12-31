@@ -267,7 +267,7 @@ impl<C> Registry<C> {
             let root = match &plan.kind {
                 Kind::Layout(layout) => (layout.mount)(ui, parent, &layout.algorithm),
                 Kind::Label(_) => parent.label(ui, "").0,
-                Kind::Button(..) => parent.button(ui, "").0,
+                Kind::Button { .. } => parent.button(ui, "").0,
                 Kind::Field { name, lines, size } => {
                     let field = TextField::mount(ui, parent, message(name), "", *lines, *size)
                         .expect("validated field");
@@ -314,9 +314,25 @@ impl<C> Registry<C> {
                 .set(root, LayoutStyle::CONTAINER, layout.algorithm)
                 .unwrap(),
             Kind::Label(text) => self.caption(ui, LabelHandle(root), &text),
-            Kind::Button(text, enabled, icon, only) => {
-                Button(root).icon(ui, &icon, only);
-                self.caption(ui, Button(root).label(ui).unwrap(), &text);
+            Kind::Button {
+                text,
+                enabled,
+                icon,
+                only,
+                selection,
+            } => {
+                let button = Button(root);
+                button.icon(ui, &icon, only);
+                let label = button.label(ui).unwrap();
+                if let Some((kind, selected)) = selection {
+                    match text {
+                        Expr::Text(value) => kind.apply(ui, button, &value, selected),
+                        _ => kind.apply_message(ui, button, message(&text), selected),
+                    }
+                } else {
+                    button.clear_selection(ui);
+                    self.caption(ui, label, &text);
+                }
                 match enabled {
                     Expr::Bool(value) => ui.world.set(root, ButtonStyle::ENABLED, value).unwrap(),
                     Expr::Reference(name) => {

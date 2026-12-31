@@ -100,6 +100,7 @@ fn tree(window: &Window, size: Size, offset: usize) -> Value {
                 "value": node.value,
                 "tooltip": node.tooltip,
                 "disabled": node.disabled,
+                "checked": node.checked,
                 "selected": node.selected,
                 "pressed": node.pressed,
                 "read_only": node.read_only,

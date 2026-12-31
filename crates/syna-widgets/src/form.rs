@@ -12,27 +12,92 @@ pub enum Selection {
     Radio,
     Tab,
     Chip,
+    RadioChip,
+}
+
+/// Persistent choice metadata, independent of temporary pointer feedback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelectionState {
+    pub kind: Selection,
+    pub selected: bool,
+}
+
+impl syna_core::Component for SelectionState {}
+
+impl Button {
+    /// Return a retained control to ordinary button semantics before replacing its caption.
+    pub fn clear_selection(self, ui: &mut Ui) {
+        if ui.world.remove::<SelectionState>(self.0).is_some() {
+            ui.dirty.push(self.0);
+        }
+    }
 }
 
 impl Selection {
-    pub fn caption(self, label: &str, selected: bool) -> String {
-        let marker = match (self, selected) {
+    pub(crate) fn marker(self, selected: bool) -> &'static str {
+        match (self, selected) {
             (Self::CheckBox, true) => "☑ ",
             (Self::CheckBox, false) => "☐ ",
             (Self::Radio, true) => "● ",
             (Self::Radio, false) => "○ ",
             (_, true) => "✓ ",
             (_, false) => "",
-        };
-        alloc::format!("{marker}{label}")
+        }
+    }
+
+    pub fn caption(self, label: &str, selected: bool) -> String {
+        alloc::format!("{}{label}", self.marker(selected))
     }
 
     pub fn button(self, ui: &mut Ui, parent: Container, label: &str, selected: bool) -> Button {
-        parent.button(ui, self.caption(label, selected))
+        let button = parent.button(ui, "");
+        self.apply(ui, button, label, selected);
+        button
+    }
+
+    /// Update both the marker and the accessible state on a retained button.
+    pub fn apply(self, ui: &mut Ui, button: Button, label: &str, selected: bool) {
+        let caption = button.label(ui).expect("live selection button");
+        ui.world.clear(caption.0, syna_core::Label::LOCALE).unwrap();
+        ui.world
+            .set(
+                caption.0,
+                syna_core::Label::TEXT,
+                self.caption(label, selected),
+            )
+            .unwrap();
+        self.attach(ui, button, selected);
+    }
+
+    pub fn apply_message(
+        self,
+        ui: &mut Ui,
+        button: Button,
+        message: syna_l10n::Message<impl AsRef<str> + 'static>,
+        selected: bool,
+    ) {
+        let caption = button.label(ui).expect("live selection button");
+        ui.bind_caption(caption, message, move |label| {
+            self.caption(&label, selected)
+        });
+        self.attach(ui, button, selected);
+    }
+
+    fn attach(self, ui: &mut Ui, button: Button, selected: bool) {
+        ui.world
+            .insert(
+                button.0,
+                SelectionState {
+                    kind: self,
+                    selected,
+                },
+            )
+            .unwrap();
+        ui.dirty.push(button.0);
     }
 
     pub fn toggle(self, selected: &mut Vec<String>, option: &str) {
-        if self == Self::Radio {
+        if matches!(self, Self::Radio | Self::RadioChip) {
             selected.clear();
         }
         if selected.iter().any(|entry| entry == option) {

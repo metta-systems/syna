@@ -1,6 +1,9 @@
 #[path = "../src/behavior.rs"]
 mod policy;
 
+#[path = "../src/outline.rs"]
+mod outline;
+
 use policy::behavior;
 
 mod markup;
@@ -922,21 +925,7 @@ impl Reader {
                 self.displayed(self.toggle.0),
             ),
         ];
-        let cursor = self.outline_index();
-        let outline = self
-            .outline
-            .iter()
-            .map(|&(index, entity)| {
-                let title = &self.view.document().blocks[self.view.heading_blocks()[index]].text;
-                let mut tree = self
-                    .ui
-                    .accessible_button(entity, title, self.displayed(entity));
-                if cursor == Some(index) {
-                    tree.focus = Some(tree.root);
-                }
-                tree
-            })
-            .collect::<Vec<_>>();
+        let outline = self.accessible_outline();
         (
             localized(tr!("Reading room")),
             controls
@@ -977,8 +966,7 @@ impl Reader {
         } else if request.action == syna::a11y::Action::Click {
             self.activate_control(owner);
         } else if request.action == syna::a11y::Action::Focus {
-            self.ui
-                .change_focus(|input, world| input.focus_entity(world, owner));
+            self.focus_accessible_control(owner);
         }
     }
 

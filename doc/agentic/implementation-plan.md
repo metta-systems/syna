@@ -35,6 +35,10 @@ embedding work outside the first target test.
 
 ### Native editing and accessibility
 
+Follow the [desktop accessibility plan](plan/50-desktop-accessibility.md)
+from 50.2 through 50.6. Verify spoken roles and state changes for
+checkboxes, radio buttons and tabs on each desktop.
+
 Exercise Uvvy, chat and Markdown on macOS, Linux and Windows. Test clipboard
 round trips, real IME composition, candidate placement, focus recovery and
 live screen-reader switching. Verify recycled list totals, menu states,

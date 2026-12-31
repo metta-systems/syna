@@ -288,11 +288,51 @@ fn ns_sub_role(node: &NodeRef) -> Option<&'static NSAccessibilitySubrole> {
             Role::Term => Some(ns_string!("AXTerm")),
             Role::Time => Some(ns_string!("AXTimeGroup")),
             Role::Timer => Some(ns_string!("AXApplicationTimer")),
+            // The AccessKit consumer enumerates Grid rows as TreeItems.
+            Role::TreeItem if node.parent().is_some_and(|parent| parent.role() == Role::Grid) => {
+                Some(NSAccessibilityTableRowSubrole)
+            }
             Role::TreeItem => Some(NSAccessibilityOutlineRowSubrole),
             Role::Tooltip => Some(ns_string!("AXUserInterfaceTooltip")),
             _ => None,
         }
     }
+}
+
+fn is_cell(node: &NodeRef) -> bool {
+    matches!(node.role(), Role::Cell | Role::GridCell | Role::ColumnHeader | Role::RowHeader)
+}
+
+fn cell_selection(node: &NodeRef) -> Option<bool> {
+    if !is_cell(node) {
+        return None;
+    }
+    let row = node.parent()?;
+    if row.parent()?.role() != Role::Grid {
+        return None;
+    }
+    node.is_selected().or_else(|| row.is_selected())
+}
+
+fn covers(index: usize, start: Option<usize>, span: Option<usize>) -> bool {
+    start.is_some_and(|start| index >= start && index - start < span.unwrap_or(1))
+}
+
+// NSTableCellView points AXTitleUIElement at its static text child. Keep
+// standalone values and cells with separate content or multiple controls.
+fn cell_title_id(node: &NodeRef) -> Option<FullNodeId> {
+    if !is_cell(node) {
+        return None;
+    }
+    let mut children = node.filtered_children(filter);
+    let child = children.next()?;
+    if child.role() != Role::Label || children.next().is_some() {
+        return None;
+    }
+    if node.raw_value().is_some() && node.raw_value() != child.raw_value() {
+        return None;
+    }
+    Some(child.id())
 }
 
 pub(crate) fn can_be_focused(node: &NodeRef) -> bool {
@@ -354,6 +394,9 @@ impl NodeWrapper<'_> {
             if let Some(label) = self.0.label() {
                 return Some(Value::String(label));
             }
+        }
+        if cell_title_id(self.0).is_some() {
+            return None;
         }
         if let Some(value) = self.0.value() {
             return Some(Value::String(value));
@@ -460,6 +503,10 @@ declare_class!(
         #[method_id(accessibilitySelectedChildren)]
         fn selected_children(&self) -> Option<Id<NSArray<PlatformNode>>> {
             self.resolve_with_context(|node, _, context| {
+                // AppKit tables report row selection through AXSelectedRows.
+                if node.role() == Role::Grid {
+                    return None;
+                }
                 let wrapper = NodeWrapper(node);
                 if !wrapper.is_container_with_selectable_children() {
                     return None;
@@ -527,6 +574,14 @@ declare_class!(
         fn identifier(&self) -> Option<Id<NSString>> {
             self.resolve(|node| {
                 node.author_id().map(NSString::from_str)
+            })
+            .flatten()
+        }
+
+        #[method_id(accessibilityTitleUIElement)]
+        fn title_ui_element(&self) -> Option<Id<PlatformNode>> {
+            self.resolve_with_context(|node, _, context| {
+                cell_title_id(node).map(|id| context.get_or_create_platform_node(id))
             })
             .flatten()
         }
@@ -1055,6 +1110,9 @@ declare_class!(
         #[method(isAccessibilitySelected)]
         fn is_selected(&self) -> bool {
             self.resolve(|node| {
+                if let Some(selected) = cell_selection(node) {
+                    return selected;
+                }
                 let wrapper = NodeWrapper(node);
                 wrapper.is_item_like()
                     && node.is_selectable()
@@ -1125,6 +1183,14 @@ declare_class!(
             .unwrap_or_else(|| NSRange::new(0, 0))
         }
 
+        #[method(accessibilityIndex)]
+        fn row_index(&self) -> isize {
+            self.resolve(|node| node.data().row_index())
+                .flatten()
+                .and_then(|index| isize::try_from(index).ok())
+                .unwrap_or(isize::MAX)
+        }
+
         #[method_id(accessibilityRows)]
         fn rows(&self) -> Option<Id<NSArray<PlatformNode>>> {
             self.resolve_with_context(|node, _, context| {
@@ -1137,6 +1203,43 @@ declare_class!(
                     .map(|child| context.get_or_create_platform_node(child.id()))
                     .collect::<Vec<Id<PlatformNode>>>();
                 Some(NSArray::from_vec(platform_nodes))
+            })
+            .flatten()
+        }
+
+        #[method_id(accessibilitySelectedCells)]
+        fn selected_cells(&self) -> Option<Id<NSArray<PlatformNode>>> {
+            self.resolve_with_context(|table, _, context| {
+                if table.role() != Role::Grid {
+                    return None;
+                }
+                let cells = table.items(filter)
+                    .flat_map(|row| row.filtered_children(filter))
+                    .filter(|cell| cell_selection(cell) == Some(true))
+                    .map(|cell| context.get_or_create_platform_node(cell.id()))
+                    .collect();
+                Some(NSArray::from_vec(cells))
+            })
+            .flatten()
+        }
+
+        #[method_id(accessibilityCellForColumn:row:)]
+        fn cell_for_column_row(&self, column: NSInteger, row: NSInteger) -> Option<Id<PlatformNode>> {
+            self.resolve_with_context(|table, _, context| {
+                let column = usize::try_from(column).ok()?;
+                let row = usize::try_from(row).ok()?;
+                if table.role() != Role::Grid {
+                    return None;
+                }
+                table.items(filter)
+                    .flat_map(|item| item.filtered_children(filter))
+                    .find(|cell| {
+                        let data = cell.data();
+                        is_cell(cell)
+                            && covers(row, data.row_index(), data.row_span())
+                            && covers(column, data.column_index(), data.column_span())
+                    })
+                    .map(|cell| context.get_or_create_platform_node(cell.id()))
             })
             .flatten()
         }
@@ -1289,12 +1392,20 @@ declare_class!(
                 }
                 if selector == sel!(isAccessibilitySelected) {
                     let wrapper = NodeWrapper(node);
-                    return wrapper.is_item_like();
+                    return wrapper.is_item_like() || cell_selection(node).is_some();
+                }
+                if selector == sel!(accessibilitySelectedCells)
+                    || selector == sel!(accessibilityCellForColumn:row:)
+                {
+                    return node.role() == Role::Grid;
+                }
+                if selector == sel!(accessibilityTitleUIElement) {
+                    return cell_title_id(node).is_some();
                 }
                 if selector == sel!(accessibilityColumnIndexRange)
                     || selector == sel!(accessibilityRowIndexRange)
                 {
-                    if !matches!(node.role(), Role::Cell | Role::GridCell | Role::ColumnHeader | Role::RowHeader) {
+                    if !is_cell(node) {
                         return false;
                     }
                     return if selector == sel!(accessibilityColumnIndexRange) {
@@ -1302,6 +1413,10 @@ declare_class!(
                     } else {
                         node.data().row_index().is_some()
                     };
+                }
+                if selector == sel!(accessibilityIndex) {
+                    return matches!(node.role(), Role::Row | Role::TreeItem)
+                        && node.data().row_index().is_some();
                 }
                 if selector == sel!(accessibilityRows)
                     || selector == sel!(accessibilitySelectedRows)

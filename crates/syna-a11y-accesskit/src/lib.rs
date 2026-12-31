@@ -67,6 +67,9 @@ fn role(value: model::Role) -> Role {
         Portable::Group => Role::Group,
         Portable::GenericContainer => Role::GenericContainer,
         Portable::Button => Role::Button,
+        Portable::CheckBox => Role::CheckBox,
+        Portable::RadioButton => Role::RadioButton,
+        Portable::Tab => Role::Tab,
         Portable::Label => Role::Label,
         Portable::ListBox => Role::ListBox,
         Portable::ListBoxOption => Role::ListBoxOption,
@@ -213,6 +216,9 @@ fn translate(
     }
     if source.read_only {
         node.set_read_only();
+    }
+    if let Some(checked) = source.checked {
+        node.set_toggled(checked.into());
     }
     if let Some(selected) = source.selected {
         node.set_selected(selected);

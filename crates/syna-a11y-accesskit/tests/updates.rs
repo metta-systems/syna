@@ -311,7 +311,21 @@ fn lazy_editor_streams_lines_and_rejects_retired_selection_targets() {
     let compose = |bridge: &mut Bridge, text: &str| {
         let mut editor = Node::new(Role::MultilineTextInput);
         editor.add_action(syna_a11y::Action::SetTextSelection);
-        editor.lines = Some(Box::new(LazyLines::new(text.into(), NodeId(10))));
+        let lines = LazyLines::new(text.into(), NodeId(10));
+        if let Some(index) = text.lines().position(|line| line.starts_with("👩‍💻")) {
+            let node = NodeId(10 + index as u128);
+            editor.selection = Some(syna_a11y::TextSelection {
+                anchor: syna_a11y::TextPosition {
+                    node,
+                    character_index: 0,
+                },
+                focus: syna_a11y::TextPosition {
+                    node,
+                    character_index: 1,
+                },
+            });
+        }
+        editor.lines = Some(Box::new(lines));
         bridge.window.compose(
             "Editor",
             [Subtree {
@@ -330,6 +344,7 @@ fn lazy_editor_streams_lines_and_rejects_retired_selection_targets() {
     let field = tree.state().focus().unwrap();
     let target = field.locate().0;
     let remote = field.data().children()[2];
+    assert_eq!(field.text_selection().unwrap().text(), "👩‍💻");
     let request = |bridge: &Bridge| {
         let anchor = TextPosition {
             node: remote,
@@ -353,6 +368,7 @@ fn lazy_editor_streams_lines_and_rejects_retired_selection_targets() {
         panic!()
     };
     assert_eq!(selection.focus.node, NodeId(12));
+    assert_eq!(selection.focus.character_index, 1);
     let delta = compose(&mut bridge, "first\n\n👩‍💻 change\n");
     assert_eq!(
         delta
@@ -388,6 +404,15 @@ fn lazy_editor_streams_lines_and_rejects_retired_selection_targets() {
         panic!()
     };
     assert_eq!(selection.focus.node, NodeId(13));
+    assert_eq!(
+        tree.state()
+            .focus()
+            .unwrap()
+            .text_selection()
+            .unwrap()
+            .text(),
+        "👩‍💻"
+    );
     let join = compose(&mut bridge, "first\n\n👩‍💻 change\n");
     assert_eq!(
         join.nodes
@@ -405,4 +430,311 @@ fn lazy_editor_streams_lines_and_rejects_retired_selection_targets() {
         tree.state().focus().unwrap().document_range().text(),
         "only one"
     );
+}
+
+fn descendants_with_role<'tree>(
+    root: NodeRef<'tree>,
+    role: accesskit::Role,
+) -> Vec<NodeRef<'tree>> {
+    fn visit<'tree>(
+        node: NodeRef<'tree>,
+        role: accesskit::Role,
+        matches: &mut Vec<NodeRef<'tree>>,
+    ) {
+        if node.role() == role {
+            matches.push(node);
+        }
+        for child in node.children() {
+            visit(child, role, matches);
+        }
+    }
+    let mut matches = Vec::new();
+    visit(root, role, &mut matches);
+    matches
+}
+
+#[test]
+fn markdown_reading_order_includes_each_cell_and_no_empty_separator() {
+    use accesskit::Role;
+    let mut ui = Ui::default();
+    ui.layout.set_text(
+        Text::new([Arc::<[u8]>::from(dejavu::sans::regular())], 1024 * 1024).unwrap(),
+        1.,
+    );
+    let root = ui.column();
+    let source = "# Sky
+
+Before
+
+| Target | Direction | Instrument |
+| --- | --- | --- |
+| Vega | Overhead | Eye |
+| Lagoon | | Lens |
+| Andromeda | Northeast | Wide lens |
+
+After";
+    let mut view = MarkdownView::mount(&mut ui, root, source.to_owned());
+    let size = Size {
+        width: 720.,
+        height: 600.,
+    };
+    view.resize(&mut ui, size);
+    view.update(&mut ui).unwrap();
+    ui.update(
+        Rect {
+            size,
+            ..Default::default()
+        },
+        Duration::ZERO,
+    )
+    .unwrap();
+    assert!(view.focus(&mut ui));
+    let mut bridge = Bridge::default();
+    let provider = view.accessibility_update(&ui, &bridge.window);
+    ui.accessibility(&mut bridge.window, "Reader", [provider]);
+    let mut consumer = Tree::new(bridge.update(1.), true);
+    let root = consumer.state().root();
+    let labels: Vec<_> = descendants_with_role(root, Role::Label)
+        .iter()
+        .map(|node| {
+            node.data()
+                .value()
+                .filter(|value| !value.trim().is_empty())
+                .or_else(|| node.data().label())
+                .unwrap()
+                .trim()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Sky",
+            "Before",
+            "Target",
+            "Direction",
+            "Instrument",
+            "Vega",
+            "Overhead",
+            "Eye",
+            "Lagoon",
+            "Blank",
+            "Lens",
+            "Andromeda",
+            "Northeast",
+            "Wide lens",
+            "After"
+        ]
+    );
+    let table_role = if cfg!(target_os = "macos") {
+        Role::Grid
+    } else {
+        Role::Table
+    };
+    let tables = descendants_with_role(root, table_role);
+    assert_eq!(tables.len(), 1);
+    let table = tables[0];
+    assert_eq!(table.data().row_count(), Some(4));
+    assert_eq!(table.data().column_count(), Some(3));
+    let rows: Vec<_> = table
+        .children()
+        .filter(|child| child.role() != Role::TextRun)
+        .collect();
+    assert_eq!(rows.len(), 4);
+    for (row_index, row) in rows.iter().enumerate() {
+        assert_eq!(row.data().row_index(), Some(row_index));
+        assert_eq!(row.children().count(), 3);
+        for (column, cell) in row.children().enumerate() {
+            assert_eq!(
+                cell.role(),
+                if row_index == 0 {
+                    Role::ColumnHeader
+                } else {
+                    Role::Cell
+                }
+            );
+            assert_eq!(cell.data().row_index(), Some(row_index));
+            assert_eq!(cell.data().column_index(), Some(column));
+            assert_eq!(cell.children().count(), 1);
+            let text = cell.children().next().unwrap();
+            assert_eq!(text.role(), Role::Label);
+            assert!(text.data().supports_action(accesskit::Action::Focus));
+        }
+    }
+
+    // Move from the last row back to the first data row through real requests.
+    struct NoClipboard;
+    impl syna_edit::Clipboard for NoClipboard {
+        fn read(&mut self) -> Option<String> {
+            panic!("focus read clipboard")
+        }
+        fn write(&mut self, _: &str) -> bool {
+            panic!("focus wrote clipboard")
+        }
+    }
+    let cells = descendants_with_role(root, Role::Cell);
+    let targets = [7, 8, 0].map(|index| cells[index].locate().0);
+    for (target, expected) in targets.into_iter().zip(["Northeast", "Wide lens", "Vega"]) {
+        let request = bridge
+            .request(&ui.world, target, accesskit::Action::Focus, None)
+            .unwrap();
+        view.accessible_request(&mut ui, request, &mut NoClipboard);
+        let provider = view.accessibility_update(&ui, &bridge.window);
+        ui.accessibility(&mut bridge.window, "Reader", [provider]);
+        consumer.update_and_process_changes(bridge.update(1.), &mut Changes);
+        let focused = consumer.state().focus().unwrap();
+        assert_eq!(focused.role(), Role::Label);
+        assert_eq!(focused.data().value(), Some(expected));
+    }
+}
+
+#[test]
+fn menu_actions_follow_enabled_state_and_dismissal_restores_focus() {
+    use {
+        accesskit::{Action, Role},
+        syna_widgets::ButtonStyle,
+    };
+    let mut ui = Ui::default();
+    let trigger = ui.column().button(&mut ui, "Actions");
+    let menu = ui.column();
+    let buttons = ["Save", "Delete", "Copy"].map(|name| menu.button(&mut ui, name));
+    ui.world
+        .set(buttons[1].0, ButtonStyle::ENABLED, false)
+        .unwrap();
+    let viewport = Rect {
+        size: Size {
+            width: 400.,
+            height: 400.,
+        },
+        ..Default::default()
+    };
+    ui.update(viewport, Duration::ZERO).unwrap();
+    ui.change_focus(|input, world| {
+        assert!(input.focus_entity(world, trigger.0));
+        assert!(input.push_scope(world, menu.0));
+        assert!(input.focus_entity(world, buttons[0].0));
+    });
+    let mut bridge = Bridge::default();
+    let publish = |ui: &Ui, bridge: &mut Bridge| {
+        let items = buttons.iter().map(|button| {
+            let state = ui.semantics(button.0).unwrap();
+            (button.0, state.name.to_string(), state.enabled)
+        });
+        let provider = ui.accessible_menu(menu.0, "Actions", items);
+        ui.accessibility(&mut bridge.window, "Test", [provider]);
+        bridge.update(1.)
+    };
+    let mut consumer = Tree::new(publish(&ui, &mut bridge), true);
+    let state = consumer.state();
+    let items = descendants_with_role(state.root(), Role::MenuItem);
+    assert_eq!(items.len(), 3);
+    assert_eq!(state.focus().unwrap().label().as_deref(), Some("Save"));
+    assert!(items[1].is_disabled());
+    for action in [Action::Focus, Action::Click] {
+        assert!(!items[1].data().supports_action(action));
+        assert!(
+            bridge
+                .request(&ui.world, items[1].locate().0, action, None)
+                .is_none()
+        );
+    }
+    let copy = items[2].locate().0;
+    let request = bridge
+        .request(&ui.world, copy, Action::Focus, None)
+        .unwrap();
+    ui.accessible_menu_action(menu.0, &buttons, request);
+    consumer.update_and_process_changes(publish(&ui, &mut bridge), &mut Changes);
+    assert_eq!(
+        consumer.state().focus().unwrap().label().as_deref(),
+        Some("Copy")
+    );
+    let request = bridge
+        .request(&ui.world, copy, Action::Click, None)
+        .unwrap();
+    assert_eq!(
+        ui.accessible_menu_action(menu.0, &buttons, request),
+        Some(2)
+    );
+    ui.change_focus(|input, world| input.pop_scope(world));
+    ui.world.despawn(menu.0);
+    ui.update(viewport, Duration::ZERO).unwrap();
+    ui.accessibility(&mut bridge.window, "Test", []);
+    consumer.update_and_process_changes(bridge.update(1.), &mut Changes);
+    assert_eq!(
+        consumer.state().focus().unwrap().label().as_deref(),
+        Some("Actions")
+    );
+    assert!(descendants_with_role(consumer.state().root(), Role::Menu).is_empty());
+    assert!(
+        bridge
+            .request(&ui.world, copy, Action::Click, None)
+            .is_none()
+    );
+}
+
+#[test]
+fn choice_state_survives_focus_and_updates_without_replacing_controls() {
+    use {
+        accesskit::{Action, Role, Toggled},
+        syna_widgets::{ButtonStyle, form::Selection},
+    };
+    let mut ui = Ui::default();
+    let parent = ui.column();
+    let check = Selection::CheckBox.button(&mut ui, parent, "☑ Literal", false);
+    let radio = Selection::Radio.button(&mut ui, parent, "Option", true);
+    let tab = Selection::Tab.button(&mut ui, parent, "Overview", false);
+    parent.button(&mut ui, "☑ Ordinary");
+    ui.world.set(radio.0, ButtonStyle::ENABLED, false).unwrap();
+    let mut bridge = Bridge::default();
+    let publish = |ui: &mut Ui, bridge: &mut Bridge| {
+        ui.update(
+            Rect {
+                size: Size {
+                    width: 400.,
+                    height: 300.,
+                },
+                ..Default::default()
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+        ui.accessibility(&mut bridge.window, "Choices", []);
+        bridge.update(1.)
+    };
+    let mut consumer = Tree::new(publish(&mut ui, &mut bridge), true);
+    let root = consumer.state().root();
+    let checkbox = descendants_with_role(root, Role::CheckBox)[0];
+    let id = checkbox.locate().0;
+    assert_eq!(checkbox.label().as_deref(), Some("☑ Literal"));
+    assert_eq!(checkbox.data().toggled(), Some(Toggled::False));
+    assert_eq!(checkbox.data().is_selected(), None);
+    let disabled = descendants_with_role(root, Role::RadioButton)[0];
+    assert!(disabled.is_disabled());
+    assert_eq!(disabled.data().toggled(), Some(Toggled::True));
+    assert!(
+        bridge
+            .request(&ui.world, disabled.locate().0, Action::Click, None)
+            .is_none()
+    );
+    let header = descendants_with_role(root, Role::Tab)[0];
+    assert_eq!(header.data().is_selected(), Some(false));
+    assert_eq!(header.data().toggled(), None);
+    let plain = descendants_with_role(root, Role::Button)[0];
+    assert_eq!(plain.label().as_deref(), Some("☑ Ordinary"));
+    assert_eq!(plain.data().toggled(), None);
+    let focus = bridge.request(&ui.world, id, Action::Focus, None).unwrap();
+    ui.accessible_action(&focus);
+    let click = bridge.request(&ui.world, id, Action::Click, None).unwrap();
+    assert_eq!(
+        ui.accessible_action(&click),
+        Some(syna_widgets::Action::Activate(check))
+    );
+    Selection::CheckBox.apply(&mut ui, check, "☑ Literal", true);
+    Selection::Tab.apply(&mut ui, tab, "Overview", true);
+    consumer.update_and_process_changes(publish(&mut ui, &mut bridge), &mut Changes);
+    let focused = consumer.state().focus().unwrap();
+    assert_eq!(focused.locate().0, id);
+    assert_eq!(focused.data().toggled(), Some(Toggled::True));
+    let header = descendants_with_role(consumer.state().root(), Role::Tab)[0];
+    assert_eq!(header.data().is_selected(), Some(true));
 }

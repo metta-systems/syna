@@ -33,6 +33,7 @@ fn main() {
                 cell.row_index = Some(index as usize);
                 cell.column_index = Some(2);
                 cell.column_span = Some(2);
+                cell.set_value("Vega");
                 let mut label = Node::new(Role::Label);
                 label.set_value("Vega");
                 table.push_child(row_id);
@@ -56,6 +57,7 @@ fn main() {
     }
 
     let marker = MainThreadMarker::new().unwrap();
+    choices(marker);
     assert_ne!(
         syna_a11y_accesskit::system_preferences().screen_reader,
         syna_a11y::ScreenReader::Unknown
@@ -74,10 +76,34 @@ fn main() {
         let rows: *mut AnyObject = msg_send![table, accessibilityRows];
         let count: usize = msg_send![rows, count];
         assert_eq!(count, 4);
+        for index in 0..count {
+            let item: *mut AnyObject = msg_send![rows, objectAtIndex: index];
+            let allowed: Bool =
+                msg_send![item, isAccessibilitySelectorAllowed: sel!(accessibilityIndex)];
+            assert!(allowed.as_bool());
+            let position: isize = msg_send![item, accessibilityIndex];
+            assert_eq!(position, index as isize);
+        }
+        let allowed: Bool =
+            msg_send![cell, isAccessibilitySelectorAllowed: sel!(accessibilityIndex)];
+        assert!(!allowed.as_bool());
+        for column in [-1isize, 1, 2, 3, 4] {
+            let found: *mut AnyObject =
+                msg_send![table, accessibilityCellForColumn: column, row: 3isize];
+            if (2..4).contains(&column) {
+                assert_eq!(found, cell);
+            } else {
+                assert!(found.is_null());
+            }
+        }
+        let duplicate: *mut AnyObject = msg_send![cell, accessibilityValue];
+        assert!(duplicate.is_null());
         let children: *mut AnyObject = msg_send![cell, accessibilityChildren];
         let count: usize = msg_send![children, count];
         assert_eq!(count, 1);
         let label: *mut AnyObject = msg_send![children, firstObject];
+        let title: *mut AnyObject = msg_send![cell, accessibilityTitleUIElement];
+        assert_eq!(title, label);
         let value: *mut AnyObject = msg_send![label, accessibilityValue];
         let length: usize = msg_send![value, length];
         assert_eq!(length, 4);
@@ -92,5 +118,94 @@ fn main() {
         let column: NSRange = msg_send![cell, accessibilityColumnIndexRange];
         assert_eq!((row.location, row.length), (3, 1));
         assert_eq!((column.location, column.length), (2, 2));
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn choices(marker: objc2::MainThreadMarker) {
+    use {
+        accesskit::{Action, ActionHandler, ActionRequest, ActivationHandler, TreeUpdate},
+        core::time::Duration,
+        objc2::{
+            msg_send,
+            rc::Retained,
+            runtime::{AnyObject, Bool},
+        },
+        objc2_app_kit::NSView,
+        objc2_foundation::NSString,
+        std::sync::mpsc,
+        syna_widgets::{Ui, form::Selection},
+    };
+
+    struct Initial(Option<TreeUpdate>);
+    impl ActivationHandler for Initial {
+        fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
+            self.0.take()
+        }
+    }
+    struct Press(mpsc::Sender<ActionRequest>);
+    impl ActionHandler for Press {
+        fn do_action(&mut self, request: ActionRequest) {
+            let _ = self.0.send(request);
+        }
+    }
+
+    for (kind, role) in [
+        (Selection::CheckBox, "AXCheckBox"),
+        (Selection::Radio, "AXRadioButton"),
+        (Selection::Tab, "AXRadioButton"),
+    ] {
+        for selected in [false, true] {
+            let mut ui = Ui::default();
+            let parent = ui.column();
+            let choice = kind.button(&mut ui, parent, "Choice", selected);
+            let bounds = syna_layout::Rect {
+                size: syna_layout::Size {
+                    width: 240.,
+                    height: 80.,
+                },
+                ..Default::default()
+            };
+            ui.update(bounds, Duration::ZERO).unwrap();
+            ui.change_focus(|input, world| assert!(input.focus_entity(world, choice.0)));
+            ui.update(bounds, Duration::ZERO).unwrap();
+            let mut bridge = syna_a11y_accesskit::Bridge::default();
+            ui.accessibility(&mut bridge.window, "Test", []);
+            let mut initial = Initial(Some(bridge.update(1.)));
+            let (sender, receiver) = mpsc::channel();
+            // SAFETY: The NSView outlives its main-thread adapter. The focused
+            // element exposes AppKit string, NSNumber and BOOL selectors.
+            unsafe {
+                let view = NSView::new(marker);
+                let mut adapter = accesskit_macos::Adapter::new(
+                    Retained::as_ptr(&view).cast_mut().cast(),
+                    true,
+                    Press(sender),
+                );
+                let node = adapter.focus(&mut initial).cast::<AnyObject>();
+                assert!(!node.is_null());
+                let actual: Retained<NSString> = msg_send![node, accessibilityRole];
+                assert_eq!(actual.to_string(), role);
+                if kind == Selection::Tab {
+                    let subrole: Retained<NSString> = msg_send![node, accessibilitySubrole];
+                    assert_eq!(subrole.to_string(), "AXTabButton");
+                }
+                let value: *mut AnyObject = msg_send![node, accessibilityValue];
+                assert!(!value.is_null());
+                let checked: Bool = msg_send![value, boolValue];
+                assert_eq!(checked.as_bool(), selected);
+                let pressed: Bool = msg_send![node, accessibilityPerformPress];
+                assert!(pressed.as_bool());
+            }
+            let request = receiver.try_recv().unwrap();
+            assert_eq!(request.action, Action::Click);
+            let action = bridge
+                .request(&ui.world, request.target_node, request.action, request.data)
+                .unwrap();
+            assert_eq!(
+                ui.accessible_action(&action),
+                Some(syna_widgets::Action::Activate(choice))
+            );
+        }
     }
 }

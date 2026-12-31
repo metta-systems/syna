@@ -643,6 +643,10 @@ mod tests {
             .iter()
             .find(|(_, node)| node.role() == Role::Button && node.label() == Some("In the field"))
             .unwrap();
+        reader.access(*id, Action::Focus);
+        reader.frame();
+        assert_eq!(reader.tree(1.5).focus, *id);
+        assert_eq!(reader.offset(), 0.);
         reader.access(*id, Action::Click);
         reader.frame();
         assert_eq!(reader.offset(), reader.view.headings()[2].1);
@@ -867,6 +871,75 @@ mod editing_tests {
     }
 
     #[test]
+    fn table_row_highlight_and_selection_survive_cell_focus_and_clear_on_exit() {
+        let mut reader = setup(
+            "Before\n\n| Target | Direction |\n|---|---|\n| Vega | Overhead |\n| Lagoon | South |\n\nAfter",
+        );
+        reader
+            .ui
+            .set_screen_reader_override(Some(ScreenReader::Active));
+        let document = reader.tree(1.).focus;
+        let table = reader
+            .tree(1.)
+            .nodes
+            .into_iter()
+            .find(|(_, node)| matches!(node.role(), Role::Grid | Role::Table))
+            .unwrap()
+            .0;
+        reader.request(table, Action::Focus, None);
+        let check = |reader: &mut Reader, expected: Option<usize>| {
+            reader.frame();
+            let tree = reader.tree(1.);
+            let selected: Vec<_> = tree
+                .nodes
+                .iter()
+                .filter(|(_, node)| {
+                    matches!(node.role(), Role::Row | Role::TreeItem)
+                        && node.is_selected() == Some(true)
+                })
+                .map(|(_, node)| node.row_index().unwrap())
+                .collect();
+            assert_eq!(selected, expected.into_iter().collect::<Vec<_>>());
+            let grid = reader.view.list().mounted(reader.view.key(1)).unwrap();
+            let world = &reader.ui.world;
+            let highlight = syna::theme::Colors::resolve(world, reader.view.root()).selection;
+            assert_eq!(world.children(grid).count(), 6);
+            for (index, cell) in world.children(grid).enumerate() {
+                let fill = world
+                    .resolve(cell, syna::core::PaintStyle::BACKGROUND)
+                    .unwrap()
+                    .value;
+                assert_eq!(fill.color == highlight, Some(index / 2) == expected);
+            }
+            tree.focus
+        };
+        use Movement::{Down, Right, Up};
+        assert_eq!(check(&mut reader, Some(0)), table);
+        for (movement, selected) in [
+            (Down, Some(1)),
+            (Down, Some(2)),
+            (Down, None),
+            (Up, Some(2)),
+            (Up, Some(1)),
+            (Up, Some(0)),
+            (Up, None),
+            (Down, Some(0)),
+            (Down, Some(1)),
+        ] {
+            assert!(reader.view.navigate_reading(&reader.ui, movement));
+            assert_eq!(check(&mut reader, selected) == table, selected.is_some());
+        }
+        assert!(reader.view.navigate_reading(&reader.ui, Right));
+        assert_ne!(check(&mut reader, Some(1)), table);
+        reader.request(document, Action::Focus, None);
+        assert_eq!(check(&mut reader, None), document);
+        reader.request(table, Action::Focus, None);
+        assert_eq!(check(&mut reader, Some(0)), table);
+        reader.toggle();
+        check(&mut reader, None);
+    }
+
+    #[test]
     fn accessible_table_arrows_follow_readable_cell_children() {
         for language in [0, 3, 4] {
             check_table_navigation(language);
@@ -940,6 +1013,7 @@ mod editing_tests {
         }
         assert!(!reader.view.navigate_reading(&reader.ui, Right));
         reader.request(label.locate().0, Action::Focus, None);
+        assert_eq!(reader.tree(1.).focus, label.locate().0);
         step(&mut reader, Left, "Before");
     }
 

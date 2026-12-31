@@ -66,7 +66,7 @@ impl MarkdownView {
         }
         self.editing = editing;
         let composing = self.composition.take().is_some();
-        self.reading_focus = None;
+        self.clear_reading_focus();
         self.semantic_revision += 1;
         self.link = None;
         self.focus(ui);
@@ -368,7 +368,7 @@ impl MarkdownView {
         {
             return Outcome::Unchanged;
         }
-        self.reading_focus = None;
+        self.clear_reading_focus();
         self.semantic_revision += 1;
         self.link = None;
         let command = match command {
@@ -452,6 +452,7 @@ impl MarkdownView {
             return;
         };
         self.focus(ui);
+        self.clear_reading_focus();
         let index = self.indices[&key];
         let block = &self.document.blocks[index];
         let padding = self.style.block(&block.kind, self.viewport.width).0.padding;
@@ -467,7 +468,6 @@ impl MarkdownView {
             },
             extend,
         );
-        self.reading_focus = None;
         self.semantic_revision += 1;
         self.link = None;
         if self.editing {
@@ -510,7 +510,7 @@ impl MarkdownView {
         if self.editing {
             return false;
         }
-        self.reading_focus = None;
+        self.clear_reading_focus();
         let mut links = self
             .document
             .blocks
@@ -565,8 +565,8 @@ impl MarkdownView {
         if !matches!(link.kind, InlineKind::Link(_)) {
             return false;
         }
-        self.reading_focus = None;
         self.link = Some(link.source.clone());
+        self.clear_reading_focus();
         true
     }
 
