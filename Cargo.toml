@@ -211,5 +211,11 @@ syna-theme = { path = "crates/syna-theme" }
 syna-text = { path = "crates/syna-text" }
 
 [patch.crates-io]
+# Backport of https://github.com/rust-windowing/winit/pull/4978 for 0.30.13.
+winit = { git = "https://github.com/metta-systems/winit.git", branch = "fix/macos-dead-key-backspace" }
 # Expose the cell indices omitted by accesskit_macos 0.27.3 (ADR 0034).
 accesskit_macos = { path = "vendor/accesskit_macos" }
+
+# The git checkout points at an older in-tree dpi than the published winit uses.
+[patch."https://github.com/metta-systems/winit.git"]
+dpi = "0.1.2"

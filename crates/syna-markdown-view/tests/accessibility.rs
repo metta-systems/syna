@@ -153,6 +153,16 @@ fn two_documents_share_a_window_without_sharing_focus_keys_or_actions() {
     assert_eq!(second.source().to_string(), "Other\n\n[two](https://two)");
     first.commit_ime(&mut ui, "");
     refresh(&mut ui, &mut window, &mut first, &mut second);
+    first.preedit(&mut ui, "´".into(), None);
+    assert!(first.composing());
+    assert!(second.focus(&mut ui));
+    refresh(&mut ui, &mut window, &mut first, &mut second);
+    assert!(!first.composing());
+    assert_eq!(first.selection(), selected);
+    assert!(first.document().source().starts_with("a👩‍💻b"));
+    assert_eq!(ui.input().focus(), Some(second.root()));
+    assert!(first.focus(&mut ui));
+    refresh(&mut ui, &mut window, &mut first, &mut second);
     let replace = window
         .request(
             &ui.world,

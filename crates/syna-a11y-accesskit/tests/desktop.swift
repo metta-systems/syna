@@ -68,21 +68,113 @@ extension AXUIElement {
     return range
   }
 
-  func key(_ code: CGKeyCode, shift: Bool = false) throws {
+  func key(_ code: CGKeyCode, modifiers: CGEventFlags = []) throws {
     var pid: pid_t = 0
     try require(AXUIElementGetPid(self, &pid) == .success && pid > 0, "Missing app PID")
     // winit tracks modifiers separately from the flags on individual keys.
-    var keys: [(CGKeyCode, Bool)] = [(code, true), (code, false)]
-    if shift { keys = [(56, true)] + keys + [(56, false)] }
-    for (key, down) in keys {
+    let modifierKeys: [(CGKeyCode, CGEventFlags)] = [
+      (55, .maskCommand), (56, .maskShift), (58, .maskAlternate),
+    ]
+    let active = modifierKeys.filter { modifiers.contains($0.1) }
+    var flags: CGEventFlags = []
+    func post(_ key: CGKeyCode, down: Bool, modifier: CGEventFlags = []) throws {
       guard let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down) else {
         throw Failure("Cannot create keyboard event")
       }
-      event.flags = shift && (key != 56 || down) ? .maskShift : []
-      if key == 56 { event.type = .flagsChanged }
+      if !modifier.isEmpty {
+        if down { flags.insert(modifier) } else { flags.remove(modifier) }
+        event.type = .flagsChanged
+      }
+      event.flags = flags
       event.postToPid(pid)
     }
+    for (key, flag) in active { try post(key, down: true, modifier: flag) }
+    try post(code, down: true)
+    try post(code, down: false)
+    for (key, flag) in active.reversed() { try post(key, down: false, modifier: flag) }
   }
+}
+
+func select(_ field: AXUIElement, _ range: NSRange, _ expected: String) throws {
+  var selection = CFRange(location: range.location, length: range.length)
+  guard let value = AXValueCreate(.cfRange, &selection) else { throw Failure("Invalid range") }
+  let result = AXUIElementSetAttributeValue(field, "AXSelectedTextRange" as CFString, value)
+  try require(result == .success, "Selection refused")
+  try waitFor("selected text at \(range)") {
+    let actual = try field.range("AXSelectedTextRange")
+    return actual.location == range.location && actual.length == range.length
+      && field.attribute("AXSelectedText") as? String == expected
+  }
+}
+
+func checkEditing(_ window: AXUIElement, _ field: AXUIElement, replacing range: NSRange) throws {
+  let original = field.text as NSString
+  let sample = "אב 🦀 e\u{301}"
+  func verifyReplacement(_ replacement: String) throws {
+    let expected = original.replacingCharacters(in: range, with: replacement)
+    try waitFor("text and UTF-16 caret after replacing selection") {
+      let caret = try field.range("AXSelectedTextRange")
+      return field.text.utf16.elementsEqual(expected.utf16) && caret.length == 0
+        && caret.location == range.location + replacement.utf16.count
+    }
+  }
+  func replace(_ replacement: String) throws {
+    let result = AXUIElementSetAttributeValue(
+      field, "AXSelectedText" as CFString, replacement as CFString)
+    try require(result == .success, "Cannot replace selection (\(result.rawValue))")
+    try verifyReplacement(replacement)
+  }
+  func selectReplacement(_ text: String) throws {
+    try select(field, NSRange(location: range.location, length: text.utf16.count), text)
+  }
+  try replace(sample)
+  try selectReplacement(sample)
+  // Dead keys depend on the active layout. Never switch system input sources.
+  if CommandLine.arguments.contains("--acute-shift-option-slash") {
+    func beginAccent() throws {
+      try field.key(44, modifiers: [.maskShift, .maskAlternate])
+      try verifyReplacement("´")
+    }
+    try beginAccent()
+    try window.named("AXButton", "View document").focus()
+    try waitFor("selection after composition lost focus") {
+      !field.focused && field.attribute("AXSelectedText") as? String == sample
+    }
+    try field.focus()
+    try field.key(14)  // The pending accent must not follow focus.
+    try verifyReplacement("e")
+    try field.key(44, modifiers: [.maskShift, .maskAlternate])
+    try verifyReplacement("e´")
+    try field.key(51)  // Delete only the pending accent.
+    try verifyReplacement("e")
+    try selectReplacement("e")
+    try beginAccent()
+    try field.key(51)  // The accent replaced the selection before deletion.
+    try verifyReplacement("")
+    try beginAccent()
+    try field.key(14)
+    try verifyReplacement("é")
+    try selectReplacement("é")
+    try replace(sample)
+    try selectReplacement(sample)
+  }
+  // Only an explicit test run may overwrite the user's general pasteboard.
+  if CommandLine.arguments.contains("--replace-clipboard") {
+    let clipboard = NSPasteboard.general
+    let previousChange = clipboard.changeCount
+    try field.key(8, modifiers: .maskCommand)  // Command-C
+    try waitFor("copy to the system pasteboard") {
+      clipboard.changeCount != previousChange
+        && clipboard.string(forType: .string)?.utf16.elementsEqual(sample.utf16) == true
+    }
+    let pasted = "e\u{301} 🦀 אב"
+    clipboard.clearContents()
+    try require(clipboard.setString(pasted, forType: .string), "Cannot populate pasteboard")
+    try field.key(9, modifiers: .maskCommand)  // Command-V
+    try verifyReplacement(pasted)
+    try selectReplacement(pasted)
+  }
+  try replace(original.substring(with: range))
 }
 
 func markdown(_ window: AXUIElement) throws {
@@ -212,17 +304,22 @@ func markdown(_ window: AXUIElement) throws {
   let source = field.text as NSString
   let range = source.range(of: "Vega")
   try require(range.location != NSNotFound, "Missing source text")
-  var selection = CFRange(location: range.location, length: range.length)
-  guard let value = AXValueCreate(.cfRange, &selection) else { throw Failure("Invalid range") }
-  let result = AXUIElementSetAttributeValue(field, "AXSelectedTextRange" as CFString, value)
-  try require(result == .success, "Selection refused")
-  try waitFor("selected text") { field.attribute("AXSelectedText") as? String == "Vega" }
+  try select(field, range, "Vega")
   try window.key(48)  // Tab
   try waitFor("focus leaving editor") { !field.focused }
-  try window.key(48, shift: true)
+  try window.key(48, modifiers: .maskShift)
   try waitFor("restored editor selection") {
     field.focused && field.attribute("AXSelectedText") as? String == "Vega"
   }
+  try checkEditing(window, field, replacing: range)
+  try window.key(3, modifiers: .maskCommand)  // Command-F
+  try waitFor("Find field") { window.descendants("AXTextField").contains { $0.focused } }
+  guard let find = window.descendants("AXTextField").first(where: { $0.focused }) else {
+    throw Failure("Missing Find field")
+  }
+  try checkEditing(window, find, replacing: NSRange(location: 0, length: 0))
+  try window.key(53)  // Escape
+  try waitFor("editor focus after Find") { field.focused }
   try window.named("AXButton", "View document").press()
   try waitFor("reader") { !window.descendants("AXTable").isEmpty }
 }
@@ -245,14 +342,14 @@ func chat(_ window: AXUIElement) throws {
   try waitFor("last of 100000") { message("100000") }
   try window.key(115)  // Home
   try waitFor("first after recycling") { message("1") }
-  try window.key(109, shift: true)  // Shift-F10
+  try window.key(109, modifiers: .maskShift)  // Shift-F10
   try waitFor("message menu") { !window.descendants("AXMenuItem").isEmpty }
   let save = try window.named("AXMenuItem", "Save")
   let remove = try window.named("AXMenuItem", "Remove from saved")
   try require(save.focused && remove.attribute("AXEnabled") as? Bool == false, "Wrong menu state")
   try save.press()
   try waitFor("menu dismissal") { window.descendants("AXMenuItem").isEmpty && message("1") }
-  try window.key(109, shift: true)
+  try window.key(109, modifiers: .maskShift)
   try waitFor("updated menu") {
     (try? window.named("AXMenuItem", "Remove from saved").focused) == true
   }

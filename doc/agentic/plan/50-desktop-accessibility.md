@@ -60,6 +60,20 @@ In the Markdown editor and a shared text field, select mixed RTL, emoji and comb
 
 **Check** Verify spoken selection, clipboard contents, caret ranges, candidate placement and focus recovery. Repeat on each desktop as it becomes available.
 
+### macOS editing checks, 2026-12-31
+
+The adapter now routes writes to AXSelectedText through ReplaceSelectedText. The native selector test passed for single-line and multiline fields, including read-only rejection. Run `cargo test -p syna-a11y-accesskit --test native_table`. The shared editing trace also passed preedit updates, resizing, cancellation with the original emoji selection intact, and commit. Run `cargo test -p syna-markdown-view --test shared_editing`. This trace supplies composition events directly.
+
+On macOS 27.3.1 with VoiceOver off, `just macos-a11y` passed. The temporary Markdown editor and Find field accepted Hebrew, an emoji and a decomposed accent. The harness verified UTF-16 contents, caret offsets, selection, restoration and focus after Escape. The separate `swift crates/syna-a11y-accesskit/tests/desktop.swift --replace-clipboard` run passed in both fields. This opt-in check overwrites the general clipboard. The Swift process reads the Command-C result and supplies different text for Command-V.
+
+On the Мефодица Бирмана Est layout, run `swift crates/syna-a11y-accesskit/tests/desktop.swift --acute-shift-option-slash`. Shift-Option-/ starts a pending acute accent. Moving accessibility focus to View document initially left Markdown stuck in composition. Cancelling the preview on focus loss restored the selection, but typing e after returning still produced é in both fields. The macOS host now discards the input context’s marked text when disabling IME input. Both fields restored the eight-unit selection and accepted plain e. A fresh accent followed by e committed é once. A separate resize during composition also preserved the pending accent and committed é in both fields.
+
+**Dead-key Backspace, 2027-01-01.** With a pending acute accent, Escape followed by e produced ´e in both Syna and a native NSTextView. Backspace followed by e produced e in NSTextView and ´e in stock winit 0.30.13. AppKit committed the accent without calling `deleteBackward:`. The app received a Backspace release without the press.
+
+[Upstream PR #4978](https://github.com/rust-windowing/winit/pull/4978) forwards plain Backspace on that preedit-to-commit transition for keyboard layout input sources. Syna uses the [0.30.13 backport](https://github.com/metta-systems/winit/commit/e58435ca396f1cb0e7f65b03d24cd701f4aedcc9). The accent check covers an existing selection and a collapsed caret in Markdown and Find. When adopting a release with this fix, remove the winit and associated dpi patches together, refresh the lockfile and rerun the accent check.
+
+**Remaining checks.** Listen to VoiceOver selection feedback. Exercise a candidate-based IME through composition updates, cancellation, commit, scrolling, resize and focus changes. Check the candidate window follows the caret. The keyboard dead key checks do not exercise a candidate window.
+
 ## 50.4 — Linux and Orca
 
 Repeat 50.2 and 50.3 using an AT-SPI inspector and Orca. Evaluate a reliable reader signal. Exercise explicit overrides and the unknown fallback independently.

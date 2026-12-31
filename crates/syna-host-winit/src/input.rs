@@ -5,6 +5,25 @@ use {
     winit::event::{Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
 };
 
+// winit clears its own marked string on disable, but the input context can
+// still apply a pending accent to the next field's first keystroke.
+#[cfg(target_os = "macos")]
+pub(super) fn discard_marked_text(window: &winit::window::Window) {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+        return;
+    };
+    // SAFETY: winit supplies the live NSView on the main event thread.
+    // The borrowed window handle outlives the input context lookup.
+    let view = unsafe { appkit.ns_view.cast::<objc2_app_kit::NSView>().as_ref() };
+    if let Some(context) = view.inputContext() {
+        context.discardMarkedText();
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Input {
     cursor: [f32; 2],

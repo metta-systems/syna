@@ -299,6 +299,12 @@ fn ns_sub_role(node: &NodeRef) -> Option<&'static NSAccessibilitySubrole> {
     }
 }
 
+fn can_replace_selection(node: &NodeRef) -> bool {
+    !node.is_read_only_or_disabled()
+        && node.supports_text_ranges()
+        && node.supports_action(Action::ReplaceSelectedText, &filter)
+}
+
 fn is_cell(node: &NodeRef) -> bool {
     matches!(node.role(), Role::Cell | Role::GridCell | Role::ColumnHeader | Role::RowHeader)
 }
@@ -1083,6 +1089,23 @@ declare_class!(
             .unwrap_or_else(|| NSRange::new(0, 0))
         }
 
+        #[method(setAccessibilitySelectedText:)]
+        fn set_selected_text(&self, text: &NSString) {
+            self.resolve_with_context(|node, tree, context| {
+                if !can_replace_selection(node) {
+                    return;
+                }
+                if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
+                    context.do_action(ActionRequest {
+                        action: Action::ReplaceSelectedText,
+                        target_tree,
+                        target_node,
+                        data: Some(ActionData::Value(text.to_string().into())),
+                    });
+                }
+            });
+        }
+
         #[method(setAccessibilitySelectedTextRange:)]
         fn set_selected_text_range(&self, range: NSRange) {
             self.resolve_with_context(|node, tree, context| {
@@ -1386,6 +1409,9 @@ declare_class!(
                     || selector == sel!(setAccessibilitySelectedTextRange:)
                 {
                     return node.supports_text_ranges();
+                }
+                if selector == sel!(setAccessibilitySelectedText:) {
+                    return can_replace_selection(node);
                 }
                 if selector == sel!(setAccessibilityValue:) {
                     return (node.supports_text_ranges() && !node.is_read_only()) || node.supports_action(Action::SetValue, &filter);

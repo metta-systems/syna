@@ -575,6 +575,10 @@ impl MarkdownView {
 
     /// Commit token bindings before resolving document metrics and paint.
     pub fn update(&mut self, ui: &mut Ui) -> Result<(), syna_world::BindingError> {
+        // Focus can leave through an accessibility action without a window blur.
+        if self.composing() && ui.input().focus() != Some(self.root()) {
+            syna_components::ImeTarget::cancel_ime(self, ui);
+        }
         ui.world.commit()?;
         // A new catalog can change even offscreen empty-cell descriptions.
         let catalog = ui

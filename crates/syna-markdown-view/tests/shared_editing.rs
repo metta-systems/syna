@@ -119,6 +119,29 @@ fn rope_document_and_multiline_field_follow_the_same_edit_trace() {
     run(Command::Custom(Edit::Backspace), false, "");
     run(Command::Undo, false, "👩‍💻");
     run(Command::SelectAll, false, "👩‍💻");
+    let selection = document.selection();
+    for preedit in ["に", "にほん", "日本"] {
+        let cursor = Some((preedit.len(), preedit.len()));
+        field.preedit(&mut ui, preedit, cursor);
+        document.preedit(&mut ui, preedit.into(), cursor);
+        field.reflow(&mut ui, 16., 40.);
+        document.resize(&mut ui, Size { width: 40., ..size });
+        document.update(&mut ui).unwrap();
+        assert_eq!(field.editor().display(), preedit);
+        assert_eq!(document.document().source(), preedit);
+        assert_eq!(field.editor().text(), "👩‍💻");
+        assert_eq!(document.source(), "👩‍💻");
+        assert_eq!(
+            field.editor().display_selection(),
+            Some(document.display_selection())
+        );
+    }
+    field.preedit(&mut ui, "", None);
+    document.preedit(&mut ui, String::new(), None);
+    assert_eq!(field.editor().display(), "👩‍💻");
+    assert_eq!(document.document().source(), "👩‍💻");
+    assert_eq!(field.editor().selection(), selection);
+    assert_eq!(document.selection(), selection);
     field.preedit(&mut ui, "日本", Some((3, 3)));
     document.preedit(&mut ui, "日本".into(), Some((3, 3)));
     assert_eq!(field.editor().display(), "日本");

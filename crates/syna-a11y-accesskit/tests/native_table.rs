@@ -57,7 +57,7 @@ fn main() {
     }
 
     let marker = MainThreadMarker::new().unwrap();
-    choices(marker);
+    controls(marker);
     assert_ne!(
         syna_a11y_accesskit::system_preferences().screen_reader,
         syna_a11y::ScreenReader::Unknown
@@ -122,7 +122,7 @@ fn main() {
 }
 
 #[cfg(target_os = "macos")]
-fn choices(marker: objc2::MainThreadMarker) {
+fn controls(marker: objc2::MainThreadMarker) {
     use {
         accesskit::{Action, ActionHandler, ActionRequest, ActivationHandler, TreeUpdate},
         core::time::Duration,
@@ -130,6 +130,7 @@ fn choices(marker: objc2::MainThreadMarker) {
             msg_send,
             rc::Retained,
             runtime::{AnyObject, Bool},
+            sel,
         },
         objc2_app_kit::NSView,
         objc2_foundation::NSString,
@@ -143,10 +144,55 @@ fn choices(marker: objc2::MainThreadMarker) {
             self.0.take()
         }
     }
-    struct Press(mpsc::Sender<ActionRequest>);
-    impl ActionHandler for Press {
+    struct Capture(mpsc::Sender<ActionRequest>);
+    impl ActionHandler for Capture {
         fn do_action(&mut self, request: ActionRequest) {
             let _ = self.0.send(request);
+        }
+    }
+
+    use accesskit::{ActionData, Node, NodeId, Role, TreeId, TreeInfo};
+    for role in [Role::TextInput, Role::MultilineTextInput] {
+        for writable in [false, true] {
+            let mut field = Node::new(role);
+            field.add_action(Action::ReplaceSelectedText);
+            if !writable {
+                field.set_read_only();
+            }
+            field.push_child(NodeId(1));
+            let mut run = Node::new(Role::TextRun);
+            run.set_value("a");
+            run.set_character_lengths([1]);
+            let mut initial = Initial(Some(TreeUpdate {
+                tree_id: TreeId::ROOT,
+                tree: Some(TreeInfo::new(NodeId(0))),
+                nodes: vec![(NodeId(0), field), (NodeId(1), run)],
+                focus: NodeId(0),
+            }));
+            let (sender, receiver) = mpsc::channel();
+            let sample = "אב 🦀 e\u{301}";
+            // SAFETY: The view outlives the adapter and the setter takes NSString.
+            unsafe {
+                let view = NSView::new(marker);
+                let mut adapter = accesskit_macos::Adapter::new(
+                    Retained::as_ptr(&view).cast_mut().cast(),
+                    true,
+                    Capture(sender),
+                );
+                let node = adapter.focus(&mut initial).cast::<AnyObject>();
+                assert!(!node.is_null());
+                let allowed: Bool = msg_send![node, isAccessibilitySelectorAllowed: sel!(setAccessibilitySelectedText:)];
+                assert_eq!(allowed.as_bool(), writable);
+                let text = NSString::from_str(sample);
+                let _: () = msg_send![node, setAccessibilitySelectedText: &*text];
+            }
+            if writable {
+                let request = receiver.try_recv().unwrap();
+                assert_eq!(request.target_node, NodeId(0));
+                assert_eq!(request.action, Action::ReplaceSelectedText);
+                assert_eq!(request.data, Some(ActionData::Value(sample.into())));
+            }
+            assert!(receiver.try_recv().is_err());
         }
     }
 
@@ -180,7 +226,7 @@ fn choices(marker: objc2::MainThreadMarker) {
                 let mut adapter = accesskit_macos::Adapter::new(
                     Retained::as_ptr(&view).cast_mut().cast(),
                     true,
-                    Press(sender),
+                    Capture(sender),
                 );
                 let node = adapter.focus(&mut initial).cast::<AnyObject>();
                 assert!(!node.is_null());

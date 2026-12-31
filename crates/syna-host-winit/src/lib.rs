@@ -647,6 +647,10 @@ impl<A: Application> Runner<A> {
             let surface = self.surface.as_mut().unwrap();
             if surface.ime != area.is_some() {
                 surface.ime = area.is_some();
+                #[cfg(target_os = "macos")]
+                if !surface.ime {
+                    input::discard_marked_text(&surface.native);
+                }
                 surface.native.set_ime_allowed(surface.ime);
             }
             if let Some(rect) = area {
