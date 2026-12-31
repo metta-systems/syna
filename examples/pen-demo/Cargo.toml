@@ -4,10 +4,15 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+default = ["desktop"]
+desktop = ["dep:syna-host-winit"]
+headless = ["syna/headless"]
+
 [dependencies]
 syna.workspace = true
-syna-host-winit.workspace = true
+syna-host-winit = { workspace = true, optional = true }
 dejavu = "2.37.0"
 
 [dev-dependencies]
-syna = { workspace = true, features = ["render"] }
+syna = { workspace = true, features = ["render", "headless"] }

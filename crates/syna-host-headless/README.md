@@ -37,3 +37,37 @@ fn check<A: HeadlessApp>(create: impl FnMut() -> A) -> Result<(), String> {
 - Send `tap 210 225`, `scroll 500`, `magnify 210 225 1.25` (logical x, y and positive relative zoom factor), `key Enter` or `text "Hello"`. Adapters decide which inputs they support.
 - Use `focus`, `click`, `context-menu` and `expect-focus` with an exact label or value, or a one-based list position. The target must be unique and mounted. `expect-text "Count: 1"` matches any exact semantic label or value.
 - Use `screenshot "frame.png"`, `dump-world "world.json"` and `dump-accessibility "tree.json"` with plain filenames. Repeated names overwrite earlier files. Treat artifacts as sensitive because pixels and semantic values can contain user text.
+
+## Pointer replay
+
+Run the [ink example](../../examples/pen-demo/ink.kdl) without a native window.
+
+```sh
+cargo run -p pen-demo --no-default-features --features headless -- \
+    --headless examples/pen-demo/ink.kdl target/ink-replay
+```
+
+A pointer command takes a device, unsigned ID, phase and logical x and y.
+Use a distinct ID for each simultaneous pointer. Devices are `mouse`,
+`touch` and `pen`. Phases are `down`, `move`, `up` and `cancel`.
+Down and up use the primary button.
+
+```kdl
+viewport 640 400
+pointer pen 7 down 40 125 pressure=0.1
+pointer pen 7 move {
+    sample 2 50 130 pressure=0.4 tilt-x=10 tilt-y=-15
+    sample 4 50 130 pressure=0.8 width=2.5 height=3
+}
+pointer pen 7 up 50 130
+```
+
+Each sample offset is in milliseconds from the start of the move step.
+Offsets must be nondecreasing. All samples reach the app in order, even
+at identical positions. The runner advances to the last offset and draws
+one frame. Omitted measurements are absent on that sample.
+
+Touch and pen accept `pressure` (0–1) and paired `width` and `height`
+(nonnegative logical units). Pen also accepts paired `tilt-x` and `tilt-y`
+(−90° to 90°), `twist` (0° to below 360°), `tangential-pressure` (−1 to 1),
+`distance` (millimetres) and `tool` (pen, brush, airbrush, eraser or other).

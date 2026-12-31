@@ -14,6 +14,8 @@ pub enum PenTool {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PenData {
     pub tool: PenTool,
+    /// Contact [width, height] in logical surface units, when reported.
+    pub contact: Option<[f32; 2]>,
     /// Normalized tip force, 0 to 1.
     pub pressure: Option<f32>,
     /// X and Y tilt from the surface normal in degrees, -90 to 90.
@@ -61,6 +63,8 @@ pub enum PointerKind {
     #[default]
     Mouse,
     Touch {
+        /// Contact [width, height] in logical surface units, when reported.
+        contact: Option<[f32; 2]>,
         pressure: Option<f32>,
     },
     Pen(PenData),
@@ -72,9 +76,16 @@ impl PointerKind {
         matches!(self, Self::Mouse | Self::Pen(_))
     }
 
+    pub fn contact(self) -> Option<[f32; 2]> {
+        match self {
+            Self::Touch { contact, .. } | Self::Pen(PenData { contact, .. }) => contact,
+            _ => None,
+        }
+    }
+
     pub fn pressure(self) -> Option<f32> {
         match self {
-            Self::Touch { pressure } | Self::Pen(PenData { pressure, .. }) => pressure,
+            Self::Touch { pressure, .. } | Self::Pen(PenData { pressure, .. }) => pressure,
             _ => None,
         }
     }

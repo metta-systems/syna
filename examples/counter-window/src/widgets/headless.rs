@@ -23,6 +23,22 @@ impl HeadlessApp for WidgetCounter {
             })
         };
         match event {
+            Event::Pointer {
+                id,
+                kind,
+                position,
+                change,
+            } => {
+                dispatch(
+                    Input::Pointer {
+                        id,
+                        kind,
+                        position,
+                        change,
+                    },
+                    false,
+                );
+            }
             Event::Tap(position) => {
                 for change in [
                     PointerChange::Move,

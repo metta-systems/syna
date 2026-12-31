@@ -349,6 +349,12 @@ impl Application for Pad {
     }
 }
 
+#[cfg(feature = "headless")]
+fn main() -> Result<(), String> {
+    syna::headless::cli(|| syna::headless::Hosted::new(Pad::new()))
+}
+
+#[cfg(not(feature = "headless"))]
 fn main() -> Result<(), String> {
     syna_host_winit::run(
         Pad::new(),

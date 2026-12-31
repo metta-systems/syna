@@ -7,6 +7,59 @@ use {
     },
 };
 
+impl Chat {
+    pub(super) fn pointer_event(&mut self, event: InputEvent) -> bool {
+        let Input::Pointer {
+            id,
+            position,
+            change,
+            ..
+        } = event.input
+        else {
+            return false;
+        };
+        if self.active_pointer.is_some_and(|active| active != id) {
+            return false;
+        }
+        match change {
+            PointerChange::Down(PointerButton::Primary) => self.active_pointer = Some(id),
+            PointerChange::Up(PointerButton::Primary) | PointerChange::Cancel => {
+                self.active_pointer = None
+            }
+            _ => {}
+        }
+        match change {
+            PointerChange::Down(PointerButton::Secondary) => self.context_at(position),
+            _ if self.menu.is_some() => self.menu_event(event),
+            PointerChange::Cancel => {
+                self.list.pointer_on(None, false);
+                if let Some(session) = &mut self.session {
+                    session.dragging = false;
+                }
+            }
+            PointerChange::Move
+                if self
+                    .session
+                    .as_ref()
+                    .is_some_and(|session| session.dragging) =>
+            {
+                self.edit_pointer(position, None, false)
+            }
+            PointerChange::Down(PointerButton::Primary)
+            | PointerChange::Up(PointerButton::Primary) => {
+                let down = matches!(change, PointerChange::Down(_));
+                if self.session.is_some() {
+                    self.edit_pointer(position, Some(down), event.modifiers.shift)
+                } else {
+                    self.pointer(position[0], position[1], down)
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
 impl Handler<(), HostContext<'_>> for Chat {
     fn handle(&mut self, (): (), _: &mut HostContext<'_>) {}
 }
@@ -105,38 +158,25 @@ impl Application for Chat {
             Event::Commit(text) if editing => self.compose(&text, None, true),
             Event::CancelIme if editing => self.compose("", None, false),
             Event::Pointer {
+                id,
+                kind,
                 position,
                 change,
                 modifiers,
-                ..
-            } => match change {
-                PointerChange::Down(PointerButton::Secondary) => self.context_at(position),
-                PointerChange::Move
-                | PointerChange::Down(PointerButton::Primary)
-                | PointerChange::Up(PointerButton::Primary)
-                    if self.menu.is_some() =>
-                {
-                    self.menu_pointer(position, change, host.now)
+            } => {
+                if !self.pointer_event(InputEvent {
+                    at: host.now,
+                    modifiers,
+                    input: Input::Pointer {
+                        id,
+                        kind,
+                        position,
+                        change,
+                    },
+                }) {
+                    return;
                 }
-                PointerChange::Move
-                    if self
-                        .session
-                        .as_ref()
-                        .is_some_and(|session| session.dragging) =>
-                {
-                    self.edit_pointer(position, None, false)
-                }
-                PointerChange::Down(PointerButton::Primary)
-                | PointerChange::Up(PointerButton::Primary) => {
-                    let down = matches!(change, PointerChange::Down(_));
-                    if editing {
-                        self.edit_pointer(position, Some(down), modifiers.shift)
-                    } else {
-                        self.pointer(position[0], position[1], down)
-                    }
-                }
-                _ => return,
-            },
+            }
             Event::Scroll(delta) => {
                 let amount = match delta {
                     Scroll::Lines([_, lines]) => lines * 44.,

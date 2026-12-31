@@ -8,7 +8,7 @@
    code as live input. Test pressure-only changes, tilt, eraser, capture,
    cancellation, simultaneous touch and hover on release.
 4. Verify on the Framework touchscreen and later on the OnePlus Pad.
-   Android tool types, historical and predicted samples, palm rejection,
+   Android tool types and history, predicted samples, palm rejection,
    PDF ink persistence and Vesper digitizers remain follow-ups.
 
 See [ADR 0105](../adr/0105-pointer-input.md).
@@ -31,3 +31,18 @@ Run `cargo test -p syna-input -p syna-host-winit -p pen-demo` to replay
 stationary pressure, orientation, hover, multi-contact cancellation,
 eraser and CPU raster checks without opening a window. The desktop demo
 keeps one layer per segment for short experiments. It does not persist ink.
+
+## Pointer completion
+
+1. Track hover per pointer, preserve the latest-pointer query and associate
+   tooltip capture checks with the pointer that requested help.
+2. Carry contact dimensions and timestamped movement through the existing
+   dispatcher. Verify simultaneous contacts, pressure-only samples, cancellation
+   and ordered replay without requiring a digitizer.
+3. Exercise the browser path and scripted headless inputs. Keep predictions,
+   gestures, native mobile bridges and ink storage separate.
+
+The [headless replay guide](../../../crates/syna-host-headless/README.md#pointer-replay)
+documents the KDL format. Run `cargo test -p syna-host-headless -p pen-demo`
+to check sample order, timestamps, contact geometry, capture and cancellation.
+Browser coalescing requires testing on a device that reports historical moves.

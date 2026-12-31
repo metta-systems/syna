@@ -218,6 +218,7 @@ pub enum Smoke {
 }
 
 pub struct Chat {
+    active_pointer: Option<u64>,
     pub smoke: Option<Smoke>,
     title_changed: bool,
     #[cfg(test)]
@@ -317,6 +318,7 @@ impl Chat {
                 .image(&mut ui.world, "night", super::landscape::postcard(true)),
         ];
         let mut chat = Self {
+            active_pointer: None,
             ui,
             smoke: None,
             title_changed: true,
@@ -394,6 +396,9 @@ impl Chat {
     }
 
     pub fn window_focus(&mut self, focused: bool, at: Duration) {
+        if !focused {
+            self.active_pointer = None;
+        }
         if !focused && let Some(session) = &mut self.session {
             session.dragging = false;
             self.compose("", None, false);

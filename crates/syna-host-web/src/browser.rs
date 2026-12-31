@@ -20,6 +20,11 @@ type Callback =
 #[wasm_bindgen(module = "/src/canvas.js")]
 extern "C" {
     fn allocate() -> u32;
+    fn coalesced(event: &PointerEvent) -> js_sys::Array;
+    #[wasm_bindgen(js_name = contactWidth)]
+    fn contact_width(event: &PointerEvent) -> f32;
+    #[wasm_bindgen(js_name = contactHeight)]
+    fn contact_height(event: &PointerEvent) -> f32;
     #[wasm_bindgen(catch)]
     fn attach(
         id: u32,
@@ -160,8 +165,14 @@ fn attach_window<A: Application + 'static>(
                     };
                     window.event(event, now, &mut clipboard);
                 }
-            } else if let Some(input) = event.as_ref().and_then(translate) {
-                window.event(input, now, &mut clipboard);
+            } else if let Some(event) = event.as_ref() {
+                if let Some(pointer) = event.dyn_ref::<PointerEvent>() {
+                    deliver_pointer(pointer, now, |input, at| {
+                        window.event(input, at, &mut clipboard)
+                    });
+                } else if let Some(input) = translate(event) {
+                    window.event(input, now, &mut clipboard);
+                }
             }
             if frame_requested && window.visible() && !window.closing() {
                 window.dispatch(now, &mut clipboard);
@@ -218,6 +229,96 @@ fn paint(id: u32, frame: &Scene, width: u16, height: u16, scale: f32) -> Result<
     present(id, width, height, Clamped(pixels))
 }
 
+fn deliver_pointer(
+    pointer: &PointerEvent,
+    now: Duration,
+    mut deliver: impl FnMut(Event, Duration),
+) {
+    let kind = pointer.type_();
+    let position = [pointer.offset_x() as f32, pointer.offset_y() as f32];
+    if kind == "pointermove" {
+        let samples = coalesced(pointer);
+        if samples.length() != 0 {
+            // Coalesced events need not have a target. Use the dispatched
+            // event's canvas origin and preserve its delivery time.
+            let origin = [
+                pointer.client_x() as f32 - position[0],
+                pointer.client_y() as f32 - position[1],
+            ];
+            let mut last = Duration::ZERO;
+            for sample in samples.iter() {
+                let sample: PointerEvent = sample.unchecked_into();
+                let age = (pointer.time_stamp() - sample.time_stamp()).max(0.);
+                let at = now
+                    .saturating_sub(Duration::from_secs_f64(age / 1000.))
+                    .max(last);
+                last = at;
+                let local = [
+                    sample.client_x() as f32 - origin[0],
+                    sample.client_y() as f32 - origin[1],
+                ];
+                deliver(pointer_input(&sample, &kind, local), at);
+            }
+            return;
+        }
+    }
+    deliver(pointer_input(pointer, &kind, position), now);
+}
+
+fn pointer_input(pointer: &PointerEvent, kind: &str, position: [f32; 2]) -> Event {
+    let contact = || Some([contact_width(pointer), contact_height(pointer)]);
+    let device = match pointer.pointer_type().as_str() {
+        "mouse" => PointerKind::Mouse,
+        "touch" => PointerKind::Touch {
+            contact: contact(),
+            pressure: Some(pointer.pressure()),
+        },
+        "pen" => PointerKind::Pen(PenData {
+            contact: contact(),
+            tool: if pointer.button() == 5 || pointer.buttons() & 32 != 0 {
+                PenTool::Eraser
+            } else {
+                PenTool::Pen
+            },
+            pressure: Some(pointer.pressure()),
+            tilt: Some([pointer.tilt_x() as f32, pointer.tilt_y() as f32]),
+            twist: Some(pointer.twist() as f32),
+            tangential_pressure: Some(pointer.tangential_pressure()),
+            distance: None,
+        }),
+        _ => PointerKind::Unknown,
+    };
+    let id = if device == PointerKind::Mouse {
+        0
+    } else {
+        u64::from(pointer.pointer_id() as u32) + 1
+    };
+    let button = match pointer.button() {
+        5 if matches!(device, PointerKind::Pen(_)) => Button::Primary,
+        0 => Button::Primary,
+        1 => Button::Middle,
+        2 => Button::Secondary,
+        other => Button::Other(other as u16),
+    };
+    Event::Pointer {
+        id,
+        kind: device,
+        position,
+        change: match kind {
+            "pointerdown" => PointerChange::Down(button),
+            "pointerup" => PointerChange::Up(button),
+            "pointermove" => PointerChange::Move,
+            _ => PointerChange::Cancel,
+        },
+        modifiers: Modifiers {
+            shift: pointer.shift_key(),
+            control: pointer.ctrl_key(),
+            alt: pointer.alt_key(),
+            meta: pointer.meta_key(),
+        },
+    }
+}
+
 fn translate(event: &web_sys::Event) -> Option<Event> {
     let kind = event.type_();
     if let Some(wheel) = event.dyn_ref::<WheelEvent>() {
@@ -236,56 +337,6 @@ fn translate(event: &web_sys::Event) -> Option<Event> {
             }
             _ => Scroll::Pixels(delta),
         }));
-    }
-    if let Some(pointer) = event.dyn_ref::<PointerEvent>() {
-        let device = match pointer.pointer_type().as_str() {
-            "mouse" => PointerKind::Mouse,
-            "touch" => PointerKind::Touch {
-                pressure: Some(pointer.pressure()),
-            },
-            "pen" => PointerKind::Pen(PenData {
-                tool: if pointer.button() == 5 || pointer.buttons() & 32 != 0 {
-                    PenTool::Eraser
-                } else {
-                    PenTool::Pen
-                },
-                pressure: Some(pointer.pressure()),
-                tilt: Some([pointer.tilt_x() as f32, pointer.tilt_y() as f32]),
-                twist: Some(pointer.twist() as f32),
-                tangential_pressure: Some(pointer.tangential_pressure()),
-                distance: None,
-            }),
-            _ => PointerKind::Unknown,
-        };
-        let id = if device == PointerKind::Mouse {
-            0
-        } else {
-            u64::from(pointer.pointer_id() as u32) + 1
-        };
-        let button = match pointer.button() {
-            5 if matches!(device, PointerKind::Pen(_)) => Button::Primary,
-            0 => Button::Primary,
-            1 => Button::Middle,
-            2 => Button::Secondary,
-            other => Button::Other(other as u16),
-        };
-        return Some(Event::Pointer {
-            id,
-            kind: device,
-            position: [pointer.offset_x() as f32, pointer.offset_y() as f32],
-            change: match kind.as_str() {
-                "pointerdown" => PointerChange::Down(button),
-                "pointerup" => PointerChange::Up(button),
-                "pointermove" => PointerChange::Move,
-                _ => PointerChange::Cancel,
-            },
-            modifiers: Modifiers {
-                shift: pointer.shift_key(),
-                control: pointer.ctrl_key(),
-                alt: pointer.alt_key(),
-                meta: pointer.meta_key(),
-            },
-        });
     }
     if let Some(keyboard) = event.dyn_ref::<KeyboardEvent>() {
         let name = keyboard.key();

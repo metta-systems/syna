@@ -240,7 +240,8 @@ impl From<CustomScrollView> for Widget {
     }
 }
 
-pub(super) struct Drag {
+pub(crate) struct Drag {
+    pointer: u64,
     pub(super) owner: Entity,
     last: f32,
     travel: f32,
@@ -849,10 +850,19 @@ impl Tree {
     pub(crate) fn carousel_pointer(
         &mut self,
         ui: &mut Ui,
+        pointer: u64,
         change: PointerChange,
         point: [f32; 2],
         now: core::time::Duration,
     ) -> bool {
+        if self
+            .store
+            .drag
+            .as_ref()
+            .is_some_and(|drag| drag.pointer != pointer)
+        {
+            return false;
+        }
         if change == PointerChange::Down(PointerButton::Primary) {
             self.store.drag = None;
             let target = self
@@ -867,6 +877,7 @@ impl Tree {
                 .map(|(&owner, _)| owner);
             if let Some(owner) = target {
                 self.store.drag = Some(Drag {
+                    pointer,
                     owner,
                     last: point[0],
                     travel: 0.,

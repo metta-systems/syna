@@ -113,3 +113,12 @@ and function keys. Ctrl-wheel remains available for browser zoom.
   for separate module loading, first canvas paint and steady frame timings.
   Keep the tab visible. See [Phase 40.4](../../doc/agentic/plan/40-web.md#404-results)
   for the workload and limits.
+
+## Pointer samples
+
+The canvas forwards pen and touch contact width and height in CSS pixels.
+Browsers can supply default values for unsupported sensors. On a pointer
+move with a nonempty `getCoalescedEvents()` list, the host delivers the
+samples in order using their time relative to the parent event. An empty
+list or missing API delivers the original move once. Rendering stays on
+the canvas animation frame.

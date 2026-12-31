@@ -1,0 +1,13 @@
+viewport 640 400
+key "Backspace"
+pointer "pen" 7 "down" 60 160 pressure=0.1 width=2 height=3
+pointer "pen" 7 "move" {
+    sample 2 110 190 pressure=0.3 tilt-x=10 tilt-y=22
+    sample 4 200 215 pressure=0.6 tilt-x=15 tilt-y=30
+    sample 6 200 215 pressure=1.0 twist=180 tangential-pressure=-0.2
+    sample 8 300 180 pressure=0.6
+}
+pointer "touch" 8 "down" 90 300 width=10 height=15
+pointer "touch" 8 "cancel" 90 300
+pointer "pen" 7 "up" 420 150 pressure=0.0
+screenshot "ink.png"

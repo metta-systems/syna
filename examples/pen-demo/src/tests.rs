@@ -37,7 +37,10 @@ fn stationary_pressure_eraser_and_independent_touch_cancel() {
         })
     };
     let down = PointerChange::Down(PointerButton::Primary);
-    let touch = PointerKind::Touch { pressure: None };
+    let touch = PointerKind::Touch {
+        pressure: None,
+        contact: None,
+    };
     for (index, event) in [
         sample(9, pen(PenTool::Pen, 0.), down),
         sample(2, touch, down),
@@ -141,4 +144,20 @@ fn replay_draws_variable_ink_and_releases_capture() {
         .filter(|pixel| **pixel == [21, 95, 104, 255])
         .count();
     assert!(teal > 2000, "expected visible ink, found {teal} pixels");
+}
+
+#[test]
+fn headless_ink_script_keeps_each_sample_and_releases_both_contacts() {
+    use syna::headless::{Hosted, Runner, parse};
+    let mut runner = Runner::new(Hosted::new(Pad::new()));
+    for step in parse(include_str!("../ink.kdl")).unwrap() {
+        runner.step(&step).unwrap();
+    }
+    let pad = &runner.app().window.app;
+    assert_eq!(runner.now(), Duration::from_millis(8));
+    assert_eq!(pad.ink.len(), 7);
+    assert!(matches!(pad.ink[3], Layer::Fill { .. }));
+    assert!(pad.strokes.is_empty());
+    assert_eq!(pad.ui.input().capture(7), None);
+    assert_eq!(pad.ui.input().capture(8), None);
 }

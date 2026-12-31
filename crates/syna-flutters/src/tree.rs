@@ -133,7 +133,7 @@ pub(super) struct Store {
     pub pointer: Option<[f32; 2]>,
     pub navigation: Option<navigation::Navigation>,
     return_focus: Option<Entity>,
-    drag: Option<scroll::Drag>,
+    pub(super) drag: Option<scroll::Drag>,
     scrolls: HashMap<Entity, scroll::ScrollState>,
     reflow: bool,
     positions: HashMap<Entity, (usize, usize)>,
@@ -343,7 +343,7 @@ impl Tree {
                     };
                     let thickness = if ui.input().focus() == Some(owner) {
                         2.
-                    } else if ui.input().hovered() == Some(owner) {
+                    } else if ui.input().is_hovered(owner) {
                         1.
                     } else {
                         0.

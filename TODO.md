@@ -14,9 +14,11 @@ The prototype establishes the basic input model. There is still substantial work
 | Android stylus | ❌ | Native bridge discards additional contacts and pen measurements |
 | iOS Pencil | ❌ | Native bridge forwards one contact and coordinates |
 | Palm rejection | ❌ | No policy or gesture arbitration |
-| Coalesced samples | ❌ | No historical sample delivery |
+| Coalesced samples | ✅ | Browser and headless movement batches. Native mobile history remains part of platform integration. |
 | Predicted samples | ❌ | No prediction or correction mechanism |
-| Contact geometry | ❌ | Contact width and height are missing |
+| Contact geometry | ✅ | Optional logical width and height for touch and pen |
+| Concurrent hover | ✅ | Mouse and pen hover independently. Tooltips check the requesting pointer’s capture. |
+| Pointer replay | ✅ | [Headless scripts](crates/syna-host-headless/README.md#pointer-replay) support pointer identity, phases, measurements and timed moves. |
 | Reusable ink component | ❌ | Drawing logic lives in pen-demo |
 | PDF handwriting | ❌ | No ink annotation persistence |
 | Metta digitizers | ❌ | Needs Vesper HID and compositor integration |
@@ -25,14 +27,9 @@ The prototype establishes the basic input model. There is still substantial work
 
 I also found several issues worth fixing independently of hardware availability.
 
-- Tooltip handling still assumes mouse ID zero. tooltip.rs:84 checks capture(0), so captured pen movement could incorrectly trigger tooltips.
-- Hover is still singular. The dispatcher tracks one hover pointer. Concurrent pen and mouse hover can interfere.
-- Headless replay is incomplete. Rust tests can inject pen events directly, but the scripted headless runner still exposes basic taps without stylus measurements.
 - The demo retains one paint layer per segment. It also clones the accumulated layers during frame construction. Long drawing sessions will become increasingly expensive.
 - The eraser paints over strokes using the background color. It cannot actually remove ink.
 - Multi-touch routing doesn't provide multi-touch gestures. Pinching, rotating, panning and distinguishing drawing from navigation remain application concerns.
-
-I'd address these through a dedicated input follow-up.
 
 ## 2. Framework implementation gaps
 
@@ -105,7 +102,7 @@ The future plan also contains earlier integration instructions that are now obso
 
 | Order | Proposed phase | Purpose |
 |---|---|---|
-| 1 | Pointer input completion | Fix remaining mouse assumptions, headless replay, historical samples and contact geometry |
+| 1 | ✅ [Pointer input completion](doc/agentic/plan/pen-input.md#pointer-completion) | Per-pointer hover, scripted replay, historical moves and contact geometry |
 | 2 | Desktop accessibility verification | Close the long-standing native verification gaps |
 | 3 | Performance follow-up | Structural editing, accessible mode switching and dense ECS updates |
 | 4 | Android input integration | OnePlus Pad, stylus measurements, palm rejection and native services |

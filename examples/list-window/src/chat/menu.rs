@@ -140,15 +140,8 @@ impl Chat {
         self.menu = Some(Menu { root, buttons });
     }
 
+    #[cfg(test)]
     pub fn menu_pointer(&mut self, position: [f32; 2], change: PointerChange, at: Duration) {
-        let Some(menu) = self.menu else { return };
-        if matches!(change, PointerChange::Down(_)) {
-            let inside = self.ui.input().contains_point(menu.root.0, position);
-            if !inside {
-                self.dismiss();
-                return;
-            }
-        }
         let event = InputEvent {
             at,
             modifiers: Modifiers::default(),
@@ -159,6 +152,24 @@ impl Chat {
                 change,
             },
         };
+        self.menu_event(event);
+    }
+
+    pub(super) fn menu_event(&mut self, event: InputEvent) {
+        let Input::Pointer {
+            position, change, ..
+        } = event.input
+        else {
+            return;
+        };
+        let Some(menu) = self.menu else { return };
+        if matches!(change, PointerChange::Down(_)) {
+            let inside = self.ui.input().contains_point(menu.root.0, position);
+            if !inside {
+                self.dismiss();
+                return;
+            }
+        }
         if let Some(Action::Activate(button)) = self.ui.dispatch(&event)
             && let Some(index) = menu
                 .buttons

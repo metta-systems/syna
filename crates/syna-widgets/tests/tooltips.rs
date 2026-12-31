@@ -159,3 +159,31 @@ fn passive_help_flips_above_and_disappears_on_unmount() {
     ui.update(WINDOW, Duration::from_secs(2)).unwrap();
     assert!(popup(&ui).is_none());
 }
+
+#[test]
+fn captured_pen_cannot_show_help_and_does_not_block_mouse_help() {
+    let mut ui = Ui::default();
+    let button = ui.column().button(&mut ui, "Open");
+    ui.world
+        .set(button.0, Tooltip::TEXT, "Open object".into())
+        .unwrap();
+    let tick = |ui: &mut Ui, ms| ui.update(WINDOW, Duration::from_millis(ms)).unwrap();
+    tick(&mut ui, 0);
+    let pen = |change| Input::Pointer {
+        id: 42,
+        kind: syna_input::PointerKind::Pen(Default::default()),
+        position: [10., 10.],
+        change,
+    };
+    send(&mut ui, 1, pen(PointerChange::Down(Button::Primary)));
+    send(&mut ui, 2, pen(PointerChange::Move));
+    tick(&mut ui, 2);
+    tick(&mut ui, 600);
+    assert_eq!(ui.input().capture(42), Some(button.0));
+    assert!(popup(&ui).is_none());
+    hover(&mut ui, 610, [10., 10.]);
+    tick(&mut ui, 610);
+    send(&mut ui, 700, pen(PointerChange::Cancel));
+    tick(&mut ui, 1110);
+    assert_eq!(popup(&ui).unwrap().2, "Open object");
+}

@@ -12,7 +12,7 @@ const GAP: f32 = 6.;
 
 #[derive(Default)]
 pub(super) struct Tooltips {
-    cursor: Option<[f32; 2]>,
+    cursor: Option<(u64, [f32; 2])>,
     moved: Option<Duration>,
     revision: u64,
     scope: Option<Entity>,
@@ -39,13 +39,14 @@ impl Ui {
         let state = &mut self.tooltips;
         match &event.input {
             Input::Pointer {
+                id,
                 kind,
                 position,
                 change: PointerChange::Move,
                 ..
             } if kind.can_hover() => {
                 state.keyboard = false;
-                state.cursor = Some(*position);
+                state.cursor = Some((*id, *position));
                 state.moved = Some(event.at);
             }
             Input::Key {
@@ -58,6 +59,11 @@ impl Ui {
                 state.dismissed = None;
                 state.moved = None;
             }
+            Input::Pointer {
+                id,
+                change: PointerChange::Cancel,
+                ..
+            } if state.cursor.is_some_and(|(pointer, _)| pointer != *id) => {}
             Input::Pointer { .. } | Input::Focus(false) | Input::Key { pressed: true, .. } => {
                 state.dismissed = match event.input {
                     Input::Pointer {
@@ -80,8 +86,8 @@ impl Ui {
         if self.tooltips.keyboard {
             return self.input.focus();
         }
-        let point = self.tooltips.cursor?;
-        if self.input.capture(0).is_some() {
+        let (id, point) = self.tooltips.cursor?;
+        if self.input.capture(id).is_some() {
             return None;
         }
         // Passive labels and disabled controls can have help without becoming
@@ -97,10 +103,10 @@ impl Ui {
                     .iter::<icon::RenderedIcon>()
                     .filter_map(|(owner, icon)| icon.only.then_some(owner)),
             )
-            .chain(self.input.hovered())
+            .chain(self.input.hovered_by(id))
             .filter(|&owner| {
                 self.input.contains_point(owner, point)
-                    && (Some(owner) == self.input.hovered()
+                    && (Some(owner) == self.input.hovered_by(id)
                         || self.icon_only(owner)
                         || self.world.resolve(owner, Tooltip::TEXT).is_some())
                     && scope.is_none_or(|root| {

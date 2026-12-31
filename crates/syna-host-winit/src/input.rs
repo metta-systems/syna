@@ -83,6 +83,7 @@ impl Input {
             WindowEvent::Touch(touch) => Event::Pointer {
                 id: touch.id.checked_add(1)?,
                 kind: PointerKind::Touch {
+                    contact: None,
                     pressure: touch
                         .force
                         .map(|force| force.normalized() as f32)
@@ -242,7 +243,7 @@ fn touch_preserves_separate_contacts_force_and_logical_coordinates() {
             id,
         });
         assert!(matches!(input.translate(sample,2.), Some(Event::Pointer{
-            id: contact,kind:PointerKind::Touch {pressure:Some(0.25)},position:[25.,40.],
+            id: contact,kind:PointerKind::Touch {pressure:Some(0.25),contact:None},position:[25.,40.],
             change: actual,..}) if contact==id+1 && actual==change));
     }
 }

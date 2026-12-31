@@ -12,7 +12,10 @@ fn pointer(id: u64, x: f32, change: syna_input::PointerChange) -> Input {
         kind: if id == 0 {
             Default::default()
         } else {
-            syna_input::PointerKind::Touch { pressure: None }
+            syna_input::PointerKind::Touch {
+                pressure: None,
+                contact: None,
+            }
         },
         id,
         position: [x, 10.],
@@ -675,6 +678,7 @@ fn pen_samples_keep_capture_and_hover_independent_of_fingers() {
         change,
         kind: PointerKind::Pen(PenData {
             tool: PenTool::Brush,
+            contact: Some([3., 1.5]),
             pressure: Some(pressure),
             tilt: Some([10., -40.]),
             twist: Some(90.),
@@ -734,4 +738,38 @@ fn orientation_uses_clockwise_screen_axes_and_preserves_absent_pressure() {
         assert!((altitude - expected[0]).abs() < 0.0001);
         assert!((azimuth - expected[1]).abs() < 0.0001);
     }
+}
+
+#[test]
+fn simultaneous_mouse_and_pen_hover_survive_relayout_and_independent_exit() {
+    let mut fixture = Fixture::default();
+    let left = fixture.control();
+    let right = fixture.control();
+    fixture
+        .world
+        .set(right, PaintStyle::TRANSLATION, [50., 0.])
+        .unwrap();
+    fixture.commit();
+    let pen = |change| Input::Pointer {
+        id: 17,
+        kind: syna_input::PointerKind::Pen(Default::default()),
+        position: [70., 10.],
+        change,
+    };
+    fixture.send(pointer(0, 10., Move));
+    fixture.send(pen(Move));
+    assert_eq!(fixture.input.hovered(), Some(right));
+    assert!(fixture.input.is_hovered(left));
+    assert_eq!(fixture.input.hovered_by(17), Some(right));
+    fixture
+        .world
+        .set(right, PaintStyle::TRANSLATION, [90., 0.])
+        .unwrap();
+    fixture.commit();
+    assert_eq!(fixture.input.hovered_by(17), Some(left));
+    assert_eq!(fixture.input.hovered_by(0), Some(left));
+    fixture.send(pen(Cancel));
+    assert_eq!(fixture.input.hovered(), Some(left));
+    fixture.send(Input::Focus(false));
+    assert!(!fixture.input.is_hovered(left));
 }

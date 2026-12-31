@@ -1,3 +1,4 @@
+mod pointer;
 use {
     super::{Action, Capture, Duration, HeadlessApp, Runner, Size, Step, Target},
     kdl::{KdlDocument, KdlEntry, KdlNode},
@@ -62,6 +63,9 @@ fn target(entry: &KdlEntry) -> Result<Target, String> {
 fn parse_node(node: &KdlNode) -> Result<Step, String> {
     let name = node.name().value();
     let args = node.entries();
+    if name == "pointer" {
+        return pointer::parse(node);
+    }
     if node.children().is_some()
         || node.ty().is_some()
         || args.iter().enumerate().any(|(index, entry)| {

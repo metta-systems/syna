@@ -180,8 +180,8 @@ pub struct Dispatcher {
     scopes: Vec<(Entity, Option<Entity>)>,
     captured: HashMap<u64, Entity>,
     positions: HashMap<u64, [f32; 2]>,
-    hover_pointer: Option<u64>,
-    hovered: Option<Entity>,
+    // Least to most recently active hover-capable pointer.
+    hovers: Vec<(u64, Option<Entity>)>,
     armed: Option<(Key, Entity)>,
     inactive: bool,
     published: Option<(u64, u64)>,
@@ -253,7 +253,15 @@ impl Dispatcher {
 
     /// Latest mouse or pen hover. Touch contacts do not replace it.
     pub fn hovered(&self) -> Option<Entity> {
-        self.hovered
+        self.hovers.last().and_then(|entry| entry.1)
+    }
+
+    pub fn hovered_by(&self, id: u64) -> Option<Entity> {
+        self.hovers.iter().find(|entry| entry.0 == id)?.1
+    }
+
+    pub fn is_hovered(&self, entity: Entity) -> bool {
+        self.hovers.iter().any(|entry| entry.1 == Some(entity))
     }
 
     /// Capture stays active while dragging across a moving button's edge.
@@ -283,19 +291,21 @@ impl Dispatcher {
     }
 
     fn refresh_hover(&mut self, world: &World) {
-        let Some(id) = self.hover_pointer else { return };
-        self.hovered = self
-            .positions
-            .get(&id)
-            .and_then(|point| self.hit(world, *point, &mut 0))
-            .filter(|target| self.capture(id).is_none_or(|captured| captured == *target));
+        for index in 0..self.hovers.len() {
+            let id = self.hovers[index].0;
+            self.hovers[index].1 = self
+                .positions
+                .get(&id)
+                .and_then(|point| self.hit(world, *point, &mut 0))
+                .filter(|target| self.capture(id).is_none_or(|captured| captured == *target));
+        }
     }
 
     /// Entities whose presentation can depend on current input state.
     pub fn interaction_targets(&self) -> impl Iterator<Item = Entity> + '_ {
         self.focus
             .into_iter()
-            .chain(self.hovered)
+            .chain(self.hovers.iter().filter_map(|entry| entry.1))
             .chain(self.captured.values().copied())
     }
 
@@ -417,7 +427,8 @@ impl Dispatcher {
         };
         self.captured.retain(|_, id| valid(id));
         self.positions.retain(|pointer, _| {
-            Some(*pointer) == self.hover_pointer || self.captured.contains_key(pointer)
+            self.hovers.iter().any(|entry| entry.0 == *pointer)
+                || self.captured.contains_key(pointer)
         });
         if self
             .focus
@@ -609,8 +620,7 @@ impl Dispatcher {
                     self.scopes.clear();
                     self.captured.clear();
                     self.positions.clear();
-                    self.hover_pointer = None;
-                    self.hovered = None;
+                    self.hovers.clear();
                     self.set_focus(None);
                 }
             }
@@ -662,20 +672,17 @@ impl Dispatcher {
             change,
         } = event.input
         {
+            self.hovers.retain(|entry| entry.0 != id);
             if change == PointerChange::Cancel {
                 self.positions.remove(&id);
-                if self.hover_pointer == Some(id) {
-                    self.hover_pointer = None;
-                    self.hovered = None;
-                }
             } else {
                 if kind.can_hover() {
-                    self.hover_pointer = Some(id);
-                    self.hovered = if let Some(target) = self.capture(id) {
+                    let hovered = if let Some(target) = self.capture(id) {
                         self.contains_point(target, position).then_some(target)
                     } else {
                         hit.filter(|target| enabled(world, *target))
                     };
+                    self.hovers.push((id, hovered));
                 }
                 if kind.can_hover() || self.capture(id).is_some() {
                     self.positions.insert(id, position);

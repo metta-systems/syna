@@ -27,18 +27,38 @@ impl HeadlessApp for Chat {
             Event::Semantic(request) => self.dispatch_access(request),
             Event::Magnify { .. } => return Err("chat does not support magnification".into()),
             Event::Scroll(amount) => self.action(ListAction::Scroll(amount)),
+            Event::Pointer {
+                id,
+                kind,
+                position,
+                change,
+            } => {
+                self.pointer_event(InputEvent {
+                    at,
+                    input: Input::Pointer {
+                        id,
+                        kind,
+                        position,
+                        change,
+                    },
+                    modifiers: Default::default(),
+                });
+            }
             Event::Tap(position) => {
-                if self.menu.is_some() {
-                    for change in [
-                        PointerChange::Down(PointerButton::Primary),
-                        PointerChange::Up(PointerButton::Primary),
-                    ] {
-                        self.menu_pointer(position, change, at);
-                    }
-                } else {
-                    for down in [true, false] {
-                        self.pointer(position[0], position[1], down);
-                    }
+                for change in [
+                    PointerChange::Down(PointerButton::Primary),
+                    PointerChange::Up(PointerButton::Primary),
+                ] {
+                    self.pointer_event(InputEvent {
+                        at,
+                        input: Input::Pointer {
+                            id: 0,
+                            kind: Default::default(),
+                            position,
+                            change,
+                        },
+                        modifiers: Default::default(),
+                    });
                 }
             }
             Event::Text(text) => {
@@ -110,4 +130,18 @@ fn keyboard_menu_replay_and_recycled_row_identity() {
             }
         }
     }
+}
+
+#[test]
+fn second_contact_cannot_end_the_first_chat_press() {
+    use syna::headless::{Runner, parse};
+    let mut runner = Runner::new(Chat::headless());
+    for step in parse("viewport 640 400; pointer pen 37 down 20 80; pointer touch 4 down 20 80; pointer touch 4 up 20 80").unwrap(){
+        runner.step(&step).unwrap();
+    }
+    assert_eq!(runner.app().active_pointer, Some(37));
+    runner
+        .step(&parse("pointer pen 37 cancel 20 80").unwrap()[0])
+        .unwrap();
+    assert_eq!(runner.app().active_pointer, None);
 }

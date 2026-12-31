@@ -11,6 +11,7 @@ use {
     syna_a11y::{Action, NodeId, Request, Role, Window},
     syna_core::Size,
     syna_extract::Extractor,
+    syna_input::{PointerChange, PointerKind},
     syna_scene::{Scene, Transaction},
     syna_widgets::Ui,
 };
@@ -45,10 +46,19 @@ pub struct Frame<'a> {
 #[derive(Debug)]
 pub enum Event<'a> {
     Tap([f32; 2]),
+    Pointer {
+        id: u64,
+        kind: PointerKind,
+        position: [f32; 2],
+        change: PointerChange,
+    },
     Key(&'a str),
     Text(&'a str),
     Scroll(f64),
-    Magnify { position: [f32; 2], factor: f64 },
+    Magnify {
+        position: [f32; 2],
+        factor: f64,
+    },
     Semantic(Request),
 }
 
@@ -60,6 +70,14 @@ pub enum Target {
     Id(NodeId),
 }
 
+/// One measurement relative to the beginning of a pointer step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointerSample {
+    pub offset: Duration,
+    pub position: [f32; 2],
+    pub kind: PointerKind,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Viewport {
@@ -67,6 +85,12 @@ pub enum Step {
         scale: f32,
     },
     Advance(Duration),
+    /// A single input or a chronological batch of moves, committed once.
+    Pointer {
+        id: u64,
+        change: PointerChange,
+        samples: Vec<PointerSample>,
+    },
     Tap([f32; 2]),
     Key(String),
     Text(String),
@@ -187,6 +211,40 @@ impl<A: HeadlessApp> Runner<A> {
             }
             Step::Advance(delta) => {
                 self.now = self.now.checked_add(*delta).ok_or("clock overflow")?;
+                return self.commit();
+            }
+            Step::Pointer {
+                id,
+                change,
+                samples,
+            } => {
+                let Some(last) = samples.last() else {
+                    return Err("empty pointer batch".into());
+                };
+                if (samples.len() > 1 && *change != PointerChange::Move)
+                    || samples
+                        .windows(2)
+                        .any(|pair| pair[0].offset > pair[1].offset)
+                    || samples.iter().any(|sample| {
+                        core::mem::discriminant(&sample.kind) != core::mem::discriminant(&last.kind)
+                            || !sample.position.iter().all(|value| value.is_finite())
+                    })
+                {
+                    return Err("invalid pointer batch".into());
+                }
+                let end = self.now.checked_add(last.offset).ok_or("clock overflow")?;
+                for sample in samples {
+                    self.app.input(
+                        Event::Pointer {
+                            id: *id,
+                            change: *change,
+                            kind: sample.kind,
+                            position: sample.position,
+                        },
+                        self.now + sample.offset,
+                    )?;
+                }
+                self.now = end;
                 return self.commit();
             }
             Step::Tap(position) => {

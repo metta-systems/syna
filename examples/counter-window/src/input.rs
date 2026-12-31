@@ -59,6 +59,7 @@ impl HostInput {
             }
             WindowEvent::Touch(touch) => Input::Pointer {
                 kind: syna::input::PointerKind::Touch {
+                    contact: None,
                     pressure: touch.force.map(|force| force.normalized() as f32),
                 },
                 id: touch.id.checked_add(1)?,

@@ -3,6 +3,15 @@ const mounts = new Map();
 const canvases = new WeakSet();
 let nextId = 1;
 
+// web-sys exposes integer getters which truncate subpixel pen contacts.
+export const contactWidth = event => event.width;
+export const contactHeight = event => event.height;
+
+// A nonempty coalesced list already includes the latest sample.
+export function coalesced(event) {
+    return event.getCoalescedEvents?.() ?? [];
+}
+
 export function allocate() {
     return nextId++;
 }

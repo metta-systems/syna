@@ -115,6 +115,18 @@ impl<A: Application> HeadlessApp for Hosted<A> {
 /// Translate a replay event using the same key and pointer policy on any host.
 pub fn dispatch_input(event: Event<'_>, mut deliver: impl FnMut(Input)) -> Result<(), String> {
     match event {
+        Event::Pointer {
+            id,
+            kind,
+            position,
+            change,
+        } => deliver(Input::Pointer {
+            id,
+            kind,
+            position,
+            change,
+            modifiers: Default::default(),
+        }),
         Event::Tap(position) => {
             for change in [
                 PointerChange::Down(Button::Primary),

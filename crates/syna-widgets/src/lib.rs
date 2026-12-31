@@ -605,7 +605,7 @@ impl Ui {
             "button",
             State {
                 disabled: !enabled,
-                hovered: enabled && self.input.hovered() == Some(entity),
+                hovered: enabled && self.input.is_hovered(entity),
                 active: enabled && self.input.pressed(entity),
                 focused: enabled && self.input.focus() == Some(entity),
             },
@@ -621,7 +621,7 @@ impl Ui {
             .value;
         node.enabled = enabled;
         node.focused = enabled && self.input.focus() == Some(entity);
-        node.hovered = enabled && self.input.hovered() == Some(entity);
+        node.hovered = enabled && self.input.is_hovered(entity);
         node.pressed = enabled && self.input.pressed(entity);
         node.action = enabled.then_some(Action::Activate(Button(entity)));
         let tokens = Colors::resolve(&self.world, entity);

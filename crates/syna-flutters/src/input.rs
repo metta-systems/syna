@@ -140,7 +140,7 @@ impl Tree {
                 modifiers,
             } => {
                 self.store.pointer = Some(position);
-                if self.carousel_pointer(ui, change, position, host.now) {
+                if self.carousel_pointer(ui, id, change, position, host.now) {
                     host.request_redraw();
                     return true;
                 }
@@ -204,11 +204,16 @@ impl Tree {
                     })
                 }
             }
-            Event::Focus(active) => ui.dispatch(&InputEvent {
-                at: host.now,
-                modifiers: Default::default(),
-                input: Input::Focus(active),
-            }),
+            Event::Focus(active) => {
+                if !active {
+                    self.store.drag = None;
+                }
+                ui.dispatch(&InputEvent {
+                    at: host.now,
+                    modifiers: Default::default(),
+                    input: Input::Focus(active),
+                })
+            }
             Event::Preedit(text, cursor) => {
                 if let Some(owner) = ime {
                     self.services().preedit(ui, owner, &text, cursor);
