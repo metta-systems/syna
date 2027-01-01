@@ -38,6 +38,30 @@ The optional MCP reader is built with `just mcp-build`. Run
 `target/debug/markdown-mcp` from an MCP client that keeps stdin open,
 or use `--listen` with a new private socket directory for local attachment.
 
+## Verify accessibility
+
+Run `cargo test -p syna-a11y-accesskit --lib atspi_tests` on any desktop.
+These tests send the Linux role mapping through AccessKit’s AT-SPI adapter
+in process. They cover focus, selection, editing offsets, virtual list totals,
+menu dismissal and control states. They do not connect to a session bus.
+
+For the live check, run Orca and an AT-SPI inspector in the same graphical
+session as each demo. Record the session type, input method and Orca version.
+Compare the inspector output with what Orca says for each step.
+
+1. Run `cargo run -p markdown-window-ecs`. Navigate to Reading the sky.
+   Check the column headers and move between Vega, Overhead and Naked eye.
+   Record whether Orca can navigate by cell and report row and column positions.
+   Press F2 to edit and select text containing Hebrew, an emoji and a combining
+   accent. Check the selection and caret after leaving and returning to the field.
+2. Run `cargo run -p list-window`. Use Home, End and Home. Check positions
+   1, 100000 and 1 against a total of 100000. Open the message menu with
+   Shift-F10, check the disabled command, then press Escape and verify focus
+   returns to the message.
+3. Run `cargo run -p ui-editor`. Toggle Blink caret twice and check both states.
+
+Record results in [Phase 50.4](agentic/plan/50-desktop-accessibility.md#504--linux-and-orca).
+
 ## Verify the desktop paths
 
 ```sh

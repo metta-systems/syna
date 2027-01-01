@@ -5068,6 +5068,7 @@ name = "syna-a11y-accesskit"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "accesskit_atspi_common",
  "accesskit_consumer",
  "accesskit_macos",
  "accesskit_winit",

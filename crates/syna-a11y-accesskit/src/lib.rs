@@ -54,15 +54,17 @@ actions!(
     ReplaceSelectedText
 );
 
-fn role(value: model::Role) -> Role {
+const HOST_IS_MACOS: bool = cfg!(target_os = "macos");
+
+fn role<const MACOS: bool>(value: model::Role) -> Role {
     use model::Role as Portable;
     // The pinned macOS adapter enumerates only Grid items as AXRows and
     // announces mounted ListBox counts instead of the full virtual set.
     match value {
-        Portable::Table if cfg!(target_os = "macos") => Role::Grid,
-        Portable::Row if cfg!(target_os = "macos") => Role::TreeItem,
-        Portable::ListBox if cfg!(target_os = "macos") => Role::Group,
-        Portable::ListBoxOption if cfg!(target_os = "macos") => Role::Button,
+        Portable::Table if MACOS => Role::Grid,
+        Portable::Row if MACOS => Role::TreeItem,
+        Portable::ListBox if MACOS => Role::Group,
+        Portable::ListBoxOption if MACOS => Role::Button,
         Portable::Window => Role::Window,
         Portable::Group => Role::Group,
         Portable::GenericContainer => Role::GenericContainer,
@@ -160,18 +162,16 @@ fn emit_lines(
     }
 }
 
-fn translate(
+fn translate<const MACOS: bool>(
     source: &model::Node,
     window: &model::Window,
     scale: f64,
     cached: Option<&Node>,
 ) -> Node {
-    let mut node = Node::new(role(source.role));
+    let mut node = Node::new(role::<MACOS>(source.role));
     if let Some(label) = &source.label {
         node.set_label(label.as_str());
-        if cfg!(target_os = "macos")
-            && let Some(prefix) = &source.position_description
-        {
+        if MACOS && let Some(prefix) = &source.position_description {
             node.set_label(format!("{prefix} {label}"));
         }
     }
@@ -292,11 +292,9 @@ impl Bridge {
             nodes.reserve_exact(self.window.nodes.len());
             for (&key, source) in &self.window.nodes {
                 let id = NodeId(key.0 as u64);
-                let node = self
-                    .projected
-                    .get(&id)
-                    .cloned()
-                    .unwrap_or_else(|| translate(source, &self.window, self.scale, None));
+                let node = self.projected.get(&id).cloned().unwrap_or_else(|| {
+                    translate::<HOST_IS_MACOS>(source, &self.window, self.scale, None)
+                });
                 nodes.push((id, node));
                 if let Some(lines) = &source.lines {
                     emit_lines(&mut nodes, lines, self.scale, false);
@@ -312,6 +310,10 @@ impl Bridge {
     }
 
     pub fn update(&mut self, scale: f64) -> TreeUpdate {
+        self.update_for::<HOST_IS_MACOS>(scale)
+    }
+
+    fn update_for<const MACOS: bool>(&mut self, scale: f64) -> TreeUpdate {
         let initial = self.projected.is_empty();
         let incremental =
             !initial && scale == self.scale && self.sequence + 1 == self.window.sequence();
@@ -339,7 +341,7 @@ impl Bridge {
                 emit_lines(&mut nodes, lines, scale, incremental);
             }
             let cached = self.projected.get(&id);
-            let node = translate(source, &self.window, scale, cached);
+            let node = translate::<MACOS>(source, &self.window, scale, cached);
             if cached != Some(&node) {
                 // Offscreen text is already retained in the portable tree. Send
                 // it to the platform, but only cache geometry-bearing copies.
@@ -388,7 +390,7 @@ impl Bridge {
                 break;
             }
             let node = self.projected.entry(id).or_insert_with(|| {
-                translate(&self.window.nodes[&key], &self.window, self.scale, None)
+                translate::<HOST_IS_MACOS>(&self.window.nodes[&key], &self.window, self.scale, None)
             });
             self.window.nodes.get_mut(&key).unwrap().bounds = Some(rect);
             let physical = screen(rect, self.scale);
@@ -591,3 +593,6 @@ mod tests {
         assert_eq!(run.word_starts(), &[0, 255]);
     }
 }
+
+#[cfg(test)]
+mod atspi_tests;

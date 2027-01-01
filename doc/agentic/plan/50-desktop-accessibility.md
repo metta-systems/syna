@@ -80,6 +80,16 @@ Repeat 50.2 and 50.3 using an AT-SPI inspector and Orca. Evaluate a reliable rea
 
 **Check** Compare native roles, actions and speech with the same scenarios. Document desktop session, IME and any limits on automatic switching.
 
+### AT-SPI adapter checks, 2027-01-01
+
+`cargo test -p syna-a11y-accesskit --lib atspi_tests` passed four tests on macOS using the Linux role mapping and `accesskit_atspi_common` 0.21.2. The tests exercise the adapter before D-Bus transport.
+
+- Markdown exposes table, row, header and cell roles. A cell focus request reaches its text child. Editing retires the table, and AT-SPI character offsets round-trip a mixed Hebrew, emoji and combining-mark selection and a collapsed caret.
+- The list reports one-based `posinset` and full `setsize` across Home, End and Home. Retired nodes become defunct.
+- Menu dismissal restores focus. Disabled items expose no action. Checkbox, radio and tab states remain available through explicit reader overrides and a return to unknown.
+
+**Open on Linux.** Follow the [live desktop checks](../../linux.md#verify-accessibility). The pinned adapter exposes the table roles but does not register the AT-SPI Table interface. Verify coordinate navigation with Orca separately. Keep the [unknown fallback](../adr/0044-accessibility-preferences.md#detection-limits) until a running-reader signal can be verified independently of inspector activation and session autostart. D-Bus delivery, speech, clipboard and IME behavior remain unverified.
+
 ## 50.5 — Windows and UI Automation
 
 Repeat 50.2 and 50.3 using UI Automation inspection and NVDA or Narrator. Check text ranges, table navigation and live switching, including unknown status.
