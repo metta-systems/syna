@@ -64,6 +64,13 @@ clippy: check-deps
 test:
     cargo test --workspace
 
+# Exercise Linux D-Bus actions and report Orca speech in an isolated X11 session.
+[linux]
+linux-a11y:
+    cargo test --locked -p syna-a11y-accesskit --lib atspi_tests
+    cargo build --locked -p markdown-window-ecs -p list-window -p ui-editor
+    /usr/bin/python3 crates/syna-a11y-accesskit/tests/linux.py
+
 # Run macOS accessibility selectors and real window actions (requires Accessibility permission).
 [macos]
 macos-a11y:

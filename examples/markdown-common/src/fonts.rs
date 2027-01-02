@@ -2,8 +2,8 @@ use super::*;
 // Allow a 64 KiB wrapped paragraph and the surrounding controls to coexist.
 pub(super) const BUDGET: usize = 12 * 1024 * 1024;
 
-fn font_data() -> [Arc<[u8]>; 7] {
-    [
+fn font_data() -> Vec<Arc<[u8]>> {
+    let stack = vec![
         dejavu::sans::regular().into(),
         dejavu::sans::bold().into(),
         dejavu::sans::oblique().into(),
@@ -13,7 +13,18 @@ fn font_data() -> [Arc<[u8]>; 7] {
         include_bytes!("../../common/fonts/NotoSansTamil.ttf")
             .as_slice()
             .into(),
-    ]
+    ];
+    #[cfg(all(feature = "desktop", target_os = "linux"))]
+    let stack = {
+        let mut stack = stack;
+        syna_host_winit::extend_system_fonts(
+            &mut stack,
+            &["Droid Sans Fallback", "Noto Sans CJK TC"],
+            20 * 1024 * 1024,
+        );
+        stack
+    };
+    stack
 }
 
 #[cfg(any(test, feature = "live-inspector"))]
@@ -31,6 +42,8 @@ pub(super) fn install(ui: &mut Ui) {
         "mono",
         "emoji",
         "tamil",
+        "cjk",
+        "cjk-secondary",
     ]
     .into_iter()
     .zip(font_data())

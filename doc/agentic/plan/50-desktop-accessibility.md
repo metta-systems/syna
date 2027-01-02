@@ -82,13 +82,85 @@ Repeat 50.2 and 50.3 using an AT-SPI inspector and Orca. Evaluate a reliable rea
 
 ### AT-SPI adapter checks, 2027-01-01
 
-`cargo test -p syna-a11y-accesskit --lib atspi_tests` passed four tests on macOS using the Linux role mapping and `accesskit_atspi_common` 0.21.2. The tests exercise the adapter before D-Bus transport.
+`cargo test -p syna-a11y-accesskit --lib atspi_tests` passed four tests on macOS using the Linux role mapping and `accesskit_atspi_common` 0.21.2. The tests exercise the adapter before D-Bus transport. On Linux, five tests passed with the [local patches](../adr/0034-markdown-tables.md#linux-table-navigation), including spanning cells and out-of-bounds rejection.
 
-- Markdown exposes table, row, header and cell roles. A cell focus request reaches its text child. Editing retires the table, and AT-SPI character offsets round-trip a mixed Hebrew, emoji and combining-mark selection and a collapsed caret.
+- Markdown exposes table, row, header and cell roles. The portable focus request reaches the text child. AT-SPI now presents a single focus stop on a cell when that child repeats its value. Editing retires the table, and AT-SPI character offsets round-trip a mixed Hebrew, emoji and combining-mark selection and a collapsed caret.
 - The list reports one-based `posinset` and full `setsize` across Home, End and Home. Retired nodes become defunct.
 - Menu dismissal restores focus. Disabled items expose no action. Checkbox, radio and tab states remain available through explicit reader overrides and a return to unknown.
 
-**Open on Linux.** Follow the [live desktop checks](../../linux.md#verify-accessibility). The pinned adapter exposes the table roles but does not register the AT-SPI Table interface. Verify coordinate navigation with Orca separately. Keep the [unknown fallback](../adr/0044-accessibility-preferences.md#detection-limits) until a running-reader signal can be verified independently of inspector activation and session autostart. D-Bus delivery, speech, clipboard and IME behavior remain unverified.
+### Linux D-Bus and Orca verification, 2027-01-01
+
+Ubuntu 26.04.1 LTS, Orca 50.2, AT-SPI 2.60.4, AccessKit Unix 0.24.2,
+Speech Dispatcher 0.12.1. The host used GNOME Wayland and IBus US English.
+The checks used a separate Xvfb X11 display, session bus and clipboard,
+English labels and Mesa software Vulkan. Orca logged generated speech with
+audio directed to the ALSA null device. No listener evaluated playback.
+
+Run [`just linux-a11y`](../../linux.md#verify-accessibility) for the three
+demo windows. The [inspector](../../../crates/syna-a11y-accesskit/tests/linux.py)
+uses libatspi over D-Bus. Compare its assertions with the separate speech
+report. Before the adapter changes, the recipe passed its original AT-SPI
+assertions twice. Table navigation and spoken totals failed in both runs.
+
+| Scenario | AT-SPI observations | Orca observations |
+|---|---|---|
+| Markdown | The initial adapter exposed only Accessible and Component on the table. The patched adapter exposed Table and TableCell, all twelve coordinates, spans, header relationships and the selected first row. The inspector traversed all cells both ways. | Alt+Shift+Right, Down, Left and Up initially left focus on Vega. They now reach Overhead, South, Lagoon Nebula and Vega. Orca generated coordinates (2, 2), (3, 2), (3, 1) and (2, 1). |
+| Reading | Focus moved from the heading to the Summer Triangle paragraph, the observing log link and back to the paragraph. Offscreen focusable nodes now expose Component so GrabFocus can bring them into view. | The log includes both paragraph readings, “observing log” and “link”. The check never opens a URL. |
+| Recycled chat | Home, End, Home returned `posinset` 1, 100000, 1. Both the list and each focused item expose `setsize` 100000. | Orca 50.2 queries the list in `_generate_number_of_children`. Announcements changed from 6, 7 and 6 items to 100000 on every visit. |
+| Message menu | Shift+F10 focused Save. Remove from saved was disabled without an action. Save restored focus to message 1. Reopening focused Remove from saved. Escape returned to message 1. | The menu, enabled command and changed saved status were announced. No conclusion about speech for a disabled command. |
+| UI Editor | Blink caret changed from unchecked to checked and back via its action. | With a one-second pause after focus, Orca announced the name and role, then each change once. Without the pause it merged initial focus with the first change. It identified Lorem ipsum as a separate unchecked checkbox. |
+
+**Table speech retest.** The final `just linux-a11y` run passed. For the
+four Orca navigation commands, the speech log contained each destination
+once with its coordinates. Reporting focus on the cell suppressed a repeat
+from the identical label. Passive rows retain Selected when highlighted.
+Removing Selectable from these rows stopped Orca generating an empty
+ancestor and saying “blank” on vertical moves.
+
+**Editing.** In Markdown source, selecting Vega returned [836, 840).
+Pasting `אב 🦀 é` (final U+0065 U+0301) from xclip, selecting and copying
+it back returned the original seven Unicode scalars. Tab and Shift+Tab
+restored [836, 843) in Markdown and [0, 7) in Find. Collapsing the caret
+at 840 and 4 respectively removed the selection. Escape returned focus
+to Markdown. Orca logged copy and paste feedback and the selected Find text.
+
+**Reader signal.** In a separate run, stopping and restarting Orca while
+the Markdown text was selected preserved focus, range and caret 843.
+`org.gnome.Orca.Service` gained and lost its session-bus owner with Orca.
+An inspector alone did not own it. `IsEnabled` stayed true and
+`ScreenReaderEnabled` stayed false. This establishes a positive signal
+for this Orca version only. Keep the [unknown fallback](../adr/0044-accessibility-preferences.md#detection-limits)
+when the reader cannot be identified. No automatic switching was added.
+The Rust tests exercised active and inactive overrides and reset to unknown.
+
+**IBus XIM.** A separate private X11 run used IBus 1.5.34~rc2 with
+`table:cangjie5` and Orca. In Markdown before “from the volcanic” and
+in empty Find, type `a` then `a` again. The preedit changed from 日 to 昌.
+Resize while composing, scroll the document, then cancel with Escape.
+Both fields recovered their original contents and offsets. Repeating and
+pressing Space committed 昌 once. Moving AT-SPI focus to Use dark theme
+dropped a new pending 日. Returning to the field preserved the committed
+text and allowed a fresh composition.
+
+**Candidate placement remains open.** After a wheel step the caret moved
+up 88 pixels. Increasing window height from 610 to 740 pixels moved Find down
+130 pixels. The open candidate window stayed in place until a new composition.
+A second run traced the host caret and the private IBus panel's
+`SetCursorLocation` calls. Source y changed from 92 to 4 and Find y from 562
+to 692. Winit 0.30.13 processes queued XIM positions on the next X event.
+Extra pointer motion delivered the new position but the panel still did
+not move. The [IBus GTK panel](https://github.com/ibus/ibus/blob/main/ui/gtk3/candidatepanel.vala#L157-L166)
+stores the rectangle and positions its window during size allocation.
+Preserve the current composition when investigating this further.
+
+**Glyph coverage.** The Linux Markdown demos now append available standalone
+CJK faces through the host helper. With Droid Sans Fallback installed, the
+Cangjie retest showed 昌 in the source editor in place of a missing-glyph
+box. The cancel, commit and focus recovery checks passed again with Orca.
+
+**Still open.** Verify native GNOME Wayland, audible output, radio and tab
+groups, reader switching on other versions and the open candidate window.
+The X11 run does not establish Wayland behavior.
 
 ## 50.5 — Windows and UI Automation
 

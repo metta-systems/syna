@@ -113,6 +113,16 @@ fn table_focus_and_unicode_selection_round_trip() {
     let table = find(&adapter, Role::Table);
     let rows = children(&adapter, &table);
     assert_eq!(rows.len(), 2);
+    assert_eq!(table.table_dimensions().unwrap(), (2, 2));
+    for (row, column) in [(-1, 0), (0, -1), (2, 0), (0, 2)] {
+        assert!(table.table_cell_at(row, column).unwrap().is_none());
+    }
+    let headers = children(&adapter, &rows[0]);
+    let direction = (headers[1].id(), String::from("Direction"));
+    assert_eq!(
+        table.table_headers(true, Some(1)).unwrap(),
+        std::slice::from_ref(&direction)
+    );
     for (row, expected) in rows
         .iter()
         .zip([["Target", "Direction"], ["Vega", "Overhead"]])
@@ -142,10 +152,20 @@ fn table_focus_and_unicode_selection_round_trip() {
             adapter.update(publish(ui, bridge, view));
         };
     let cell = children(&adapter, &rows[1]).pop().unwrap();
+    let info = cell.table_cell().unwrap();
+    assert_eq!(info.table, table.id());
+    assert_eq!(
+        (info.row, info.column, info.rows, info.columns),
+        (1, 1, 1, 1)
+    );
+    assert_eq!(table.table_cell_at(1, 1).unwrap().unwrap().id, cell.id());
+    assert_eq!(cell.table_headers(true, None).unwrap(), [direction]);
+    assert!(cell.table_headers(false, None).unwrap().is_empty());
     assert!(cell.grab_focus().unwrap());
     apply(&mut ui, &mut bridge, &mut view, &mut adapter);
+    assert!(cell.state().contains(State::Focused));
     assert!(
-        children(&adapter, &cell)[0]
+        !children(&adapter, &cell)[0]
             .state()
             .contains(State::Focused)
     );
@@ -153,6 +173,8 @@ fn table_focus_and_unicode_selection_round_trip() {
     view.set_editing(&mut ui, true);
     adapter.update(publish(&mut ui, &mut bridge, &mut view));
     assert!(table.state().contains(State::Defunct));
+    assert!(table.table_dimensions().is_err());
+    assert!(cell.table_cell().is_err());
     let editor = find(&adapter, Role::Entry);
     assert!(editor.state().contains(State::Editable));
     assert_eq!(
@@ -242,6 +264,7 @@ fn recycled_list_reports_one_based_positions_and_full_total() {
     let (mut adapter, _requests) = adapter(publish(ListAction::First));
     let list = find(&adapter, Role::ListBox);
     let focused = |adapter: &Adapter, position: &str| {
+        assert_eq!(list.attributes().unwrap()["setsize"], "100000");
         let items = children(adapter, &list);
         let item = items
             .into_iter()
@@ -311,4 +334,52 @@ fn menu_exposes_disabled_state_and_restores_focus_on_dismissal() {
             .state()
             .contains(State::Focused)
     );
+}
+
+#[test]
+fn table_lookup_respects_spans_and_rejects_cells_outside_the_grid() {
+    use accesskit::{Node, NodeId, Role as SourceRole, TreeId, TreeInfo};
+
+    let mut table = Node::new(SourceRole::Table);
+    table.set_read_only();
+    table.set_column_count(3);
+    table.set_row_count(2);
+    table.push_child(NodeId(1));
+    let mut row = Node::new(SourceRole::Row);
+    row.set_row_index(0);
+    row.set_selected(true);
+    row.set_children([NodeId(2), NodeId(3)]);
+    let mut spanning = Node::new(SourceRole::Cell);
+    spanning.set_row_index(0);
+    spanning.set_column_index(0);
+    spanning.set_row_span(2);
+    spanning.set_column_span(2);
+    let mut overflow = spanning.clone();
+    overflow.set_column_index(2);
+    let (adapter, _) = adapter(TreeUpdate {
+        nodes: vec![
+            (NodeId(0), table),
+            (NodeId(1), row),
+            (NodeId(2), spanning),
+            (NodeId(3), overflow),
+        ],
+        tree: Some(TreeInfo::new(NodeId(0))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(0),
+    });
+    let grid = find(&adapter, Role::Table);
+    let row = &children(&adapter, &grid)[0];
+    let cells = children(&adapter, row);
+    assert_eq!(grid.selected_table_rows().unwrap(), [0]);
+    assert!(row.state().contains(State::Selected));
+    assert!(!row.state().contains(State::Selectable));
+    for row in 0..2 {
+        for column in 0..2 {
+            let cell = grid.table_cell_at(row, column).unwrap().unwrap();
+            assert_eq!(cell.id, cells[0].id());
+            assert!(cell.selected);
+        }
+        assert!(grid.table_cell_at(row, 2).unwrap().is_none());
+    }
+    assert!(cells[1].table_cell().is_err());
 }

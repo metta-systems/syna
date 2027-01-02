@@ -45,6 +45,25 @@ These tests send the Linux role mapping through AccessKit’s AT-SPI adapter
 in process. They cover focus, selection, editing offsets, virtual list totals,
 menu dismissal and control states. They do not connect to a session bus.
 
+On Ubuntu, run `just linux-a11y` to repeat these checks and inspect live
+Markdown, chat and UI Editor windows. The [Linux test](../crates/syna-a11y-accesskit/tests/linux.py)
+uses Xvfb, a private D-Bus session, a temporary home and a separate X11
+clipboard. It uses the system Python with PyGObject and AT-SPI introspection.
+Install `xvfb`, `xauth`, `xdotool`, `xclip`, `dbus-daemon`, `python3-gi`,
+`gir1.2-atspi-2.0`, `at-spi2-core`, `orca`, `speech-dispatcher` and
+`speech-dispatcher-espeak-ng`. The recipe never replaces an existing reader.
+If Orca is already running, the test uses `unshare` from `util-linux` to give
+the test reader a private process namespace. On systems without unprivileged
+user namespaces, run from a separate login without Orca.
+
+The test checks paragraph and link focus, table and cell interfaces, header
+relationships, row selection and all twelve coordinates. Starting at Vega,
+Orca's Alt+Shift+Right, Down, Left and Up must reach Overhead, South,
+Lagoon Nebula and Vega. Check the printed speech against the expected
+100000 items, table values, coordinates and checkbox changes. Speech
+Dispatcher sends audio to the ALSA null device. A successful exit confirms
+the assertions and presence of Orca output. It does not certify speech accuracy.
+
 For the live check, run Orca and an AT-SPI inspector in the same graphical
 session as each demo. Record the session type, input method and Orca version.
 Compare the inspector output with what Orca says for each step.
@@ -59,6 +78,10 @@ Compare the inspector output with what Orca says for each step.
    Shift-F10, check the disabled command, then press Escape and verify focus
    returns to the message.
 3. Run `cargo run -p ui-editor`. Toggle Blink caret twice and check both states.
+
+The Linux desktop Markdown readers use the host font helper to append
+available CJK fallback fonts. On Ubuntu, `fonts-droid-fallback` supplies
+the standalone Droid Sans Fallback face used to check IBus Cangjie input.
 
 Record results in [Phase 50.4](agentic/plan/50-desktop-accessibility.md#504--linux-and-orca).
 
@@ -103,5 +126,7 @@ On XWayland the Markdown readers initially timed out waiting for an exact
 for a 520×600 logical request. The smoke check now allows one physical
 pixel of rounding on each axis and still waits for a new frame.
 
-Native Xorg, manual clipboard and IME interaction, Orca and
+Native Xorg, interactive Wayland accessibility and
 [120 Hz pacing](agentic/adr/0072-windows-baselines.md) remain unverified.
+See [phase 50.4](agentic/plan/50-desktop-accessibility.md#504--linux-and-orca)
+for isolated X11 clipboard, IME and Orca results.
